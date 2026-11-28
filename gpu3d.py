@@ -682,12 +682,13 @@ def _exact_ground(ctx, ground, prog):
 def _exact_faces(ctx, ops, prog):
     """Batch a run of already-projected face polygons as GPU triangles."""
     rows = []
+    outline_rows = []
     for op in ops:
         try:
             if op[1] == "face":
-                pts, color = op[2], op[3]
+                pts, color, outline = op[2], op[3], op[4]
             else:
-                pts, color = op[3], op[4]
+                pts, color, outline = op[3], op[4], op[5]
             if len(pts) < 3:
                 continue
             col = (float(color[0]) / 255.0, float(color[1]) / 255.0,
@@ -698,15 +699,33 @@ def _exact_faces(ctx, ops, prog):
                 p2 = _px_ndc(pts[i + 1][0], pts[i + 1][1])
                 for p in (p0, p1, p2):
                     rows.extend((p[0], p[1], col[0], col[1], col[2], col[3]))
+            if outline is not None:
+                oc = (float(outline[0]) / 255.0, float(outline[1]) / 255.0,
+                      float(outline[2]) / 255.0, 1.0)
+                for i in range(len(pts)):
+                    a = _px_ndc(pts[i][0], pts[i][1])
+                    b = _px_ndc(pts[(i + 1) % len(pts)][0],
+                                pts[(i + 1) % len(pts)][1])
+                    outline_rows.extend((a[0], a[1], oc[0], oc[1], oc[2], oc[3],
+                                         b[0], b[1], oc[0], oc[1], oc[2], oc[3]))
         except Exception:
             continue
-    if not rows:
-        return
-    vbo = ctx.buffer(np.asarray(rows, "f4").tobytes())
-    vao = ctx.vertex_array(prog, [(vbo, "2f 4f", "in_pos", "in_col")])
-    vao.render(mode=ctx.TRIANGLES)
-    vao.release()
-    vbo.release()
+    if rows:
+        vbo = ctx.buffer(np.asarray(rows, "f4").tobytes())
+        vao = ctx.vertex_array(prog, [(vbo, "2f 4f", "in_pos", "in_col")])
+        vao.render(mode=ctx.TRIANGLES)
+        vao.release()
+        vbo.release()
+    if outline_rows:
+        vbo = ctx.buffer(np.asarray(outline_rows, "f4").tobytes())
+        vao = ctx.vertex_array(prog, [(vbo, "2f 4f", "in_pos", "in_col")])
+        try:
+            ctx.line_width = 1.0
+        except Exception:
+            pass
+        vao.render(mode=ctx.LINES)
+        vao.release()
+        vbo.release()
 
 
 def _exact_sprite(ctx, image, sx, sy, dw, dh, ax, ay, prog):
