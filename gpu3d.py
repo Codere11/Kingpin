@@ -719,9 +719,11 @@ def _exact_sprite(ctx, image, sx, sy, dw, dh, ax, ay, prog):
     b = _px_ndc(x1, y0)
     c = _px_ndc(x1, y1)
     d = _px_ndc(x0, y1)
-    rows = ((a[0], a[1], 0.0, 0.0), (b[0], b[1], 1.0, 0.0),
-            (c[0], c[1], 1.0, 1.0), (a[0], a[1], 0.0, 0.0),
-            (c[0], c[1], 1.0, 1.0), (d[0], d[1], 0.0, 1.0))
+    # The texture upload is flipped for OpenGL.  Screen-top must sample v=1
+    # and screen-bottom v=0, otherwise every actor is rendered upside down.
+    rows = ((a[0], a[1], 0.0, 1.0), (b[0], b[1], 1.0, 1.0),
+            (c[0], c[1], 1.0, 0.0), (a[0], a[1], 0.0, 1.0),
+            (c[0], c[1], 1.0, 0.0), (d[0], d[1], 0.0, 0.0))
     vbo = ctx.buffer(np.asarray(rows, "f4").tobytes())
     tex.use(0)
     prog["tex"] = 0
