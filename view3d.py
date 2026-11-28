@@ -1532,7 +1532,7 @@ def draw(g) -> None:
     # renderer as the default so a driver/context failure can never leave the
     # player on a black screen.  Enable the GPU path explicitly for testing
     # with KINGPIN_GPU3D=1.
-    _gpu_requested = os.environ.get("KINGPIN_GPU3D", "0") == "1"
+    _gpu_requested = os.environ.get("KINGPIN_GPU3D", "1") != "0"
     if _gpu_requested and not globals().get("_GPU_DISABLED", False):
         try:
             import gpu3d as _gpu3d
@@ -1587,6 +1587,22 @@ def draw(g) -> None:
         pass
 
     pygame.transform.scale(frame, (w, h), screen)
+    if _gpu:
+        # Last line of defence for real display drivers: if the composited
+        # frame is actually blank, do not keep showing it.
+        try:
+            _samples = [screen.get_at((x, y)) for x in
+                        (w // 8, w // 2, w * 7 // 8) for y in
+                        (h // 8, h // 2, h * 7 // 8)]
+            if max(sum(p[:3]) for p in _samples) < 12:
+                globals()["_GPU_DISABLED"] = True
+                try:
+                    import plog
+                    plog.log("GPU3D-BLANK", "disabled after blank display frame")
+                except Exception:
+                    pass
+        except Exception:
+            pass
     _shot = os.environ.get("KINGPIN_V3_SHOT")
     if _shot:
         g._v3_frames = int(getattr(g, "_v3_frames", 0)) + 1
