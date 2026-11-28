@@ -34,47 +34,47 @@ import quality
 #   1.8-3.5   multi-step brewing, baking, chocolate, honey goods
 #   4.0-8.0   researched industry: textiles, hide, spice sauce, iron
 _ANCHORS = {
-    "cigar": 1.0,
+    "cigar": 0.9,
     "dried_mushroom": 0.7,
     "beer": 0.9,
-    "chili_beer": 2.8,
-    "liqueur": 3.0,
-    "mezcal": 3.0,
-    "chili_mezcal": 4.5,
-    "steelka": 0.9,
-    "crushed_pipeleaf": 1.0,
-    "banana_liqueur": 3.2,
-    "cocoa": 1.1,
-    "chocolate": 2.4,
-    "mead": 1.8,
-    "highflower": 0.6,
-    "highflower_joint": 1.2,
-    "raw_honey": 1.1,
-    "honeycomb": 1.2,
-    "rose": 0.4,
-    "tulip": 0.4,
-    "violet": 0.4,
-    "daisy": 0.4,
-    "poppy": 0.4,
-    "steel_ale": 1.4,
-    "steelworm": 1.7,
-    "bananale": 2.0,
-    "braggot": 2.2,
-    "chocolate_stout": 2.5,
-    "banana_bread": 1.5,
-    "honey_toast": 1.5,
-    "chili_chocolate": 2.8,
-    "honey_cigar": 2.2,
-    "highflower_tea": 1.7,
-    "berry_tart": 1.9,
-    "meat_pie": 2.6,
-    "melomel": 2.8,
-    "cactus_mead": 2.5,
-    "hide": 2.8,
-    "iron_bar": 8.0,
-    "textile": 5.0,
-    "chili": 1.1,
-    "sauce": 6.0,
+    "chili_beer": 14.0,
+    "liqueur": 8.0,
+    "mezcal": 8.0,
+    "chili_mezcal": 18.0,
+    "steelka": 1.2,
+    "crushed_pipeleaf": 1.2,
+    "banana_liqueur": 10.0,
+    "cocoa": 1.8,
+    "chocolate": 12.0,
+    "mead": 7.0,
+    "highflower": 0.7,
+    "highflower_joint": 8.0,
+    "raw_honey": 1.4,
+    "honeycomb": 1.8,
+    "rose": 0.45,
+    "tulip": 0.45,
+    "violet": 0.45,
+    "daisy": 0.45,
+    "poppy": 0.45,
+    "steel_ale": 12.0,
+    "steelworm": 14.0,
+    "bananale": 12.0,
+    "braggot": 13.0,
+    "chocolate_stout": 16.0,
+    "banana_bread": 6.0,
+    "honey_toast": 6.0,
+    "chili_chocolate": 14.0,
+    "honey_cigar": 10.0,
+    "highflower_tea": 7.0,
+    "berry_tart": 6.0,
+    "meat_pie": 8.0,
+    "melomel": 13.0,
+    "cactus_mead": 12.0,
+    "hide": 3.0,
+    "iron_bar": 4.0,
+    "textile": 5.5,
+    "chili": 1.2,
+    "sauce": 7.0,
 }
 # Floor and cap move with the anchor, so a researched good cannot be crashed
 # below the value of ordinary field work by a few bulk sales.
@@ -152,7 +152,7 @@ def init(g) -> None:
         "sold_today": {good: 0 for good in GOODS},
         "day": int(getattr(g, "now", 0.0) / economy.DAY_LENGTH),
         "history": {good: [spec(good)[0]] for good in GOODS},
-        "price_version": 2,
+        "price_version": 3,
     }
 
 
@@ -165,14 +165,14 @@ def migrate(g) -> None:
     says.
     """
     m = getattr(g, "market", None)
-    if not isinstance(m, dict) or int(m.get("price_version", 0) or 0) >= 2:
+    if not isinstance(m, dict) or int(m.get("price_version", 0) or 0) >= 3:
         return
     m.setdefault("base", {})
     m.setdefault("history", {})
     for good, (anchor, _floor, _cap) in GOODS.items():
         m["base"][good] = anchor
         m["history"][good] = [anchor]
-    m["price_version"] = 2
+    m["price_version"] = 3
 
 
 def record_sale(g, good: str, count: int) -> None:
@@ -204,6 +204,10 @@ def sell_value(g, good: str, count: int, grade: int,
             mult += float((genetics.get("bonuses") or {}).get("sell", 0.0))
         except Exception:
             pass
+        # A special strain only exists when the maker's hands are good
+        # enough.  It is a genuinely rare bottle, not just another beer.
+        if genetics.get("special"):
+            mult *= 1.35
     return unit_price(base, grade) * int(count) * mult
 
 
