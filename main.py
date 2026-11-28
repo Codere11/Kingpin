@@ -212,8 +212,13 @@ def main() -> None:
         try:
             pygame.display.set_mode((w, h), flags)
             import glpresent
-            display_size = pygame.display.get_window_size()
-            target = pygame.Surface(display_size)
+            # Draw the UI at the requested logical window size.  Some SDL
+            # backends report the high-DPI drawable size from
+            # get_window_size(), which made the offscreen surface larger than
+            # the visible window and broke every mouse hit-test.
+            target_size = ((int(w), int(h)) if int(w) > 0 and int(h) > 0
+                           else tuple(pygame.display.get_window_size()))
+            target = pygame.Surface(target_size)
             glpresent.install(target)
             g.screen = target
             _GL_MODE = True
