@@ -1076,6 +1076,8 @@ def add_projectiles(scene, g):
 # ---------------------------------------------------------------------------
 def _behind(scene, x: float, y: float, radius: float = 0.0) -> bool:
     """Cheap object-level cull before generating/projecting its faces."""
+    if getattr(scene, "full_world", False):
+        return False
     dx, dy = float(x) - scene.ex, float(y) - scene.ey
     cz = scene.fwd[0] * dx + scene.fwd[1] * dy
     if cz < -max(32.0, radius):
@@ -1286,6 +1288,10 @@ class RawScene:
     def __init__(self, fwd, right, up, ex, ey, night=False):
         self.fwd, self.right, self.up = fwd, right, up
         self.ex, self.ey, self.night = float(ex), float(ey), bool(night)
+        # A GPU raw scene is cached by world region, not by camera yaw.  Build
+        # the whole neighbourhood once so turning cannot reveal missing
+        # ground, trees, houses or fences.
+        self.full_world = True
         self.faces = []
         self.sprites = []
         self.time = 0.0

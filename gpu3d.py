@@ -95,10 +95,9 @@ def _raw(g, fwd, right, up, ex, ey, now):
     global _RAW, _RAW_KEY
     # Static world geometry only needs rebuilding when the local region or a
     # ticked world state changes.  Actor billboards are supplied separately.
-    # Yaw affects which trees/houses/props survive build-time culling.
-    # Ground itself is no longer yaw-culled, but the rest of the scene is.
-    yaw_bucket = int(math.atan2(fwd[1], fwd[0]) / (math.pi / 6.0))
-    key = (int(ex // 192), int(ey // 192), yaw_bucket,
+    # The raw world is camera-independent: it contains the whole local
+    # neighbourhood, so turning or crossing a yaw bucket cannot change it.
+    key = (int(ex // 192), int(ey // 192),
            int(getattr(g, "_BUILD_VER", [0])[0])
            if isinstance(getattr(g, "_BUILD_VER", None), list) else 0)
     if _RAW is not None and key == _RAW_KEY:
