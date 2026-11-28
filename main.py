@@ -203,8 +203,28 @@ def _present(dest, src, w, h):
 def main() -> None:
     g = SimpleNamespace()
     pygame.init()
-    g.screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
-    pygame.display.set_caption("SettleWest")
+    _GL_MODE = False
+
+    def _set_window(w, h, fullscreen=False):
+        nonlocal _GL_MODE
+        flags = pygame.OPENGL | pygame.DOUBLEBUF
+        flags |= pygame.FULLSCREEN if fullscreen else pygame.RESIZABLE
+        try:
+            pygame.display.set_mode((w, h), flags)
+            import glpresent
+            display_size = pygame.display.get_window_size()
+            target = pygame.Surface(display_size)
+            glpresent.install(target)
+            g.screen = target
+            _GL_MODE = True
+        except Exception:
+            pygame.display.set_mode((w, h), pygame.FULLSCREEN if fullscreen else pygame.RESIZABLE)
+            g.screen = pygame.display.get_surface()
+            _GL_MODE = False
+        pygame.display.set_caption("SettleWest")
+        return g.screen
+
+    _set_window(WIDTH, HEIGHT, False)
     pygame.mouse.set_visible(False)
     g.clock = pygame.time.Clock()
     # FULLSCREEN TOGGLE. The GPU Screen Recorder captures the whole desktop,
@@ -216,10 +236,17 @@ def main() -> None:
     def set_fullscreen(fs: bool) -> None:
         g.fullscreen = bool(fs)
         if g.fullscreen:
-            g.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            g.screen = _set_window(0, 0, True)
         else:
-            g.screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
+            g.screen = _set_window(WIDTH, HEIGHT, False)
         g.vw, g.vh = g.screen.get_size()
+
+    def set_window_size(w, h) -> None:
+        nonlocal _GL_MODE
+        g.screen = _set_window(int(w), int(h), bool(g.fullscreen))
+        g.vw, g.vh = g.screen.get_size()
+
+    g.set_window_size = set_window_size
 
     def toggle_fullscreen() -> None:
         set_fullscreen(not g.fullscreen)

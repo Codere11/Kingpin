@@ -348,7 +348,7 @@ def run(g):
             # a guess, and the heaviest work does not happen in the first ten:
             # the screen came down and then the window froze behind it. The
             # bar now comes down when the loop can keep up, not on a count.
-            g.draw_boot(pygame.display.get_surface(), g._boot_title,
+            g.draw_boot(g.screen, g._boot_title,
                       min(0.97, (10 - min(10, g._boot_left[0])) / 10.0 + 0.05))
             if g._boot_left[0] > 0:
                 g._boot_left[0] -= 1
@@ -624,7 +624,10 @@ def run(g):
                     g.inventory_open = not g.inventory_open
                     pygame.mouse.set_visible(g.inventory_open)
             elif event.type == pygame.VIDEORESIZE:
-                g.screen = pygame.display.set_mode((event.w, event.h), pygame.RESIZABLE)
+                if hasattr(g, "set_window_size"):
+                    g.set_window_size(event.w, event.h)
+                else:
+                    g.screen = pygame.display.set_mode((event.w, event.h), pygame.RESIZABLE)
                 g.vw, g.vh = event.w, event.h
             elif g.game_over:
                 g.action = g.overlay.handle_event(event, g.vw, g.vh)

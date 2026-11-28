@@ -35,23 +35,10 @@ def _ctx():
     global _CTX, _FBO
     if _CTX is not None:
         return _CTX
-    import moderngl
-    # Use an offscreen EGL context where possible.  A default X11/GLX
-    # context can interfere with the separate SDL window and leave the
-    # physical window black even though the offscreen readback is valid.
-    ctx = None
-    for _backend in ("egl", None):
-        try:
-            if _backend is None:
-                ctx = moderngl.create_standalone_context(require=330)
-            else:
-                ctx = moderngl.create_standalone_context(backend=_backend, require=330)
-            break
-        except Exception:
-            ctx = None
-            continue
-    if ctx is None:
-        raise RuntimeError("No offscreen OpenGL backend")
+    # Use the same context as the SDL/OpenGL presenter.  A second context
+    # leaves the presenter drawing into a non-current context.
+    import glpresent
+    ctx = glpresent.ensure_context()
     fbo = ctx.simple_framebuffer(_SIZE, components=3)
     _CTX, _FBO = ctx, fbo
     return _CTX
