@@ -352,6 +352,9 @@ def run(g):
                       min(0.97, (10 - min(10, g._boot_left[0])) / 10.0 + 0.05))
             if g._boot_left[0] > 0:
                 g._boot_left[0] -= 1
+            # draw_boot() already presented the loading frame.  Do not then
+            # draw the live world onto the same surface and flip again.
+            continue
         g._framet0 = time.perf_counter()
         g._pt1 = g._pt2 = g._pt3 = g._framet0      # phase marks, if no phase runs
         # THE HIDDEN DART BAR DOES NOT REFILL. A dart is a dose; the bar is
