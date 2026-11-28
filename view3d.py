@@ -1524,26 +1524,42 @@ def draw(g) -> None:
     screen = g.screen
     w, h = screen.get_size()
     _sync_eye(g)
-    frame = _ground_frame(g)
-    fwd, right, up = _cam(g)
-    ex, ey = _eye_xy(g)
     yaw = float(getattr(g, "v3d_yaw", 0.0))
-    scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
-    for img, wx, wy, wh, ax, ay, label in _collect(g, yaw):
-        scene.add_shadow(wx, wy, max(7.0, wh * 0.22))
-        scene.add_sprite(img, wx, wy, wh, ax=ax, ay=ay)
-    # Riders sit on the horse, not in its hooves.
-    try:
-        for _n in _candidate_people(g):
-            _h = getattr(_n, "trader_horse", None)
-            if _h is None or not getattr(_n, "alive", True):
-                continue
-            _card = _npc_sprite(_n, back=False)
-            scene.add_float_sprite(_card, float(_n.x), float(_n.y), 43.0,
-                                   74.0, ax=50.0, ay=138.0)
-    except Exception:
-        pass
-    scene.draw(frame)
+    _actors = _collect(g, yaw)
+    _gpu = False
+    _gpu_requested = os.environ.get("KINGPIN_GPU3D", "1") != "0"
+    if _gpu_requested and not globals().get("_GPU_DISABLED", False):
+        try:
+            import gpu3d as _gpu3d
+            frame = _gpu3d.render(g, _actors)
+            _gpu = True
+        except Exception as _ge:
+            globals()["_GPU_DISABLED"] = True
+            try:
+                import plog
+                plog.log("GPU3D-ERROR", repr(_ge)[:180])
+            except Exception:
+                pass
+    if not _gpu:
+        frame = _ground_frame(g)
+        fwd, right, up = _cam(g)
+        ex, ey = _eye_xy(g)
+        scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
+        for img, wx, wy, wh, ax, ay, label in _actors:
+            scene.add_shadow(wx, wy, max(7.0, wh * 0.22))
+            scene.add_sprite(img, wx, wy, wh, ax=ax, ay=ay)
+        # Riders sit on the horse, not in its hooves.
+        try:
+            for _n in _candidate_people(g):
+                _h = getattr(_n, "trader_horse", None)
+                if _h is None or not getattr(_n, "alive", True):
+                    continue
+                _card = _npc_sprite(_n, back=False)
+                scene.add_float_sprite(_card, float(_n.x), float(_n.y), 43.0,
+                                       74.0, ax=50.0, ay=138.0)
+        except Exception:
+            pass
+        scene.draw(frame)
     try:
         _draw_shots(g, frame)
     except Exception:

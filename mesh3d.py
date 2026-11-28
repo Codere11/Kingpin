@@ -1242,8 +1242,33 @@ def add_ship(scene, g):
     _add_faces(scene, faces)
 
 
-def build_scene(g, fwd, right, up, ex, ey):
-    scene = Scene(fwd, right, up, ex, ey, bool(getattr(g, "night", False)))
+class RawScene:
+    """A camera-independent collector used by the GPU world renderer."""
+    def __init__(self, fwd, right, up, ex, ey, night=False):
+        self.fwd, self.right, self.up = fwd, right, up
+        self.ex, self.ey, self.night = float(ex), float(ey), bool(night)
+        self.faces = []
+        self.sprites = []
+        self.time = 0.0
+
+    def add_face(self, world_pts, color, ground=False, outline=None, layer=0):
+        if len(world_pts) >= 3:
+            self.faces.append((tuple(world_pts), tuple(color[:3])))
+
+    def add_sprite(self, image, x, y, world_h=50.0, ax=None, ay=None):
+        self.add_float_sprite(image, x, y, 0.0, world_h, ax, ay)
+
+    def add_float_sprite(self, image, x, y, z, world_h=50.0, ax=None, ay=None):
+        self.sprites.append((image, float(x), float(y), float(z), float(world_h),
+                             ax, ay))
+
+    def add_shadow(self, x, y, rx, ry=None):
+        return
+
+
+def build_scene(g, fwd, right, up, ex, ey, scene=None):
+    if scene is None:
+        scene = Scene(fwd, right, up, ex, ey, bool(getattr(g, "night", False)))
     # trees -- nearest first, with a cap; the wider list is for collision too
     trees = list(getattr(g, "view3d_trees", ()) or getattr(g, "view_trees", ()) or ())
     trees = [t for t in trees

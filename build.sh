@@ -26,7 +26,7 @@ if [ ! -x "$VENV/bin/python" ]; then
     echo "Creating build venv at $VENV"
     "$PYTHON" -m venv "$VENV"
 fi
-"$VENV/bin/pip" -q install pygame-ce numpy pyinstaller cython
+"$VENV/bin/pip" -q install pygame-ce numpy pyinstaller cython moderngl
 
 echo "Compiling hot modules..."
 # Cython compiles village.py, economy.py and skills.py to C extensions, and
@@ -108,6 +108,7 @@ done
     --hidden-import bisonart \
     --hidden-import view3d \
     --hidden-import mesh3d \
+    --hidden-import gpu3d \
     "${DATA_ARGS[@]}" \
     main.py 2>&1 | tail -1
 
