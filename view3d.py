@@ -1532,7 +1532,10 @@ def draw(g) -> None:
     # renderer as the default so a driver/context failure can never leave the
     # player on a black screen.  Enable the GPU path explicitly for testing
     # with KINGPIN_GPU3D=1.
-    _gpu_requested = os.environ.get("KINGPIN_GPU3D", "1") != "0"
+    # GPU is opt-in only.  The standalone-context path is not safe beside the
+    # SDL window and can present a black physical window while the offscreen
+    # readback looks valid.  Do not use it as the default.
+    _gpu_requested = os.environ.get("KINGPIN_GPU3D", "0") == "1"
     if _gpu_requested and not globals().get("_GPU_DISABLED", False):
         try:
             import gpu3d as _gpu3d
