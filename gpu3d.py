@@ -411,6 +411,11 @@ def _make_sprite_batch(ctx, sprites, fwd, right, up, ex, ey, ez):
 def render(g, sprites=()):
     """Render the static world + billboards and return a pygame surface."""
     ctx = _ctx()
+    # Render into the offscreen framebuffer.  Without this the draw calls went
+    # to the standalone context's default framebuffer and _FBO.read() returned
+    # a black image.
+    _FBO.use()
+    ctx.viewport = (0, 0, _SIZE[0], _SIZE[1])
     now = float(getattr(g, "now", 0.0))
     fwd, right, up = _cam(g)
     ex, ey = _eye_xy(g)
@@ -488,6 +493,11 @@ def render(g, sprites=()):
     ctx.depth_mask = True
     ctx.disable(ctx.BLEND)
     data = _FBO.read(components=3, alignment=1)
+    # A black readback means the framebuffer/driver path is broken.  Fail the
+    # frame so the caller can fall back to the software renderer instead of
+    # leaving the player on a black screen.
+    if not any(v > 8 for v in data[::97]):
+        raise RuntimeError("GPU framebuffer returned a black frame")
     surf = pygame.image.frombuffer(data, _SIZE, "RGB")
     surf = pygame.transform.flip(surf, False, True)
     try:
