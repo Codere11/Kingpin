@@ -220,6 +220,7 @@ def main() -> None:
                            else tuple(pygame.display.get_window_size()))
             target = pygame.Surface(target_size)
             glpresent.install(target)
+            glpresent.refresh_drawable(target_size)
             g.screen = target
             _GL_MODE = True
             try:

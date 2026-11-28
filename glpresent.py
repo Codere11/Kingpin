@@ -23,6 +23,20 @@ def bind(screen):
     _SCREEN = screen
 
 
+def refresh_drawable(size=None):
+    """Re-read the drawable size after a resize/fullscreen transition."""
+    global _DRAWABLE
+    try:
+        if _CTX:
+            vp = _CTX.viewport
+            _DRAWABLE = (int(vp[2]), int(vp[3]))
+            return
+    except Exception:
+        pass
+    if size is not None:
+        _DRAWABLE = (int(size[0]), int(size[1]))
+
+
 def drawable_size():
     if _DRAWABLE is not None:
         return _DRAWABLE
@@ -65,6 +79,13 @@ def _init():
         try:
             _vp = _CTX.viewport
             _DRAWABLE = (int(_vp[2]), int(_vp[3]))
+            try:
+                import plog
+                plog.log("GLPRESENT", "viewport", tuple(_vp),
+                         "surface", _SCREEN.get_size() if _SCREEN else None,
+                         "window", pygame.display.get_window_size())
+            except Exception:
+                pass
         except Exception:
             _DRAWABLE = None
         _PROG = _CTX.program(
@@ -88,8 +109,8 @@ def _init():
         # tuples with zip() produced invalid (x, y) pairs and left the
         # physical window black.
         _VBO = _CTX.buffer(np.asarray((
-            -1.0, -1.0, 0.0, 1.0,
-             3.0, -1.0, 2.0, 1.0,
+            -1.0, -1.0, 0.0, 0.0,
+             3.0, -1.0, 2.0, 0.0,
             -1.0,  3.0, 0.0, 2.0,
         ), dtype='f4').tobytes())
         return True
