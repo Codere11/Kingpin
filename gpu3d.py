@@ -64,6 +64,19 @@ def _mat4_proj(fov, aspect, near=0.1, far=6000.0):
     return m
 
 
+def invalidate(g=None):
+    """Drop static GPU meshes after a world/build edit."""
+    global _RAW, _RAW_KEY
+    _RAW = None
+    _RAW_KEY = None
+    for _key, _item in list(_CHUNKS.items()):
+        try:
+            _item[0].release()
+        except Exception:
+            pass
+    _CHUNKS.clear()
+
+
 def _raw(g, fwd, right, up, ex, ey, now):
     global _RAW, _RAW_KEY
     # Static world geometry only needs rebuilding when the local region or a
@@ -167,12 +180,15 @@ def _ensure_world(ctx):
         out vec3 v_col;
         out vec2 v_uv;
         out float v_fog;
+        out float v_ao;
         void main() {
             gl_Position = mvp * vec4(in_pos, 1.0);
             v_col = in_col;
             v_uv = in_uv;
             float d = distance(in_pos, eye);
             v_fog = clamp((d - 1200.0) / 5200.0, 0.0, 0.66);
+            // Cheap contact darkening: low faces sit in the world's shadow.
+            v_ao = clamp(0.78 + in_pos.z * 0.0045, 0.72, 1.0);
         }
         """,
         fragment_shader="""
@@ -180,11 +196,12 @@ def _ensure_world(ctx):
         in vec3 v_col;
         in vec2 v_uv;
         in float v_fog;
+        in float v_ao;
         uniform sampler2D atlas;
         out vec4 f_color;
         void main() {
             vec3 mat = texture(atlas, v_uv).rgb;
-            vec3 lit = (v_col / 255.0) * (0.55 + 0.55 * mat);
+            vec3 lit = (v_col / 255.0) * (0.55 + 0.55 * mat) * v_ao;
             vec3 fog = vec3(0.74, 0.76, 0.73);
             f_color = vec4(mix(lit, fog, v_fog), 1.0);
         }

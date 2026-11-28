@@ -1369,6 +1369,11 @@ def main() -> None:
             mark_dirty=mark_dirty, toast=toast)
         _before_place = g.placing
         g.placing = placement.try_place(_g)
+        try:
+            import gpu3d as _gpu3d
+            _gpu3d.invalidate(g)
+        except Exception:
+            pass
         if _before_place is not None and g.placing is None:
             try:
                 import player_mind as _pm

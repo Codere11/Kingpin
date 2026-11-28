@@ -174,10 +174,20 @@ def place_block(g, tx, ty, kind):
             g._BUILD_VER[0] += 1
         except Exception:
             pass
+        try:
+            import gpu3d as _gpu3d
+            _gpu3d.invalidate(g)
+        except Exception:
+            pass
         return True
     g.inventory.consume(kind, 1)
     g.built_blocks[key] = kind
     _stacks(g).pop(key, None)
+    try:
+        import gpu3d as _gpu3d
+        _gpu3d.invalidate(g)
+    except Exception:
+        pass
     try:
         g.built_block_hits.pop((tx, ty), None)
     except Exception:
