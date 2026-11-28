@@ -22,6 +22,9 @@ _RAW_KEY = None
 _TEXTURES = {}
 _SPRITE_PROG = None
 _SPRITE_VBO = None
+_ATLAS = None
+_ATLAS_N = 4
+_ATLAS_TILE = 32
 
 
 def _ctx():
@@ -77,6 +80,74 @@ def _raw(g, fwd, right, up, ex, ey, now):
     return raw
 
 
+def _atlas_texture(ctx):
+    """Small pixel-material atlas: terrain, wood, stone, roof, cloth, metal."""
+    global _ATLAS
+    if _ATLAS is not None:
+        return _ATLAS
+    import random as _random
+    n, size = _ATLAS_N, _ATLAS_TILE
+    surf = pygame.Surface((n * size, n * size), pygame.SRCALPHA)
+    rng = _random.Random(7719)
+
+    def tile(index, base, accent, mode):
+        x0, y0 = (index % n) * size, (index // n) * size
+        surf.fill(base + (255,), (x0, y0, size, size))
+        for yy in range(size):
+            for xx in range(size):
+                if mode == "grass":
+                    if rng.random() < 0.18:
+                        surf.set_at((x0 + xx, y0 + yy), accent + (255,))
+                elif mode == "wood":
+                    if yy % 7 == 0:
+                        surf.set_at((x0 + xx, y0 + yy), accent + (255,))
+                elif mode == "stone":
+                    if rng.random() < 0.10:
+                        surf.set_at((x0 + xx, y0 + yy), accent + (255,))
+                elif mode == "roof":
+                    if yy % 6 == 0 or (xx + (yy // 6) * 4) % 10 == 0:
+                        surf.set_at((x0 + xx, y0 + yy), accent + (255,))
+                elif mode == "cloth":
+                    if (xx + yy) % 8 == 0:
+                        surf.set_at((x0 + xx, y0 + yy), accent + (255,))
+                elif mode == "metal":
+                    if xx % 8 == 0:
+                        surf.set_at((x0 + xx, y0 + yy), accent + (255,))
+
+    tile(0, (84, 132, 64), (66, 112, 52), "grass")
+    tile(1, (118, 82, 48), (92, 58, 32), "wood")
+    tile(2, (123, 118, 106), (94, 90, 82), "stone")
+    tile(3, (146, 72, 54), (112, 48, 38), "roof")
+    tile(4, (196, 176, 142), (166, 144, 112), "cloth")
+    tile(5, (130, 136, 146), (98, 102, 112), "metal")
+    tile(6, (106, 72, 44), (82, 54, 30), "wood")
+    tile(7, (168, 146, 94), (142, 120, 72), "cloth")
+    try:
+        data = pygame.image.tostring(surf, "RGBA", True)
+        tex = ctx.texture((n * size, n * size), 4, data)
+        tex.filter = (0, 0)
+        tex.build_mipmaps()
+        _ATLAS = tex
+    except Exception:
+        _ATLAS = False
+    return _ATLAS
+
+
+def _colour_tile(color):
+    r, g, b = color[:3]
+    if g > r * 1.15 and g > b * 1.15:
+        return 0                     # grass / foliage
+    if b > r * 1.12 and b > g * 0.95:
+        return 5                     # metal / blue-grey
+    if r > g * 1.35 and r > b * 1.25:
+        return 3                     # roof / warm red
+    if abs(r - g) < 28 and abs(g - b) < 28:
+        return 2                     # stone / grey
+    if r > 160 and g > 135:
+        return 4                     # wall / cloth
+    return 1                         # wood / soil / hide
+
+
 def _ensure_world(ctx):
     global _WORLD
     if _WORLD is not None:
@@ -86,13 +157,16 @@ def _ensure_world(ctx):
         #version 330
         in vec3 in_pos;
         in vec3 in_col;
+        in vec2 in_uv;
         uniform mat4 mvp;
         uniform vec3 eye;
         out vec3 v_col;
+        out vec2 v_uv;
         out float v_fog;
         void main() {
             gl_Position = mvp * vec4(in_pos, 1.0);
             v_col = in_col;
+            v_uv = in_uv;
             float d = distance(in_pos, eye);
             v_fog = clamp((d - 1200.0) / 5200.0, 0.0, 0.66);
         }
@@ -100,11 +174,15 @@ def _ensure_world(ctx):
         fragment_shader="""
         #version 330
         in vec3 v_col;
+        in vec2 v_uv;
         in float v_fog;
+        uniform sampler2D atlas;
         out vec4 f_color;
         void main() {
+            vec3 mat = texture(atlas, v_uv).rgb;
+            vec3 lit = (v_col / 255.0) * (0.55 + 0.55 * mat);
             vec3 fog = vec3(0.74, 0.76, 0.73);
-            f_color = vec4(mix(v_col / 255.0, fog, v_fog), 1.0);
+            f_color = vec4(mix(lit, fog, v_fog), 1.0);
         }
         """)
     _WORLD = {"prog": prog, "vbo": None, "n": 0}
@@ -112,7 +190,7 @@ def _ensure_world(ctx):
 
 
 def _upload_faces(ctx, world, raw):
-    verts, cols = [], []
+    verts, cols, uvs = [], [], []
     for pts, color in raw.faces:
         if len(pts) < 3:
             continue
@@ -130,15 +208,22 @@ def _upload_faces(ctx, world, raw):
         light = abs((nx * lx + ny * ly + nz * lz) / nl)
         shade = 0.60 + 0.42 * light
         col = tuple(max(0, min(255, int(v * shade))) for v in color[:3])
+        tile_i = _colour_tile(col)
+        tx = (tile_i % _ATLAS_N) / float(_ATLAS_N)
+        ty = (tile_i // _ATLAS_N) / float(_ATLAS_N)
+        uv = ((tx, ty), (tx + 1.0 / _ATLAS_N, ty),
+              (tx, ty + 1.0 / _ATLAS_N))
         for i in range(1, len(pts) - 1):
-            for p in (pts[0], pts[i], pts[i + 1]):
+            for p, q in zip((pts[0], pts[i], pts[i + 1]), uv):
                 verts.append((float(p[0]), float(p[1]), float(p[2])))
                 cols.append(col)
+                uvs.append(q)
     if not verts:
         world["n"] = 0
         return
     data = np.hstack((np.asarray(verts, np.float32),
-                      np.asarray(cols, np.float32))).astype("f4").tobytes()
+                      np.asarray(cols, np.float32),
+                      np.asarray(uvs, np.float32))).astype("f4").tobytes()
     if world["vbo"] is None:
         world["vbo"] = ctx.buffer(data)
     else:
@@ -253,9 +338,13 @@ def render(g, sprites=()):
     if world["n"]:
         world["prog"]["mvp"].write(mvp.T.tobytes())
         world["prog"]["eye"].write(np.asarray((ex, ey, ez), "f4").tobytes())
+        atlas = _atlas_texture(ctx)
+        if atlas:
+            atlas.use(0)
+            world["prog"]["atlas"] = 0
         vao = ctx.vertex_array(
             world["prog"],
-            [(world["vbo"], "3f 3f", "in_pos", "in_col")])
+            [(world["vbo"], "3f 3f 2f", "in_pos", "in_col", "in_uv")])
         vao.render(mode=ctx.TRIANGLES)
         vao.release()
     # Billboards are drawn with depth testing against the static world.
