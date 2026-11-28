@@ -586,3 +586,191 @@ def _eye_xy(g):
         return view3d._eye_xy(g, update=False)
     except Exception:
         return float(g.player.x), float(g.player.y)
+
+
+# ---------------------------------------------------------------------------
+# Exact GPU port of the software scene rasterizer
+# ---------------------------------------------------------------------------
+# The old GPU path rebuilt its own world, camera, lighting and caches.  That is
+# why it could disagree with the CPU view.  This path consumes the exact same
+# mesh3d.Scene that the software renderer draws: the same projected polygons,
+# the same actor sprites, the same ground image, in the same order.  Only the
+# pixel rasterization is moved to OpenGL.
+
+_EXACT_PROG = None
+_EXACT_SPRITE_PROG = None
+_EXACT_FBO = None
+_EXACT_SIZE = (mesh3d.IW, mesh3d.IH)
+
+
+def _exact_programs(ctx):
+    global _EXACT_PROG, _EXACT_SPRITE_PROG
+    if _EXACT_PROG is None:
+        _EXACT_PROG = ctx.program(
+            vertex_shader="""
+            #version 330
+            in vec2 in_pos;
+            in vec4 in_col;
+            out vec4 v_col;
+            void main() {
+                v_col = in_col;
+                gl_Position = vec4(in_pos, 0.0, 1.0);
+            }
+            """,
+            fragment_shader="""
+            #version 330
+            in vec4 v_col;
+            out vec4 f_color;
+            void main() { f_color = v_col; }
+            """)
+    if _EXACT_SPRITE_PROG is None:
+        _EXACT_SPRITE_PROG = ctx.program(
+            vertex_shader="""
+            #version 330
+            in vec2 in_pos;
+            in vec2 in_uv;
+            out vec2 v_uv;
+            void main() {
+                v_uv = in_uv;
+                gl_Position = vec4(in_pos, 0.0, 1.0);
+            }
+            """,
+            fragment_shader="""
+            #version 330
+            in vec2 v_uv;
+            uniform sampler2D tex;
+            out vec4 f_color;
+            void main() {
+                vec4 c = texture(tex, v_uv);
+                if (c.a < 0.02) discard;
+                f_color = c;
+            }
+            """)
+    return _EXACT_PROG, _EXACT_SPRITE_PROG
+
+
+def _px_ndc(x, y):
+    return (float(x) / float(mesh3d.IW) * 2.0 - 1.0,
+            1.0 - float(y) / float(mesh3d.IH) * 2.0)
+
+
+def _exact_ground(ctx, ground, prog):
+    """Upload the software ground frame and cover the exact framebuffer."""
+    if ground is None:
+        return
+    try:
+        raw = pygame.image.tostring(ground, "RGBA", True)
+        tex = ctx.texture(ground.get_size(), 4, raw)
+        tex.filter = (0, 0)
+        # Screen-space quad.  Bottom has v=0 because the upload is flipped.
+        verts = ((-1.0, -1.0, 0.0, 0.0), (1.0, -1.0, 1.0, 0.0),
+                 (1.0, 1.0, 1.0, 1.0), (-1.0, -1.0, 0.0, 0.0),
+                 (1.0, 1.0, 1.0, 1.0), (-1.0, 1.0, 0.0, 1.0))
+        data = np.asarray(verts, "f4").tobytes()
+        vbo = ctx.buffer(data)
+        tex.use(0)
+        prog["tex"] = 0
+        vao = ctx.vertex_array(prog, [(vbo, "2f 2f", "in_pos", "in_uv")])
+        vao.render(mode=ctx.TRIANGLES)
+        vao.release()
+        vbo.release()
+        tex.release()
+    except Exception:
+        pass
+
+
+def _exact_faces(ctx, ops, prog):
+    """Batch a run of already-projected face polygons as GPU triangles."""
+    rows = []
+    for op in ops:
+        try:
+            if op[1] == "face":
+                pts, color = op[2], op[3]
+            else:
+                pts, color = op[3], op[4]
+            if len(pts) < 3:
+                continue
+            col = (float(color[0]) / 255.0, float(color[1]) / 255.0,
+                   float(color[2]) / 255.0, 1.0)
+            p0 = _px_ndc(pts[0][0], pts[0][1])
+            for i in range(1, len(pts) - 1):
+                p1 = _px_ndc(pts[i][0], pts[i][1])
+                p2 = _px_ndc(pts[i + 1][0], pts[i + 1][1])
+                for p in (p0, p1, p2):
+                    rows.extend((p[0], p[1], col[0], col[1], col[2], col[3]))
+        except Exception:
+            continue
+    if not rows:
+        return
+    vbo = ctx.buffer(np.asarray(rows, "f4").tobytes())
+    vao = ctx.vertex_array(prog, [(vbo, "2f 4f", "in_pos", "in_col")])
+    vao.render(mode=ctx.TRIANGLES)
+    vao.release()
+    vbo.release()
+
+
+def _exact_sprite(ctx, image, sx, sy, dw, dh, ax, ay, prog):
+    tex = _sprite_texture(ctx, image)
+    if tex is None:
+        return
+    x0, y0 = sx - ax, sy - ay
+    x1, y1 = x0 + dw, y0 + dh
+    a = _px_ndc(x0, y0)
+    b = _px_ndc(x1, y0)
+    c = _px_ndc(x1, y1)
+    d = _px_ndc(x0, y1)
+    rows = ((a[0], a[1], 0.0, 0.0), (b[0], b[1], 1.0, 0.0),
+            (c[0], c[1], 1.0, 1.0), (a[0], a[1], 0.0, 0.0),
+            (c[0], c[1], 1.0, 1.0), (d[0], d[1], 0.0, 1.0))
+    vbo = ctx.buffer(np.asarray(rows, "f4").tobytes())
+    tex.use(0)
+    prog["tex"] = 0
+    vao = ctx.vertex_array(prog, [(vbo, "2f 2f", "in_pos", "in_uv")])
+    vao.render(mode=ctx.TRIANGLES)
+    vao.release()
+    vbo.release()
+
+
+def render_exact(g, ground, scene):
+    """Rasterize the exact CPU scene (polygons + sprites) with OpenGL."""
+    global _EXACT_FBO
+    ctx = _ctx()
+    if _EXACT_FBO is None:
+        _EXACT_FBO = ctx.simple_framebuffer(_EXACT_SIZE, components=3)
+    _EXACT_FBO.use()
+    ctx.viewport = (0, 0, _EXACT_SIZE[0], _EXACT_SIZE[1])
+    ctx.clear(0.0, 0.0, 0.0, 1.0)
+    face_prog, sprite_prog = _exact_programs(ctx)
+    ctx.disable(ctx.DEPTH_TEST)
+    ctx.disable(ctx.CULL_FACE)
+    ctx.disable(ctx.BLEND)
+    _exact_ground(ctx, ground, sprite_prog)
+    scene.ground_ops.sort(key=lambda op: (op[0], -op[1]))
+    _exact_faces(ctx, scene.ground_ops, face_prog)
+    scene.ops.sort(key=lambda op: op[0], reverse=True)
+    ctx.enable(ctx.BLEND)
+    ctx.blend_func = ctx.SRC_ALPHA, ctx.ONE_MINUS_SRC_ALPHA
+    run = []
+    for op in scene.ops:
+        if op[1] == "face":
+            run.append(op)
+        else:
+            if run:
+                _exact_faces(ctx, run, face_prog)
+                run = []
+            try:
+                _exact_sprite(ctx, op[2], op[3], op[4], op[5], op[6],
+                              op[7], op[8], sprite_prog)
+            except Exception:
+                pass
+    if run:
+        _exact_faces(ctx, run, face_prog)
+    ctx.disable(ctx.BLEND)
+    data = _EXACT_FBO.read(components=3, alignment=1)
+    surf = pygame.image.frombuffer(data, _EXACT_SIZE, "RGB")
+    surf = pygame.transform.flip(surf, False, True)
+    try:
+        surf = surf.convert()
+    except Exception:
+        pass
+    return surf

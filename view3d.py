@@ -1539,10 +1539,32 @@ def draw(g) -> None:
     # against the real display/compositor on all setups.  Keep the working
     # software renderer as the default and make GPU explicitly opt-in.
     _gpu_requested = os.environ.get("KINGPIN_GPU3D", "1") != "0"
+
+    # Build exactly the same scene the software renderer uses.  The GPU path
+    # is now a rasterizer for this scene, not a second world renderer.
+    fwd, right, up = _cam(g)
+    ex, ey = _eye_xy(g)
+    scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
+    for img, wx, wy, wh, ax, ay, label in _actors:
+        scene.add_shadow(wx, wy, max(7.0, wh * 0.22))
+        scene.add_sprite(img, wx, wy, wh, ax=ax, ay=ay)
+    # Riders sit on the horse, not in its hooves.
+    try:
+        for _n in _candidate_people(g):
+            _h = getattr(_n, "trader_horse", None)
+            if _h is None or not getattr(_n, "alive", True):
+                continue
+            _card = _npc_sprite(_n, back=False)
+            scene.add_float_sprite(_card, float(_n.x), float(_n.y), 43.0,
+                                   74.0, ax=50.0, ay=138.0)
+    except Exception:
+        pass
+
+    ground = _ground_frame(g)
     if _gpu_requested and not globals().get("_GPU_DISABLED", False):
         try:
             import gpu3d as _gpu3d
-            frame = _gpu3d.render(g, _actors)
+            frame = _gpu3d.render_exact(g, ground, scene)
             _gpu = True
         except Exception as _ge:
             globals()["_GPU_DISABLED"] = True
@@ -1552,26 +1574,11 @@ def draw(g) -> None:
             except Exception:
                 pass
     if not _gpu:
-        frame = _ground_frame(g)
-        fwd, right, up = _cam(g)
-        ex, ey = _eye_xy(g)
-        scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
-        for img, wx, wy, wh, ax, ay, label in _actors:
-            scene.add_shadow(wx, wy, max(7.0, wh * 0.22))
-            scene.add_sprite(img, wx, wy, wh, ax=ax, ay=ay)
-        # Riders sit on the horse, not in its hooves.
-        try:
-            for _n in _candidate_people(g):
-                _h = getattr(_n, "trader_horse", None)
-                if _h is None or not getattr(_n, "alive", True):
-                    continue
-                _card = _npc_sprite(_n, back=False)
-                scene.add_float_sprite(_card, float(_n.x), float(_n.y), 43.0,
-                                       74.0, ax=50.0, ay=138.0)
-        except Exception:
-            pass
+        frame = ground
         scene.draw(frame)
-    _overlay_scale = 2.0 if _gpu else 1.0
+    # Both the software scene and the exact GPU port use the 280x158 internal
+    # frame, so overlays are drawn at 1:1.
+    _overlay_scale = 1.0
     try:
         _draw_shots(g, frame, _overlay_scale)
     except Exception:
