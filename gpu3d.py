@@ -728,11 +728,10 @@ def _exact_faces(ctx, ops, prog):
         vbo.release()
 
 
-def _exact_sprite(ctx, image, sx, sy, dw, dh, ax, ay, prog):
+def _exact_sprite(ctx, image, x0, y0, dw, dh, prog):
     tex = _sprite_texture(ctx, image)
     if tex is None:
         return
-    x0, y0 = sx - ax, sy - ay
     x1, y1 = x0 + dw, y0 + dh
     a = _px_ndc(x0, y0)
     b = _px_ndc(x1, y0)
@@ -780,8 +779,9 @@ def render_exact(g, ground, scene):
                 _exact_faces(ctx, run, face_prog)
                 run = []
             try:
+                # Windows are already final screen-space rectangles.
                 _exact_sprite(ctx, op[2], op[3], op[4], op[5], op[6],
-                              op[7], op[8], sprite_prog)
+                              sprite_prog)
             except Exception:
                 pass
     if run:

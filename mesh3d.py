@@ -245,7 +245,9 @@ class Scene:
         self.add_face(pts, (34, 47, 32), ground=True, layer=1)
 
     def add_sprite(self, image, x, y, world_h=50.0, ax=None, ay=None):
-        return self.add_float_sprite(image, x, y, 0.0, world_h, ax, ay)
+        # Match the GPU/world baseline: sprites stand on the terrain, not at
+        # z=0 below the ground blocks.
+        return self.add_float_sprite(image, x, y, 1.2, world_h, ax, ay)
 
     def add_float_sprite(self, image, x, y, z, world_h=50.0, ax=None, ay=None):
         base = self._cam((x, y, z))
@@ -268,8 +270,10 @@ class Scene:
         dh = max(1, int(image.get_height() * scale))
         if sx < -dw or sx > IW + dw or sy < -dh or sy > IH + 80:
             return
-        self.ops.append((base[2], "sprite", image, sx, sy, dw, dh,
-                         ax * scale, ay * scale))
+        # Emit the final screen-space destination, not an anchor for each
+        # backend to reinterpret.  CPU and GPU now execute the same rect.
+        self.ops.append((base[2], "sprite", image,
+                         int(sx - ax * scale), int(sy - ay * scale), dw, dh))
 
     def draw(self, screen):
         # Worked ground is a surface under everything else, even when a
@@ -288,10 +292,10 @@ class Scene:
                 if outline is not None:
                     pygame.draw.polygon(screen, outline, pts, 1)
             else:
-                _d, _k, image, sx, sy, dw, dh, ax, ay = op
+                _d, _k, image, x, y, dw, dh = op
                 try:
                     pic = pygame.transform.scale(image, (dw, dh))
-                    screen.blit(pic, (int(sx - ax), int(sy - ay)))
+                    screen.blit(pic, (x, y))
                 except Exception:
                     pass
 
