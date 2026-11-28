@@ -1528,7 +1528,11 @@ def draw(g) -> None:
     yaw = float(getattr(g, "v3d_yaw", 0.0))
     _actors = _collect(g, yaw)
     _gpu = False
-    _gpu_requested = os.environ.get("KINGPIN_GPU3D", "1") != "0"
+    # The GPU path is still experimental.  Keep the known-good software
+    # renderer as the default so a driver/context failure can never leave the
+    # player on a black screen.  Enable the GPU path explicitly for testing
+    # with KINGPIN_GPU3D=1.
+    _gpu_requested = os.environ.get("KINGPIN_GPU3D", "0") == "1"
     if _gpu_requested and not globals().get("_GPU_DISABLED", False):
         try:
             import gpu3d as _gpu3d
