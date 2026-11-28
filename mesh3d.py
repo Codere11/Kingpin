@@ -1178,10 +1178,17 @@ def add_built_props(scene, g):
     try:
         import wildcrop as _wild
         import crop as _crop
-        vis = _wild.visible(g.world, getattr(g, "visible_villages", ()),
-                            scene.ex - 800, scene.ey - 800, 1600, 1600, pad=80)
+        _wk = (int(scene.ex // 160), int(scene.ey // 160),
+               int(float(getattr(g, "now", 0.0)) * 2.0))
+        _wc = getattr(g, "_v3_wild_query", None)
+        if _wc is not None and _wc[0] == _wk:
+            vis = _wc[1]
+        else:
+            vis = _wild.visible(g.world, getattr(g, "visible_villages", ()),
+                                scene.ex - 280, scene.ey - 280, 560, 560, pad=24)
+            g._v3_wild_query = (_wk, vis)
         for x, y, kind, stage in vis:
-            if math.hypot(x - scene.ex, y - scene.ey) > 900.0 or _behind(scene, x, y, 24):
+            if math.hypot(x - scene.ex, y - scene.ey) > 320.0 or _behind(scene, x, y, 24):
                 continue
             age = (stage + 0.4) * _crop.GROW_SECONDS / 4.0
             img = _crop_sprite(g, kind, age, None, False)
@@ -1190,9 +1197,17 @@ def add_built_props(scene, g):
         pass
     # ore seams
     try:
-        for chunk in (g.ore_field.visible(scene.ex - 900, scene.ey - 900, 1800, 1800)
-                      if getattr(g, "ore_field", None) is not None else ()):
-            if math.hypot(chunk.x - scene.ex, chunk.y - scene.ey) > 900.0 or _behind(scene, chunk.x, chunk.y, 30):
+        _ok = (int(scene.ex // 160), int(scene.ey // 160),
+               int(float(getattr(g, "now", 0.0)) * 2.0))
+        _oc = getattr(g, "_v3_ore_query", None)
+        if _oc is not None and _oc[0] == _ok:
+            _ore = _oc[1]
+        else:
+            _ore = (g.ore_field.visible(scene.ex - 700, scene.ey - 700, 1400, 1400)
+                    if getattr(g, "ore_field", None) is not None else ())
+            g._v3_ore_query = (_ok, _ore)
+        for chunk in _ore:
+            if math.hypot(chunk.x - scene.ex, chunk.y - scene.ey) > 760.0 or _behind(scene, chunk.x, chunk.y, 30):
                 continue
             key = ("oreviz", chunk.variant, round(float(chunk.x), 1),
                    round(float(chunk.y), 1))

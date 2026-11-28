@@ -24,6 +24,8 @@ _SPRITE_PROG = None
 _SPRITE_VBO = None
 _ATLAS = None
 _CHUNKS = {}
+_PENDING = []
+_PENDING_RAW = None
 _SKY_PROG = None
 _ATLAS_N = 4
 _ATLAS_TILE = 32
@@ -245,22 +247,38 @@ def _face_data(faces):
             len(verts))
 
 
-def _upload_chunks(ctx, raw, version):
-    """Upload faces grouped by 256-unit world chunks, retaining clean chunks."""
-    groups = {}
-    for pts, color in raw.faces:
-        if not pts:
-            continue
-        cx = int(float(pts[0][0]) // 256.0)
-        cy = int(float(pts[0][1]) // 256.0)
-        groups.setdefault((cx, cy), []).append((pts, color))
-    for (cx, cy), faces in groups.items():
-        key = (cx, cy, int(version))
+def _upload_chunks(ctx, raw, version, ex, ey):
+    """Queue all chunks, but upload only a small nearest batch per frame."""
+    global _PENDING, _PENDING_RAW
+    rkey = getattr(raw, "_key", (version,))
+    if rkey != _PENDING_RAW:
+        groups = {}
+        for pts, color in raw.faces:
+            if not pts:
+                continue
+            cx = int(float(pts[0][0]) // 256.0)
+            cy = int(float(pts[0][1]) // 256.0)
+            groups.setdefault((cx, cy), []).append((pts, color))
+        pending = []
+        for (cx, cy), faces in groups.items():
+            key = (cx, cy, int(version))
+            if key in _CHUNKS:
+                continue
+            wx, wy = cx * 256.0 + 128.0, cy * 256.0 + 128.0
+            d = (wx - ex) ** 2 + (wy - ey) ** 2
+            pending.append((d, key, faces))
+        pending.sort(key=lambda z: z[0])
+        _PENDING = pending
+        _PENDING_RAW = rkey
+    budget = 6
+    while _PENDING and budget > 0:
+        _d, key, faces = _PENDING.pop(0)
         if key in _CHUNKS:
             continue
         data, n = _face_data(faces)
         if data is not None:
-            _CHUNKS[key] = (ctx.buffer(data), n, cx, cy)
+            _CHUNKS[key] = (ctx.buffer(data), n, key[0], key[1])
+        budget -= 1
     if len(_CHUNKS) > 2048:
         for key, item in list(_CHUNKS.items())[:1024]:
             item[0].release()
@@ -407,7 +425,7 @@ def render(g, sprites=()):
     _draw_sky(ctx, bool(getattr(g, "night", False)))
     ctx.enable(ctx.DEPTH_TEST)
     ctx.disable(ctx.CULL_FACE)
-    _upload_chunks(ctx, raw, raw._key[2])
+    _upload_chunks(ctx, raw, raw._key[2], ex, ey)
     prog = world["prog"]
     prog["mvp"].write(mvp.T.tobytes())
     prog["eye"].write(np.asarray((ex, ey, ez), "f4").tobytes())
