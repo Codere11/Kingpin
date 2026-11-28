@@ -1535,6 +1535,9 @@ def draw(g) -> None:
     # GPU is opt-in only.  The standalone-context path is not safe beside the
     # SDL window and can present a black physical window while the offscreen
     # readback looks valid.  Do not use it as the default.
+    # Safety first: the standalone GPU context has not been validated
+    # against the real display/compositor on all setups.  Keep the working
+    # software renderer as the default and make GPU explicitly opt-in.
     _gpu_requested = os.environ.get("KINGPIN_GPU3D", "0") == "1"
     if _gpu_requested and not globals().get("_GPU_DISABLED", False):
         try:
