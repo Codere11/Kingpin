@@ -95,7 +95,10 @@ def _raw(g, fwd, right, up, ex, ey, now):
     global _RAW, _RAW_KEY
     # Static world geometry only needs rebuilding when the local region or a
     # ticked world state changes.  Actor billboards are supplied separately.
-    key = (int(ex // 192), int(ey // 192),
+    # Yaw affects which trees/houses/props survive build-time culling.
+    # Ground itself is no longer yaw-culled, but the rest of the scene is.
+    yaw_bucket = int(math.atan2(fwd[1], fwd[0]) / (math.pi / 6.0))
+    key = (int(ex // 192), int(ey // 192), yaw_bucket,
            int(getattr(g, "_BUILD_VER", [0])[0])
            if isinstance(getattr(g, "_BUILD_VER", None), list) else 0)
     if _RAW is not None and key == _RAW_KEY:
@@ -308,6 +311,36 @@ def _upload_chunks(ctx, raw, version, ex, ey):
             _CHUNKS.pop(key, None)
 
 
+
+
+def _draw_ground_backstop(ctx, prog, ex, ey):
+    """Always-present ground beneath the chunked terrain.
+
+    If a chunk is being rebuilt, uploaded, or culled for one frame, this
+    prevents the whole floor from becoming sky.  Real terrain draws on top.
+    """
+    s = 7000.0
+    z = 0.50
+    verts = ((ex - s, ey - s, z), (ex + s, ey - s, z),
+             (ex + s, ey + s, z), (ex - s, ey + s, z))
+    col = (74, 118, 60)
+    tx, ty = 0.0, 0.0
+    uv = ((tx, ty), (tx + 1.0 / _ATLAS_N, ty),
+          (tx + 1.0 / _ATLAS_N, ty + 1.0 / _ATLAS_N),
+          (tx, ty + 1.0 / _ATLAS_N))
+    order = (0, 1, 2, 0, 2, 3)
+    rows = []
+    for i in order:
+        rows.extend(verts[i])
+        rows.extend(col)
+        rows.extend(uv[i])
+    vbo = ctx.buffer(np.asarray(rows, "f4").tobytes())
+    vao = ctx.vertex_array(prog, [(vbo, "3f 3f 2f",
+                                   "in_pos", "in_col", "in_uv")])
+    vao.render(mode=ctx.TRIANGLES)
+    vao.release()
+    vbo.release()
+
 def _draw_sky(ctx, night):
     """A full-screen vertical sky gradient behind the world."""
     global _SKY_PROG
@@ -463,6 +496,7 @@ def render(g, sprites=()):
     if atlas:
         atlas.use(0)
         prog["atlas"] = 0
+    _draw_ground_backstop(ctx, prog, ex, ey)
     eye = np.asarray((ex, ey), np.float32)
     f2 = np.asarray((fwd[0], fwd[1]), np.float32)
     for _key, (vbo, n, ccx, ccy) in list(_CHUNKS.items()):
@@ -491,6 +525,8 @@ def render(g, sprites=()):
     for item in _all_sprites:
         if len(item) == 7 and isinstance(item[6], str):
             # _collect gives (image, x, y, wh, ax, ay, label)
+            item = (item[0], item[1], item[2], 0.9, item[3], item[4], item[5])
+        elif len(item) == 6:
             item = (item[0], item[1], item[2], 0.9, item[3], item[4], item[5])
         img = item[0]
         if img is None:

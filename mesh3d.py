@@ -730,13 +730,9 @@ def _add_natural_layer(scene, g, size, min_dist, max_dist):
             d = math.hypot(wx - scene.ex, wy - scene.ey)
             if d < min_dist or d > max_dist:
                 continue
-            _dx, _dy = wx - scene.ex, wy - scene.ey
-            cz = scene.fwd[0] * _dx + scene.fwd[1] * _dy
-            if cz < -half * 2.0:
-                continue
-            side = scene.right[0] * _dx + scene.right[1] * _dy
-            if abs(side) > max(half * 1.6, cz * 2.3):
-                continue
+            # The raw world cache is shared across camera yaw.  Culling
+            # ground by the build-time forward vector made the floor vanish
+            # as soon as the player turned around.
             top = _tile_colour(g, int(wx // 32), int(wy // 32))
             x0, x1 = wx - half, wx + half
             y0, y1 = wy - half, wy + half
@@ -765,13 +761,6 @@ def add_ground_blocks(scene, g, radius=320.0):
         for tx in range(tx0, tx1 + 1):
             wx, wy = tx * size + 32.0, ty * size + 32.0
             if math.hypot(wx - scene.ex, wy - scene.ey) > radius:
-                continue
-            _dx, _dy = wx - scene.ex, wy - scene.ey
-            _cz = scene.fwd[0] * _dx + scene.fwd[1] * _dy
-            if _cz < -64.0:
-                continue
-            _side = scene.right[0] * _dx + scene.right[1] * _dy
-            if abs(_side) > max(100.0, _cz * 1.85):
                 continue
             top = _tile_colour(g, tx * 2, ty * 2)
             edge = tuple(int(v * 0.58) for v in top)
