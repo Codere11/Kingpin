@@ -1146,6 +1146,29 @@ def _field_click_from_crosshair(g) -> bool:
     return True
 
 
+def _aim_corpse(g):
+    """The body under the crosshair, if any."""
+    try:
+        import corpse as _corpse
+        fwd, right, up = _cam(g)
+        ex, ey = _eye_xy(g, update=False)
+        best = None
+        best_off = 80.0
+        for c in list(getattr(_corpse, "CORPSES", ()) or ()):
+            p = _project(fwd, right, up, ex, ey, float(c.x), float(c.y), 10.0)
+            if p is None:
+                continue
+            sx, sy, _cz = p
+            if abs(sx - IW * 0.5) > best_off or abs(sy - IH * 0.5) > best_off:
+                continue
+            off = math.hypot(sx - IW * 0.5, sy - IH * 0.5)
+            if off < best_off:
+                best, best_off = c, off
+        return best
+    except Exception:
+        return None
+
+
 def _farm_click3d(g, held: str) -> bool:
     """Tilling, watering, planting and harvesting under the 3D crosshair."""
     tile = _aim_tile(g)
@@ -1346,6 +1369,18 @@ def interact(g) -> bool:
     held = stack.defn.id if stack is not None else ""
     if getattr(g, "placing", None) is not None:
         return _place_from_crosshair(g)
+    _body = _aim_corpse(g)
+    if _body is not None:
+        try:
+            from ui import ChestPanel
+            g.body_panel = ChestPanel(g.inventory, _body.pack,
+                                      top_label=getattr(_body, "name", "BODY"))
+            g.body_open = True
+            pygame.mouse.set_visible(True)
+            _release_mouse(g)
+            return True
+        except Exception:
+            pass
     if held not in ("bow", "musket", "rifle", "double_shot", "shotgun", "axe"):
         if _farm_click3d(g, held):
             return True

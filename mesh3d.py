@@ -1113,17 +1113,38 @@ def add_built_props(scene, g):
             faces += _box(x, y, 11, 23, 15, 2, (188, 168, 96))
             _cache(g)[key] = faces
         _add_faces(scene, faces)
-    # bodies: a small dark card in the same painter as the world
+    # bodies: a low-poly body lying on the ground, not a vertical card
     try:
         import corpse as _corpse
+        now = float(getattr(g, "now", 0.0))
         for c in list(getattr(_corpse, "CORPSES", ()) or ()):
-            if c.is_gone(float(getattr(g, "now", 0.0))):
+            if c.is_gone(now):
                 continue
             if math.hypot(c.x - scene.ex, c.y - scene.ey) > 900.0 or _behind(scene, c.x, c.y, 24):
                 continue
-            surf = pygame.Surface((48, 64), pygame.SRCALPHA)
-            c.draw(surf, c.x - 24, c.y - 44, float(getattr(g, "now", 0.0)))
-            scene.add_sprite(surf, c.x, c.y, 34.0, ax=24.0, ay=44.0)
+            p = c.pale(now)
+            def grey(col):
+                return tuple(int(v + (152 - v) * p) for v in col[:3])
+            body = grey(getattr(c, "clothing", (142, 100, 66)))
+            skin = grey((216, 172, 132))
+            fx, fy = getattr(c, "facing", (0.0, 1.0))
+            ang = math.atan2(fy, fx) - math.pi / 2.0
+            # torso, head, arms and legs laid out along the facing axis
+            faces = _box(c.x, c.y, 1.5, 13, 25, 7, body, ang)
+            hx, hy = c.x + fx * 13.0, c.y + fy * 13.0
+            faces += _box(hx, hy, 2.0, 8, 8, 7, skin, ang)
+            for side in (-1.0, 1.0):
+                ax = c.x - fy * side * 8.0
+                ay = c.y + fx * side * 8.0
+                faces += _box(ax - fx * 3.0, ay - fy * 3.0, 1.0,
+                              4, 14, 4, body, ang)
+                lx = c.x - fx * 14.0 - fy * side * 5.0
+                ly = c.y - fy * 14.0 + fx * side * 5.0
+                faces += _box(lx, ly, 1.0, 4, 14, 4, body, ang)
+            # dead face: dark eye sockets facing up
+            faces += _box(hx + fx * 2.0, hy + fy * 2.0, 8.0,
+                          5, 2, 1, (42, 32, 28), ang)
+            _add_faces(scene, faces)
     except Exception:
         pass
     # wild crops
