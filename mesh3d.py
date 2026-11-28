@@ -358,11 +358,42 @@ def _tree_faces(t):
                                h * 0.62, 4, 4, 5, (128, 74, 38))
         return faces
     if species in ("conifer",):
-        faces = _cylinder(x, y, 0.0, trunk_r, h * 0.72, 6, (92, 66, 42))
-        for k, (rr, zz, hh) in enumerate(((r * 0.86, 0.20, 0.50),
-                                          (r * 0.68, 0.42, 0.43),
-                                          (r * 0.48, 0.62, 0.34))):
-            faces += _cone(x, y, h * zz, rr, h * hh, 7, (34, 86, 48))
+        snowy = bool(getattr(t, "snowy", False))
+        leaf = (34, 86, 48) if not snowy else (48, 92, 58)
+        snow = (234, 241, 249)
+        faces = _cylinder(x, y, 0.0, trunk_r, h * 0.78, 6, (92, 66, 42))
+        # Real boughs, not floating cone skirts.  Each tier has visible
+        # branches from the trunk to a leaf cluster, and snow sits on the
+        # upper side of the cluster instead of replacing the whole tree with
+        # a white cone.
+        tiers = 5
+        for k in range(tiers):
+            f = k / float(max(1, tiers - 1))
+            z = h * (0.20 + 0.60 * f)
+            rr = r * (1.0 - 0.58 * f)
+            drop = h * (0.075 - 0.025 * f)
+            for j in range(6):
+                a = j * (2.0 * math.pi / 6.0) + k * 0.31
+                ux, uy = math.cos(a), math.sin(a)
+                bx, by = x + ux * trunk_r, y + uy * trunk_r
+                tx, ty = x + ux * rr, y + uy * rr
+                # A tapered bough: two flat faces give it thickness from the
+                # low-poly camera without a full cylinder per twig.
+                faces.append((((bx - uy * 1.2, by + ux * 1.2, z + 1.5),
+                               (tx, ty, z - drop),
+                               (tx, ty, z + 2.0),
+                               (bx + uy * 1.2, by - ux * 1.2, z + 1.5)),
+                              (38, 72, 42)))
+                faces += _octa(tx, ty, z - drop * 0.2,
+                               max(3.0, r * 0.18), max(3.0, r * 0.16),
+                               max(4.0, r * 0.20), leaf)
+                if snowy:
+                    faces += _octa(tx, ty, z + 1.2,
+                                   max(2.2, r * 0.13), max(2.0, r * 0.11),
+                                   max(1.6, r * 0.055), snow)
+        # A solid apex connects the top tier to the leader.
+        faces += _cone(x, y, h * 0.68, r * 0.34, h * 0.30, 7,
+                       leaf if not snowy else (198, 220, 220))
         return faces
     # broadleaf / blackwood / ironwood
     if species == "blackwood":
