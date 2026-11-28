@@ -55,6 +55,11 @@ def apply(g, data, ctx: "_context.Context") -> None:
         g.market.update(market)
     else:
         g.market = dict(market)
+    try:
+        import market as _market
+        _market.migrate(g)
+    except Exception:
+        pass
 
     codec.inventory_restore(getattr(g, "ship_hold", None), data.get("ship_hold"))
 

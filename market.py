@@ -22,49 +22,64 @@ import quality
 # at a time; the coin a player is actually paid is always rounded to a whole
 # coin (never a decimal) at the payout, and the panel shows the whole-coin
 # price for ten units.
-GOODS = {
-    "cigar": (0.1, 0.03, 0.3),
-    "dried_mushroom": (0.1, 0.03, 0.3),
-    "beer": (0.1, 0.03, 0.3),
-    "chili_beer": (0.4, 0.12, 0.9),
-    "chili_mezcal": (0.5, 0.15, 1.1),
-    "steelka": (0.1, 0.03, 0.3),
-    "crushed_pipeleaf": (0.1, 0.03, 0.3),
-    "banana_liqueur": (0.1, 0.03, 0.3),
-    "cocoa": (0.1, 0.03, 0.3),
-    "chocolate": (0.1, 0.03, 0.3),
-    "mead": (0.1, 0.03, 0.3),
-    "highflower": (0.1, 0.03, 0.3),
-    "highflower_joint": (0.1, 0.03, 0.3),
-    "raw_honey": (0.1, 0.03, 0.3),
-    "honeycomb": (0.1, 0.03, 0.3),
-    "rose": (0.1, 0.03, 0.3),
-    "tulip": (0.1, 0.03, 0.3),
-    "violet": (0.1, 0.03, 0.3),
-    "daisy": (0.1, 0.03, 0.3),
-    "poppy": (0.1, 0.03, 0.3),
-    "steel_ale": (0.1, 0.03, 0.3),
-    "steelworm": (0.1, 0.03, 0.3),
-    "bananale": (0.1, 0.03, 0.3),
-    "braggot": (0.1, 0.03, 0.3),
-    "chocolate_stout": (0.1, 0.03, 0.3),
-    "banana_bread": (0.1, 0.03, 0.3),
-    "honey_toast": (0.1, 0.03, 0.3),
-    "chili_chocolate": (0.1, 0.03, 0.3),
-    "honey_cigar": (0.1, 0.03, 0.3),
-    "highflower_tea": (0.1, 0.03, 0.3),
-    "berry_tart": (0.1, 0.03, 0.3),
-    "meat_pie": (0.1, 0.03, 0.3),
-    "melomel": (0.1, 0.03, 0.3),
-    "cactus_mead": (0.1, 0.03, 0.3),
-    "liqueur": (0.1, 0.03, 0.3),
-    "mezcal": (0.1, 0.03, 0.3),
-    "hide": (0.3, 0.15, 0.5),
-    "iron_bar": (1.0, 0.6, 1.5),
-    "textile": (0.8, 0.45, 1.2),
-    "chili": (0.1, 0.03, 0.3),
-    "sauce": (1.0, 0.6, 1.5),
+# THE VALUE OF WORK.  These are anchors in coin per unit, and the first
+# rule is the one the old table broke: a good that takes a longer chain,
+# rarer inputs, or a research unlock must be worth more than a handful of
+# basic crops.  The old flat 0.1 anchors made almost every product pay one
+# coin per ten, whether it was a dried mushroom or a smelted iron bar.
+#
+# TIERS
+#   0.3-0.7   raw gathered goods and plain field crops
+#   0.8-1.6   first processing: brewing, drying, simple cooking
+#   1.8-3.5   multi-step brewing, baking, chocolate, honey goods
+#   4.0-8.0   researched industry: textiles, hide, spice sauce, iron
+_ANCHORS = {
+    "cigar": 1.0,
+    "dried_mushroom": 0.7,
+    "beer": 0.9,
+    "chili_beer": 2.8,
+    "liqueur": 3.0,
+    "mezcal": 3.0,
+    "chili_mezcal": 4.5,
+    "steelka": 0.9,
+    "crushed_pipeleaf": 1.0,
+    "banana_liqueur": 3.2,
+    "cocoa": 1.1,
+    "chocolate": 2.4,
+    "mead": 1.8,
+    "highflower": 0.6,
+    "highflower_joint": 1.2,
+    "raw_honey": 1.1,
+    "honeycomb": 1.2,
+    "rose": 0.4,
+    "tulip": 0.4,
+    "violet": 0.4,
+    "daisy": 0.4,
+    "poppy": 0.4,
+    "steel_ale": 1.4,
+    "steelworm": 1.7,
+    "bananale": 2.0,
+    "braggot": 2.2,
+    "chocolate_stout": 2.5,
+    "banana_bread": 1.5,
+    "honey_toast": 1.5,
+    "chili_chocolate": 2.8,
+    "honey_cigar": 2.2,
+    "highflower_tea": 1.7,
+    "berry_tart": 1.9,
+    "meat_pie": 2.6,
+    "melomel": 2.8,
+    "cactus_mead": 2.5,
+    "hide": 2.8,
+    "iron_bar": 8.0,
+    "textile": 5.0,
+    "chili": 1.1,
+    "sauce": 6.0,
 }
+# Floor and cap move with the anchor, so a researched good cannot be crashed
+# below the value of ordinary field work by a few bulk sales.
+GOODS = {good: (base, max(0.08, base * 0.45), base * 1.85)
+         for good, base in _ANCHORS.items()}
 
 MID_GRADE = 4          # B, the middle of F..SSS (0..8)
 # HARD-COUNTRY GOODS: the ship pays a premium for the second ring's wares.
@@ -137,7 +152,27 @@ def init(g) -> None:
         "sold_today": {good: 0 for good in GOODS},
         "day": int(getattr(g, "now", 0.0) / economy.DAY_LENGTH),
         "history": {good: [spec(good)[0]] for good in GOODS},
+        "price_version": 2,
     }
+
+
+def migrate(g) -> None:
+    """Bring old saves onto the work-based price table.
+
+    The old table anchored almost every finished good at 0.1/unit and was
+    persisted in the save.  Without this a player's existing market would
+    keep paying one coin per ten forever, no matter what the source table
+    says.
+    """
+    m = getattr(g, "market", None)
+    if not isinstance(m, dict) or int(m.get("price_version", 0) or 0) >= 2:
+        return
+    m.setdefault("base", {})
+    m.setdefault("history", {})
+    for good, (anchor, _floor, _cap) in GOODS.items():
+        m["base"][good] = anchor
+        m["history"][good] = [anchor]
+    m["price_version"] = 2
 
 
 def record_sale(g, good: str, count: int) -> None:
