@@ -1525,11 +1525,14 @@ def draw(g) -> None:
     screen = g.screen
     w, h = screen.get_size()
     _sync_eye(g)
+    _t0 = time.perf_counter()
     frame = _ground_frame(g)
+    _t1 = time.perf_counter()
     fwd, right, up = _cam(g)
     ex, ey = _eye_xy(g)
     yaw = float(getattr(g, "v3d_yaw", 0.0))
     scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
+    _t2 = time.perf_counter()
     for img, wx, wy, wh, ax, ay, label in _collect(g, yaw):
         scene.add_shadow(wx, wy, max(7.0, wh * 0.22))
         scene.add_sprite(img, wx, wy, wh, ax=ax, ay=ay)
@@ -1545,6 +1548,7 @@ def draw(g) -> None:
     except Exception:
         pass
     scene.draw(frame)
+    _t3 = time.perf_counter()
     try:
         _draw_shots(g, frame)
     except Exception:
@@ -1563,6 +1567,7 @@ def draw(g) -> None:
         pass
 
     pygame.transform.scale(frame, (w, h), screen)
+    _t4 = time.perf_counter()
     if os.environ.get("KINGPIN_FPS_LOG"):
         try:
             import plog
@@ -1574,8 +1579,11 @@ def draw(g) -> None:
             else:
                 elapsed = now - t0
                 if elapsed >= 1.0:
-                    plog.log("V3FPS", "%s %.1f fps  (%d frames / %.2fs)"
-                             % ("GPU" if _gpu else "CPU", n / elapsed, n, elapsed))
+                    plog.log("V3FPS", "%s %.1f fps  (%d frames / %.2fs)  "
+                             "ground %.1f build %.1f draw %.1f present %.1f ms"
+                             % ("GPU" if _gpu else "CPU", n / elapsed, n, elapsed,
+                                (_t1-_t0)*1000.0, (_t2-_t1)*1000.0,
+                                (_t3-_t2)*1000.0, (_t4-_t3)*1000.0))
                     g._v3_fps_t0, g._v3_fps_n = now, 0
                 else:
                     g._v3_fps_n = n

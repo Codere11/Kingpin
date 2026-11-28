@@ -24,6 +24,30 @@ NEAR = 18.0
 DRAW_DIST = 5200.0
 EYE_Z = 56.0
 
+_SCALED_SPRITES = {}
+
+
+def _scaled_sprite(image, dw, dh):
+    """Cache nearest-neighbour sprite scaling.
+
+    The 3D view scales hundreds of tiny scatter sprites every frame.  Pygame's
+    transform.scale was being called for the same image/size repeatedly, which
+    was pure waste; cache the result by image identity and target size.
+    """
+    key = (id(image), int(dw), int(dh))
+    got = _SCALED_SPRITES.get(key)
+    if got is not None:
+        return got
+    try:
+        got = pygame.transform.scale(image, (int(dw), int(dh)))
+    except Exception:
+        return image
+    if len(_SCALED_SPRITES) > 1024:
+        _SCALED_SPRITES.clear()
+    _SCALED_SPRITES[key] = got
+    return got
+
+
 _LIGHT = (-0.38, -0.42, 0.82)
 _LLEN = math.sqrt(sum(v * v for v in _LIGHT))
 _LIGHT = tuple(v / _LLEN for v in _LIGHT)
@@ -291,7 +315,7 @@ class Scene:
             else:
                 _d, _k, image, sx, sy, dw, dh, ax, ay = op
                 try:
-                    pic = pygame.transform.scale(image, (dw, dh))
+                    pic = _scaled_sprite(image, dw, dh)
                     screen.blit(pic, (int(sx - ax), int(sy - ay)))
                 except Exception:
                     pass
