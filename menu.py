@@ -360,6 +360,11 @@ def run(screen, clock, fullscreen=False, set_fullscreen=None):
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 return None
+            try:
+                import glpresent
+                glpresent.scale_event(event)
+            except Exception:
+                pass
             act = menu.handle(event, *cur.get_size())
             if act is None:
                 continue

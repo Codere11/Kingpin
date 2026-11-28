@@ -14,11 +14,44 @@ _VBO = None
 _SCREEN = None
 _ORIG_FLIP = None
 _FAILED = False
+_DRAWABLE = None
+_ORIG_GET_POS = None
 
 
 def bind(screen):
     global _SCREEN
     _SCREEN = screen
+
+
+def drawable_size():
+    if _DRAWABLE is not None:
+        return _DRAWABLE
+    return pygame.display.get_window_size()
+
+
+def scale_event(event):
+    try:
+        if _SCREEN is None or not hasattr(event, "pos") or event.pos is None:
+            return
+        dw, dh = drawable_size()
+        sw, sh = _SCREEN.get_size()
+        if dw and dh and (dw, dh) != (sw, sh):
+            event.pos = (int(event.pos[0] * sw / dw),
+                         int(event.pos[1] * sh / dh))
+    except Exception:
+        pass
+
+
+def mouse_pos():
+    try:
+        x, y = _ORIG_GET_POS()
+        dw, dh = drawable_size()
+        sw, sh = _SCREEN.get_size()
+        if dw and dh and (dw, dh) != (sw, sh):
+            return (int(x * sw / dw), int(y * sh / dh))
+        return (x, y)
+    except Exception:
+        return _ORIG_GET_POS()
 
 
 def _init():
@@ -28,6 +61,12 @@ def _init():
     try:
         import moderngl
         _CTX = moderngl.create_context(require=330)
+        global _DRAWABLE
+        try:
+            _vp = _CTX.viewport
+            _DRAWABLE = (int(_vp[2]), int(_vp[3]))
+        except Exception:
+            _DRAWABLE = None
         _PROG = _CTX.program(
             vertex_shader="""
             #version 330
@@ -88,8 +127,11 @@ def flip():
                 ctx.fbo = ctx.screen
             except Exception:
                 pass
-        ctx.viewport = (0, 0, pygame.display.get_window_size()[0],
-                        pygame.display.get_window_size()[1])
+        if _DRAWABLE is not None:
+            ctx.viewport = (0, 0, _DRAWABLE[0], _DRAWABLE[1])
+        else:
+            ctx.viewport = (0, 0, pygame.display.get_window_size()[0],
+                            pygame.display.get_window_size()[1])
         raw = pygame.image.tostring(_SCREEN, "RGBA", True)
         tex = ctx.texture(_SCREEN.get_size(), 4, raw)
         tex.filter = (0, 0)
@@ -114,8 +156,11 @@ def flip():
 
 
 def install(screen) -> None:
-    global _ORIG_FLIP
+    global _ORIG_FLIP, _ORIG_GET_POS
     bind(screen)
     if _ORIG_FLIP is None:
         _ORIG_FLIP = pygame.display.flip
         pygame.display.flip = flip
+    if _ORIG_GET_POS is None:
+        _ORIG_GET_POS = pygame.mouse.get_pos
+        pygame.mouse.get_pos = mouse_pos

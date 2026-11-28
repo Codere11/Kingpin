@@ -472,6 +472,14 @@ def run(g):
         g._had_event = False
         for event in pygame.event.get():
             g._had_event = True
+            # The offscreen UI surface is logical-sized; SDL can report
+            # high-DPI/drawable-sized mouse positions.  Normalize event
+            # coordinates before any menu or world hit-test sees them.
+            try:
+                import glpresent
+                glpresent.scale_event(event)
+            except Exception:
+                pass
             # ---- THE KEY LOG. A one-line record of every key this build's
             # event loop actually receives, appended to
             # ~/.kingpin_saves/keys.log. It exists because I kept claiming the

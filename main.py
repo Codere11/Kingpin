@@ -222,6 +222,13 @@ def main() -> None:
             glpresent.install(target)
             g.screen = target
             _GL_MODE = True
+            try:
+                import plog
+                plog.log("WINDOW", "requested", (w, h),
+                         "window", pygame.display.get_window_size(),
+                         "surface", target.get_size())
+            except Exception:
+                pass
         except Exception:
             pygame.display.set_mode((w, h), pygame.FULLSCREEN if fullscreen else pygame.RESIZABLE)
             g.screen = pygame.display.get_surface()
