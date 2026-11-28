@@ -391,6 +391,13 @@ def resolve_swing(g, kills) -> int:
         struck.strikes = int(_hits.get(_tkey, struck.strikes)) + 1
         _hits[_tkey] = struck.strikes
         struck.hit_until = float(getattr(g, "now", 0.0)) + 0.5
+        # GPU meshes are static chunks.  A tree hit/fell changes that mesh;
+        # without invalidation the old tree keeps standing in the GPU view.
+        try:
+            import gpu3d as _gpu3d
+            _gpu3d.invalidate(g)
+        except Exception:
+            pass
         sound.play("hit_tree")
         g.combat.spawn_impact(struck.x, struck.y, (120, 90, 50))
         _need = int(getattr(struck, "strikes_needed", _m.AXE_STRIKES))
@@ -406,6 +413,11 @@ def resolve_swing(g, kills) -> int:
         if struck.strikes >= _need:
             _hits.pop(_tkey, None)
             g.trees.fell(struck, g.now)
+            try:
+                import gpu3d as _gpu3d
+                _gpu3d.invalidate(g)
+            except Exception:
+                pass
             amount = random.randint(10, 30)
             _species = getattr(struck, "species", "")
             if _species in ("palm", "banana_palm", "cocoa_palm"):
