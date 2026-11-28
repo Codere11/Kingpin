@@ -23,6 +23,8 @@ _TEXTURES = {}
 _SPRITE_PROG = None
 _SPRITE_VBO = None
 _ATLAS = None
+_CHUNKS = {}
+_SKY_PROG = None
 _ATLAS_N = 4
 _ATLAS_TILE = 32
 
@@ -191,13 +193,11 @@ def _ensure_world(ctx):
     return _WORLD
 
 
-def _upload_faces(ctx, world, raw):
+def _face_data(faces):
     verts, cols, uvs = [], [], []
-    for pts, color in raw.faces:
+    for pts, color in faces:
         if len(pts) < 3:
             continue
-        # Bake the same soft directional light into the static mesh once,
-        # rather than paying for it per frame.
         ax, ay, az = (float(pts[1][0]) - float(pts[0][0]),
                       float(pts[1][1]) - float(pts[0][1]),
                       float(pts[1][2]) - float(pts[0][2]))
@@ -221,16 +221,69 @@ def _upload_faces(ctx, world, raw):
                 cols.append(col)
                 uvs.append(q)
     if not verts:
-        world["n"] = 0
-        return
-    data = np.hstack((np.asarray(verts, np.float32),
-                      np.asarray(cols, np.float32),
-                      np.asarray(uvs, np.float32))).astype("f4").tobytes()
-    if world["vbo"] is None:
-        world["vbo"] = ctx.buffer(data)
-    else:
-        world["vbo"].write(data)
-    world["n"] = len(verts)
+        return None, 0
+    return (np.hstack((np.asarray(verts, np.float32),
+                       np.asarray(cols, np.float32),
+                       np.asarray(uvs, np.float32))).astype("f4").tobytes(),
+            len(verts))
+
+
+def _upload_chunks(ctx, raw, version):
+    """Upload faces grouped by 256-unit world chunks, retaining clean chunks."""
+    groups = {}
+    for pts, color in raw.faces:
+        if not pts:
+            continue
+        cx = int(float(pts[0][0]) // 256.0)
+        cy = int(float(pts[0][1]) // 256.0)
+        groups.setdefault((cx, cy), []).append((pts, color))
+    for (cx, cy), faces in groups.items():
+        key = (cx, cy, int(version))
+        if key in _CHUNKS:
+            continue
+        data, n = _face_data(faces)
+        if data is not None:
+            _CHUNKS[key] = (ctx.buffer(data), n, cx, cy)
+    if len(_CHUNKS) > 2048:
+        for key, item in list(_CHUNKS.items())[:1024]:
+            item[0].release()
+            _CHUNKS.pop(key, None)
+
+
+def _draw_sky(ctx, night):
+    """A full-screen vertical sky gradient behind the world."""
+    global _SKY_PROG
+    if _SKY_PROG is None:
+        _SKY_PROG = ctx.program(
+            vertex_shader="""
+            #version 330
+            in vec2 in_pos;
+            out vec2 v_p;
+            void main() { v_p = in_pos; gl_Position = vec4(in_pos, 0.0, 1.0); }
+            """,
+            fragment_shader="""
+            #version 330
+            in vec2 v_p;
+            uniform vec3 top;
+            uniform vec3 bottom;
+            out vec4 f_color;
+            void main() {
+                float t = clamp(v_p.y * 0.5 + 0.5, 0.0, 1.0);
+                f_color = vec4(mix(bottom, top, t), 1.0);
+            }
+            """)
+        vbo = ctx.buffer(np.asarray((-1, -1, 3, -1, -1, 3), "f4").tobytes())
+        _SKY_PROG._vbo = vbo
+    prog = _SKY_PROG
+    vbo = prog._vbo
+    prog["top"].value = (0.28, 0.43, 0.65) if night else (0.35, 0.61, 0.86)
+    prog["bottom"].value = (0.06, 0.08, 0.14) if night else (0.66, 0.78, 0.84)
+    vao = ctx.vertex_array(prog, [(vbo, "2f", "in_pos")])
+    ctx.disable(ctx.DEPTH_TEST)
+    vao.render(mode=ctx.TRIANGLES)
+    vao.release()
+    ctx.enable(ctx.DEPTH_TEST)
+
 
 
 def _sprite_texture(ctx, image):
@@ -328,25 +381,38 @@ def render(g, sprites=()):
     ex, ey = _eye_xy(g)
     raw = _raw(g, fwd, right, up, ex, ey, now)
     world = _ensure_world(ctx)
-    _upload_faces(ctx, world, raw)
     proj = _mat4_proj(math.radians(78.0), _SIZE[0] / float(_SIZE[1]))
     ez = float(mesh3d.EYE_Z)
     view = _mat4_view(ex, ey, ez, fwd, right, up)
     mvp = proj @ view
-    ctx.clear(*( (0.30, 0.38, 0.48, 1.0) if getattr(g, "night", False)
-                 else (0.63, 0.74, 0.82, 1.0) ))
+    ctx.clear(*( (0.18, 0.20, 0.28, 1.0) if getattr(g, "night", False)
+                 else (0.58, 0.72, 0.80, 1.0) ))
+    _draw_sky(ctx, bool(getattr(g, "night", False)))
     ctx.enable(ctx.DEPTH_TEST)
     ctx.disable(ctx.CULL_FACE)
-    if world["n"]:
-        world["prog"]["mvp"].write(mvp.T.tobytes())
-        world["prog"]["eye"].write(np.asarray((ex, ey, ez), "f4").tobytes())
-        atlas = _atlas_texture(ctx)
-        if atlas:
-            atlas.use(0)
-            world["prog"]["atlas"] = 0
+    _upload_chunks(ctx, raw, raw._key[2])
+    prog = world["prog"]
+    prog["mvp"].write(mvp.T.tobytes())
+    prog["eye"].write(np.asarray((ex, ey, ez), "f4").tobytes())
+    atlas = _atlas_texture(ctx)
+    if atlas:
+        atlas.use(0)
+        prog["atlas"] = 0
+    eye = np.asarray((ex, ey), np.float32)
+    f2 = np.asarray((fwd[0], fwd[1]), np.float32)
+    for _key, (vbo, n, ccx, ccy) in list(_CHUNKS.items()):
+        wx, wy = ccx * 256.0 + 128.0, ccy * 256.0 + 128.0
+        dx, dy = wx - ex, wy - ey
+        dist = math.hypot(dx, dy)
+        if dist > 3600.0:
+            continue
+        # cheap frustum: a chunk farther sideways than forward is off-screen
+        if float(dx * f2[0] + dy * f2[1]) < -220.0:
+            continue
+        if abs(dx * -f2[1] + dy * f2[0]) > 1800.0:
+            continue
         vao = ctx.vertex_array(
-            world["prog"],
-            [(world["vbo"], "3f 3f 2f", "in_pos", "in_col", "in_uv")])
+            prog, [(vbo, "3f 3f 2f", "in_pos", "in_col", "in_uv")])
         vao.render(mode=ctx.TRIANGLES)
         vao.release()
     # Billboards are drawn with depth testing against the static world.
