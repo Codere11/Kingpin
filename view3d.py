@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 import os
+import time
 
 import numpy as np
 import pygame
@@ -1611,6 +1612,26 @@ def draw(g) -> None:
                     plog.log("GPU3D-BLANK", "disabled after blank display frame")
                 except Exception:
                     pass
+        except Exception:
+            pass
+    # Optional, env-gated FPS measurement.  It measures actual presented 3D
+    # frames, not a synthetic benchmark.
+    if os.environ.get("KINGPIN_FPS_LOG"):
+        try:
+            import plog
+            now = time.perf_counter()
+            t0 = float(getattr(g, "_v3_fps_t0", 0.0))
+            n = int(getattr(g, "_v3_fps_n", 0)) + 1
+            if t0 <= 0.0:
+                g._v3_fps_t0, g._v3_fps_n = now, 1
+            else:
+                elapsed = now - t0
+                if elapsed >= 1.0:
+                    plog.log("V3FPS", "%s %.1f fps  (%d frames / %.2fs)"
+                             % ("GPU" if _gpu else "CPU", n / elapsed, n, elapsed))
+                    g._v3_fps_t0, g._v3_fps_n = now, 0
+                else:
+                    g._v3_fps_n = n
         except Exception:
             pass
     _shot = os.environ.get("KINGPIN_V3_SHOT")
