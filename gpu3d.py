@@ -525,9 +525,9 @@ def render(g, sprites=()):
     for item in _all_sprites:
         if len(item) == 7 and isinstance(item[6], str):
             # _collect gives (image, x, y, wh, ax, ay, label)
-            item = (item[0], item[1], item[2], 0.9, item[3], item[4], item[5])
+            item = (item[0], item[1], item[2], 1.2, item[3], item[4], item[5])
         elif len(item) == 6:
-            item = (item[0], item[1], item[2], 0.9, item[3], item[4], item[5])
+            item = (item[0], item[1], item[2], 1.2, item[3], item[4], item[5])
         img = item[0]
         if img is None:
             continue

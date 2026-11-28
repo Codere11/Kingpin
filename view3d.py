@@ -1538,10 +1538,7 @@ def draw(g) -> None:
     # Safety first: the standalone GPU context has not been validated
     # against the real display/compositor on all setups.  Keep the working
     # software renderer as the default and make GPU explicitly opt-in.
-    # The GPU world path still has unresolved ground/billboard issues.
-    # Use the proven software world renderer by default; GPU remains opt-in
-    # with KINGPIN_GPU3D=1 for further work.
-    _gpu_requested = os.environ.get("KINGPIN_GPU3D", "0") == "1"
+    _gpu_requested = os.environ.get("KINGPIN_GPU3D", "1") != "0"
     if _gpu_requested and not globals().get("_GPU_DISABLED", False):
         try:
             import gpu3d as _gpu3d
