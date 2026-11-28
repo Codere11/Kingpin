@@ -104,8 +104,15 @@ def _raw(g, fwd, right, up, ex, ey, now):
                           bool(getattr(g, "night", False)))
     try:
         mesh3d.build_scene(g, fwd, right, up, ex, ey, scene=raw)
-    except Exception:
-        raw.faces = []
+    except Exception as exc:
+        # Never replace a valid world with an empty/grey one.  Let draw()
+        # fall back to the software renderer if scene building fails.
+        try:
+            import plog
+            plog.log("GPU3D-SCENE", repr(exc)[:200])
+        except Exception:
+            pass
+        raise
     raw._key = key
     _RAW, _RAW_KEY = raw, key
     return raw
@@ -484,7 +491,7 @@ def render(g, sprites=()):
     for item in _all_sprites:
         if len(item) == 7 and isinstance(item[6], str):
             # _collect gives (image, x, y, wh, ax, ay, label)
-            item = (item[0], item[1], item[2], 0.0, item[3], item[4], item[5])
+            item = (item[0], item[1], item[2], 0.9, item[3], item[4], item[5])
         img = item[0]
         if img is None:
             continue

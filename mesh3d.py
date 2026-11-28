@@ -1271,7 +1271,9 @@ class RawScene:
             self.faces.append((tuple(world_pts), tuple(color[:3])))
 
     def add_sprite(self, image, x, y, world_h=50.0, ax=None, ay=None):
-        self.add_float_sprite(image, x, y, 0.0, world_h, ax, ay)
+        # The ground blocks sit at z=0.65-0.74, not z=0.  Sprites based at
+        # z=0 were below the floor and got depth-rejected or looked buried.
+        self.add_float_sprite(image, x, y, 0.9, world_h, ax, ay)
 
     def add_float_sprite(self, image, x, y, z, world_h=50.0, ax=None, ay=None):
         self.sprites.append((image, float(x), float(y), float(z), float(world_h),
