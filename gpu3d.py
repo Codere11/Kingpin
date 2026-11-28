@@ -26,6 +26,7 @@ _ATLAS = None
 _CHUNKS = {}
 _PENDING = []
 _PENDING_RAW = None
+_FORCE_FULL = False
 _SKY_PROG = None
 _ATLAS_N = 4
 _ATLAS_TILE = 32
@@ -73,9 +74,15 @@ def _mat4_proj(fov, aspect, near=0.1, far=6000.0):
 
 def invalidate(g=None):
     """Drop static GPU meshes after a world/build edit."""
-    global _RAW, _RAW_KEY
+    global _RAW, _RAW_KEY, _PENDING, _PENDING_RAW, _FORCE_FULL
     _RAW = None
     _RAW_KEY = None
+    # The pending raw key must also be cleared.  It used to survive an
+    # invalidation, so the next build saw the same key, skipped queueing all
+    # chunks, and left the world empty (usually grey).
+    _PENDING = []
+    _PENDING_RAW = None
+    _FORCE_FULL = True
     for _key, _item in list(_CHUNKS.items()):
         try:
             _item[0].release()
@@ -254,7 +261,7 @@ def _face_data(faces):
 
 def _upload_chunks(ctx, raw, version, ex, ey):
     """Queue all chunks, but upload only a small nearest batch per frame."""
-    global _PENDING, _PENDING_RAW
+    global _PENDING, _PENDING_RAW, _FORCE_FULL
     rkey = getattr(raw, "_key", (version,))
     if rkey != _PENDING_RAW:
         groups = {}
@@ -275,7 +282,11 @@ def _upload_chunks(ctx, raw, version, ex, ey):
         pending.sort(key=lambda z: z[0])
         _PENDING = pending
         _PENDING_RAW = rkey
-    budget = 6
+    # After a tree/world edit, upload the whole rebuilt set now.  Streaming
+    # only the nearest six chunks made the rest of the world vanish for a
+    # few frames -- exactly the disappearing-world bug.
+    budget = len(_PENDING) if _FORCE_FULL else 6
+    _FORCE_FULL = False
     while _PENDING and budget > 0:
         _d, key, faces = _PENDING.pop(0)
         if key in _CHUNKS:
@@ -408,7 +419,9 @@ def _make_sprite_batch(ctx, sprites, fwd, right, up, ex, ey, ez):
         p3 = np.array((x, y, z), np.float32) + r * left + u * top
         for p in (p0, p1, p2, p3):
             verts.append((float(p[0]), float(p[1]), float(p[2])))
-        uvs.extend(((0, 1), (1, 1), (1, 0), (0, 0)))
+        # p0/p1 are the bottom edge and p2/p3 the top edge.  The texture was
+        # uploaded flipped for OpenGL, so bottom must sample v=0, not v=1.
+        uvs.extend(((0, 0), (1, 0), (1, 1), (0, 1)))
         # one texture per batch is impossible; caller groups by texture
     return verts, uvs
 
