@@ -1834,6 +1834,9 @@ class ResearchPanel:
     def _button(self, sw, sh):
         return pygame.Rect(sw // 2 - 100, sh - 92, 200, 50)
 
+    def _fund_button(self, sw, sh):
+        return pygame.Rect(sw // 2 - 330, sh - 92, 210, 50)
+
     def _research(self):
         if self.selected is None:
             return
@@ -1847,8 +1850,14 @@ class ResearchPanel:
                 except Exception:
                     pass
             else:
+                _r = research.researcher(self.g)
                 try:
-                    self.g.toast("Need %d coin" % card["cost"])
+                    if _r is None:
+                        self.g.toast("No researcher assigned to a bench")
+                    else:
+                        self.g.toast("Researcher needs %d coin (has %d)"
+                                     % (int(card["cost"]),
+                                        int(getattr(_r, "coins", 0) or 0)))
                 except Exception:
                     pass
 
@@ -1885,7 +1894,28 @@ class ResearchPanel:
             for i, wr in enumerate(self._world_rects()):
                 if wr.collidepoint(wx, wy):
                     self.selected = i
+                    # Selecting the next locked research is the commit: if
+                    # the assigned researcher already holds the coin, it is
+                    # consumed immediately.
+                    try:
+                        card = self._cards()[i]
+                        if research.state(self.g, card["id"]) == "locked":
+                            if research.start(self.g, card):
+                                self.g.toast("Researching %s..." % card["name"])
+                    except Exception:
+                        pass
                     return None
+            if self._fund_button(sw, sh).collidepoint(event.pos):
+                if self.selected is not None:
+                    import research as _research
+                    card = self._cards()[self.selected]
+                    if _research.fund(self.g, card):
+                        self.g.toast("Researcher funded: %d coin" % int(card["cost"]))
+                        if _research.start(self.g, card):
+                            self.g.toast("Researching %s..." % card["name"])
+                    else:
+                        self.g.toast("Need %d coin in your pack" % int(card["cost"]))
+                return None
             if self._button(sw, sh).collidepoint(event.pos):
                 self._research()
                 return None
@@ -1934,6 +1964,24 @@ class ResearchPanel:
                 s = self.font_btn.render("Research", True, TEXT)
                 screen.blit(s, (btn.centerx - s.get_width() // 2,
                                 btn.centery - s.get_height() // 2))
+                fb = self._fund_button(sw, sh)
+                fh = self.hover is not None and fb.collidepoint(self.hover)
+                pygame.draw.rect(screen, (72, 62, 42) if fh else (44, 46, 52),
+                                 fb, border_radius=8)
+                pygame.draw.rect(screen, ACCENT if fh else BORDER, fb, width=2,
+                                 border_radius=8)
+                ft = self.font_btn.render("Fund researcher", True, TEXT)
+                screen.blit(ft, (fb.centerx - ft.get_width() // 2,
+                                 fb.centery - ft.get_height() // 2))
+                _r = research.researcher(self.g)
+                _coins = int(getattr(_r, "coins", 0) or 0) if _r is not None else 0
+                info = ("Researcher: %d coin  /  needs %d"
+                        % (_coins, int(card["cost"])) if _r is not None else
+                        "No researcher assigned to a bench")
+                it = self.font_small.render(info, True,
+                                            (196, 226, 168) if _r is not None
+                                            else (210, 120, 100))
+                screen.blit(it, (sw // 2 - it.get_width() // 2, sh - 126))
 class PauseMenu:
     """Escape menu: resume, options, respawn, or exit.
 

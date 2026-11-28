@@ -507,7 +507,10 @@ def main() -> None:
     # M0 3D VIEW: a read-only first-person presentation of the same world.
     # It changes no save and no simulation state except the player's facing
     # and movement basis, which are ordinary gameplay state.
-    g.view3d = bool(os.environ.get("KINGPIN_VIEW3D"))
+    # FIRST PERSON IS THE DEFAULT.  The top-down view remains available with
+    # V, and KINGPIN_VIEW3D=0 is the explicit opt-out for tools/tests.
+    _v3_env = os.environ.get("KINGPIN_VIEW3D")
+    g.view3d = True if _v3_env is None else bool(_v3_env and _v3_env != "0")
     g.v3d_yaw = math.atan2(g.player.facing[1], g.player.facing[0])
     g.v3d_pitch = 0.0
     g._v3_grab = False

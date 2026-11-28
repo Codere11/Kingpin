@@ -82,15 +82,73 @@ def state(g, card_id: str) -> str:
     return "researching"
 
 
+def researchers(g):
+    """Every assigned researcher, nearest first."""
+    pools = []
+    seen = set()
+    try:
+        camps = list(getattr(g, "player_camps", ()) or ())
+        if getattr(g, "player_camp", None) is not None:
+            camps.append(g.player_camp)
+        for camp in camps:
+            for n in getattr(camp, "researchers", ()) or ():
+                if getattr(n, "alive", True) and id(n) not in seen:
+                    seen.add(id(n))
+                    pools.append(n)
+    except Exception:
+        pass
+    # Native/conquered researchers can also be in the global people register.
+    for n in getattr(g, "_native_people", ()) or ():
+        if (getattr(n, "alive", True)
+                and (getattr(n, "native_role", "") == "researcher"
+                     or getattr(n, "job", "") == "researcher")
+                and id(n) not in seen):
+            seen.add(id(n))
+            pools.append(n)
+    px = float(getattr(getattr(g, "player", None), "x", 0.0) or 0.0)
+    py = float(getattr(getattr(g, "player", None), "y", 0.0) or 0.0)
+    pools.sort(key=lambda n: (float(getattr(n, "x", 0.0)) - px) ** 2
+                              + (float(getattr(n, "y", 0.0)) - py) ** 2)
+    return pools
+
+
+def researcher(g):
+    found = researchers(g)
+    return found[0] if found else None
+
+
+def researcher_coin(g) -> int:
+    r = researcher(g)
+    return max(0, int(getattr(r, "coins", 0) or 0)) if r is not None else 0
+
+
+def fund(g, card) -> bool:
+    """Put the missing research fee into the assigned researcher's wallet."""
+    r = researcher(g)
+    if r is None:
+        return False
+    need = max(0, int(card.get("cost", 0)) - int(getattr(r, "coins", 0) or 0))
+    if need <= 0:
+        return True
+    if g.inventory.count_of("coin") < need:
+        return False
+    g.inventory.consume("coin", need)
+    r.coins = int(getattr(r, "coins", 0) or 0) + need
+    return True
+
+
 def start(g, card) -> bool:
-    """Pay for the card and begin researching it. False if he cannot afford it
-    or its prerequisite is not done."""
+    """Consume the card fee from the assigned researcher's own wallet."""
     c = get_card(g, card["id"])
     if not _reqs_done(g, c):
         return False
-    if g.inventory.count_of("coin") < card["cost"]:
+    r = researcher(g)
+    if r is None:
         return False
-    g.inventory.consume("coin", card["cost"])
+    cost = int(c.get("cost", 0))
+    if int(getattr(r, "coins", 0) or 0) < cost:
+        return False
+    r.coins = int(getattr(r, "coins", 0) or 0) - cost
     g.research_cards[card["id"]] = "researching"
     g.research_active = card["id"]
     g.research_points = 0.0
