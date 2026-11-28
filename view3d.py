@@ -669,7 +669,9 @@ def _collect(g, yaw: float):
     """Return actor billboards only; the world above ground is mesh3d now."""
     out = []
     ex, ey = float(g.player.x), float(g.player.y)
-    lim = DRAW_DIST
+    # Actors are tiny beyond this; a settlement was collecting every person
+    # in a nine-thousand-pixel radius every frame.
+    lim = min(DRAW_DIST, 2600.0)
     try:
         import village as _village
         people = list(getattr(_village, "PEOPLE", ()))

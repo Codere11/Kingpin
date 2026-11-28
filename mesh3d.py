@@ -58,7 +58,7 @@ def _rot_z(p, cx, cy, a):
 
 def _shade(color, normal, depth, night=False):
     d = abs(_dot(normal, _LIGHT))
-    f = 0.48 + 0.62 * d
+    f = 0.60 + 0.48 * d
     r, g, b = color[:3]
     r, g, b = r * f, g * f, b * f
     if night:
@@ -457,16 +457,35 @@ def _house_faces(h):
     return faces
 
 
+def _house_lod_faces(h):
+    """Cheap house silhouette for the far side of a settlement."""
+    x, y = float(h.x), float(h.y)
+    w = float(getattr(h.rect, "w", 100) if getattr(h, "rect", None) else
+              getattr(h, "w", 100))
+    d = float(getattr(h.rect, "h", 90) if getattr(h, "rect", None) else
+              getattr(h, "h", 90))
+    fx, fy = getattr(h, "facing", (0.0, 1.0))
+    rot = math.atan2(fy, fx) - math.pi / 2.0
+    wall_h = max(36.0, min(76.0, 0.42 * min(w, d) + 28.0))
+    wall = (174, 174, 166) if getattr(h, "government", False) else (196, 174, 138)
+    roof = (86, 92, 102) if getattr(h, "government", False) else (132, 66, 52)
+    out = _box(x, y, 0, w, d, wall_h, wall, rot)
+    out += _roof(x, y, wall_h, w + 8, d + 8, max(16.0, wall_h * 0.5), roof, rot)
+    return out
+
+
 def add_house(scene, g, h):
     if math.hypot(float(h.x) - scene.ex, float(h.y) - scene.ey) > DRAW_DIST:
         return
     key = ("house", id(h), getattr(h, "w", 0), getattr(h, "h", 0),
            getattr(h, "facing", (0, 1)), getattr(h, "government", False))
     c = _cache(g)
-    faces = c.get(key)
+    far = math.hypot(float(h.x) - scene.ex, float(h.y) - scene.ey) > 900.0
+    lkey = key + ("lod",) if far else key
+    faces = c.get(lkey)
     if faces is None:
-        faces = _house_faces(h)
-        c[key] = faces
+        faces = _house_lod_faces(h) if far else _house_faces(h)
+        c[lkey] = faces
     _add_faces(scene, faces)
 
 
@@ -538,10 +557,18 @@ def add_workplace(scene, g, wp):
     key = ("work", id(wp), getattr(wp, "kind", ""), getattr(wp, "w", 0),
            getattr(wp, "h", 0))
     c = _cache(g)
-    faces = c.get(key)
+    far = math.hypot(float(wp.x) - scene.ex, float(wp.y) - scene.ey) > 700.0
+    lkey = key + ("lod",) if far else key
+    faces = c.get(lkey)
     if faces is None:
-        faces = _work_faces(wp)
-        c[key] = faces
+        if far:
+            x, y = float(wp.x), float(wp.y)
+            ww, hh = float(getattr(wp, "w", 64)), float(getattr(wp, "h", 64))
+            faces = _box(x, y, 0, ww * 0.8, hh * 0.8, 18,
+                         (116, 82, 52))
+        else:
+            faces = _work_faces(wp)
+        c[lkey] = faces
     _add_faces(scene, faces)
 
 
