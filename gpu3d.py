@@ -53,7 +53,10 @@ def _mat4_view(ex, ey, ez, fwd, right, up):
     m = np.eye(4, dtype=np.float32)
     m[0, :3], m[0, 3] = r, -float(np.dot(r, eye))
     m[1, :3], m[1, 3] = u, -float(np.dot(u, eye))
-    m[2, :3], m[2, 3] = f, -float(np.dot(f, eye))
+    # OpenGL cameras look down -Z.  Putting +forward in row 2 made the
+    # rendered world face the opposite way and inverted perceived mouse/WASD
+    # movement.
+    m[2, :3], m[2, 3] = -f, float(np.dot(f, eye))
     return m
 
 
