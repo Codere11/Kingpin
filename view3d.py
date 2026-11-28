@@ -155,7 +155,7 @@ def _update_shots(g, dt: float) -> None:
                 _fire3d(g, arrow=True, power=power)
 
 
-def _draw_shots(g, frame) -> None:
+def _draw_shots(g, frame, _scale: float = 1.0) -> None:
     fwd, right, up = _cam(g)
     ex, ey = float(g.player.x), float(g.player.y)
     for s in getattr(g, "_v3_shots", ()) or ():
@@ -166,8 +166,8 @@ def _draw_shots(g, frame) -> None:
                           float(s["x"]), float(s["y"]), float(s["z"]))
             if p0 is None or p1 is None:
                 continue
-            x0, y0, _z0 = p0
-            x1, y1, _z1 = p1
+            x0, y0, _z0 = p0[0] * _scale, p0[1] * _scale, p0[2]
+            x1, y1, _z1 = p1[0] * _scale, p1[1] * _scale, p1[2]
             if s.get("arrow"):
                 pygame.draw.line(frame, (218, 206, 178), (x0, y0), (x1, y1), 2)
                 dx, dy = x1 - x0, y1 - y0
@@ -193,9 +193,9 @@ def _draw_shots(g, frame) -> None:
         p = _project(fwd, right, up, ex, ey, float(x), float(y), float(z))
         if p is None:
             continue
-        sx, sy, _ = p
+        sx, sy, _ = p[0] * _scale, p[1] * _scale, p[2]
         k = max(0.0, min(1.0, float(ttl) / 0.08))
-        rad = int(4 + 13 * k)
+        rad = int((4 + 13 * k) * _scale)
         pygame.draw.circle(frame, (255, 226, 124), (int(sx), int(sy)), rad)
         pygame.draw.circle(frame, (255, 250, 220), (int(sx), int(sy)), max(1, rad // 2))
 
@@ -1483,7 +1483,7 @@ def interact(g) -> bool:
     return False
 
 
-def _draw_placement_ghost(g, frame) -> None:
+def _draw_placement_ghost(g, frame, _scale: float = 1.0) -> None:
     """A green footprint under the crosshair while a build choice is armed."""
     if getattr(g, "placing", None) is None:
         return
@@ -1497,7 +1497,8 @@ def _draw_placement_ghost(g, frame) -> None:
         ex, ey = _eye_xy(g, update=False)
 
         def corner(x, y, z):
-            return _project(fwd, right, up, ex, ey, x, y, z)
+            q = _project(fwd, right, up, ex, ey, x, y, z)
+            return None if q is None else (q[0] * _scale, q[1] * _scale, q[2])
 
         for z, color in ((1.0, (150, 238, 126)), (26.0, (104, 190, 92))):
             pts = [corner(rect.left, rect.top, z),
@@ -1560,19 +1561,23 @@ def draw(g) -> None:
         except Exception:
             pass
         scene.draw(frame)
+    _overlay_scale = 2.0 if _gpu else 1.0
     try:
-        _draw_shots(g, frame)
+        _draw_shots(g, frame, _overlay_scale)
     except Exception:
         pass
-    _draw_placement_ghost(g, frame)
+    _draw_placement_ghost(g, frame, _overlay_scale)
 
     # A little vignette makes the flat plane read as a view rather than a
     # diagram, and softens the edges at close range.
     try:
-        shade = pygame.Surface((IW, IH), pygame.SRCALPHA)
-        for i in range(18):
-            a = int(5 + i * 2.2)
-            pygame.draw.rect(shade, (0, 0, 0, a), (i, i, IW - 2 * i, IH - 2 * i), 1)
+        _fw, _fh = frame.get_size()
+        shade = pygame.Surface((_fw, _fh), pygame.SRCALPHA)
+        _step = max(1, int(round(18 * _fw / float(IW))))
+        for i in range(_step):
+            a = int(5 + (i / max(1, _step)) * 39.0)
+            pygame.draw.rect(shade, (0, 0, 0, a),
+                             (i, i, _fw - 2 * i, _fh - 2 * i), 1)
         frame.blit(shade, (0, 0))
     except Exception:
         pass

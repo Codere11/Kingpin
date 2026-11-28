@@ -15,7 +15,7 @@ import mesh3d
 
 _CTX = None
 _FBO = None
-_SIZE = (280, 158)
+_SIZE = (560, 316)
 _WORLD = None
 _RAW = None
 _RAW_KEY = None
@@ -66,7 +66,9 @@ def _raw(g, fwd, right, up, ex, ey, now):
     global _RAW, _RAW_KEY
     # Static world geometry only needs rebuilding when the local region or a
     # ticked world state changes.  Actor billboards are supplied separately.
-    key = (int(ex // 96), int(ey // 96), int(now * 2.0))
+    key = (int(ex // 192), int(ey // 192),
+           int(getattr(g, "_BUILD_VER", [0])[0])
+           if isinstance(getattr(g, "_BUILD_VER", None), list) else 0)
     if _RAW is not None and key == _RAW_KEY:
         return _RAW
     raw = mesh3d.RawScene(fwd, right, up, ex, ey,
