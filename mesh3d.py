@@ -296,29 +296,83 @@ class Scene:
         self.ops.append((base[2], "sprite", image, sx, sy, dw, dh,
                          ax * scale, ay * scale))
 
-    def draw(self, screen):
-        # Worked ground is a surface under everything else, even when a
-        # crop/character is at almost the same depth.
-        self.ground_ops.sort(key=lambda op: (op[0], -op[1]))
-        for op in self.ground_ops:
-            _layer, _d, _k, pts, color, outline = op
-            pygame.draw.polygon(screen, color, pts)
-            if outline is not None:
-                pygame.draw.polygon(screen, outline, pts, 1)
-        self.ops.sort(key=lambda op: op[0], reverse=True)
-        for op in self.ops:
+    @staticmethod
+    def _draw_face_run(screen, ops):
+        """Draw a run of already-projected faces.
+
+        The optional native rasterizer receives exactly these screen-space
+        triangles.  If it is unavailable, Pygame draws the same polygons.
+        """
+        if not ops:
+            return
+        try:
+            import numpy as _np
+            import native_raster as _nr
+            tris = []
+            for op in ops:
+                if op[1] == "face":
+                    pts, color = op[2], op[3]
+                else:
+                    pts, color = op[3], op[4]
+                if len(pts) < 3:
+                    continue
+                r, g, b = float(color[0]), float(color[1]), float(color[2])
+                p0 = (float(pts[0][0]), float(pts[0][1]))
+                for i in range(1, len(pts) - 1):
+                    p1 = (float(pts[i][0]), float(pts[i][1]))
+                    p2 = (float(pts[i + 1][0]), float(pts[i + 1][1]))
+                    tris.append(((p0[0], p0[1], r, g, b),
+                                 (p1[0], p1[1], r, g, b),
+                                 (p2[0], p2[1], r, g, b)))
+            if tris and _nr.raster(screen, _np.asarray(tris, dtype=_np.float32)):
+                # Outlines are rare and thin; keep them on the Pygame path.
+                for op in ops:
+                    if op[1] == "face":
+                        outline = op[4]
+                    else:
+                        outline = op[5]
+                    if outline is not None:
+                        if op[1] == "face":
+                            pygame.draw.polygon(screen, outline, op[2], 1)
+                        else:
+                            pygame.draw.polygon(screen, outline, op[3], 1)
+                return
+        except Exception:
+            pass
+        for op in ops:
             if op[1] == "face":
                 _d, _k, pts, color, outline = op
                 pygame.draw.polygon(screen, color, pts)
                 if outline is not None:
                     pygame.draw.polygon(screen, outline, pts, 1)
             else:
-                _d, _k, image, sx, sy, dw, dh, ax, ay = op
-                try:
-                    pic = _scaled_sprite(image, dw, dh)
-                    screen.blit(pic, (int(sx - ax), int(sy - ay)))
-                except Exception:
-                    pass
+                _layer, _d, _k, pts, color, outline = op
+                pygame.draw.polygon(screen, color, pts)
+                if outline is not None:
+                    pygame.draw.polygon(screen, outline, pts, 1)
+
+    def draw(self, screen):
+        # Worked ground is a surface under everything else, even when a
+        # crop/character is at almost the same depth.
+        self.ground_ops.sort(key=lambda op: (op[0], -op[1]))
+        self._draw_face_run(screen, self.ground_ops)
+        self.ops.sort(key=lambda op: op[0], reverse=True)
+        run = []
+        for op in self.ops:
+            if op[1] == "face":
+                run.append(op)
+                continue
+            if run:
+                self._draw_face_run(screen, run)
+                run = []
+            _d, _k, image, sx, sy, dw, dh, ax, ay = op
+            try:
+                pic = _scaled_sprite(image, dw, dh)
+                screen.blit(pic, (int(sx - ax), int(sy - ay)))
+            except Exception:
+                pass
+        if run:
+            self._draw_face_run(screen, run)
 
 
 # ---------------------------------------------------------------------------

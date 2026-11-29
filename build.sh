@@ -44,6 +44,11 @@ if ! "$VENV/bin/cythonize" -i -3 village.py economy.py skills.py > /tmp/kingpin-
     tail -5 /tmp/kingpin-cython.log
 fi
 
+# Native CPU rasterizer.  It receives only screen-space triangles from the
+# Python scene; it has no world state of its own.
+echo "Compiling native rasterizer..."
+g++ -O3 -std=c++17 -shared -fPIC native_raster.cpp -o native_raster.so
+
 # THE SAVE ROUND-TRIP IS PART OF THE BUILD.  A save that writes a file but
 # does not bring the world back is worse than no save at all, so the build
 # refuses to produce an executable that cannot save and load itself.
@@ -108,6 +113,7 @@ done
     --hidden-import bisonart \
     --hidden-import view3d \
     --hidden-import mesh3d \
+    --add-binary "$PWD/native_raster.so:." \
     "${DATA_ARGS[@]}" \
     main.py 2>&1 | tail -1
 
