@@ -806,7 +806,10 @@ def add_ground_blocks(scene, g, radius=320.0):
     """
     # A wide coarse layer first; the near 64-block layer and exact worked
     # tiles are drawn over it.
-    _add_natural_layer(scene, g, 1024.0, 350.0, 3000.0)
+    # Cover the whole visible range, not just the near blocks.  The coarse
+    # layer starts where the exact 64-unit blocks end and continues to the
+    # draw distance.
+    _add_natural_layer(scene, g, 1024.0, 300.0, float(DRAW_DIST))
     size = 64.0
     tx0 = int(math.floor((scene.ex - radius) / size))
     tx1 = int(math.ceil((scene.ex + radius) / size))
