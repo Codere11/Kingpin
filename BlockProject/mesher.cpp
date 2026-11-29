@@ -34,8 +34,12 @@ extern "C" int mesh_top(const uint8_t *ids, int w, int d, float *out,
                 for (int xx = 0; xx < rw; ++xx)
                     used[(y + yy) * w + x + xx] = 1;
             if (n + 6 > max_vertices) return n;
-            float x0 = (float)x, x1 = x0 + (float)rw;
-            float y0 = (float)y, y1 = y0 + (float)rh;
+            // Overlap chunk-edge top quads by a tiny world epsilon.  Adjacent
+            // chunks otherwise leave a 1px raster seam that reads as a grey
+            // line through the ground.
+            const float seam = 0.02f;
+            float x0 = (float)x - seam, x1 = (float)(x + rw) + seam;
+            float y0 = (float)y - seam, y1 = (float)(y + rh) + seam;
             // x,y,z,u,v,mat; Python maps the local block coords to world UVs.
             float v[6][6] = {
                 {x0,y0,0.0f, 0.0f,0.0f, (float)id},
@@ -95,8 +99,9 @@ extern "C" int mesh_world(const uint8_t *ids, const uint8_t *heights,
                 for (int xx = 0; xx < rw; ++xx)
                     used[(y + yy) * w + x + xx] = 1;
             if (n + 6 > max_vertices) return n;
-            float x0 = (float)x, x1 = x0 + (float)rw;
-            float y0 = (float)y, y1 = y0 + (float)rh;
+            const float seam = 0.02f;
+            float x0 = (float)x - seam, x1 = (float)(x + rw) + seam;
+            float y0 = (float)y - seam, y1 = (float)(y + rh) + seam;
             float z = (float)h;
             float v[6][6] = {
                 {x0,y0,z,0,0,(float)id},{x1,y0,z,1,0,(float)id},
