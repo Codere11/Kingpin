@@ -21,7 +21,7 @@ _HUD_MAX_CMDS = 4096
 _HUD_CMDS_BYTES = 4 + _HUD_MAX_CMDS * 40
 _HUD_ATLAS = 1024
 _HUD_BYTES = _HUD_CMDS_BYTES + 4 + _HUD_ATLAS * _HUD_ATLAS * 4
-_FMT = "<6I512B2iI4xQ3f3f3f3f13i"
+_FMT = "<6I512B2iI4xQ3f3f3f3f13i4x"
 _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
 _mm = None
@@ -109,7 +109,7 @@ def _set_relative(flag):
     global _capture
     _capture = bool(flag)
     try:
-        struct.pack_into("<i", _mm, _HEADER - 12, int(_capture))
+        struct.pack_into("<i", _mm, _HEADER - 16, int(_capture))
     except Exception:
         pass
 
@@ -157,7 +157,7 @@ def _read_input():
                             pos=(int(mx), int(my)), button=button))
                 _buttons_last = int(mb)
             global _rel_x, _rel_y
-            dx, dy = struct.unpack_from("<2i", _mm, _HEADER - 8)
+            dx, dy = struct.unpack_from("<2i", _mm, _HEADER - 12)
             if dx or dy:
                 _rel_x += int(dx)
                 _rel_y += int(dy)
@@ -165,8 +165,8 @@ def _read_input():
                     pygame.MOUSEMOTION, pos=(int(mx), int(my)),
                     rel=(int(dx), int(dy)),
                     buttons=((mb & 1), (mb >> 1) & 1, (mb >> 2) & 1)))
-                struct.pack_into("<2i", _mm, _HEADER - 8, 0, 0)
-            wx, wy = struct.unpack_from("<2i", _mm, _HEADER - 20)
+                struct.pack_into("<2i", _mm, _HEADER - 12, 0, 0)
+            wx, wy = struct.unpack_from("<2i", _mm, _HEADER - 24)
             if (wx, wy) != (0, 0):
                 pygame.event.post(pygame.event.Event(
                     pygame.MOUSEWHEEL, x=wx, y=wy, flipped=False,
