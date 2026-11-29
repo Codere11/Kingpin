@@ -233,6 +233,8 @@ def main() -> None:
     g.fullscreen = False
     g.hud_hidden = False          # 'P' toggles the HUD for clean recording
     if _native_bridge:
+        g.screen = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        g.vw, g.vh = g.screen.get_size()
         import native_bridge
         native_bridge.install(g)
 
