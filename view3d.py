@@ -2066,27 +2066,29 @@ def draw_hud(g) -> None:
                 screen.blit(txt, (g.vw - txt.get_width() - 16, g.vh - 28))
             except Exception:
                 pass
-        try:
-            if getattr(g, "placing", None) is not None:
-                _hint = "Left click: place        Right click: cancel"
-            else:
-                _wp = g.near_workplace()
-                _kind = getattr(_wp, "kind", "") if _wp is not None else ""
-                _hint = ""
-                if _kind == "workshop":
-                    _hint = "[E] Use workbench"
-                elif _kind == "lab":
-                    _hint = "[E] Use artisan bench"
-                elif _kind in ("smith", "brewery", "research", "weaver", "spice",
-                               "medicine_hut", "fireplace"):
-                    _hint = "[E] Use %s" % _kind.replace("_", " ")
-            if _hint:
-                _lab = g.font.render(_hint, True, (236, 226, 188))
-                screen.blit(_lab, (screen.get_width() // 2 - _lab.get_width() // 2,
-                                    screen.get_height() - 150))
-        except Exception:
-            pass
-    _draw_toast(g, screen)
+        if os.environ.get("KINGPIN_NATIVE_BRIDGE") != "1":
+            try:
+                if getattr(g, "placing", None) is not None:
+                    _hint = "Left click: place        Right click: cancel"
+                else:
+                    _wp = g.near_workplace()
+                    _kind = getattr(_wp, "kind", "") if _wp is not None else ""
+                    _hint = ""
+                    if _kind == "workshop":
+                        _hint = "[E] Use workbench"
+                    elif _kind == "lab":
+                        _hint = "[E] Use artisan bench"
+                    elif _kind in ("smith", "brewery", "research", "weaver", "spice",
+                                   "medicine_hut", "fireplace"):
+                        _hint = "[E] Use %s" % _kind.replace("_", " ")
+                if _hint:
+                    _lab = g.font.render(_hint, True, (236, 226, 188))
+                    screen.blit(_lab, (screen.get_width() // 2 - _lab.get_width() // 2,
+                                        screen.get_height() - 150))
+            except Exception:
+                pass
+    if os.environ.get("KINGPIN_NATIVE_BRIDGE") != "1":
+        _draw_toast(g, screen)
     _draw_chat_cloud(g, screen)
     # The recharge bar now lives in the hotbar stack, above stamina.
 

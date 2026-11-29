@@ -70,13 +70,13 @@ def atlas_surface():
     return _atlas
 
 
-def _rect(cmds, x, y, w, h, color):
+def _rect(cmds, x, y, w, h, color, alpha=255):
     cmds.append((0, float(x), float(y), float(w), float(h),
                  0.0, 0.0, 0.0, 0.0, int(color[0]), int(color[1]),
-                 int(color[2]), 255))
+                 int(color[2]), int(alpha)))
 
 
-def _text(cmds, text, x, y, color):
+def _text(cmds, text, x, y, color, alpha=255):
     cx = float(x)
     for ch in str(text):
         g = _glyphs.get(ch)
@@ -86,7 +86,7 @@ def _text(cmds, text, x, y, color):
         u0, v0, u1, v1, w, h, adv = g
         cmds.append((1, cx, float(y), float(w), float(h),
                      u0, v0, u1, v1, int(color[0]), int(color[1]),
-                     int(color[2]), 255))
+                     int(color[2]), int(alpha)))
         cx += adv
 
 
@@ -207,6 +207,44 @@ def _hotbar(g, cmds):
         pass
 
 
+def _toast(g, cmds, sw, sh):
+    try:
+        left = float(getattr(g, "toast_time", 0.0))
+        if left <= 0.0 or not getattr(g, "toast_text", ""):
+            return
+        fade = min(1.0, left / 0.5)
+        txt = str(g.toast_text)
+        tw = int(getattr(g.font, "size", lambda s: (len(s) * 8, 16))(txt)[0])
+        x = sw // 2 - tw // 2
+        y = int(sh * 0.68)
+        _rect(cmds, x - 11, y - 3, tw + 22, 26, (18, 18, 22), int(200 * fade))
+        _text(cmds, txt, x, y, (240, 226, 172), int(255 * fade))
+    except Exception:
+        pass
+
+
+def _hint(g, cmds, sw, sh):
+    try:
+        if getattr(g, "placing", None) is not None:
+            hint = "Left click: place        Right click: cancel"
+        else:
+            wp = g.near_workplace()
+            kind = getattr(wp, "kind", "") if wp is not None else ""
+            hint = ""
+            if kind == "workshop":
+                hint = "[E] Use workbench"
+            elif kind == "lab":
+                hint = "[E] Use artisan bench"
+            elif kind in ("smith", "brewery", "research", "weaver", "spice",
+                           "medicine_hut", "fireplace"):
+                hint = "[E] Use %s" % kind.replace("_", " ")
+        if hint:
+            tw = int(getattr(g.font, "size", lambda s: (len(s) * 8, 16))(hint)[0])
+            _text(cmds, hint, sw // 2 - tw // 2, sh - 150, (236, 226, 188))
+    except Exception:
+        pass
+
+
 def commands(g):
     global _atlas, _glyphs
     if not _glyphs:
@@ -223,6 +261,8 @@ def commands(g):
         sw, sh = int(g.vw), int(g.vh)
     _crosshair(cmds, int(sw), int(sh))
     _hotbar(g, cmds)
+    _toast(g, cmds, int(sw), int(sh))
+    _hint(g, cmds, int(sw), int(sh))
     try:
         txt = "[V] top-down"
         _text(cmds, txt, sw - 16 - 96, sh - 28, (220, 216, 198))

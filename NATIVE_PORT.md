@@ -40,9 +40,9 @@ finished.
 
 #### 2C -- overlays and text
 
-- [ ] Toast
+- [x] Toast
 - [ ] Chat cloud
-- [ ] Interaction hint
+- [x] Interaction hint
 - [ ] Damage vignette
 - [ ] Level-up screen effect
 - [ ] Persona card
