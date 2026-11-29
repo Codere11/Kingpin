@@ -670,7 +670,7 @@ def _project(fwd, right, up, ex, ey, px, py, pz):
             IH * 0.5 - FOCAL * cy / cz, cz)
 
 
-def _collect(g, yaw: float):
+def _collect(g, yaw: float, include_animals: bool = True):
     """Return actor billboards only; the world above ground is mesh3d now."""
     out = []
     def _sea(x, y):
@@ -709,6 +709,8 @@ def _collect(g, yaw: float):
         out.append((card, float(npc.x), float(npc.y), 82.0, 50.0, 138.0,
                     getattr(npc, "name", "")))
     for e in list(getattr(g, "enemies", ()) or ()):
+        if not include_animals:
+            continue
         if not getattr(e, "alive", True):
             continue
         if math.hypot(float(e.x) - ex, float(e.y) - ey) > lim:
@@ -721,6 +723,8 @@ def _collect(g, yaw: float):
         card, ax, ay, wh = _animal_sprite(e, yaw, force_front=_atk)
         out.append((card, float(e.x), float(e.y), wh, ax, ay, ""))
     for e in list(getattr(g, "rabbits", ()) or ()):
+        if not include_animals:
+            continue
         if math.hypot(float(e.x) - ex, float(e.y) - ey) > lim:
             continue
         if _sea(float(e.x), float(e.y)):
@@ -728,6 +732,8 @@ def _collect(g, yaw: float):
         card, ax, ay, wh = _animal_sprite(e, yaw)
         out.append((card, float(e.x), float(e.y), wh, ax, ay, ""))
     for e in list(getattr(g, "horses", ()) or ()):
+        if not include_animals:
+            continue
         if e is getattr(g, "riding", None):
             continue          # the horse he is on is his first-person head
         if math.hypot(float(e.x) - ex, float(e.y) - ey) > lim:
@@ -737,6 +743,43 @@ def _collect(g, yaw: float):
         card, ax, ay, wh = _animal_sprite(e, yaw)
         out.append((card, float(e.x), float(e.y), wh, ax, ay, ""))
     return out
+
+def _add_voxel_animals(scene, g):
+    ex, ey = float(g.player.x), float(g.player.y)
+    lim = min(DRAW_DIST, 2600.0)
+    def sea(x, y):
+        try:
+            return bool(g.world.is_ocean(x, y))
+        except Exception:
+            return False
+    pools = []
+    for attr in ("enemies", "rabbits", "horses"):
+        for e in list(getattr(g, attr, ()) or ()):
+            if e is getattr(g, "riding", None):
+                continue
+            if hasattr(e, "alive") and not getattr(e, "alive", True):
+                continue
+            if math.hypot(float(e.x)-ex, float(e.y)-ey) > lim:
+                continue
+            if sea(float(e.x), float(e.y)):
+                continue
+            kind = str(getattr(e, "kind", "horse" if attr == "horses" else "wolf"))
+            if attr == "rabbits":
+                kind = "rabbit"
+            if attr == "horses":
+                kind = "horse"
+            try:
+                faces = mesh3d.voxel_animal_faces(
+                    kind, float(e.x), float(e.y),
+                    getattr(e, "facing", (1.0, 0.0)),
+                    float(getattr(e, "_anim_phase", 0.0)),
+                    bool(getattr(e, "baby", False)),
+                    str(getattr(e, "coat", "brown")))
+            except Exception:
+                continue
+            for pts, col in faces:
+                scene.add_face(pts, col)
+
 
 def _candidate_people(g):
     seen = set()
@@ -1602,7 +1645,10 @@ def draw(g) -> None:
         else:
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
     _t2 = time.perf_counter()
-    for img, wx, wy, wh, ax, ay, label in _collect(g, yaw):
+    if os.environ.get("KINGPIN_NATIVE_BRIDGE") == "1":
+        _add_voxel_animals(scene, g)
+    for img, wx, wy, wh, ax, ay, label in _collect(
+            g, yaw, include_animals=os.environ.get("KINGPIN_NATIVE_BRIDGE") != "1"):
         scene.add_shadow(wx, wy, max(7.0, wh * 0.22))
         scene.add_sprite(img, wx, wy, wh, ax=ax, ay=ay)
     # Riders sit on the horse, not in its hooves.

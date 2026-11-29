@@ -495,6 +495,69 @@ def _tree_faces(t):
     return faces
 
 
+
+def voxel_animal_faces(kind, x, y, facing=(1.0, 0.0), phase=0.0,
+                       baby=False, coat="brown"):
+    """Blocky Minecraft-ish animals built from world-space boxes."""
+    import math
+    fx, fy = facing
+    if abs(fx) + abs(fy) < 0.01:
+        fx, fy = 1.0, 0.0
+    rot = math.atan2(fy, fx) - math.pi / 2.0
+    z = 0.0
+    bob = math.sin(phase * 2.0) * (0.6 if not baby else 0.35)
+    out = []
+    k = str(kind)
+    if k == "horse":
+        cols = {"brown": (126,88,56), "black": (58,58,64),
+                "white": (232,230,222), "palomino": (196,152,78)}
+        c = cols.get(str(coat), cols["brown"])
+        dark = tuple(max(0, v - 34) for v in c)
+        hoof = (48, 38, 30)
+        out += _box(x, y, z+22+bob, 48, 22, 24, c, rot)
+        out += _box(x, y, z+44+bob, 30, 20, 10, dark, rot)
+        # neck/head point in facing direction
+        hx, hy = x + fx*20, y + fy*20
+        out += _box(hx, hy, z+40+bob, 13, 13, 30, c, rot)
+        out += _box(hx + fx*10, hy + fy*10, z+62+bob, 13, 20, 15, c, rot)
+        out += _box(hx + fx*10, hy + fy*10, z+60+bob, 4, 22, 4, dark, rot)
+        for sx in (-15, 15):
+            for sy in (-8, 8):
+                out += _box(x+sx, y+sy, z, 7, 7, 22, c, rot)
+                out += _box(x+sx, y+sy, z, 7, 7, 3, hoof, rot)
+        out += _box(x-fx*25, y-fy*25, z+30+bob, 4, 4, 22, dark, rot)
+    elif k == "bison":
+        c = (88, 62, 44)
+        dark = (58, 40, 30)
+        out += _box(x, y, z+20+bob, 52, 28, 26, c, rot)
+        hx, hy = x+fx*24, y+fy*24
+        out += _box(hx, hy, z+32+bob, 24, 24, 24, dark, rot)
+        for sx in (-14, 14):
+            for sy in (-10, 10):
+                out += _box(x+sx, y+sy, z, 8, 8, 20, dark, rot)
+        out += _box(hx, hy, z+50+bob, 5, 30, 5, (214,204,180), rot)
+    elif k == "rabbit":
+        c = (156, 130, 96)
+        out += _box(x, y, z+6+bob, 14, 20, 12, c, rot)
+        hx, hy = x+fx*10, y+fy*10
+        out += _box(hx, hy, z+14+bob, 12, 12, 12, c, rot)
+        out += _box(hx, hy, z+25+bob, 4, 5, 12, c, rot)
+        out += _box(hx, hy, z+25+bob, 4, 5, 12, c, rot)
+    else:  # wolf / generic blocky animal
+        c = (112, 116, 120) if k == "wolf" else (136, 104, 72)
+        dark = tuple(max(0, v - 28) for v in c)
+        out += _box(x, y, z+10+bob, 32, 15, 13, c, rot)
+        hx, hy = x+fx*18, y+fy*18
+        out += _box(hx, hy, z+16+bob, 13, 13, 13, c, rot)
+        out += _box(hx+fx*7, hy+fy*7, z+19+bob, 5, 9, 6, c, rot)
+        out += _box(hx, hy, z+28+bob, 4, 6, 7, c, rot)
+        for sx in (-10, 10):
+            for sy in (-5, 5):
+                out += _box(x+sx, y+sy, z, 5, 5, 11, dark, rot)
+        out += _box(x-fx*18, y-fy*18, z+14+bob, 4, 4, 14, dark, rot)
+    return out
+
+
 def add_tree(scene, g, t):
     if math.hypot(float(t.x) - scene.ex, float(t.y) - scene.ey) > DRAW_DIST:
         return
