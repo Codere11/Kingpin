@@ -914,7 +914,7 @@ def _scatter_cell_geo(scat, g, scx, scy, snowf, sandf, blackf, barrenf):
     wx = (scx + 0.5) * cell
     wy = (scy + 0.5) * cell
     out = []
-    if sandf > 0.35:
+    if sandf > 0.20:
         # Tiny, frequent, flat sand grains and grit.  A vertical billboard
         # reads as a floating card; these are thin ground quads plus a small
         # low-poly pebble.
@@ -928,11 +928,12 @@ def _scatter_cell_geo(scat, g, scx, scy, snowf, sandf, blackf, barrenf):
                                   (px + r, py - r * 0.55, 0.82),
                                   (px + r, py + r * 0.55, 0.82),
                                   (px - r, py + r * 0.55, 0.82)), col))
-        if scat._rand(scx, scy, 6, 15) < 0.30:
-            px = wx + (scat._rand(scx, scy, 7, 11) - 0.5) * cell
-            py = wy + (scat._rand(scx, scy, 7, 12) - 0.5) * cell
-            out += [("face", f, c) for f, c in _octa(
-                px, py, 0.80, 1.6, 1.3, 0.7, (132, 126, 112))]
+        # At least one real 3D pebble per desert cell, not a rare sprite.
+        px = wx + (scat._rand(scx, scy, 7, 11) - 0.5) * cell
+        py = wy + (scat._rand(scx, scy, 7, 12) - 0.5) * cell
+        rr = 1.6 + scat._rand(scx, scy, 7, 16) * 1.4
+        out += [("face", f, c) for f, c in _octa(
+            px, py, 0.82, rr, rr * 0.82, rr * 0.55, (142, 132, 114))]
     elif snowf > 0.35:
         for i in range(3):
             px = wx + (scat._rand(scx, scy, i, 21) - 0.5) * cell
