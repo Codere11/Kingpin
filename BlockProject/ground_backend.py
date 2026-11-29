@@ -208,6 +208,41 @@ class GroundBackend:
                     vao.release()
                 self._use.pop(key, None)
 
+
+    def render_direct(self, ex, ey, fwd, right, up, width, height, scene=None):
+        self.ensure(ex, ey, fwd, right)
+        self._drain()
+        ctx = self.ctx
+        ctx.screen.use()
+        ctx.viewport = (0, 0, int(width), int(height))
+        ctx.clear(0.45, 0.65, 0.85, 1.0)
+        ctx.disable(ctx.DEPTH_TEST)
+        proj = perspective(FOV, float(width) / max(1.0, float(height)),
+                           1.0, 12000.0)
+        mvp = proj @ look((ex, ey, EYE_Z), fwd, right, up)
+        self.prog["mvp"].write(mvp.T.tobytes())
+        self.tex.use(0)
+        self.prog["tex"] = 0
+        for key, vbo in self.chunks.items():
+            ccx = (key[0] + 0.5) * CHUNK * BLOCK
+            ccy = (key[1] + 0.5) * CHUNK * BLOCK
+            dx, dy = ccx - ex, ccy - ey
+            forward = dx * fwd[0] + dy * fwd[1]
+            side = dx * right[0] + dy * right[1]
+            if forward < -CHUNK * BLOCK * 0.55:
+                continue
+            if abs(side) > max(CHUNK * BLOCK * 1.6, forward * 1.9):
+                continue
+            vao = self.vaos.get(key)
+            if vao is None:
+                vao = ctx.vertex_array(
+                    self.prog, [(vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
+                self.vaos[key] = vao
+            vao.render()
+        if scene is not None:
+            from BlockProject.gpu_scene import get_scene
+            get_scene().draw(scene, width, height)
+
     def render(self, ex, ey, fwd, right, up, scene=None):
         import time as _time
         _p0 = _time.perf_counter()

@@ -213,7 +213,7 @@ def main() -> None:
                                 pygame.OPENGL | pygame.DOUBLEBUF | pygame.RESIZABLE)
         pygame.display.set_caption("SettleWest")
         import glpresent
-        g.screen = pygame.Surface((WIDTH, HEIGHT))
+        g.screen = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         glpresent.install(g.screen)
         glpresent.refresh_drawable((WIDTH, HEIGHT))
     else:
@@ -236,7 +236,7 @@ def main() -> None:
             else:
                 pygame.display.set_mode((WIDTH, HEIGHT), flags | pygame.RESIZABLE)
             w, h = pygame.display.get_window_size()
-            g.screen = pygame.Surface((w, h))
+            g.screen = pygame.Surface((w, h), pygame.SRCALPHA)
             glpresent.bind(g.screen)
             glpresent.refresh_drawable((w, h))
         else:
@@ -252,7 +252,7 @@ def main() -> None:
         if _gl_ok:
             pygame.display.set_mode((int(w), int(h)),
                                     pygame.OPENGL | pygame.DOUBLEBUF | pygame.RESIZABLE)
-            g.screen = pygame.Surface((int(w), int(h)))
+            g.screen = pygame.Surface((int(w), int(h)), pygame.SRCALPHA)
             glpresent.bind(g.screen)
             glpresent.refresh_drawable((int(w), int(h)))
         else:

@@ -1590,30 +1590,35 @@ def draw(g) -> None:
         pass
     if _gpu_objects:
         _tg0 = time.perf_counter()
-        _gframe = _bg.render(float(ex), float(ey), fwd, right, up, scene)
+        import glpresent as _gp
+        _bg.render_direct(float(ex), float(ey), fwd, right, up, w, h, scene)
+        _gp.set_preserve(True)
+        screen.fill((0, 0, 0, 0))
         _tg1 = time.perf_counter()
-        frame.blit(_gframe, (0, 0))
     else:
+        _tg0 = _tg1 = time.perf_counter()
         scene.draw(frame)
+        try:
+            _draw_shots(g, frame)
+        except Exception:
+            pass
+        _draw_placement_ghost(g, frame)
+        try:
+            shade = pygame.Surface((IW, IH), pygame.SRCALPHA)
+            for i in range(18):
+                a = int(5 + i * 2.2)
+                pygame.draw.rect(shade, (0, 0, 0, a),
+                                 (i, i, IW - 2 * i, IH - 2 * i), 1)
+            frame.blit(shade, (0, 0))
+        except Exception:
+            pass
+        try:
+            import glpresent as _gp
+            _gp.set_preserve(False)
+        except Exception:
+            pass
+        pygame.transform.scale(frame, (w, h), screen)
     _t3 = time.perf_counter()
-    try:
-        _draw_shots(g, frame)
-    except Exception:
-        pass
-    _draw_placement_ghost(g, frame)
-
-    # A little vignette makes the flat plane read as a view rather than a
-    # diagram, and softens the edges at close range.
-    try:
-        shade = pygame.Surface((IW, IH), pygame.SRCALPHA)
-        for i in range(18):
-            a = int(5 + i * 2.2)
-            pygame.draw.rect(shade, (0, 0, 0, a), (i, i, IW - 2 * i, IH - 2 * i), 1)
-        frame.blit(shade, (0, 0))
-    except Exception:
-        pass
-
-    pygame.transform.scale(frame, (w, h), screen)
     _t4 = time.perf_counter()
     if os.environ.get("KINGPIN_FPS_LOG"):
         try:

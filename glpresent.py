@@ -16,6 +16,12 @@ _ORIG_FLIP = None
 _FAILED = False
 _DRAWABLE = None
 _ORIG_GET_POS = None
+_PRESERVE = False
+
+
+def set_preserve(flag):
+    global _PRESERVE
+    _PRESERVE = bool(flag)
 
 
 def bind(screen):
@@ -156,13 +162,28 @@ def flip():
         raw = pygame.image.tostring(_SCREEN, "RGBA", True)
         tex = ctx.texture(_SCREEN.get_size(), 4, raw)
         tex.filter = (0, 0)
-        ctx.clear(0.0, 0.0, 0.0, 1.0)
+        if not _PRESERVE:
+            ctx.clear(0.0, 0.0, 0.0, 1.0)
+            try:
+                ctx.disable(ctx.BLEND)
+            except Exception:
+                pass
+        else:
+            try:
+                ctx.enable(ctx.BLEND)
+                ctx.blend_func = ctx.SRC_ALPHA, ctx.ONE_MINUS_SRC_ALPHA
+            except Exception:
+                pass
         tex.use(0)
         _PROG["tex"] = 0
         vao = ctx.vertex_array(_PROG, [(_VBO, "2f 2f", "in_pos", "in_uv")])
         vao.render(mode=ctx.TRIANGLES)
         vao.release()
         tex.release()
+        try:
+            ctx.disable(ctx.BLEND)
+        except Exception:
+            pass
         if _ORIG_FLIP is not None:
             _ORIG_FLIP()
     except Exception as _e:
@@ -177,8 +198,9 @@ def flip():
 
 
 def install(screen) -> None:
-    global _ORIG_FLIP, _ORIG_GET_POS
+    global _ORIG_FLIP, _ORIG_GET_POS, _PRESERVE
     bind(screen)
+    _PRESERVE = False
     if _ORIG_FLIP is None:
         _ORIG_FLIP = pygame.display.flip
         pygame.display.flip = flip

@@ -111,7 +111,7 @@ class GPUScene:
 
     def draw(self, scene, width, height):
         ctx = self.ctx
-        ctx.viewport = (0, 0, IW, IH)
+        ctx.viewport = (0, 0, int(width), int(height))
         ctx.enable(ctx.BLEND)
         ctx.blend_func = ctx.SRC_ALPHA, ctx.ONE_MINUS_SRC_ALPHA
         self._faces(scene.ground_ops)
