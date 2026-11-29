@@ -230,6 +230,10 @@ def main() -> None:
     # there is nobody to click "new game", so it is chosen for him.
     if os.environ.get("KINGPIN_OBSERVE"):
         g.chosen = (0, True)      # 0 = new game, True = start
+    elif os.environ.get("KINGPIN_LOAD"):
+        # Load a real save without the menu, for measurement/debugging.  This
+        # is deliberately separate from OBSERVE, which starts a test game.
+        g.chosen = (int(os.environ.get("KINGPIN_LOAD", "0")), False)
     else:
         g.chosen = menu.run(g.screen, g.clock, g.fullscreen, set_fullscreen)
     if g.chosen is None:

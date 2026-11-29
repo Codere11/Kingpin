@@ -1573,22 +1573,31 @@ def draw(g) -> None:
         try:
             import plog
             now = time.perf_counter()
-            t0 = float(getattr(g, "_v3_fps_t0", 0.0))
-            n = int(getattr(g, "_v3_fps_n", 0)) + 1
-            if t0 <= 0.0:
-                g._v3_fps_t0, g._v3_fps_n = now, 1
-            else:
-                elapsed = now - t0
-                if elapsed >= 1.0:
-                    plog.log("V3FPS", "%s %.1f fps  (%d frames / %.2fs)  "
-                             "ground %.1f build %.1f draw %.1f present %.1f ms  %s"
-                             % ("GPU" if _gpu else "CPU", n / elapsed, n, elapsed,
-                                (_t1-_t0)*1000.0, (_t2-_t1)*1000.0,
-                                (_t3-_t2)*1000.0, (_t4-_t3)*1000.0,
+            if not getattr(g, "_v3_perf_on", False):
+                g._v3_perf_on = True
+                g._v3_perf_until = now + 2.0   # skip load/first-frame warmup
+                g._v3_perf_last = None
+                g._v3_perf_times = []
+                g._v3_perf_report = now
+            if now >= float(getattr(g, "_v3_perf_until", 0.0)):
+                last = getattr(g, "_v3_perf_last", None)
+                if last is not None:
+                    g._v3_perf_times.append(now - last)
+                g._v3_perf_last = now
+                if (now - float(getattr(g, "_v3_perf_report", now)) >= 5.0
+                        and len(getattr(g, "_v3_perf_times", ())) >= 10):
+                    vals = sorted(g._v3_perf_times)
+                    p50 = vals[len(vals) // 2]
+                    p95 = vals[min(len(vals) - 1, int(len(vals) * 0.95))]
+                    p50fps = 1.0 / max(1e-6, p50)
+                    p95fps = 1.0 / max(1e-6, p95)
+                    plog.log("V3FPS", "GAMEPLAY p50 %.1f fps  p95 %.1f fps  "
+                             "min %.1f  max %.1f  (%d intervals)  %s"
+                             % (p50fps, p95fps, 1.0 / max(1e-6, vals[-1]),
+                                1.0 / max(1e-6, vals[0]), len(vals),
                                 getattr(g, "_v3_build_profile", {})))
-                    g._v3_fps_t0, g._v3_fps_n = now, 0
-                else:
-                    g._v3_fps_n = n
+                    g._v3_perf_times = []
+                    g._v3_perf_report = now
         except Exception:
             pass
     _shot = os.environ.get("KINGPIN_V3_SHOT")
