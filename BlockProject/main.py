@@ -50,7 +50,7 @@ in vec2 v_uv; in float v_mat; in float v_dist;
 uniform sampler2DArray tex;
 out vec4 color;
 void main() {
-    int mi = clamp(int(floor(v_mat + 0.5)) - 1, 0, 3);
+    int mi = clamp(int(floor(v_mat + 0.5)) - 1, 0, 4);
     vec3 c = texture(tex, vec3(v_uv, float(mi))).rgb;
     // Keep the streamed ground visible across the whole loaded radius; the
     // old fog started at 80 units and hid almost the entire world.

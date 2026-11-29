@@ -66,8 +66,7 @@ def spawn_wolf(player, world, village_mod, enemies, biomes, math, random,
         dist = random.uniform(2600.0, 5200.0)
         x = player.x + math.cos(angle) * dist
         y = player.y + math.sin(angle) * dist
-        import world as _world
-        if x > _world.coast_x(y, world.seed):
+        if world.is_ocean(x, y):
             continue
         if village_mod.village_clearance(x, y, world.seed) < 0.0:
             continue
@@ -86,8 +85,7 @@ def spawn_rabbit(player, world, rabbits, biomes, math, random, Rabbit) -> None:
     dist = random.uniform(180.0, 700.0)
     rx = player.x + math.cos(angle) * dist
     ry = player.y + math.sin(angle) * dist
-    import world as _world
-    if rx > _world.coast_x(ry, world.seed):
+    if world.is_ocean(rx, ry):
         return
     rabbits.append(Rabbit(rx, ry, biomes.rabbit_fur(
         float(world.temperature(rx, ry)), float(world.humidity(rx, ry)))))
@@ -99,8 +97,7 @@ def spawn_horse(player, world, horses, biomes, math, random, Horse) -> None:
         dist = random.uniform(300.0, 1200.0)
         hx = player.x + math.cos(angle) * dist
         hy = player.y + math.sin(angle) * dist
-        import world as _world
-        if hx > _world.coast_x(hy, world.seed):
+        if world.is_ocean(hx, hy):
             continue
         t = float(world.temperature(hx, hy))
         h = float(world.humidity(hx, hy))
@@ -111,7 +108,8 @@ def spawn_horse(player, world, horses, biomes, math, random, Horse) -> None:
         for _ in range(n):
             ox = random.uniform(-70.0, 70.0)
             oy = random.uniform(-70.0, 70.0)
-            horses.append(Horse(hx + ox, hy + oy, coat))
+            if not world.is_ocean(hx + ox, hy + oy):
+                horses.append(Horse(hx + ox, hy + oy, coat))
         return
 
 
@@ -121,8 +119,7 @@ def spawn_bison(player, world, enemies, biomes, math, random, Bison) -> None:
         dist = random.uniform(1800.0, 4200.0)
         hx = player.x + math.cos(angle) * dist
         hy = player.y + math.sin(angle) * dist
-        import world as _world
-        if hx > _world.coast_x(hy, world.seed):
+        if world.is_ocean(hx, hy):
             continue
         t = float(world.temperature(hx, hy))
         h = float(world.humidity(hx, hy))
@@ -131,7 +128,8 @@ def spawn_bison(player, world, enemies, biomes, math, random, Bison) -> None:
         for _ in range(random.randint(3, 5)):
             ox = random.uniform(-80.0, 80.0)
             oy = random.uniform(-80.0, 80.0)
-            enemies.append(Bison(hx + ox, hy + oy))
+            if not world.is_ocean(hx + ox, hy + oy):
+                enemies.append(Bison(hx + ox, hy + oy))
         return
 
 

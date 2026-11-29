@@ -317,7 +317,7 @@ def main() -> None:
     g.zoom = ZOOM
     g.aiming = False           # holding a musket/double-shot/rifle: shadowless, zoomable view
     g._aiming_prev = False
-    g.trees = Trees(g.world.seed)
+    g.trees = Trees(g.world.seed, world=g.world)
     g.world.trees = g.trees            # so loggers can find the woods to cut
     set_forest(g.trees)              # villages stake out a woodlot as they build
     # Built here, once, with the bar. (A cache of this was tried and thrown
@@ -490,6 +490,8 @@ def main() -> None:
         if _found:
             break
     g._spawn = (_sx, _sy)
+    # ONE LOAD-TIME OCEAN RULE: everything east of the spawn is ocean.
+    g.world.ocean_edge = float(_sx)
     biomes.set_spawn(_sx, _sy)
     biomes.set_seed(int(g.world.seed))
     # THE SHIP IS A FIXED, INVINCIBLE MAN: it lives in the click-a-man list

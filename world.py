@@ -120,6 +120,7 @@ class World:
         self._overrides: dict[tuple[int, int], str] = {}
         self.plots: dict[tuple[int, int], Plot] = {}
         self.ground = None                                # set by main once built
+        self.ocean_edge = None                            # read once at spawn/load
         self.wild_removed: set[tuple[int, int]] = set()   # picked wild plants (legacy)
         self.wild_eaten: dict[tuple[int, int], float] = {}  # tile -> time it grows back
         # PERMANENTLY CLEARED GROUND (a camp's ring, a placed block).  This is
@@ -152,7 +153,7 @@ class World:
             # the coast overrides the noise: ocean east, sand on the beach
             _wx = tx * TILE + TILE / 2.0
             _wy = ty * TILE + TILE / 2.0
-            _c = coast_x(_wy, self.seed)
+            _c = self.coast_at(_wy)
             if _wx > _c:
                 return "ocean"
             if _wx > _c - SAND_W:
@@ -189,6 +190,41 @@ class World:
         with self._lock:
             self._overrides[(tx, ty)] = kind
 
+    def coast_at(self, y):
+        if self.ocean_edge is not None:
+            yy = np.asarray(y, dtype=np.float64)
+            edge = float(self.ocean_edge)
+            return edge if yy.ndim == 0 else np.full(yy.shape, edge, np.float64)
+        return coast_x(y, self.seed)
+
+    def is_ocean(self, x, y):
+        xx = np.asarray(x, dtype=np.float64)
+        yy = np.asarray(y, dtype=np.float64)
+        out = xx > np.asarray(self.coast_at(yy), dtype=np.float64)
+        return bool(out) if out.ndim == 0 else out
+
+    def is_land(self, x, y):
+        return np.logical_not(self.is_ocean(x, y))
+
+    def can_spawn(self, x, y, margin: float = 40.0) -> bool:
+        return bool(self.is_land(float(x) + margin, float(y)))
+
+    def block_kind(self, tx: int, ty: int) -> str:
+        """The one material decision for a block/tile."""
+        kind = self.tile_kind(int(tx), int(ty))
+        if kind in ("ocean", "sand", "dry"):
+            return kind
+        wx = int(tx) * TILE + TILE * 0.5
+        wy = int(ty) * TILE + TILE * 0.5
+        try:
+            t = float(biomes.temperature(np.float32(wx), np.float32(wy), self.seed))
+            h = float(biomes.humidity(np.float32(wx), np.float32(wy), self.seed))
+            if float(biomes.snow_factor(t, h)) > 0.35:
+                return "snow"
+        except Exception:
+            pass
+        return "grass"
+
     def keep_on_land(self, body, margin: float = 1.0) -> bool:
         """Stop a body at the shoreline.  Water begins east of coast_x().
 
@@ -203,7 +239,7 @@ class World:
             if x < -180.0:
                 return False
             y = float(body.y)
-            limit = coast_x(y, self.seed) - max(0.0, float(margin))
+            limit = float(self.coast_at(y)) - max(0.0, float(margin))
             if x > limit:
                 body.x = limit
                 return True

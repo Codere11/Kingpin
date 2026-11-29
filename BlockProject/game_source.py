@@ -22,6 +22,7 @@ GRASS = 1
 SAND = 2
 SNOW = 3
 DRY = 4
+OCEAN = 5
 
 
 class SettleWestSource:
@@ -31,16 +32,14 @@ class SettleWestSource:
         self.world.ground = self.ground
 
     def ids_and_heights(self, cx, cy, chunk):
-        tx = np.arange(cx * chunk, cx * chunk + chunk, dtype=np.float32) * 32.0 + 16.0
-        ty = np.arange(cy * chunk, cy * chunk + chunk, dtype=np.float32) * 32.0 + 16.0
-        X, Y = np.meshgrid(tx, ty)
-        t = self.world.temperature(X, Y)
-        h = self.world.humidity(X, Y)
-        snow = biomes.snow_factor_array(t, h)
-        sand = biomes.sand_factor_array(t, h)
         ids = np.ones((chunk, chunk), np.uint8)
-        ids[sand > 0.35] = SAND
-        ids[snow > 0.35] = SNOW
-        ids[(ids == GRASS) & (h > 0.70)] = DRY
         heights = np.zeros((chunk, chunk), np.uint8)
+        for ly in range(chunk):
+            ty = cy * chunk + ly
+            for lx in range(chunk):
+                kind = self.world.block_kind(cx * chunk + lx, ty)
+                ids[ly, lx] = {
+                    "ocean": OCEAN, "sand": SAND, "snow": SNOW,
+                    "dry": DRY,
+                }.get(kind, GRASS)
         return ids, heights

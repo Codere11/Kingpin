@@ -53,7 +53,7 @@ in vec2 v_uv; in float v_mat;
 uniform sampler2DArray tex;
 out vec4 color;
 void main() {
-    int mi = clamp(int(floor(v_mat + 0.5)) - 1, 0, 3);
+    int mi = clamp(int(floor(v_mat + 0.5)) - 1, 0, 4);
     vec3 c = texture(tex, vec3(v_uv, float(mi))).rgb;
     color = vec4(c, 1.0);
 }
@@ -83,7 +83,7 @@ def look(eye, fwd, right, up):
 
 
 class GroundBackend:
-    def __init__(self):
+    def __init__(self, seed=20240501):
         _log("init ctx")
         # Use the SDL window's real OpenGL context.  A standalone context
         # renders correctly into its own FBO but cannot present to the game
@@ -102,22 +102,8 @@ class GroundBackend:
         self.tex.repeat_x = True
         self.tex.repeat_y = True
         _log("source build")
-        self.source = game_source.SettleWestSource()
+        self.source = game_source.SettleWestSource(seed=seed)
         _log("source ok")
-        # A full BlockProject-textured ground base under the chunks.  This is
-        # deliberately the same texture array as the chunks, so the area that
-        # has not streamed yet is BlockProject ground rather than SettleWest's
-        # old flat _ground_frame backdrop.
-        self.base_vbo = self.ctx.buffer(np.asarray([
-            [-8000, -8000, -0.05, -500, -500, 1],
-            [ 8000, -8000, -0.05,  500, -500, 1],
-            [ 8000,  8000, -0.05,  500,  500, 1],
-            [-8000, -8000, -0.05, -500, -500, 1],
-            [ 8000,  8000, -0.05,  500,  500, 1],
-            [-8000,  8000, -0.05, -500,  500, 1],
-        ], dtype=np.float32).tobytes())
-        self.base_vao = self.ctx.vertex_array(
-            self.prog, [(self.base_vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
         self.chunks = {}
         self.vaos = {}
         self.budget = 2
@@ -169,7 +155,6 @@ class GroundBackend:
         self.prog["mvp"].write(mvp.T.tobytes())
         self.tex.use(0)
         self.prog["tex"] = 0
-        self.base_vao.render()
         for key, vbo in self.chunks.items():
             vao = self.vaos.get(key)
             if vao is None:
@@ -186,10 +171,13 @@ class GroundBackend:
 
 
 _backend = None
+_backend_seed = None
 
 
-def get_backend():
-    global _backend
-    if _backend is None:
-        _backend = GroundBackend()
+def get_backend(seed=20240501):
+    global _backend, _backend_seed
+    seed = int(seed)
+    if _backend is None or _backend_seed != seed:
+        _backend = GroundBackend(seed=seed)
+        _backend_seed = seed
     return _backend

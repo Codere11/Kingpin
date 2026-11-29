@@ -820,8 +820,9 @@ class Tree:
 
 
 class Trees:
-    def __init__(self, seed: int = 20240501) -> None:
+    def __init__(self, seed: int = 20240501, world=None) -> None:
         self.seed = seed
+        self.world = world
         self._cache: dict[tuple[int, int], Tree | None] = {}
         self._presence: dict[tuple[int, int], tuple | None] = {}
         self._atlas = TreeSprites()
@@ -929,7 +930,9 @@ class Trees:
         for k, (ix, iy, code, rng, x, y) in enumerate(rows):
             t = float(temps[k])
             h = float(hums[k])
-            if x > float(coasts[k]):
+            _water = (self.world.is_ocean(x, y)
+                      if self.world is not None else x > float(coasts[k]))
+            if _water:
                 self._presence[(ix, iy)] = None
                 continue
             if biomes.is_black_forest(x, y):
