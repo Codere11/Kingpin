@@ -104,6 +104,20 @@ class GroundBackend:
         _log("source build")
         self.source = game_source.SettleWestSource()
         _log("source ok")
+        # A full BlockProject-textured ground base under the chunks.  This is
+        # deliberately the same texture array as the chunks, so the area that
+        # has not streamed yet is BlockProject ground rather than SettleWest's
+        # old flat _ground_frame backdrop.
+        self.base_vbo = self.ctx.buffer(np.asarray([
+            [-8000, -8000, -0.05, -500, -500, 1],
+            [ 8000, -8000, -0.05,  500, -500, 1],
+            [ 8000,  8000, -0.05,  500,  500, 1],
+            [-8000, -8000, -0.05, -500, -500, 1],
+            [ 8000,  8000, -0.05,  500,  500, 1],
+            [-8000,  8000, -0.05, -500,  500, 1],
+        ], dtype=np.float32).tobytes())
+        self.base_vao = self.ctx.vertex_array(
+            self.prog, [(self.base_vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
         self.chunks = {}
         self.vaos = {}
         self.budget = 2
@@ -155,6 +169,7 @@ class GroundBackend:
         self.prog["mvp"].write(mvp.T.tobytes())
         self.tex.use(0)
         self.prog["tex"] = 0
+        self.base_vao.render()
         for key, vbo in self.chunks.items():
             vao = self.vaos.get(key)
             if vao is None:
