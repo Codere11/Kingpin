@@ -32,6 +32,7 @@ from dataclasses import dataclass
 import numpy as np
 import pygame
 from palette import rich, dim
+from ocean import OceanRule
 
 import biomes
 from noise import _hash, fbm, value_noise
@@ -120,7 +121,8 @@ class World:
         self._overrides: dict[tuple[int, int], str] = {}
         self.plots: dict[tuple[int, int], Plot] = {}
         self.ground = None                                # set by main once built
-        self.ocean_edge = None                            # read once at spawn/load
+        self.ocean = OceanRule()
+        self.ocean_edge = None                            # compatibility alias
         self.wild_removed: set[tuple[int, int]] = set()   # picked wild plants (legacy)
         self.wild_eaten: dict[tuple[int, int], float] = {}  # tile -> time it grows back
         # PERMANENTLY CLEARED GROUND (a camp's ring, a placed block).  This is
@@ -196,24 +198,32 @@ class World:
         with self._lock:
             self._kind_cache.clear()
 
+    @property
+    def ocean_edge(self):
+        return self.ocean.edge
+
+    @ocean_edge.setter
+    def ocean_edge(self, value):
+        self.ocean.edge = None if value is None else float(value)
+
+    def set_ocean_edge(self, x):
+        """Set the load-time shoreline and invalidate every cached terrain decision."""
+        self.ocean.edge = float(x)
+        with self._lock:
+            self._kind_cache.clear()
+
     def coast_at(self, y):
-        if self.ocean_edge is not None:
-            yy = np.asarray(y, dtype=np.float64)
-            edge = float(self.ocean_edge)
-            return edge if yy.ndim == 0 else np.full(yy.shape, edge, np.float64)
-        return coast_x(y, self.seed)
+        edge = self.ocean.coast_at(y)
+        return coast_x(y, self.seed) if edge is None else edge
 
     def is_ocean(self, x, y):
-        xx = np.asarray(x, dtype=np.float64)
-        yy = np.asarray(y, dtype=np.float64)
-        out = xx > np.asarray(self.coast_at(yy), dtype=np.float64)
-        return bool(out) if out.ndim == 0 else out
+        return self.ocean.is_ocean(x, y)
 
     def is_land(self, x, y):
-        return np.logical_not(self.is_ocean(x, y))
+        return self.ocean.is_land(x, y)
 
     def can_spawn(self, x, y, margin: float = 40.0) -> bool:
-        return bool(self.is_land(float(x) + margin, float(y)))
+        return self.ocean.can_spawn(x, y, margin)
 
     def block_kind(self, tx: int, ty: int) -> str:
         """The one material decision for a block/tile."""
@@ -235,26 +245,8 @@ class World:
         return "grass"
 
     def keep_on_land(self, body, margin: float = 1.0) -> bool:
-        """Stop a body at the shoreline.  Water begins east of coast_x().
-
-        One rule for every moving thing -- player, NPC, rabbit, wolf, horse,
-        buffalo, soldier.  The coastline is the world's eastern wall, not a
-        player-only wall.  Returns True when the body had to be pushed back.
-        """
-        try:
-            x = float(body.x)
-            # The coast is coast_x() = 0 +/- 150 px.  Anything west of this
-            # cannot be in the sea, so the common inland case costs nothing.
-            if x < -180.0:
-                return False
-            y = float(body.y)
-            limit = float(self.coast_at(y)) - max(0.0, float(margin))
-            if x > limit:
-                body.x = limit
-                return True
-        except Exception:
-            pass
-        return False
+        """Clamp a body with the one OceanRule used by every system."""
+        return self.ocean.clamp(body, margin)
 
     # -- player-worked soil -------------------------------------------------
     def plot_at(self, tx: int, ty: int) -> Plot | None:

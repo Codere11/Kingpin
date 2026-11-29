@@ -1559,7 +1559,10 @@ def draw(g) -> None:
             from BlockProject.ground_backend import get_backend
             _bg = get_backend(getattr(g.world, "seed", 20240501),
                               getattr(g, "world", None))
-            frame.blit(_bg.render(float(ex), float(ey), fwd, right, up), (0, 0))
+            _tg0 = time.perf_counter()
+            _gframe = _bg.render(float(ex), float(ey), fwd, right, up)
+            _tg1 = time.perf_counter()
+            frame.blit(_gframe, (0, 0))
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
                                        include_ground=False)
         except Exception as _bge:
@@ -1629,10 +1632,13 @@ def draw(g) -> None:
                     p95 = vals[min(len(vals) - 1, int(len(vals) * 0.95))]
                     p50fps = 1.0 / max(1e-6, p50)
                     p95fps = 1.0 / max(1e-6, p95)
-                    plog.log("V3FPS", "GAMEPLAY p50 %.1f fps  p95 %.1f fps  "
-                             "min %.1f  max %.1f  (%d intervals)  %s"
-                             % (p50fps, p95fps, 1.0 / max(1e-6, vals[-1]),
-                                1.0 / max(1e-6, vals[0]), len(vals),
+                    plog.log("V3FPS", "GAMEPLAY p50 %.1f fps p95 %.1f  "
+                             "ground %.2f build %.2f draw %.2f scale %.2f ms  %s"
+                             % (p50fps, p95fps,
+                                (_tg1 - _tg0) * 1000.0,
+                                (_t2 - _tg1) * 1000.0,
+                                (_t3 - _t2) * 1000.0,
+                                (_t4 - _t3) * 1000.0,
                                 getattr(g, "_v3_build_profile", {})))
                     g._v3_perf_times = []
                     g._v3_perf_report = now
