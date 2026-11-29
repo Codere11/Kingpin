@@ -13,10 +13,10 @@ _FAR = 32
 _ATLAS = 5
 _ATLAS_BYTES = _ATLAS * 512 * 512 * 4
 _MAX_TRIS = 30000
-_TRIS_BYTES = 4 + _MAX_TRIS * 28
+_TRIS_BYTES = 4 + _MAX_TRIS * 32
 _SPRITE_ATLAS = 512
 _MAX_SPRITES = 512
-_SPRITES_BYTES = 4 + _MAX_SPRITES * 32 + _SPRITE_ATLAS * _SPRITE_ATLAS * 4
+_SPRITES_BYTES = 4 + _MAX_SPRITES * 36 + _SPRITE_ATLAS * _SPRITE_ATLAS * 4
 _HUD_MAX_CMDS = 4096
 _HUD_CMDS_BYTES = 4 + _HUD_MAX_CMDS * 40
 _HUD_ATLAS = 1024
@@ -282,7 +282,7 @@ def _flip():
                     continue
                 p0 = pts[0]
                 for i in range(1, len(pts) - 1):
-                    tris.append((p0[0], p0[1], pts[i][0], pts[i][1],
+                    tris.append((op[0], p0[0], p0[1], pts[i][0], pts[i][1],
                                  pts[i + 1][0], pts[i + 1][1],
                                  int(col[0]), int(col[1]), int(col[2])))
                     if len(tris) >= _MAX_TRIS:
@@ -293,16 +293,16 @@ def _flip():
         struct.pack_into("<I", _mm, tri_off, len(tris))
         to = tri_off + 4
         for t in tris:
-            struct.pack_into("<6f4B", _mm, to, *[float(v) for v in t[:6]],
-                             t[6], t[7], t[8], 255)
-            to += 28
+            struct.pack_into("<7f4B", _mm, to, *[float(v) for v in t[:7]],
+                             t[7], t[8], t[9], 255)
+            to += 32
         # Sprite commands plus a packed 1024x1024 RGBA atlas.
         sprite_off = tri_off + _TRIS_BYTES
         scmds = []
         satlas = None
         sx = sy = 0
         shelf = 0
-        if False and scene is not None:
+        if scene is not None:
             for op in scene.ops:
                 if op[1] != "sprite" or len(scmds) >= _MAX_SPRITES:
                     continue
@@ -321,7 +321,7 @@ def _flip():
                                             pygame.SRCALPHA)
                 pic = pygame.transform.scale(image, (dw, dh))
                 satlas.blit(pic, (sx, sy))
-                scmds.append((ix - ax, iy - ay, dw, dh,
+                scmds.append((op[0], ix - ax, iy - ay, dw, dh,
                               sx / _SPRITE_ATLAS, sy / _SPRITE_ATLAS,
                               (sx + dw) / _SPRITE_ATLAS,
                               (sy + dh) / _SPRITE_ATLAS))
@@ -330,8 +330,8 @@ def _flip():
         struct.pack_into("<I", _mm, sprite_off, len(scmds))
         so = sprite_off + 4
         for c in scmds:
-            struct.pack_into("<8f", _mm, so, *[float(v) for v in c])
-            so += 32
+            struct.pack_into("<9f", _mm, so, *[float(v) for v in c])
+            so += 36
         if satlas is not None:
             _mm[so:so + _SPRITE_ATLAS * _SPRITE_ATLAS * 4] = \
                 pygame.image.tostring(satlas, "RGBA", False)

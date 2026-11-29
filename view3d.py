@@ -1563,7 +1563,7 @@ def draw(g) -> None:
                               getattr(g, "world", None))
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
                                        include_ground=False)
-            g._native_scene = None
+            g._native_scene = scene
             g._native_trees = []
             _all_trees = list(getattr(g, "view3d_trees", ())
                               or getattr(g, "view_trees", ()) or ())
@@ -1627,7 +1627,7 @@ def draw(g) -> None:
     else:
         _tg0 = _tg1 = time.perf_counter()
         if os.environ.get("KINGPIN_NATIVE_BRIDGE") == "1":
-            scene.draw(frame)
+            scene.draw(frame, include_faces=False, include_sprites=False)
         else:
             scene.draw(frame)
         try:
