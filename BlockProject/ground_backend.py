@@ -141,11 +141,14 @@ class GroundBackend:
         for k in missing[:self.budget]:
             self._build(*k)
 
-    def render(self, ex, ey, fwd, right, up):
+    def render(self, ex, ey, fwd, right, up, scene=None):
+        import time as _time
+        _p0 = _time.perf_counter()
         if not getattr(self, "_logged_render", False):
             self._logged_render = True
             _log("first render")
         self.ensure(ex, ey)
+        _p1 = _time.perf_counter()
         self.fbo.use()
         self.ctx.viewport = (0, 0, IW, IH)
         self.ctx.clear(0.0, 0.0, 0.0, 0.0)
@@ -162,8 +165,22 @@ class GroundBackend:
                     self.prog, [(vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
                 self.vaos[key] = vao
             vao.render()
+        _p2 = _time.perf_counter()
+        if scene is not None:
+            try:
+                from BlockProject.gpu_scene import get_scene
+                get_scene().draw(scene, IW, IH)
+            except Exception as _ge:
+                _log("gpu objects failed", repr(_ge)[:120])
+        _p3 = _time.perf_counter()
         _log("before read")
         data = self.fbo.read(components=4, alignment=1)
+        _p4 = _time.perf_counter()
+        if os.environ.get("KINGPIN_PROFILE") and (not hasattr(self, "_prof") or _p0 - self._prof > 3.0):
+            self._prof = _p0
+            _log("BPROF ensure %.1f ground %.1f objects %.1f read %.1f ms"
+                 % ((_p1-_p0)*1000.0, (_p2-_p1)*1000.0,
+                    (_p3-_p2)*1000.0, (_p4-_p3)*1000.0))
         _log("after read")
         surf = pygame.image.frombuffer(data, (IW, IH), "RGBA")
         surf = pygame.transform.flip(surf, False, True)

@@ -734,7 +734,7 @@ def add_crops(scene, g, radius=1400.0):
     except Exception:
         return
     for x, y, planted_at, kind, biome, blight in plants:
-        if _ocean(x, y):
+        if g.world.is_ocean(x, y):
             continue
         if math.hypot(x - scene.ex, y - scene.ey) > radius:
             continue
@@ -1416,7 +1416,7 @@ def add_built_props(scene, g):
         import corpse as _corpse
         now = float(getattr(g, "now", 0.0))
         for c in list(getattr(_corpse, "CORPSES", ()) or ()):
-            if _ocean(c.x, c.y) or c.is_gone(now):
+            if g.world.is_ocean(c.x, c.y) or c.is_gone(now):
                 continue
             if math.hypot(c.x - scene.ex, c.y - scene.ey) > 900.0 or _behind(scene, c.x, c.y, 24):
                 continue
@@ -1452,7 +1452,7 @@ def add_built_props(scene, g):
         vis = _wild.visible(g.world, getattr(g, "visible_villages", ()),
                             scene.ex - 800, scene.ey - 800, 1600, 1600, pad=80)
         for x, y, kind, stage in vis:
-            if _ocean(x, y):
+            if g.world.is_ocean(x, y):
                 continue
             if math.hypot(x - scene.ex, y - scene.ey) > 900.0 or _behind(scene, x, y, 24):
                 continue
@@ -1465,7 +1465,7 @@ def add_built_props(scene, g):
     try:
         for chunk in (g.ore_field.visible(scene.ex - 900, scene.ey - 900, 1800, 1800)
                       if getattr(g, "ore_field", None) is not None else ()):
-            if _ocean(chunk.x, chunk.y):
+            if g.world.is_ocean(chunk.x, chunk.y):
                 continue
             if math.hypot(chunk.x - scene.ex, chunk.y - scene.ey) > 900.0 or _behind(scene, chunk.x, chunk.y, 30):
                 continue

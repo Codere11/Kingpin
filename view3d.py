@@ -1544,6 +1544,7 @@ def draw(g) -> None:
     _sync_eye(g)
     _gpu = False
     _t0 = time.perf_counter()
+    _tg0 = _tg1 = _t0
     frame = _ground_frame(g)
     _t1 = time.perf_counter()
     fwd, right, up = _cam(g)
@@ -1554,17 +1555,15 @@ def draw(g) -> None:
     # the proven ground path until it passes a real packaged run.
     _blockground = os.environ.get("KINGPIN_BLOCKGROUND", "1") != "0"
     _bg = None
+    _gpu_objects = False
     if _blockground:
         try:
             from BlockProject.ground_backend import get_backend
             _bg = get_backend(getattr(g.world, "seed", 20240501),
                               getattr(g, "world", None))
-            _tg0 = time.perf_counter()
-            _gframe = _bg.render(float(ex), float(ey), fwd, right, up)
-            _tg1 = time.perf_counter()
-            frame.blit(_gframe, (0, 0))
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
                                        include_ground=False)
+            _gpu_objects = True
         except Exception as _bge:
             try:
                 import plog
@@ -1589,7 +1588,13 @@ def draw(g) -> None:
                                    74.0, ax=50.0, ay=138.0)
     except Exception:
         pass
-    scene.draw(frame)
+    if _gpu_objects:
+        _tg0 = time.perf_counter()
+        _gframe = _bg.render(float(ex), float(ey), fwd, right, up, scene)
+        _tg1 = time.perf_counter()
+        frame.blit(_gframe, (0, 0))
+    else:
+        scene.draw(frame)
     _t3 = time.perf_counter()
     try:
         _draw_shots(g, frame)
