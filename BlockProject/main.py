@@ -164,8 +164,15 @@ class World:
         self.prog["eye"].value = tuple(float(v) for v in eye)
         self.tex.use(0)
         self.prog["tex"] = 0
+        # Whole-chunk distance culling.  The streamer may keep a ring of
+        # chunks loaded for movement, but the renderer only submits chunks
+        # inside the visible block radius.
         for key, ch in self.chunks.items():
             if not ch.count:
+                continue
+            ccx = (ch.cx + 0.5) * CHUNK * BLOCK
+            ccy = (ch.cy + 0.5) * CHUNK * BLOCK
+            if math.hypot(ccx - eye[0], ccy - eye[1]) > RADIUS * CHUNK * BLOCK + CHUNK * BLOCK:
                 continue
             vao = self.vaos.get(key)
             if vao is None:
