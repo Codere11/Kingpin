@@ -1542,17 +1542,11 @@ def build_scene(g, fwd, right, up, ex, ey, include_ground=True):
         # DETAIL NEAR, A CHEAP CARD FAR AWAY.  Full low-poly trees are
         # expensive; a distant tree is two dozen pixels tall, so its old
         # sprite is both faster and just as readable.
-        if d <= 120.0:
+        # Every visible tree is real low-poly geometry.  The old 2D card
+        # appeared before the player got close, so a tree visibly changed
+        # model while walking toward it.
+        if d <= 2200.0:
             add_tree(scene, g, t)
-        elif d <= 2200.0:
-            try:
-                img, _at = t.blit_world()
-                scene.add_sprite(img, float(t.x), float(t.y),
-                                 float(img.get_height()),
-                                 ax=float(getattr(t, "sx", img.get_width() / 2)),
-                                 ay=float(getattr(t, "sy", img.get_height())))
-            except Exception:
-                pass
     _mark("trees")
     houses = []
     for v in getattr(g, "visible_villages", ()) or ():
