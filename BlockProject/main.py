@@ -27,7 +27,7 @@ W, H = 960, 540
 BLOCK = 1.0           # one world unit = one block; the 32px art is a texture
 CHUNK = 16            # 16x16 blocks per chunk
 RADIUS = 6            # chunks around the camera
-EYE = 1.70
+EYE = 3.10             # above the tallest prototype hill
 
 VERT = """
 #version 330
@@ -118,7 +118,14 @@ class World:
         ids[sand > 0.35] = 2                            # desert
         ids[snow > 0.35] = 3                            # snow
         ids[(h > 0.70) & (ids == 1)] = 4                # wet/forest floor
-        return ids
+        # Small height steps make the side-face path real and testable.  The
+        # eventual SettleWest adapter can pass its own height grid here.
+        elev = (0.55 + 0.28 * np.sin(X * 0.021) +
+                0.22 * np.cos(Y * 0.017))
+        heights = np.zeros((n, n), np.uint8)
+        heights[elev > 0.82] = 1
+        heights[elev > 1.04] = 2
+        return ids, heights
 
     def ensure(self, px, py):
         pcx, pcy = int(px // (CHUNK * BLOCK)), int(py // (CHUNK * BLOCK))
@@ -140,8 +147,8 @@ class World:
                                   (k[1] * CHUNK * BLOCK - py) ** 2)
         for cx, cy in missing[:self._budget]:
             key = (cx, cy)
-            ids = self.block_ids(cx, cy)
-            verts = mesher.mesh(ids)
+            ids, heights = self.block_ids(cx, cy)
+            verts = mesher.mesh(ids, heights)
             if len(verts):
                 # The native mesher emits block-local 0..15 coordinates.  They
                 # must be scaled to world units before the chunk offset; the
