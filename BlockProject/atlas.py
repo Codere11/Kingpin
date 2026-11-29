@@ -13,7 +13,20 @@ if _ROOT not in sys.path:
 
 import world  # noqa: E402
 
-TEXTURE_BLOCKS = 16         # 16x16 blocks; mirrored 512px source
+TEXTURE_BLOCKS = 16         # 16x16 blocks per biome tile
+
+# One land chunk per broad ground family.  These are real GroundRenderer
+# surfaces from SettleWest, not generated placeholder colours.
+_BIOME_CHUNKS = ((-4, 0), (-8, 0), (12, -2), (-20, -20))
+
+
+def _mirror(src):
+    out = pygame.Surface((512, 512), pygame.SRCALPHA)
+    out.blit(src, (0, 0))
+    out.blit(pygame.transform.flip(src, True, False), (256, 0))
+    out.blit(pygame.transform.flip(src, False, True), (0, 256))
+    out.blit(pygame.transform.flip(src, True, True), (256, 256))
+    return out
 
 
 def build(seed=20240501):
@@ -21,14 +34,11 @@ def build(seed=20240501):
     w = world.World(seed=seed)
     g = world.GroundRenderer(w)
     w.ground = g
-    # One land chunk.  Mirroring it makes the repeat seam continuous, so
-    # adjacent chunks no longer show a hard texture edge.
-    src = g.chunk_surface(-4, -2).subsurface((0, 0, 256, 256)).copy()
-    out = pygame.Surface((512, 512), pygame.SRCALPHA)
-    out.blit(src, (0, 0))
-    out.blit(pygame.transform.flip(src, True, False), (256, 0))
-    out.blit(pygame.transform.flip(src, False, True), (0, 256))
-    out.blit(pygame.transform.flip(src, True, True), (256, 256))
+    out = pygame.Surface((1024, 1024), pygame.SRCALPHA)
+    for i, (cx, cy) in enumerate(_BIOME_CHUNKS):
+        src = g.chunk_surface(cx, cy).subsurface((0, 0, 256, 256)).copy()
+        tile = _mirror(src)
+        out.blit(tile, ((i % 2) * 512, (i // 2) * 512))
     return out
 
 

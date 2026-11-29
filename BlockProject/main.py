@@ -51,10 +51,10 @@ in vec2 v_uv; in float v_mat; in float v_dist;
 uniform sampler2D tex;
 out vec4 color;
 void main() {
-    vec3 c = texture(tex, v_uv).rgb;
-    // Keep the material attribute live for the vertex layout, but do not
-    // tint blocks: tint changes read as hard shadow bands at block edges.
-    c *= (1.0 + 0.0001 * (v_mat - 1.0));
+    int mi = int(floor(v_mat + 0.5)) - 1;
+    vec2 tile = vec2(float(mi % 2), float(mi / 2));
+    vec2 local = fract(v_uv);
+    vec3 c = texture(tex, (tile + local) * 0.5).rgb;
     // Keep the streamed ground visible across the whole loaded radius; the
     // old fog started at 80 units and hid almost the entire world.
     float fog = clamp((v_dist - 70.0) / 35.0, 0.0, 1.0);
