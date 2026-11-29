@@ -1588,7 +1588,12 @@ def draw(g) -> None:
                 pass
             _blockground = False
     if not _blockground:
-        scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
+        if os.environ.get("KINGPIN_NATIVE_BRIDGE") == "1":
+            frame = pygame.Surface((IW, IH), pygame.SRCALPHA)
+            scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
+                                       include_ground=False)
+        else:
+            scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
     _t2 = time.perf_counter()
     for img, wx, wy, wh, ax, ay, label in _collect(g, yaw):
         scene.add_shadow(wx, wy, max(7.0, wh * 0.22))

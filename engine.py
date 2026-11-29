@@ -3581,7 +3581,6 @@ def run(g):
                 pygame.display.flip()
                 g._hp[3] += time.perf_counter() - _hf0
                 if os.environ.get("KINGPIN_FPS_LOG") and g._hp[4] >= 20:
-                    import plog
                     if time.time() - float(getattr(g, "_hp_log", 0.0)) >= 5.0:
                         g._hp_log = time.time()
                         plog.log("FRAMEPROF",
