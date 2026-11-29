@@ -26,7 +26,7 @@ import biomes
 W, H = 960, 540
 BLOCK = 32.0          # one world block is 32 game pixels
 CHUNK = 16            # 16x16 blocks per chunk
-RADIUS = 5            # chunks around the camera
+RADIUS = 6            # chunks around the camera
 EYE = 1.70
 
 VERT = """
@@ -55,7 +55,9 @@ void main() {
     float row = floor((v_mat - 1.0) / 4.0);
     vec2 uv = (vec2(col, row) + v_uv) * 0.25;
     vec3 c = texture(tex, uv).rgb;
-    float fog = clamp((v_dist - 80.0) / 90.0, 0.0, 1.0);
+    // Keep the streamed ground visible across the whole loaded radius; the
+    // old fog started at 80 units and hid almost the entire world.
+    float fog = clamp((v_dist - 1900.0) / 650.0, 0.0, 1.0);
     c = mix(c, vec3(0.45, 0.65, 0.85), fog);
     color = vec4(c, 1.0);
 }
@@ -100,6 +102,7 @@ class World:
         self.w = world.World(seed=20240501)
         self.chunks = {}
         self.vaos = {}
+        self._budget = 4
         self.rng = np.random.default_rng(20240501)
 
     def block_ids(self, cx, cy):
@@ -129,10 +132,14 @@ class World:
                 vao = self.vaos.pop(key, None)
                 if vao:
                     vao.release()
-        for key in needed:
-            if key in self.chunks:
-                continue
-            cx, cy = key
+        missing = [k for k in needed if k not in self.chunks]
+        # Build nearest chunks first and only a few per frame.  Building the
+        # whole radius synchronously before presenting is what made the window
+        # sit on an empty/one-chunk frame during startup.
+        missing.sort(key=lambda k: (k[0] * CHUNK * BLOCK - px) ** 2 +
+                                  (k[1] * CHUNK * BLOCK - py) ** 2)
+        for cx, cy in missing[:self._budget]:
+            key = (cx, cy)
             ids = self.block_ids(cx, cy)
             verts = mesher.mesh(ids)
             if len(verts):
@@ -164,13 +171,20 @@ def main():
     pygame.display.set_mode((W, H), pygame.OPENGL | pygame.DOUBLEBUF)
     ctx = moderngl.create_context()
     prog = ctx.program(vertex_shader=VERT, fragment_shader=FRAG)
-    tex_surf = atlas.build()
+    _atlas_path = os.path.join(HERE, "atlas.png")
+    if os.path.exists(_atlas_path):
+        tex_surf = pygame.image.load(_atlas_path)
+    else:
+        tex_surf = atlas.build()
     tex = ctx.texture(tex_surf.get_size(), 4,
                       pygame.image.tostring(tex_surf, "RGBA", True))
     tex.filter = (0, 0)
     world3d = World(ctx, prog, tex)
 
     eye = [0.0, 0.0, EYE]
+    world3d._budget = 25
+    world3d.ensure(eye[0], eye[1])
+    world3d._budget = 4
     yaw, pitch = 0.0, -0.08
     running = True
     clock = pygame.time.Clock()
