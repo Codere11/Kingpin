@@ -20,6 +20,29 @@ static void color_for(uint8_t id, Uint8 &r, Uint8 &g, Uint8 &b) {
     }
 }
 
+
+struct TreeDesc { float x, y, r, type, snow, felled; };
+
+static void tree_tri(SDL_Renderer *ren, const FrameHeader *h, int vw, int vh,
+                     float ax,float ay,float az,float bx,float by,float bz,
+                     float cx,float cy,float cz, Uint8 r,Uint8 g,Uint8 b) {
+    float focal = vw / (2.0f * std::tan(78.0f * 3.14159265f / 360.0f));
+    auto pr = [&](float x,float y,float z,float &sx,float &sy)->bool {
+        float dx=x-h->cam_x, dy=y-h->cam_y, dz=z-h->cam_z;
+        float cz2=h->fwd[0]*dx+h->fwd[1]*dy+h->fwd[2]*dz;
+        if (cz2 < 20.0f) return false;
+        float xx=h->right[0]*dx+h->right[1]*dy+h->right[2]*dz;
+        float yy=h->up[0]*dx+h->up[1]*dy+h->up[2]*dz;
+        sx=vw*0.5f+focal*xx/cz2; sy=vh*0.5f-focal*yy/cz2; return true;
+    };
+    float x0,y0,x1,y1,x2,y2;
+    if (!pr(ax,ay,az,x0,y0)||!pr(bx,by,bz,x1,y1)||!pr(cx,cy,cz,x2,y2)) return;
+    SDL_Vertex v[3];
+    v[0].position={x0,y0}; v[1].position={x1,y1}; v[2].position={x2,y2};
+    for (int i=0;i<3;i++){v[i].color={r,g,b,255};v[i].tex_coord={0,0};}
+    SDL_RenderGeometry(ren,nullptr,v,3,nullptr,0);
+}
+
 int main() {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1;
@@ -33,11 +56,13 @@ int main() {
     if (hdr == MAP_FAILED) return 1;
     auto *pixels = reinterpret_cast<uint8_t *>(hdr + 1);
     size_t need = SW_HEADER + (size_t)hdr->width * hdr->height * 4 +
-                  (size_t)hdr->grid_w * hdr->grid_h;
+                  (size_t)hdr->grid_w * hdr->grid_h * 3;
     if ((size_t)st.st_size < need) {
         std::fprintf(stderr, "bridge too small\n"); return 1;
     }
     auto *ids = pixels + (size_t)hdr->width * hdr->height * 4;
+    auto *tree_count = reinterpret_cast<uint32_t *>(ids + (size_t)hdr->grid_w * hdr->grid_h * 3);
+    auto *trees = reinterpret_cast<TreeDesc *>(tree_count + 1);
     SDL_Window *win = SDL_CreateWindow("SettleWest",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
         SDL_WINDOW_RESIZABLE);
@@ -94,8 +119,8 @@ int main() {
                     float px = vw * 0.5f + focal * sx / cz;
                     float py = vh * 0.5f - focal * sy / cz;
                     if (px < -80 || px > vw + 80 || py < -80 || py > vh + 80) continue;
-                    Uint8 r, g, b; color_for(ids[gy * hdr->grid_w + gx], r, g, b);
-                    SDL_Color col{r, g, b, 255};
+                    size_t co = (size_t)(gy * hdr->grid_w + gx) * 3;
+                    SDL_Color col{ids[co], ids[co+1], ids[co+2], 255};
                     float corners[4][2] = {{wx,wy},{wx+32,wy},{wx+32,wy+32},{wx,wy+32}};
                     float sp[4][2];
                     for (int i=0;i<4;i++) {
@@ -118,6 +143,28 @@ int main() {
                     SDL_RenderGeometry(ren, nullptr, verts, 6, nullptr, 0);
                 }
             }
+        }
+        uint32_t ntree = *tree_count;
+        if (ntree > 256) ntree = 256;
+        for (uint32_t ti=0; ti<ntree; ++ti) {
+            const TreeDesc &t = trees[ti];
+            if (t.felled) continue;
+            float hgt = t.r * 2.15f;
+            Uint8 r=74,g=118,b=60;
+            if (t.type > 1.5f) { r=70; g=105; b=55; }
+            if (t.snow > 0.5f) { r=225; g=232; b=242; }
+            // trunk: a tapered box
+            float tw=t.r*0.10f+1.0f;
+            tree_tri(ren,hdr,vw,vh,t.x-tw,t.y,0,t.x+tw,t.y,hgt*0.72f,t.x,t.y,hgt*0.72f,105,76,48);
+            tree_tri(ren,hdr,vw,vh,t.x,t.y,hgt*0.72f,t.x+tw,t.y,0,t.x-tw,t.y,0,105,76,48);
+            // simple canopy octahedron
+            float cz=hgt*0.72f;
+            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz+t.r,t.x+t.r,t.y,cz,t.x,t.y+t.r,cz,r,g,b);
+            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz+t.r,t.x,t.y+t.r,cz,t.x-t.r,t.y,cz,r,g,b);
+            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz+t.r,t.x-t.r,t.y,cz,t.x,t.y-t.r,cz,r,g,b);
+            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz+t.r,t.x,t.y-t.r,cz,t.x+t.r,t.y,cz,r,g,b);
+            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz-t.r,t.x+t.r,t.y,cz,t.x,t.y+t.r,cz,(Uint8)(r*0.7),(Uint8)(g*0.7),(Uint8)(b*0.7));
+            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz-t.r,t.x,t.y+t.r,cz,t.x-t.r,t.y,cz,(Uint8)(r*0.7),(Uint8)(g*0.7),(Uint8)(b*0.7));
         }
         uint32_t seq = hdr->sequence;
         if (seq != last && hdr->width && hdr->height) {

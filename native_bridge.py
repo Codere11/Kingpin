@@ -1,7 +1,7 @@
-"""Step 2/3 bridge: publish the object/HUD frame and camera/ground grid.
+"""Native frame bridge: camera, ground colours, and the object/HUD overlay.
 
-The ground is rendered by the native C++ host.  Python publishes a transparent
-object/HUD frame plus the camera and a 64x64 block-ID window around the player.
+The C++ host draws the near ground from a 64x64 sampled-colour window.  Python
+keeps drawing the original trees, objects and HUD over it.
 """
 from __future__ import annotations
 import mmap, os, struct, threading, time
@@ -38,8 +38,9 @@ def _open():
     global _mm
     fd = os.open(_PATH, os.O_RDWR | os.O_CREAT, 0o600)
     _EXTRA = 4 + 256 * 24
-    os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID * _GRID + _EXTRA)
-    _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID * _GRID + _EXTRA,
+    _GRID_BYTES = _GRID * _GRID * 3
+    os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA)
+    _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA,
                     access=mmap.ACCESS_WRITE)
     os.close(fd)
     struct.pack_into(_FMT, _mm, 0, 0x53574652, 1, _W, _H, 0, 0,
@@ -128,42 +129,22 @@ def _flip():
         ex, ey = _v3._eye_xy(_g)
         tx0 = int(float(_g.player.x) // 32.0) - 32
         ty0 = int(float(_g.player.y) // 32.0) - 32
-        kinds = _g.world.block_kind_array(tx0, ty0, _GRID, _GRID)
-        ids = bytearray(_GRID * _GRID)
+        colors = bytearray(_GRID * _GRID * 3)
         for y in range(_GRID):
             for x in range(_GRID):
-                k = kinds[y, x]
-                ids[y * _GRID + x] = (5 if k == "ocean" else
-                                      2 if k == "sand" else
-                                      3 if k == "snow" else
-                                      4 if k == "dry" else 1)
+                c = _m._tile_colour(_g, tx0 + x, ty0 + y)
+                o = (y * _GRID + x) * 3
+                colors[o:o + 3] = bytes((int(c[0]), int(c[1]), int(c[2])))
         off = _HEADER + len(raw)
-        _mm[off:off + len(ids)] = ids
-        vals = [0.0] * 0
+        _mm[off:off + len(colors)] = colors
         struct.pack_into("<3f3f3f3f4i", _mm, 560,
                          float(ex), float(ey), float(_m.EYE_Z),
                          *[float(v) for v in fwd],
                          *[float(v) for v in right],
                          *[float(v) for v in up],
                          int(tx0), int(ty0), _GRID, _GRID)
-        tree_off = off + len(ids)
-        all_trees = list(getattr(_g, "view3d_trees", ())
-                         or getattr(_g, "view_trees", ()) or ())
-        all_trees = [t for t in all_trees
-                     if not _g.world.is_ocean(float(t.x), float(t.y))]
-        all_trees.sort(key=lambda t: (float(t.x)-float(ex))**2 +
-                                     (float(t.y)-float(ey))**2)
-        all_trees = all_trees[:256]
-        struct.pack_into("<I", _mm, tree_off, len(all_trees))
-        tp = tree_off + 4
-        for t in all_trees:
-            sp = str(getattr(t, "species", "broadleaf"))
-            typ = 1.0 if sp == "conifer" else (2.0 if "palm" in sp else 0.0)
-            struct.pack_into("<6f", _mm, tp,
-                             float(t.x), float(t.y), float(t.canopy_r),
-                             typ, 1.0 if getattr(t, "snowy", False) else 0.0,
-                             1.0 if getattr(t, "felled", False) else 0.0)
-            tp += 24
+        tree_off = off + len(colors)
+        struct.pack_into("<I", _mm, tree_off, 0)
         seq = struct.unpack_from("<I", _mm, 16)[0] + 1
         struct.pack_into("<I", _mm, 16, seq)
     except Exception:

@@ -1562,8 +1562,7 @@ def draw(g) -> None:
             _bg = get_backend(getattr(g.world, "seed", 20240501),
                               getattr(g, "world", None))
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
-                                       include_ground=False,
-                                       include_trees=False)
+                                       include_ground=False)
             _all_trees = list(getattr(g, "view3d_trees", ())
                               or getattr(g, "view_trees", ()) or ())
             _trees = []
@@ -1591,7 +1590,8 @@ def draw(g) -> None:
         if os.environ.get("KINGPIN_NATIVE_BRIDGE") == "1":
             frame = pygame.Surface((IW, IH), pygame.SRCALPHA)
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
-                                       include_ground=False)
+                                       include_ground=False,
+                                       include_trees=False)
         else:
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
     _t2 = time.perf_counter()
