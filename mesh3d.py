@@ -259,15 +259,9 @@ class Scene:
             self.ops.append(op)
 
     def add_shadow(self, x, y, rx, ry=None):
-        """A soft flat footprint, so a billboard actor sits on the ground."""
-        if ry is None:
-            ry = rx * 0.52
-        n = 10
-        pts = []
-        for i in range(n):
-            a = i * (2.0 * math.pi / n)
-            pts.append((x + math.cos(a) * rx, y + math.sin(a) * ry, 0.0))
-        self.add_face(pts, (34, 47, 32), ground=True, layer=1)
+        # Actor/tree shadows were removed by request.  The ground contact
+        # anchor is the sprite/tree base itself, not a separate dark polygon.
+        return
 
     def add_sprite(self, image, x, y, world_h=50.0, ax=None, ay=None):
         # Sprites stand on the terrain surface; z=0 is below the ground.
