@@ -266,12 +266,12 @@ class Scene:
         pts = []
         for i in range(n):
             a = i * (2.0 * math.pi / n)
-            pts.append((x + math.cos(a) * rx, y + math.sin(a) * ry, 0.32))
+            pts.append((x + math.cos(a) * rx, y + math.sin(a) * ry, 0.0))
         self.add_face(pts, (34, 47, 32), ground=True, layer=1)
 
     def add_sprite(self, image, x, y, world_h=50.0, ax=None, ay=None):
         # Sprites stand on the terrain surface; z=0 is below the ground.
-        return self.add_float_sprite(image, x, y, 1.2, world_h, ax, ay)
+        return self.add_float_sprite(image, x, y, 0.0, world_h, ax, ay)
 
     def add_float_sprite(self, image, x, y, z, world_h=50.0, ax=None, ay=None):
         base = self._cam((x, y, z))
