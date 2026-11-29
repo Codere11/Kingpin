@@ -14,6 +14,10 @@ _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
 _mm = None
 _g = None
+_mouse_pos = (640, 360)
+_mouse_last = (640, 360)
+_mouse_buttons = 0
+_pressed_keys = set()
 _KEYMAP = {
     4: pygame.K_a, 7: pygame.K_d, 22: pygame.K_s, 26: pygame.K_w,
     82: pygame.K_UP, 81: pygame.K_DOWN, 80: pygame.K_LEFT,
@@ -33,8 +37,9 @@ _KEYMAP = {
 def _open():
     global _mm
     fd = os.open(_PATH, os.O_RDWR | os.O_CREAT, 0o600)
-    os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID * _GRID)
-    _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID * _GRID,
+    _EXTRA = 4 + 256 * 24
+    os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID * _GRID + _EXTRA)
+    _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID * _GRID + _EXTRA,
                     access=mmap.ACCESS_WRITE)
     os.close(fd)
     struct.pack_into(_FMT, _mm, 0, 0x53574652, 1, _W, _H, 0, 0,
@@ -44,12 +49,43 @@ def _open():
                      0, 0, _GRID, _GRID)
 
 
+class _KeyState:
+    def __getitem__(self, key):
+        return key in _pressed_keys
+
+
+def _get_pos():
+    return _mouse_pos
+
+
+def _get_rel():
+    global _mouse_last
+    dx = _mouse_pos[0] - _mouse_last[0]
+    dy = _mouse_pos[1] - _mouse_last[1]
+    _mouse_last = _mouse_pos
+    return (dx, dy)
+
+
+def _get_pressed():
+    return ((_mouse_buttons & 1) != 0,
+            (_mouse_buttons & 2) != 0,
+            (_mouse_buttons & 4) != 0)
+
+
+def _key_pressed():
+    return _KeyState()
+
+
 def _read_input():
     keys = bytearray(512)
     last = None
     while _g is not None and not getattr(_g, "_native_stop", False):
         try:
             raw = _mm[24:536]
+            _pressed_keys.clear()
+            for _code, _down in enumerate(raw):
+                if _down and _code in _KEYMAP:
+                    _pressed_keys.add(_KEYMAP[_code])
             if raw != keys:
                 for code, down in enumerate(raw):
                     if down == keys[code]:
@@ -61,6 +97,9 @@ def _read_input():
                             key=key, unicode="", mod=0, scancode=code))
                 keys[:] = raw
             mx, my, mb = struct.unpack_from("<2iI", _mm, 536)
+            global _mouse_pos, _mouse_buttons
+            _mouse_pos = (int(mx), int(my))
+            _mouse_buttons = int(mb)
             if last != (mx, my, mb):
                 pygame.event.post(pygame.event.Event(
                     pygame.MOUSEMOTION, pos=(mx, my), rel=(0, 0),
@@ -107,6 +146,24 @@ def _flip():
                          *[float(v) for v in right],
                          *[float(v) for v in up],
                          int(tx0), int(ty0), _GRID, _GRID)
+        tree_off = off + len(ids)
+        all_trees = list(getattr(_g, "view3d_trees", ())
+                         or getattr(_g, "view_trees", ()) or ())
+        all_trees = [t for t in all_trees
+                     if not _g.world.is_ocean(float(t.x), float(t.y))]
+        all_trees.sort(key=lambda t: (float(t.x)-float(ex))**2 +
+                                     (float(t.y)-float(ey))**2)
+        all_trees = all_trees[:256]
+        struct.pack_into("<I", _mm, tree_off, len(all_trees))
+        tp = tree_off + 4
+        for t in all_trees:
+            sp = str(getattr(t, "species", "broadleaf"))
+            typ = 1.0 if sp == "conifer" else (2.0 if "palm" in sp else 0.0)
+            struct.pack_into("<6f", _mm, tp,
+                             float(t.x), float(t.y), float(t.canopy_r),
+                             typ, 1.0 if getattr(t, "snowy", False) else 0.0,
+                             1.0 if getattr(t, "felled", False) else 0.0)
+            tp += 24
         seq = struct.unpack_from("<I", _mm, 16)[0] + 1
         struct.pack_into("<I", _mm, 16, seq)
     except Exception:
@@ -118,5 +175,9 @@ def install(g):
     _g = g
     _open()
     pygame.display.flip = _flip
+    pygame.mouse.get_pos = _get_pos
+    pygame.mouse.get_rel = _get_rel
+    pygame.mouse.get_pressed = _get_pressed
+    pygame.key.get_pressed = _key_pressed
     g._native_stop = False
     threading.Thread(target=_read_input, daemon=True).start()
