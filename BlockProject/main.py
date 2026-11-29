@@ -152,8 +152,8 @@ class World:
                 # Sample one continuous world texture at block resolution.
                 # Adjacent blocks therefore share the same continuous ground
                 # pixels instead of switching between unrelated random tiles.
-                verts[:, 3] = (cx * CHUNK + lx) / 8.0
-                verts[:, 4] = (cy * CHUNK + ly) / 8.0
+                verts[:, 3] = (cx * CHUNK + lx) / 16.0
+                verts[:, 4] = (cy * CHUNK + ly) / 16.0
                 verts[:, 0] = lx * BLOCK + cx * CHUNK * BLOCK
                 verts[:, 1] = ly * BLOCK + cy * CHUNK * BLOCK
             vbo = self.ctx.buffer(verts.tobytes())
