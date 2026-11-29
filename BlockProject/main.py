@@ -1,9 +1,9 @@
-"""BlockProject -- standalone voxel/block rendering prototype.
+"""BlockProject -- standalone block/chunk renderer prototype.
 
-This is intentionally separate from SettleWest gameplay.  It borrows only
-ground textures from the main game and tests the block/chunk pipeline:
-32px blocks, a native top-face mesher, cached GPU mesh buffers, camera and
-atlas rendering.
+This is deliberately separate from SettleWest gameplay.  It tests the intended
+architecture: 32 px blocks, native top-face meshing, cached GPU buffers,
+multiple streamed chunks, real SettleWest ground textures, and a walkable
+camera.  No NPCs, saves, economy, or game state live here.
 """
 from __future__ import annotations
 
@@ -17,11 +17,17 @@ import pygame
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
 import atlas
 import mesher
+import world
+import biomes
 
 W, H = 960, 540
-GRID = 64
+BLOCK = 32.0          # one world block is 32 game pixels
+CHUNK = 16            # 16x16 blocks per chunk
+RADIUS = 5            # chunks around the camera
+EYE = 1.70
 
 VERT = """
 #version 330
@@ -30,19 +36,28 @@ in vec2 in_uv;
 in float in_mat;
 out vec2 v_uv;
 out float v_mat;
+out float v_dist;
 uniform mat4 mvp;
-void main() { v_uv=in_uv; v_mat=in_mat; gl_Position=mvp*vec4(in_pos,1.0); }
+uniform vec3 eye;
+void main() {
+    v_uv = in_uv; v_mat = in_mat;
+    v_dist = distance(in_pos, eye);
+    gl_Position = mvp * vec4(in_pos, 1.0);
+}
 """
 FRAG = """
 #version 330
-in vec2 v_uv; in float v_mat;
+in vec2 v_uv; in float v_mat; in float v_dist;
 uniform sampler2D tex;
 out vec4 color;
 void main() {
     float col = mod(v_mat - 1.0, 4.0);
     float row = floor((v_mat - 1.0) / 4.0);
     vec2 uv = (vec2(col, row) + v_uv) * 0.25;
-    color = texture(tex, uv);
+    vec3 c = texture(tex, uv).rgb;
+    float fog = clamp((v_dist - 80.0) / 90.0, 0.0, 1.0);
+    c = mix(c, vec3(0.45, 0.65, 0.85), fog);
+    color = vec4(c, 1.0);
 }
 """
 
@@ -71,6 +86,77 @@ def look(eye, yaw, pitch):
     return m
 
 
+class Chunk:
+    def __init__(self, cx, cy, vbo, count):
+        self.cx, self.cy = cx, cy
+        self.vbo, self.count = vbo, count
+
+
+class World:
+    def __init__(self, ctx, prog, tex):
+        self.ctx = ctx
+        self.prog = prog
+        self.tex = tex
+        self.w = world.World(seed=20240501)
+        self.chunks = {}
+        self.vaos = {}
+        self.rng = np.random.default_rng(20240501)
+
+    def block_ids(self, cx, cy):
+        n = CHUNK
+        xs = np.arange(cx * n, cx * n + n, dtype=np.float32) * BLOCK + BLOCK * 0.5
+        ys = np.arange(cy * n, cy * n + n, dtype=np.float32) * BLOCK + BLOCK * 0.5
+        X, Y = np.meshgrid(xs, ys)
+        t = self.w.temperature(X, Y)
+        h = self.w.humidity(X, Y)
+        sand = biomes.sand_factor_array(t, h)
+        snow = biomes.snow_factor_array(t, h)
+        ids = np.ones((n, n), np.uint8)                 # grass
+        ids[sand > 0.35] = 2                            # desert
+        ids[snow > 0.35] = 3                            # snow
+        ids[(h > 0.70) & (ids == 1)] = 4                # wet/forest floor
+        return ids
+
+    def ensure(self, px, py):
+        pcx, pcy = int(px // (CHUNK * BLOCK)), int(py // (CHUNK * BLOCK))
+        needed = set()
+        for cy in range(pcy - RADIUS, pcy + RADIUS + 1):
+            for cx in range(pcx - RADIUS, pcx + RADIUS + 1):
+                needed.add((cx, cy))
+        for key in list(self.chunks):
+            if key not in needed:
+                self.chunks.pop(key).vbo.release()
+                vao = self.vaos.pop(key, None)
+                if vao:
+                    vao.release()
+        for key in needed:
+            if key in self.chunks:
+                continue
+            cx, cy = key
+            ids = self.block_ids(cx, cy)
+            verts = mesher.mesh(ids)
+            if len(verts):
+                verts[:, 0] += cx * CHUNK * BLOCK
+                verts[:, 1] += cy * CHUNK * BLOCK
+            vbo = self.ctx.buffer(verts.tobytes())
+            self.chunks[key] = Chunk(cx, cy, vbo, len(verts))
+
+    def draw(self, mvp, eye):
+        self.prog["mvp"].write(mvp.T.tobytes())
+        self.prog["eye"].value = tuple(float(v) for v in eye)
+        self.tex.use(0)
+        self.prog["tex"] = 0
+        for key, ch in self.chunks.items():
+            if not ch.count:
+                continue
+            vao = self.vaos.get(key)
+            if vao is None:
+                vao = self.ctx.vertex_array(
+                    self.prog, [(ch.vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
+                self.vaos[key] = vao
+            vao.render()
+
+
 def main():
     pygame.init()
     pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, 3)
@@ -82,19 +168,10 @@ def main():
     tex = ctx.texture(tex_surf.get_size(), 4,
                       pygame.image.tostring(tex_surf, "RGBA", True))
     tex.filter = (0, 0)
+    world3d = World(ctx, prog, tex)
 
-    rng = np.random.default_rng(20240501)
-    ids = np.ones((GRID, GRID), np.uint8)
-    # A few biome-ish material patches so the atlas is visibly in use.
-    ids[:GRID//3] = 2
-    ids[:, :GRID//4] = 3
-    ids[GRID//2:] = 1
-    verts = mesher.mesh(ids)
-    vbo = ctx.buffer(verts.tobytes())
-    vao = ctx.vertex_array(prog, [(vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
-
-    eye = np.array([GRID/2, GRID/2, 1.7], np.float32)
-    yaw, pitch = 0.0, -0.05
+    eye = [0.0, 0.0, EYE]
+    yaw, pitch = 0.0, -0.08
     running = True
     clock = pygame.time.Clock()
     pygame.mouse.set_visible(False)
@@ -105,24 +182,22 @@ def main():
                 running = False
         mdx, mdy = pygame.mouse.get_rel()
         yaw += mdx * 0.0025
-        pitch = max(-1.35, min(1.35, pitch - mdy * 0.0025))
+        pitch = max(-1.3, min(1.3, pitch - mdy * 0.0025))
         keys = pygame.key.get_pressed()
         dt = clock.tick(60) / 1000.0
         speed = 14.0 * dt
-        dx, dy = math.cos(yaw), math.sin(yaw)
-        if keys[pygame.K_w]: eye[0] += dx*speed; eye[1] += dy*speed
-        if keys[pygame.K_s]: eye[0] -= dx*speed; eye[1] -= dy*speed
-        if keys[pygame.K_a]: eye[0] -= dy*speed; eye[1] += dx*speed
-        if keys[pygame.K_d]: eye[0] += dy*speed; eye[1] -= dx*speed
-        if keys[pygame.K_LSHIFT]: eye[2] += speed
-        if keys[pygame.K_LCTRL]: eye[2] -= speed
-        if keys[pygame.K_LEFT]: yaw -= 1.7*dt
-        if keys[pygame.K_RIGHT]: yaw += 1.7*dt
+        fx, fy = math.cos(yaw), math.sin(yaw)
+        rx, ry = -fy, fx
+        if keys[pygame.K_w]: eye[0] += fx*speed; eye[1] += fy*speed
+        if keys[pygame.K_s]: eye[0] -= fx*speed; eye[1] -= fy*speed
+        if keys[pygame.K_d]: eye[0] += rx*speed; eye[1] += ry*speed
+        if keys[pygame.K_a]: eye[0] -= rx*speed; eye[1] -= ry*speed
+        # Walk on the block surface: no flying through the floor.
+        eye[2] = EYE
+        world3d.ensure(eye[0], eye[1])
         ctx.clear(0.45, 0.65, 0.85)
-        mvp = perspective(math.radians(75), W/H, 0.05, 200.0) @ look(eye, yaw, pitch)
-        prog["mvp"].write(mvp.T.tobytes())
-        tex.use(0); prog["tex"] = 0
-        vao.render()
+        mvp = perspective(math.radians(75), W/H, 0.05, RADIUS * CHUNK * BLOCK + 50.0) @ look(eye, yaw, pitch)
+        world3d.draw(mvp, eye)
         pygame.display.flip()
     pygame.quit()
 
