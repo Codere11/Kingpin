@@ -1627,7 +1627,7 @@ def draw(g) -> None:
     else:
         _tg0 = _tg1 = time.perf_counter()
         if os.environ.get("KINGPIN_NATIVE_BRIDGE") == "1":
-            scene.draw(frame, include_faces=False, include_sprites=False)
+            scene.draw(frame, include_faces=False, include_sprites=True)
         else:
             scene.draw(frame)
         try:

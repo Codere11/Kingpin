@@ -57,7 +57,7 @@ _KEYMAP = {
 def _open():
     global _mm, _hud_sheet
     fd = os.open(_PATH, os.O_RDWR | os.O_CREAT, 0o600)
-    _EXTRA = 4 + 256 * 24 + _ATLAS_BYTES + _TRIS_BYTES + _SPRITES_BYTES + _HUD_BYTES
+    _EXTRA = 4 + 256 * 28 + _ATLAS_BYTES + _TRIS_BYTES + _SPRITES_BYTES + _HUD_BYTES
     _GRID_BYTES = _GRID * _GRID + _FAR * _FAR
     os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA)
     _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA,
@@ -66,7 +66,7 @@ def _open():
     try:
         from BlockProject import atlas as _atlas
         _layers = _atlas.build()
-        _atlas_off = _HEADER + _W * _H * 4 + _GRID_BYTES + 4 + 256 * 24
+        _atlas_off = _HEADER + _W * _H * 4 + _GRID_BYTES + 4 + 256 * 28
         for _i, _surf in enumerate(_layers[:_ATLAS]):
             _raw = pygame.image.tostring(_surf, "RGBA", False)
             _mm[_atlas_off + _i * 512 * 512 * 4:
@@ -234,14 +234,20 @@ def _flip():
         for t in native_trees:
             sp = str(getattr(t, "species", "broadleaf"))
             typ = 1.0 if sp == "conifer" else (2.0 if "palm" in sp else 0.0)
-            struct.pack_into("<6f", _mm, tp, float(t.x), float(t.y),
+            try:
+                hit = max(0.0, min(1.0,
+                    (float(getattr(t, "hit_until", 0.0)) - float(_g.now)) / 0.5))
+            except Exception:
+                hit = 0.0
+            struct.pack_into("<7f", _mm, tp, float(t.x), float(t.y),
                              float(getattr(t, "canopy_r", 20.0)), typ,
                              1.0 if getattr(t, "snowy", False) else 0.0,
-                             1.0 if getattr(t, "felled", False) else 0.0)
-            tp += 24
+                             1.0 if getattr(t, "felled", False) else 0.0,
+                             float(hit))
+            tp += 28
         # Object faces are projected by the Python scene builder, but drawn
         # by the C++ host.  Sprites/HUD remain in the overlay for now.
-        tri_off = tree_off + 4 + 256 * 24 + _ATLAS_BYTES
+        tri_off = tree_off + 4 + 256 * 28 + _ATLAS_BYTES
         scene = getattr(_g, "_native_scene", None)
         tris = []
         if scene is not None:
@@ -274,7 +280,7 @@ def _flip():
         satlas = None
         sx = sy = 0
         shelf = 0
-        if scene is not None:
+        if False and scene is not None:
             for op in scene.ops:
                 if op[1] != "sprite" or len(scmds) >= _MAX_SPRITES:
                     continue

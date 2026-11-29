@@ -215,17 +215,26 @@ int main() {
                 Uint8 r=74,g=118,b=60;
                 if (t.snow > 0.5f) { r=225; g=232; b=242; }
                 float h = t.r * 2.15f;
-                float tw = t.r * 0.09f + 1.0f;
+                float tw = t.r * 0.27f + 1.5f;
                 // No idle wind sway.  Only the axe-hit shake moves the canopy.
                 float sway = 0.0f;
                 if (t.hit > 0.0f) {
                     sway = std::sin(now_s * 72.0f + t.x * 0.11f) *
-                           t.r * 0.42f * t.hit;
+                           t.r * 0.14f * t.hit;
                 }
                 // The whole tree moves on impact: trunk and canopy share the
                 // same hit displacement.
-                tri(t.x-tw+sway,t.y,0,t.x+tw+sway,t.y,h*0.72f,t.x+sway,t.y,h*0.72f,105,76,48);
-                tri(t.x+sway,t.y,h*0.72f,t.x+tw+sway,t.y,0,t.x-tw+sway,t.y,0,105,76,48);
+                float ztop = h * 0.72f;
+                float ax=t.x-tw+sway, bx=t.x+tw+sway;
+                float ay=t.y-tw, by=t.y+tw;
+                tri(ax,ay,0,bx,ay,0,bx,ay,ztop,105,76,48);
+                tri(ax,ay,0,bx,ay,ztop,ax,ay,ztop,105,76,48);
+                tri(bx,ay,0,bx,by,0,bx,by,ztop,92,66,42);
+                tri(bx,ay,0,bx,by,ztop,bx,ay,ztop,92,66,42);
+                tri(bx,by,0,ax,by,0,ax,by,ztop,84,60,38);
+                tri(bx,by,0,ax,by,ztop,bx,by,ztop,84,60,38);
+                tri(ax,by,0,ax,ay,0,ax,ay,ztop,96,68,44);
+                tri(ax,by,0,ax,ay,ztop,ax,by,ztop,96,68,44);
                 float cz=h*0.72f;
                 tri(t.x+sway,t.y,cz+t.r,t.x+t.r+sway,t.y,cz,t.x+sway,t.y+t.r,cz,r,g,b);
                 tri(t.x+sway,t.y,cz+t.r,t.x+sway,t.y+t.r,cz,t.x-t.r+sway,t.y,cz,r,g,b);
