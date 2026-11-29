@@ -142,11 +142,12 @@ def _read_input():
                             pos=(int(mx), int(my)), button=button))
                 _buttons_last = int(mb)
             wx, wy = struct.unpack_from("<2i", _mm, _HEADER - 8)
-            if (wx, wy) != _wheel_last:
+            if (wx, wy) != (0, 0):
                 pygame.event.post(pygame.event.Event(
                     pygame.MOUSEWHEEL, x=wx, y=wy, flipped=False,
                     precise_x=float(wx), precise_y=float(wy)))
-                _wheel_last = (wx, wy)
+                struct.pack_into("<2i", _mm, _HEADER - 8, 0, 0)
+                _wheel_last = (0, 0)
             if last != (mx, my, mb):
                 pygame.event.post(pygame.event.Event(
                     pygame.MOUSEMOTION, pos=(mx, my), rel=(0, 0),
