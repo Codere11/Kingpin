@@ -24,7 +24,7 @@ import world
 import biomes
 
 W, H = 960, 540
-BLOCK = 32.0          # one world block is 32 game pixels
+BLOCK = 1.0           # one world unit = one block; the 32px art is a texture
 CHUNK = 16            # 16x16 blocks per chunk
 RADIUS = 6            # chunks around the camera
 EYE = 1.70
@@ -57,7 +57,7 @@ void main() {
     vec3 c = texture(tex, uv).rgb;
     // Keep the streamed ground visible across the whole loaded radius; the
     // old fog started at 80 units and hid almost the entire world.
-    float fog = clamp((v_dist - 1900.0) / 650.0, 0.0, 1.0);
+    float fog = clamp((v_dist - 70.0) / 35.0, 0.0, 1.0);
     c = mix(c, vec3(0.45, 0.65, 0.85), fog);
     color = vec4(c, 1.0);
 }
