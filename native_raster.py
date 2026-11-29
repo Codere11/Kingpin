@@ -62,3 +62,38 @@ def raster(surface, triangles):
         return True
     except Exception:
         return False
+
+
+def raster_scatter(surface, scene, cells):
+    """Rasterize native flat ground detail from cell descriptors in C++."""
+    lib = load()
+    if lib is None or not cells:
+        return False
+    try:
+        import pygame
+        arr = pygame.surfarray.pixels3d(surface)
+        data = np.ascontiguousarray(cells, dtype=np.float32)
+        right = np.ascontiguousarray(scene.right, dtype=np.float32)
+        up = np.ascontiguousarray(scene.up, dtype=np.float32)
+        fwd = np.ascontiguousarray(scene.fwd, dtype=np.float32)
+        lib.raster_scatter.argtypes = [
+            ctypes.POINTER(ctypes.c_uint8), ctypes.c_int, ctypes.c_int,
+            ctypes.c_float, ctypes.c_float, ctypes.c_float,
+            ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
+            ctypes.POINTER(ctypes.c_float), ctypes.c_float,
+            ctypes.POINTER(ctypes.c_float), ctypes.c_int]
+        lib.raster_scatter.restype = ctypes.c_int
+        w, h = surface.get_size()
+        lib.raster_scatter(
+            arr.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)), int(w), int(h),
+            float(scene.ex), float(scene.ey), float(56.0),
+            right.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            up.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            fwd.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            float(280.0 / (2.0 * __import__("math").tan(__import__("math").radians(78.0) * 0.5))),
+            data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            int(data.shape[0]))
+        del arr
+        return True
+    except Exception:
+        return False

@@ -186,6 +186,7 @@ class Scene:
         self.night = bool(night)
         self.ops = []
         self.ground_ops = []
+        self.native_scatter = []
 
     def _cam(self, p):
         dx, dy, dz = p[0] - self.ex, p[1] - self.ey, p[2] - EYE_Z
@@ -356,6 +357,12 @@ class Scene:
         # crop/character is at almost the same depth.
         self.ground_ops.sort(key=lambda op: (op[0], -op[1]))
         self._draw_face_run(screen, self.ground_ops)
+        if self.native_scatter:
+            try:
+                import native_raster as _nr
+                _nr.raster_scatter(screen, self, self.native_scatter)
+            except Exception:
+                pass
         self.ops.sort(key=lambda op: op[0], reverse=True)
         run = []
         for op in self.ops:
@@ -1079,6 +1086,11 @@ def add_ground_scatter(scene, g, radius=220.0):
                 fac = (snowf, sandf, blackf, barrenf)
                 biome_cache[key] = fac
             snowf, sandf, blackf, barrenf = fac
+            # Flat sand/snow/rubble and low-poly pebbles are generated and
+            # rasterized natively.  Grass/flowers remain Pygame sprites.
+            if snowf > 0.35 or sandf > 0.20 or blackf > 0.35 or barrenf > 0.35:
+                scene.native_scatter.append((wx, wy, snowf, sandf, blackf, barrenf))
+                continue
             geo = geo_cache.get(key)
             if geo is None:
                 geo = _scatter_cell_geo(scat, g, scx, scy, snowf, sandf,

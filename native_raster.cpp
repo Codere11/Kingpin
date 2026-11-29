@@ -54,3 +54,130 @@ int raster_triangles(uint8_t *fb, int w, int h, const float *data, int ntris) {
 }
 
 }
+
+// ---------------------------------------------------------------------------
+// Ground scatter generation.
+//
+// Python passes the deterministic cell descriptors and the camera.  C++ makes
+// the tiny flat sand/snow quads and low-poly pebbles in world space, projects
+// them and rasterizes them.  Grass/flower sprites remain Python/Pygame images.
+// ---------------------------------------------------------------------------
+#include <vector>
+
+static inline uint32_t _hash(int x, int y, int s) {
+    uint32_t h = (uint32_t)(x * 73856093) ^ (uint32_t)(y * 19349663)
+               ^ (uint32_t)(s * 83492791);
+    h ^= h >> 13; h *= 1274126177u; h ^= h >> 16;
+    return h;
+}
+static inline float _rnd(int x, int y, int s, int salt) {
+    return (float)(_hash(x * 31 + salt, y, s) & 0xffffff) / 16777216.0f;
+}
+
+static inline void _proj(float px, float py, float pz,
+                         float ex, float ey, float ez,
+                         const float *right, const float *up, const float *fwd,
+                         float focal, float cx0, float cy0,
+                         float &sx, float &sy, float &cz) {
+    float dx = px - ex, dy = py - ey, dz = pz - ez;
+    cx0 = right[0] * dx + right[1] * dy + right[2] * dz;
+    cy0 = up[0] * dx + up[1] * dy + up[2] * dz;
+    cz = fwd[0] * dx + fwd[1] * dy + fwd[2] * dz;
+    sx = 140.0f + focal * cx0;
+    sy = 79.0f - focal * cy0;
+}
+
+static inline void _emit(std::vector<float> &out, float ax, float ay, float az,
+                         float bx, float by, float bz,
+                         float cx, float cy, float cz,
+                         float ex, float ey, float ez,
+                         const float *right, const float *up, const float *fwd,
+                         float focal, float r, float g, float b) {
+    float x0,y0,z0,x1,y1,z1,x2,y2,z2;
+    _proj(ax,ay,az,ex,ey,ez,right,up,fwd,focal,140.0f,79.0f,x0,y0,z0);
+    _proj(bx,by,bz,ex,ey,ez,right,up,fwd,focal,140.0f,79.0f,x1,y1,z1);
+    _proj(cx,cy,cz,ex,ey,ez,right,up,fwd,focal,140.0f,79.0f,x2,y2,z2);
+    if (z0 <= 18.0f || z1 <= 18.0f || z2 <= 18.0f) return;
+    // The C++ rasterizer works in the 280x158 internal frame.  The caller
+    // supplies the focal scale; screen dimensions are fixed to match mesh3d.
+    float s[15] = {x0, y0, r,g,b,
+                   x1, y1, r,g,b,
+                   x2, y2, r,g,b};
+    out.insert(out.end(), s, s+15);
+}
+
+extern "C" int raster_scatter(uint8_t *fb, int w, int h,
+                              float ex, float ey, float ez,
+                              const float *right, const float *up,
+                              const float *fwd, float focal,
+                              const float *cells, int ncells) {
+    if (!fb || !cells || ncells <= 0 || w <= 0 || h <= 0) return 0;
+    std::vector<float> tris;
+    tris.reserve(ncells * 18 * 15);
+    for (int i = 0; i < ncells; ++i) {
+        const float *c = cells + i * 6;
+        float wx = c[0], wy = c[1], snowf = c[2], sandf = c[3];
+        float blackf = c[4], barrenf = c[5];
+        if (sandf > 0.20f) {
+            for (int k = 0; k < 3; ++k) {
+                float px = wx + (_rnd(i,k,1,11) - 0.5f) * 64.0f;
+                float py = wy + (_rnd(i,k,1,12) - 0.5f) * 64.0f;
+                float rr = 0.7f + _rnd(i,k,1,13) * 1.5f;
+                float r = 184 + (_rnd(i,k,1,14) * 30);
+                float g = 158 + (_rnd(i,k,1,14) * 22);
+                float b = 108 + (_rnd(i,k,1,14) * 18);
+                _emit(tris, px-rr, py-rr*0.55f, 0.82f,
+                      px+rr, py-rr*0.55f, 0.82f,
+                      px+rr, py+rr*0.55f, 0.82f,
+                      ex,ey,ez,right,up,fwd,focal,r,g,b);
+                _emit(tris, px-rr, py-rr*0.55f, 0.82f,
+                      px+rr, py+rr*0.55f, 0.82f,
+                      px-rr, py+rr*0.55f, 0.82f,
+                      ex,ey,ez,right,up,fwd,focal,r,g,b);
+            }
+            float px = wx + (_rnd(i,7,1,11) - 0.5f) * 64.0f;
+            float py = wy + (_rnd(i,7,1,12) - 0.5f) * 64.0f;
+            float rr = 1.6f + _rnd(i,7,1,16) * 1.4f;
+            // low octahedral pebble
+            float p[6][3] = {{px,py,0.82f+rr*0.55f},{px+rr,py,0.82f},
+                             {px,py+rr*0.82f,0.82f},{px-rr,py,0.82f},
+                             {px,py-rr*0.82f,0.82f},{px,py,0.82f-rr*0.55f}};
+            int ff[8][3] = {{0,1,2},{0,2,3},{0,3,4},{0,4,1},
+                            {5,2,1},{5,3,2},{5,4,3},{5,1,4}};
+            for (auto &f : ff) _emit(tris, p[f[0]][0],p[f[0]][1],p[f[0]][2],
+                                     p[f[1]][0],p[f[1]][1],p[f[1]][2],
+                                     p[f[2]][0],p[f[2]][1],p[f[2]][2],
+                                     ex,ey,ez,right,up,fwd,focal,142,132,114);
+        } else if (snowf > 0.35f) {
+            for (int k = 0; k < 3; ++k) {
+                float px = wx + (_rnd(i,k,2,21) - 0.5f) * 64.0f;
+                float py = wy + (_rnd(i,k,2,22) - 0.5f) * 64.0f;
+                float rr = 0.8f + _rnd(i,k,2,23) * 1.7f;
+                float r = 228 + _rnd(i,k,2,24)*20, g = 238, b = 248;
+                _emit(tris, px-rr,py-rr*0.5f,0.84f, px+rr,py-rr*0.5f,0.84f,
+                      px+rr,py+rr*0.5f,0.84f, ex,ey,ez,right,up,fwd,focal,r,g,b);
+                _emit(tris, px-rr,py-rr*0.5f,0.84f, px+rr,py+rr*0.5f,0.84f,
+                      px-rr,py+rr*0.5f,0.84f, ex,ey,ez,right,up,fwd,focal,r,g,b);
+            }
+        } else if (blackf > 0.35f || barrenf > 0.35f) {
+            for (int k = 0; k < 2; ++k) {
+                float px = wx + (_rnd(i,k,3,31) - 0.5f) * 64.0f;
+                float py = wy + (_rnd(i,k,3,32) - 0.5f) * 64.0f;
+                float rr = 1.2f + _rnd(i,k,3,33) * 2.0f;
+                float p[6][3] = {{px,py,0.82f+rr*0.55f},{px+rr,py,0.82f},
+                                 {px,py+rr,0.82f},{px-rr,py,0.82f},
+                                 {px,py-rr,0.82f},{px,py,0.82f-rr*0.55f}};
+                int ff[8][3] = {{0,1,2},{0,2,3},{0,3,4},{0,4,1},
+                                {5,2,1},{5,3,2},{5,4,3},{5,1,4}};
+                float r=88,g=82,b=76;
+                if (barrenf > 0.35f) { r=124; g=114; b=98; }
+                for (auto &f : ff) _emit(tris,p[f[0]][0],p[f[0]][1],p[f[0]][2],
+                                         p[f[1]][0],p[f[1]][1],p[f[1]][2],
+                                         p[f[2]][0],p[f[2]][1],p[f[2]][2],
+                                         ex,ey,ez,right,up,fwd,focal,r,g,b);
+            }
+        }
+    }
+    if (tris.empty()) return 0;
+    return raster_triangles(fb, w, h, tris.data(), (int)(tris.size() / 15));
+}
