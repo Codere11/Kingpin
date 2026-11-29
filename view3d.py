@@ -537,28 +537,32 @@ def _animal_sprite(e, yaw: float, force_front: bool = False):
     if force_front:
         d = 2
     hit = float(getattr(e, "hit_flash", 0.0)) > 0.0
+    # The animal art modules have eight gait frames.  The 3D view used to
+    # pass step=0 forever, so every beast slid around in one frozen pose.
+    phase = float(getattr(e, "_anim_phase", 0.0))
+    step = int((phase / (2.0 * math.pi)) * 8.0) % 8
     try:
         if kind == "wolf":
             import wolfart
             species = getattr(e, "species", "wolf")
             if species not in ("white_wolf", "hyena"):
                 species = "wolf"
-            img = wolfart.frame(species, d, 0, 0.92, hit=hit,
+            img = wolfart.frame(species, d, step, 0.92, hit=hit,
                                 lunge=bool(getattr(e, "lunging", 0.0)))
             return img, wolfart.AX, wolfart.AY, float(img.get_height()) * 1.38
         if kind == "rabbit":
             import rabbitart
-            img = rabbitart.frame(getattr(e, "fur", "brown"), d, 0, 0.92, hit=hit)
+            img = rabbitart.frame(getattr(e, "fur", "brown"), d, step, 0.92, hit=hit)
             return img, rabbitart.AX, rabbitart.AY, float(img.get_height()) * 1.18
         if kind == "horse":
             import horseart
             zoom = 0.64 if getattr(e, "baby", False) else 0.90
-            img = horseart.frame(getattr(e, "coat", "brown"), d, 0, zoom, hit=hit)
+            img = horseart.frame(getattr(e, "coat", "brown"), d, step, zoom, hit=hit)
             return img, horseart.AX, horseart.AY, float(img.get_height()) * 1.28
         if kind == "bison":
             import bisonart
             zoom = 0.64 if getattr(e, "baby", False) else 1.0
-            img = bisonart.frame(d, 0, zoom, hit=hit,
+            img = bisonart.frame(d, step, zoom, hit=hit,
                                  charge=bool(getattr(e, "aggro", False)),
                                  baby=bool(getattr(e, "baby", False)))
             return img, bisonart.AX, bisonart.AY, float(img.get_height()) * 1.30

@@ -508,6 +508,13 @@ def add_tree(scene, g, t):
     if getattr(t, "felled", False):
         _add_faces(scene, faces)
         return
+    # A soft ground shadow anchors the tree in the scene instead of letting
+    # it look pasted on top of the terrain.
+    try:
+        scene.add_shadow(float(t.x), float(t.y),
+                         max(8.0, float(getattr(t, "canopy_r", 20.0)) * 0.72))
+    except Exception:
+        pass
     # The canopy bends with the local breeze and shakes when the axe lands.
     # Only the upper part moves; the trunk stays planted.
     try:
