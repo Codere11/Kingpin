@@ -339,7 +339,7 @@ def commands(g):
         except Exception:
             pass
     cmds = []
-    if getattr(g, "hud_hidden", False):
+    if getattr(g, "hud_hidden", False) or getattr(g, "map_open", False):
         return cmds
     try:
         sw, sh = g.screen.get_size()

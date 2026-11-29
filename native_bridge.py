@@ -14,14 +14,14 @@ _ATLAS = 5
 _ATLAS_BYTES = _ATLAS * 512 * 512 * 4
 _MAX_TRIS = 30000
 _TRIS_BYTES = 4 + _MAX_TRIS * 28
-_SPRITE_ATLAS = 1024
+_SPRITE_ATLAS = 512
 _MAX_SPRITES = 512
 _SPRITES_BYTES = 4 + _MAX_SPRITES * 32 + _SPRITE_ATLAS * _SPRITE_ATLAS * 4
 _HUD_MAX_CMDS = 4096
 _HUD_CMDS_BYTES = 4 + _HUD_MAX_CMDS * 40
 _HUD_ATLAS = 1024
 _HUD_BYTES = _HUD_CMDS_BYTES + _HUD_ATLAS * _HUD_ATLAS * 4
-_FMT = "<6I512B2iI4xQ3f3f3f3f8i"
+_FMT = "<6I512B2iI4xQ3f3f3f3f10i"
 _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
 _mm = None
@@ -29,6 +29,8 @@ _g = None
 _mouse_pos = (640, 360)
 _mouse_last = (640, 360)
 _mouse_buttons = 0
+_wheel_last = (0, 0)
+_buttons_last = 0
 _pressed_keys = set()
 _hud_sheet = None
 _near_cache = (None, None)
@@ -77,7 +79,7 @@ def _open():
                      *([0] * 512), _W // 2, _H // 2, 0, 0,
                      0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
                      0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-                     0, 0, _GRID, _GRID, 0, 0, _FAR, _FAR)
+                     0, 0, _GRID, _GRID, 0, 0, _FAR, _FAR, 0, 0)
 
 
 class _KeyState:
@@ -128,9 +130,23 @@ def _read_input():
                             key=key, unicode="", mod=0, scancode=code))
                 keys[:] = raw
             mx, my, mb = struct.unpack_from("<2iI", _mm, 536)
-            global _mouse_pos, _mouse_buttons
+            global _mouse_pos, _mouse_buttons, _wheel_last, _buttons_last
             _mouse_pos = (int(mx), int(my))
             _mouse_buttons = int(mb)
+            if mb != _buttons_last:
+                changed = mb ^ _buttons_last
+                for bit, button in ((1, 1), (2, 2), (4, 3)):
+                    if changed & bit:
+                        pygame.event.post(pygame.event.Event(
+                            pygame.MOUSEBUTTONDOWN if (mb & bit) else pygame.MOUSEBUTTONUP,
+                            pos=(int(mx), int(my)), button=button))
+                _buttons_last = int(mb)
+            wx, wy = struct.unpack_from("<2i", _mm, _HEADER - 8)
+            if (wx, wy) != _wheel_last:
+                pygame.event.post(pygame.event.Event(
+                    pygame.MOUSEWHEEL, x=wx, y=wy, flipped=False,
+                    precise_x=float(wx), precise_y=float(wy)))
+                _wheel_last = (wx, wy)
             if last != (mx, my, mb):
                 pygame.event.post(pygame.event.Event(
                     pygame.MOUSEMOTION, pos=(mx, my), rel=(0, 0),

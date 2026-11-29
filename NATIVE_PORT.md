@@ -77,6 +77,13 @@ finished.
   shadows were visible.  The scene is now handed to the bridge; C++ receives
   object faces again.
 
+## Input fixes
+
+- [x] Native mouse wheel forwarded as `pygame.MOUSEWHEEL`
+- [x] Native mouse button transitions forwarded as down/up events
+- [x] Native HUD is suppressed while the map is open
+- [ ] Verify map zoom, hotbar scrolling and axe clicks in the running window
+
 ## Known regressions
 
 - Native tree-heavy scenes are slower because Python still projects object

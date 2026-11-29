@@ -161,6 +161,10 @@ int main() {
             if (ev.type == SDL_MOUSEMOTION) {
                 hdr->mouse_x = ev.motion.x; hdr->mouse_y = ev.motion.y;
             }
+            if (ev.type == SDL_MOUSEWHEEL) {
+                hdr->wheel_x = ev.wheel.x; hdr->wheel_y = ev.wheel.y;
+                SDL_GetMouseState(&hdr->mouse_x, &hdr->mouse_y);
+            }
             if (ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEBUTTONUP) {
                 uint32_t bit = 1u << (ev.button.button & 7);
                 if (ev.type == SDL_MOUSEBUTTONDOWN) hdr->mouse_buttons |= bit;
