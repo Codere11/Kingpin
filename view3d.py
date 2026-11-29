@@ -1592,6 +1592,7 @@ def draw(g) -> None:
             frame = pygame.Surface((IW, IH), pygame.SRCALPHA)
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
                                        include_ground=False)
+            g._native_scene = scene
         else:
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
     _t2 = time.perf_counter()

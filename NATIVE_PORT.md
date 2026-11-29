@@ -67,9 +67,22 @@ finished.
 - [ ] Repackage and validate
 - [ ] Remove the experimental bridge fallback
 
+## Known visual bugs
+
+- [ ] Animals and trees appear to float above the ground when the camera looks
+  up or when they are far away.  This affects both the old Python renderer and
+  the native renderer.  Suspect the sprite/shadow vertical anchors
+  (`add_sprite` base z vs `add_shadow` z) rather than the camera projection.
+- [x] Native mode was receiving no object scene at all, so only the Python
+  shadows were visible.  The scene is now handed to the bridge; C++ receives
+  object faces again.
+
 ## Known regressions
 
 - Native tree-heavy scenes are slower because Python still projects object
   geometry before sending it to C++.
+- Handing the full object scene to the bridge currently causes a severe frame
+  rate drop in the native path; this is under investigation before more HUD
+  work.
 - The Python HUD is still present for everything not checked above.
 - The full 1280x720 Python frame is still copied through shared memory.
