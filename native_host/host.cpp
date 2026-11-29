@@ -1,8 +1,9 @@
-// Native SDL host: renders the C++ block ground, then composites the Python
-// object/HUD frame over it.
+// Native SDL host.  C++ owns the ground (textured atlas + material grids);
+// Python owns the object/HUD overlay and the simulation.
 #include <SDL2/SDL.h>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 #include <fcntl.h>
@@ -11,38 +12,10 @@
 #include <unistd.h>
 #include "frame_bridge.hpp"
 
-static void color_for(uint8_t id, Uint8 &r, Uint8 &g, Uint8 &b) {
-    switch (id) {
-        case 2: r=196; g=172; b=112; break; // sand
-        case 3: r=225; g=232; b=242; break; // snow
-        case 4: r=132; g=112; b=78;  break; // dry
-        case 5: r=30;  g=88;  b=146; break; // ocean
-        default:r=74;  g=118; b=60;  break; // grass
-    }
-}
-
+static constexpr int ATLAS_LAYERS = 5;
+static constexpr int ATLAS_SIZE = 512;
 
 struct TreeDesc { float x, y, r, type, snow, felled; };
-
-static void tree_tri(SDL_Renderer *ren, const FrameHeader *h, int vw, int vh,
-                     float ax,float ay,float az,float bx,float by,float bz,
-                     float cx,float cy,float cz, Uint8 r,Uint8 g,Uint8 b) {
-    float focal = vw / (2.0f * std::tan(78.0f * 3.14159265f / 360.0f));
-    auto pr = [&](float x,float y,float z,float &sx,float &sy)->bool {
-        float dx=x-h->cam_x, dy=y-h->cam_y, dz=z-h->cam_z;
-        float cz2=h->fwd[0]*dx+h->fwd[1]*dy+h->fwd[2]*dz;
-        if (cz2 < 20.0f) return false;
-        float xx=h->right[0]*dx+h->right[1]*dy+h->right[2]*dz;
-        float yy=h->up[0]*dx+h->up[1]*dy+h->up[2]*dz;
-        sx=vw*0.5f+focal*xx/cz2; sy=vh*0.5f-focal*yy/cz2; return true;
-    };
-    float x0,y0,x1,y1,x2,y2;
-    if (!pr(ax,ay,az,x0,y0)||!pr(bx,by,bz,x1,y1)||!pr(cx,cy,cz,x2,y2)) return;
-    SDL_Vertex v[3];
-    v[0].position={x0,y0}; v[1].position={x1,y1}; v[2].position={x2,y2};
-    for (int i=0;i<3;i++){v[i].color={r,g,b,255};v[i].tex_coord={0,0};}
-    SDL_RenderGeometry(ren,nullptr,v,3,nullptr,0);
-}
 
 int main() {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
@@ -56,16 +29,21 @@ int main() {
         PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0));
     if (hdr == MAP_FAILED) return 1;
     auto *pixels = reinterpret_cast<uint8_t *>(hdr + 1);
+    size_t near_bytes = (size_t)hdr->grid_w * hdr->grid_h;
+    size_t far_bytes = (size_t)hdr->far_w * hdr->far_h;
     size_t need = SW_HEADER + (size_t)hdr->width * hdr->height * 4 +
-                  (size_t)hdr->grid_w * hdr->grid_h * 3 +
-                  (size_t)hdr->far_w * hdr->far_h * 3;
+                  near_bytes + far_bytes + 4 + 256 * sizeof(TreeDesc) +
+                  (size_t)ATLAS_LAYERS * ATLAS_SIZE * ATLAS_SIZE * 4;
     if ((size_t)st.st_size < need) {
-        std::fprintf(stderr, "bridge too small\n"); return 1;
+        std::fprintf(stderr, "bridge too small: %zu < %zu\n", (size_t)st.st_size, need);
+        return 1;
     }
     auto *ids = pixels + (size_t)hdr->width * hdr->height * 4;
-    auto *far_ids = ids + (size_t)hdr->grid_w * hdr->grid_h * 3;
-    auto *tree_count = reinterpret_cast<uint32_t *>(far_ids + (size_t)hdr->far_w * hdr->far_h * 3);
+    auto *far_ids = ids + near_bytes;
+    auto *tree_count = reinterpret_cast<uint32_t *>(far_ids + far_bytes);
     auto *trees = reinterpret_cast<TreeDesc *>(tree_count + 1);
+    auto *atlas = reinterpret_cast<uint8_t *>(trees + 256);
+
     SDL_Window *win = SDL_CreateWindow("SettleWest",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
         SDL_WINDOW_RESIZABLE);
@@ -74,6 +52,74 @@ int main() {
     SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32,
         SDL_TEXTUREACCESS_STREAMING, hdr->width, hdr->height);
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
+
+    SDL_Texture *gtex[ATLAS_LAYERS]{};
+    for (int i = 0; i < ATLAS_LAYERS; ++i) {
+        gtex[i] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32,
+            SDL_TEXTUREACCESS_STATIC, ATLAS_SIZE, ATLAS_SIZE);
+        SDL_UpdateTexture(gtex[i], nullptr,
+            atlas + (size_t)i * ATLAS_SIZE * ATLAS_SIZE * 4, ATLAS_SIZE * 4);
+        SDL_SetTextureScaleMode(gtex[i], SDL_ScaleModeNearest);
+    }
+
+    const float focalConst = 1.0f / std::tan(78.0f * 3.14159265358979f / 360.0f);
+    auto draw_grid = [&](int gx0, int gy0, int gw, int gh, float cell,
+                         const uint8_t *mats) {
+        int vw = 1280, vh = 720;
+        SDL_GetRendererOutputSize(ren, &vw, &vh);
+        float focal = vw * 0.5f * focalConst * 2.0f;
+        std::vector<SDL_Vertex> verts[ATLAS_LAYERS];
+        for (int i = 0; i < ATLAS_LAYERS; ++i)
+            verts[i].reserve((size_t)gw * gh * 6 / ATLAS_LAYERS + 64);
+        for (int gy = 0; gy < gh; ++gy) {
+            for (int gx = 0; gx < gw; ++gx) {
+                int mi = int(mats[gy * gw + gx]) - 1;
+                if (mi < 0 || mi >= ATLAS_LAYERS) mi = 0;
+                float wx = (gx0 + gx) * cell;
+                float wy = (gy0 + gy) * cell;
+                float corners[4][2] = {{wx,wy},{wx+cell,wy},
+                                       {wx+cell,wy+cell},{wx,wy+cell}};
+                float sp[4][2];
+                bool ok = true;
+                for (int i=0;i<4;i++) {
+                    float dx = corners[i][0]-hdr->cam_x;
+                    float dy = corners[i][1]-hdr->cam_y;
+                    float cz = hdr->fwd[0]*dx + hdr->fwd[1]*dy -
+                               hdr->fwd[2]*hdr->cam_z;
+                    if (cz < 20.0f) { ok = false; break; }
+                    float sx = hdr->right[0]*dx + hdr->right[1]*dy -
+                               hdr->right[2]*hdr->cam_z;
+                    float sy = hdr->up[0]*dx + hdr->up[1]*dy -
+                               hdr->up[2]*hdr->cam_z;
+                    sp[i][0] = vw*0.5f + focal*sx/cz;
+                    sp[i][1] = vh*0.5f - focal*sy/cz;
+                }
+                if (!ok) continue;
+                int tile = (gx0 + gx) & 15;
+                int tiley = (gy0 + gy) & 15;
+                if (cell > 32.0f) { tile = 0; tiley = 0; }
+                float u0 = tile / 16.0f, u1 = (tile + 1) / 16.0f;
+                float v0 = tiley / 16.0f, v1 = (tiley + 1) / 16.0f;
+                float uv[4][2] = {{u0,v0},{u1,v0},{u1,v1},{u0,v1}};
+                int tri[6] = {0,1,2,0,2,3};
+                for (int k=0;k<6;k++) {
+                    SDL_Vertex v;
+                    v.position.x = sp[tri[k]][0];
+                    v.position.y = sp[tri[k]][1];
+                    v.color = {255,255,255,255};
+                    v.tex_coord.x = uv[tri[k]][0];
+                    v.tex_coord.y = uv[tri[k]][1];
+                    verts[mi].push_back(v);
+                }
+            }
+        }
+        for (int i=0;i<ATLAS_LAYERS;i++)
+            if (!verts[i].empty())
+                SDL_RenderGeometry(ren, gtex[i], verts[i].data(),
+                                   (int)verts[i].size(), nullptr, 0);
+    };
+
     uint32_t last = 0;
     bool running = true;
     uint32_t fps_t = SDL_GetTicks(), fps_n = 0;
@@ -96,111 +142,12 @@ int main() {
                 else hdr->mouse_buttons &= ~bit;
             }
         }
-        int vw = 1280, vh = 720;
-        SDL_GetRendererOutputSize(ren, &vw, &vh);
         SDL_SetRenderDrawColor(ren, 92, 132, 172, 255);
         SDL_RenderClear(ren);
-
-        // Coarse far ground first: 256-unit cells covering the horizon.
-        if (hdr->far_w > 0 && hdr->far_h > 0) {
-            const float pi = 3.14159265358979f;
-            float focal = vw / (2.0f * std::tan(78.0f * pi / 360.0f));
-            std::vector<SDL_Vertex> fv;
-            fv.reserve((size_t)hdr->far_w * hdr->far_h * 6);
-            for (int gy = 0; gy < hdr->far_h; ++gy) {
-                for (int gx = 0; gx < hdr->far_w; ++gx) {
-                    float wx = (hdr->far_x + gx) * 256.0f;
-                    float wy = (hdr->far_y + gy) * 256.0f;
-                    size_t co = (size_t)(gy * hdr->far_w + gx) * 3;
-                    SDL_Color col{far_ids[co], far_ids[co+1], far_ids[co+2], 255};
-                    float corners[4][2] = {{wx,wy},{wx+256,wy},{wx+256,wy+256},{wx,wy+256}};
-                    float sp[4][2];
-                    bool ok = true;
-                    for (int i=0;i<4;i++) {
-                        float dx = corners[i][0]-hdr->cam_x;
-                        float dy = corners[i][1]-hdr->cam_y;
-                        float cz2 = hdr->fwd[0]*dx + hdr->fwd[1]*dy - hdr->fwd[2]*hdr->cam_z;
-                        if (cz2 < 20) { ok = false; break; }
-                        float sxx = hdr->right[0]*dx + hdr->right[1]*dy - hdr->right[2]*hdr->cam_z;
-                        float syy = hdr->up[0]*dx + hdr->up[1]*dy - hdr->up[2]*hdr->cam_z;
-                        sp[i][0] = vw*0.5f + focal*sxx/cz2;
-                        sp[i][1] = vh*0.5f - focal*syy/cz2;
-                    }
-                    if (!ok) continue;
-                    int tri[6] = {0,1,2,0,2,3};
-                    for (int k=0;k<6;k++) {
-                        SDL_Vertex v;
-                        v.position.x = sp[tri[k]][0];
-                        v.position.y = sp[tri[k]][1];
-                        v.color = col;
-                        v.tex_coord.x = 0; v.tex_coord.y = 0;
-                        fv.push_back(v);
-                    }
-                }
-            }
-            if (!fv.empty()) SDL_RenderGeometry(ren, nullptr, fv.data(), (int)fv.size(), nullptr, 0);
-        }
-        // C++ ground: flat 32-unit tiles, camera supplied by Python.
-        if (hdr->grid_w > 0 && hdr->grid_h > 0) {
-            const float pi = 3.14159265358979f;
-            float focal = vw / (2.0f * std::tan(78.0f * pi / 360.0f));
-            std::vector<SDL_Vertex> nv;
-            nv.reserve((size_t)hdr->grid_w * hdr->grid_h * 6);
-            for (int gy = 0; gy < hdr->grid_h; ++gy) {
-                for (int gx = 0; gx < hdr->grid_w; ++gx) {
-                    float wx = (hdr->grid_x + gx) * 32.0f;
-                    float wy = (hdr->grid_y + gy) * 32.0f;
-                    size_t co = (size_t)(gy * hdr->grid_w + gx) * 3;
-                    SDL_Color col{ids[co], ids[co+1], ids[co+2], 255};
-                    float corners[4][2] = {{wx,wy},{wx+32,wy},{wx+32,wy+32},{wx,wy+32}};
-                    float sp[4][2];
-                    bool ok = true;
-                    for (int i=0;i<4;i++) {
-                        float dx = corners[i][0]-hdr->cam_x;
-                        float dy = corners[i][1]-hdr->cam_y;
-                        float cz2 = hdr->fwd[0]*dx + hdr->fwd[1]*dy - hdr->fwd[2]*hdr->cam_z;
-                        if (cz2 < 20) { ok = false; break; }
-                        float sxx = hdr->right[0]*dx + hdr->right[1]*dy - hdr->right[2]*hdr->cam_z;
-                        float syy = hdr->up[0]*dx + hdr->up[1]*dy - hdr->up[2]*hdr->cam_z;
-                        sp[i][0] = vw*0.5f + focal*sxx/cz2;
-                        sp[i][1] = vh*0.5f - focal*syy/cz2;
-                    }
-                    if (!ok) continue;
-                    int tri[6] = {0,1,2,0,2,3};
-                    for (int k=0;k<6;k++) {
-                        SDL_Vertex v;
-                        v.position.x = sp[tri[k]][0];
-                        v.position.y = sp[tri[k]][1];
-                        v.color = col;
-                        v.tex_coord.x = 0; v.tex_coord.y = 0;
-                        nv.push_back(v);
-                    }
-                }
-            }
-            if (!nv.empty()) SDL_RenderGeometry(ren, nullptr, nv.data(), (int)nv.size(), nullptr, 0);
-        }
-        uint32_t ntree = *tree_count;
-        if (ntree > 256) ntree = 256;
-        for (uint32_t ti=0; ti<ntree; ++ti) {
-            const TreeDesc &t = trees[ti];
-            if (t.felled) continue;
-            float hgt = t.r * 2.15f;
-            Uint8 r=74,g=118,b=60;
-            if (t.type > 1.5f) { r=70; g=105; b=55; }
-            if (t.snow > 0.5f) { r=225; g=232; b=242; }
-            // trunk: a tapered box
-            float tw=t.r*0.10f+1.0f;
-            tree_tri(ren,hdr,vw,vh,t.x-tw,t.y,0,t.x+tw,t.y,hgt*0.72f,t.x,t.y,hgt*0.72f,105,76,48);
-            tree_tri(ren,hdr,vw,vh,t.x,t.y,hgt*0.72f,t.x+tw,t.y,0,t.x-tw,t.y,0,105,76,48);
-            // simple canopy octahedron
-            float cz=hgt*0.72f;
-            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz+t.r,t.x+t.r,t.y,cz,t.x,t.y+t.r,cz,r,g,b);
-            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz+t.r,t.x,t.y+t.r,cz,t.x-t.r,t.y,cz,r,g,b);
-            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz+t.r,t.x-t.r,t.y,cz,t.x,t.y-t.r,cz,r,g,b);
-            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz+t.r,t.x,t.y-t.r,cz,t.x+t.r,t.y,cz,r,g,b);
-            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz-t.r,t.x+t.r,t.y,cz,t.x,t.y+t.r,cz,(Uint8)(r*0.7),(Uint8)(g*0.7),(Uint8)(b*0.7));
-            tree_tri(ren,hdr,vw,vh,t.x,t.y,cz-t.r,t.x,t.y+t.r,cz,t.x-t.r,t.y,cz,(Uint8)(r*0.7),(Uint8)(g*0.7),(Uint8)(b*0.7));
-        }
+        if (hdr->far_w > 0 && hdr->far_h > 0)
+            draw_grid(hdr->far_x, hdr->far_y, hdr->far_w, hdr->far_h, 256.0f, far_ids);
+        if (hdr->grid_w > 0 && hdr->grid_h > 0)
+            draw_grid(hdr->grid_x, hdr->grid_y, hdr->grid_w, hdr->grid_h, 32.0f, ids);
         uint32_t seq = hdr->sequence;
         if (seq != last && hdr->width && hdr->height) {
             last = seq;
@@ -211,11 +158,13 @@ int main() {
         ++fps_n;
         if (SDL_GetTicks() - fps_t >= 2000) {
             if (getenv("SW_DEBUG_FPS"))
-                std::fprintf(stderr, "HOSTFPS %.1f\n", fps_n * 1000.0 / (SDL_GetTicks() - fps_t));
+                std::fprintf(stderr, "HOSTFPS %.1f\n",
+                             fps_n * 1000.0 / (SDL_GetTicks() - fps_t));
             fps_t = SDL_GetTicks(); fps_n = 0;
         }
     }
     hdr->quit = 1;
+    for (auto *t : gtex) SDL_DestroyTexture(t);
     SDL_DestroyTexture(tex); SDL_DestroyRenderer(ren); SDL_DestroyWindow(win);
     SDL_Quit();
     return 0;

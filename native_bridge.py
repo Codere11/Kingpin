@@ -1,7 +1,7 @@
 """Native frame bridge: camera, ground colours, and the object/HUD overlay.
 
-The C++ host draws a coloured near grid and a coarse far grid.  Python keeps
-drawing the original trees, objects and HUD over it.
+The C++ host draws textured near/far ground from the BlockProject atlas.  Python
+keeps drawing the original trees, objects and HUD over it.
 """
 from __future__ import annotations
 import mmap, os, struct, threading, time
@@ -10,6 +10,8 @@ import pygame
 _W, _H = 1280, 720
 _GRID = 64
 _FAR = 32
+_ATLAS = 5
+_ATLAS_BYTES = _ATLAS * 512 * 512 * 4
 _FMT = "<6I512B2iI4xQ3f3f3f3f8i"
 _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
@@ -40,12 +42,22 @@ _KEYMAP = {
 def _open():
     global _mm
     fd = os.open(_PATH, os.O_RDWR | os.O_CREAT, 0o600)
-    _EXTRA = 4 + 256 * 24
-    _GRID_BYTES = _GRID * _GRID * 3 + _FAR * _FAR * 3
+    _EXTRA = 4 + 256 * 24 + _ATLAS_BYTES
+    _GRID_BYTES = _GRID * _GRID + _FAR * _FAR
     os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA)
     _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA,
                     access=mmap.ACCESS_WRITE)
     os.close(fd)
+    try:
+        from BlockProject import atlas as _atlas
+        _layers = _atlas.build()
+        _atlas_off = _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA - _ATLAS_BYTES
+        for _i, _surf in enumerate(_layers[:_ATLAS]):
+            _raw = pygame.image.tostring(_surf, "RGBA", False)
+            _mm[_atlas_off + _i * 512 * 512 * 4:
+                _atlas_off + (_i + 1) * 512 * 512 * 4] = _raw
+    except Exception:
+        pass
     struct.pack_into(_FMT, _mm, 0, 0x53574652, 1, _W, _H, 0, 0,
                      *([0] * 512), _W // 2, _H // 2, 0, 0,
                      0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
@@ -135,12 +147,15 @@ def _flip():
         global _near_cache, _far_cache
         nkey = (tx0, ty0)
         if _near_cache[0] != nkey:
-            colors = bytearray(_GRID * _GRID * 3)
+            colors = bytearray(_GRID * _GRID)
+            kinds = _g.world.block_kind_array(tx0, ty0, _GRID, _GRID)
             for y in range(_GRID):
                 for x in range(_GRID):
-                    c = _m._tile_colour(_g, tx0 + x, ty0 + y)
-                    o = (y * _GRID + x) * 3
-                    colors[o:o + 3] = bytes((int(c[0]), int(c[1]), int(c[2])))
+                    k = kinds[y, x]
+                    colors[y * _GRID + x] = (5 if k == "ocean" else
+                                             2 if k == "sand" else
+                                             3 if k == "snow" else
+                                             4 if k in ("dry", "dirt") else 1)
             _near_cache = (nkey, colors)
         colors = _near_cache[1]
         off = _HEADER + len(raw)
@@ -149,13 +164,15 @@ def _flip():
         fy0 = int(float(_g.player.y) // 256.0) - _FAR // 2
         fkey = (fx0, fy0)
         if _far_cache[0] != fkey:
-            far = bytearray(_FAR * _FAR * 3)
+            far = bytearray(_FAR * _FAR)
             for y in range(_FAR):
                 for x in range(_FAR):
-                    c = _m._tile_colour(_g, fx0 * 8 + x * 8 + 4,
-                                        fy0 * 8 + y * 8 + 4)
-                    o = (y * _FAR + x) * 3
-                    far[o:o + 3] = bytes((int(c[0]), int(c[1]), int(c[2])))
+                    k = _g.world.block_kind(fx0 * 8 + x * 8 + 4,
+                                            fy0 * 8 + y * 8 + 4)
+                    far[y * _FAR + x] = (5 if k == "ocean" else
+                                         2 if k == "sand" else
+                                         3 if k == "snow" else
+                                         4 if k in ("dry", "dirt") else 1)
             _far_cache = (fkey, far)
         far = _far_cache[1]
         _mm[off + len(colors):off + len(colors) + len(far)] = far
