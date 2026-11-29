@@ -190,6 +190,12 @@ class World:
         with self._lock:
             self._overrides[(tx, ty)] = kind
 
+    def set_ocean_edge(self, x):
+        """Set the load-time shoreline and invalidate every cached terrain decision."""
+        self.ocean_edge = float(x)
+        with self._lock:
+            self._kind_cache.clear()
+
     def coast_at(self, y):
         if self.ocean_edge is not None:
             yy = np.asarray(y, dtype=np.float64)

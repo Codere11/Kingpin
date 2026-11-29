@@ -491,7 +491,16 @@ def main() -> None:
             break
     g._spawn = (_sx, _sy)
     # ONE LOAD-TIME OCEAN RULE: everything east of the spawn is ocean.
-    g.world.ocean_edge = float(_sx)
+    # Invalidate terrain decisions that may have been sampled before the
+    # spawn was known, otherwise the tile cache keeps land east of the shore.
+    g.world.set_ocean_edge(float(_sx))
+    try:
+        g.ground._cache.clear()
+        g.trees._presence.clear()
+        g.trees._cache.clear()
+        g.trees._stumps.clear()
+    except Exception:
+        pass
     biomes.set_spawn(_sx, _sy)
     biomes.set_seed(int(g.world.seed))
     # THE SHIP IS A FIXED, INVINCIBLE MAN: it lives in the click-a-man list
