@@ -208,6 +208,7 @@ int main() {
                     tv.push_back(v);
                 }
             };
+            float now_s = SDL_GetTicks() / 1000.0f;
             for (int ti=(int)ntree-1; ti>=0; --ti) {
                 const TreeDesc &t = trees[ti];
                 if (t.felled) continue;
@@ -215,15 +216,18 @@ int main() {
                 if (t.snow > 0.5f) { r=225; g=232; b=242; }
                 float h = t.r * 2.15f;
                 float tw = t.r * 0.09f + 1.0f;
+                // Restore the old local-wind canopy motion in the native tree.
+                float sway = std::sin(now_s * 1.7f + t.x * 0.013f +
+                                      t.y * 0.007f) * t.r * 0.075f;
                 tri(t.x-tw,t.y,0,t.x+tw,t.y,h*0.72f,t.x,t.y,h*0.72f,105,76,48);
                 tri(t.x,t.y,h*0.72f,t.x+tw,t.y,0,t.x-tw,t.y,0,105,76,48);
                 float cz=h*0.72f;
-                tri(t.x,t.y,cz+t.r,t.x+t.r,t.y,cz,t.x,t.y+t.r,cz,r,g,b);
-                tri(t.x,t.y,cz+t.r,t.x,t.y+t.r,cz,t.x-t.r,t.y,cz,r,g,b);
-                tri(t.x,t.y,cz+t.r,t.x-t.r,t.y,cz,t.x,t.y-t.r,cz,r,g,b);
-                tri(t.x,t.y,cz+t.r,t.x,t.y-t.r,cz,t.x+t.r,t.y,cz,r,g,b);
-                tri(t.x,t.y,cz-t.r,t.x+t.r,t.y,cz,t.x,t.y+t.r,cz,r*7/10,g*7/10,b*7/10);
-                tri(t.x,t.y,cz-t.r,t.x,t.y+t.r,cz,t.x-t.r,t.y,cz,r*7/10,g*7/10,b*7/10);
+                tri(t.x+sway,t.y,cz+t.r,t.x+t.r+sway,t.y,cz,t.x+sway,t.y+t.r,cz,r,g,b);
+                tri(t.x+sway,t.y,cz+t.r,t.x+sway,t.y+t.r,cz,t.x-t.r+sway,t.y,cz,r,g,b);
+                tri(t.x+sway,t.y,cz+t.r,t.x-t.r+sway,t.y,cz,t.x+sway,t.y-t.r,cz,r,g,b);
+                tri(t.x+sway,t.y,cz+t.r,t.x+sway,t.y-t.r,cz,t.x+t.r+sway,t.y,cz,r,g,b);
+                tri(t.x+sway,t.y,cz-t.r,t.x+t.r+sway,t.y,cz,t.x+sway,t.y+t.r,cz,r*7/10,g*7/10,b*7/10);
+                tri(t.x+sway,t.y,cz-t.r,t.x+sway,t.y+t.r,cz,t.x-t.r+sway,t.y,cz,r*7/10,g*7/10,b*7/10);
             }
             if (!tv.empty()) SDL_RenderGeometry(ren,nullptr,tv.data(),(int)tv.size(),nullptr,0);
         }
