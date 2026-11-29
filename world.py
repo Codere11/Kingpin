@@ -246,6 +246,16 @@ class World:
         kinds[sand] = "sand"
         kinds[snow] = "snow"
         kinds[ocean] = "ocean"
+        # Worked soil is still a block material.  Without this the crop
+        # sprites existed but the tilled/watered ground looked unchanged.
+        try:
+            for (ptx, pty), plot in self.plots_in_tile_range(
+                    tx0, ty0, tx0 + w - 1, ty0 + d - 1):
+                lx, ly = int(ptx) - tx0, int(pty) - ty0
+                if 0 <= lx < w and 0 <= ly < d:
+                    kinds[ly, lx] = "dirt"
+        except Exception:
+            pass
         return kinds
 
     def block_kind(self, tx: int, ty: int) -> str:

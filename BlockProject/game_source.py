@@ -44,6 +44,7 @@ class SettleWestSource:
         ids[kinds == "sand"] = SAND
         ids[kinds == "snow"] = SNOW
         ids[kinds == "dry"] = DRY
+        ids[kinds == "dirt"] = DRY
         ids[kinds == "ocean"] = OCEAN
         heights = np.zeros((chunk, chunk), np.uint8)
         return ids, heights
