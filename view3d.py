@@ -1597,7 +1597,7 @@ def draw(g) -> None:
             # every tree.
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
                                        include_ground=False)
-            g._native_scene = None
+            g._native_scene = scene
             g._native_trees = []
         else:
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
