@@ -332,10 +332,14 @@ def _flip():
                              float(c[6]), float(c[7]), float(c[8]),
                              int(c[9]), int(c[10]), int(c[11]), int(c[12]))
             ho += 40
-        if _hud_sheet is not None:
+        try:
+            _sheet = _nh.atlas_surface()
+        except Exception:
+            _sheet = None
+        if _sheet is not None:
             _atlas_pos = hud_off + 4 + _HUD_MAX_CMDS * 40 + 4
             _mm[_atlas_pos:_atlas_pos + _HUD_ATLAS * _HUD_ATLAS * 4] = \
-                pygame.image.tostring(_hud_sheet, "RGBA", False)
+                pygame.image.tostring(_sheet, "RGBA", False)
         _pt5 = _time.perf_counter()
         _perf_n += 1
         if os.environ.get("KINGPIN_NATIVE_PROFILE") and _perf_n % 20 == 0:
