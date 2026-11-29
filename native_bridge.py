@@ -12,6 +12,11 @@ _GRID = 64
 _FAR = 32
 _ATLAS = 5
 _ATLAS_BYTES = _ATLAS * 512 * 512 * 4
+_MAX_TRIS = 30000
+_TRIS_BYTES = 4 + _MAX_TRIS * 28
+_SPRITE_ATLAS = 1024
+_MAX_SPRITES = 512
+_SPRITES_BYTES = 4 + _MAX_SPRITES * 32 + _SPRITE_ATLAS * _SPRITE_ATLAS * 4
 _FMT = "<6I512B2iI4xQ3f3f3f3f8i"
 _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
@@ -42,7 +47,7 @@ _KEYMAP = {
 def _open():
     global _mm
     fd = os.open(_PATH, os.O_RDWR | os.O_CREAT, 0o600)
-    _EXTRA = 4 + 256 * 24 + _ATLAS_BYTES
+    _EXTRA = 4 + 256 * 24 + _ATLAS_BYTES + _TRIS_BYTES + _SPRITES_BYTES
     _GRID_BYTES = _GRID * _GRID + _FAR * _FAR
     os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA)
     _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA,
@@ -51,7 +56,7 @@ def _open():
     try:
         from BlockProject import atlas as _atlas
         _layers = _atlas.build()
-        _atlas_off = _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA - _ATLAS_BYTES
+        _atlas_off = _HEADER + _W * _H * 4 + _GRID_BYTES + 4 + 256 * 24
         for _i, _surf in enumerate(_layers[:_ATLAS]):
             _raw = pygame.image.tostring(_surf, "RGBA", False)
             _mm[_atlas_off + _i * 512 * 512 * 4:
@@ -185,6 +190,73 @@ def _flip():
                          int(fx0), int(fy0), _FAR, _FAR)
         tree_off = off + len(colors) + len(far)
         struct.pack_into("<I", _mm, tree_off, 0)
+        # Object faces are projected by the Python scene builder, but drawn
+        # by the C++ host.  Sprites/HUD remain in the overlay for now.
+        tri_off = tree_off + 4 + 256 * 24 + _ATLAS_BYTES
+        scene = getattr(_g, "_native_scene", None)
+        tris = []
+        if scene is not None:
+            scene.ops.sort(key=lambda op: op[0], reverse=True)
+            for op in scene.ops:
+                if op[1] != "face":
+                    continue
+                pts, col = op[2], op[3]
+                if len(pts) < 3:
+                    continue
+                p0 = pts[0]
+                for i in range(1, len(pts) - 1):
+                    tris.append((p0[0], p0[1], pts[i][0], pts[i][1],
+                                 pts[i + 1][0], pts[i + 1][1],
+                                 int(col[0]), int(col[1]), int(col[2])))
+                    if len(tris) >= _MAX_TRIS:
+                        break
+                if len(tris) >= _MAX_TRIS:
+                    break
+        struct.pack_into("<I", _mm, tri_off, len(tris))
+        to = tri_off + 4
+        for t in tris:
+            struct.pack_into("<6f4B", _mm, to, *[float(v) for v in t[:6]],
+                             t[6], t[7], t[8], 255)
+            to += 28
+        # Sprite commands plus a packed 1024x1024 RGBA atlas.
+        sprite_off = tri_off + _TRIS_BYTES
+        scmds = []
+        satlas = None
+        sx = sy = 0
+        shelf = 0
+        if scene is not None:
+            for op in scene.ops:
+                if op[1] != "sprite" or len(scmds) >= _MAX_SPRITES:
+                    continue
+                _d, _k, image, ix, iy, dw, dh, ax, ay = op
+                dw, dh = max(1, int(dw)), max(1, int(dh))
+                if dw > _SPRITE_ATLAS or dh > _SPRITE_ATLAS:
+                    continue
+                if sx + dw > _SPRITE_ATLAS:
+                    sx = 0
+                    sy += shelf
+                    shelf = 0
+                if sy + dh > _SPRITE_ATLAS:
+                    break
+                if satlas is None:
+                    satlas = pygame.Surface((_SPRITE_ATLAS, _SPRITE_ATLAS),
+                                            pygame.SRCALPHA)
+                pic = pygame.transform.scale(image, (dw, dh))
+                satlas.blit(pic, (sx, sy))
+                scmds.append((ix - ax, iy - ay, dw, dh,
+                              sx / _SPRITE_ATLAS, sy / _SPRITE_ATLAS,
+                              (sx + dw) / _SPRITE_ATLAS,
+                              (sy + dh) / _SPRITE_ATLAS))
+                sx += dw
+                shelf = max(shelf, dh)
+        struct.pack_into("<I", _mm, sprite_off, len(scmds))
+        so = sprite_off + 4
+        for c in scmds:
+            struct.pack_into("<8f", _mm, so, *[float(v) for v in c])
+            so += 32
+        if satlas is not None:
+            _mm[so:so + _SPRITE_ATLAS * _SPRITE_ATLAS * 4] = \
+                pygame.image.tostring(satlas, "RGBA", False)
         seq = struct.unpack_from("<I", _mm, 16)[0] + 1
         struct.pack_into("<I", _mm, 16, seq)
     except Exception:

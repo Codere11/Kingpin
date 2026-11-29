@@ -1563,6 +1563,7 @@ def draw(g) -> None:
                               getattr(g, "world", None))
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
                                        include_ground=False)
+            g._native_scene = scene
             _all_trees = list(getattr(g, "view3d_trees", ())
                               or getattr(g, "view_trees", ()) or ())
             _trees = []
@@ -1618,21 +1619,25 @@ def draw(g) -> None:
         _tg1 = time.perf_counter()
     else:
         _tg0 = _tg1 = time.perf_counter()
-        scene.draw(frame)
+        if os.environ.get("KINGPIN_NATIVE_BRIDGE") == "1":
+            scene.draw(frame, include_faces=False, include_sprites=False)
+        else:
+            scene.draw(frame)
         try:
             _draw_shots(g, frame)
         except Exception:
             pass
         _draw_placement_ghost(g, frame)
-        try:
-            shade = pygame.Surface((IW, IH), pygame.SRCALPHA)
-            for i in range(18):
-                a = int(5 + i * 2.2)
-                pygame.draw.rect(shade, (0, 0, 0, a),
-                                 (i, i, IW - 2 * i, IH - 2 * i), 1)
-            frame.blit(shade, (0, 0))
-        except Exception:
-            pass
+        if os.environ.get("KINGPIN_NATIVE_BRIDGE") != "1":
+            try:
+                shade = pygame.Surface((IW, IH), pygame.SRCALPHA)
+                for i in range(18):
+                    a = int(5 + i * 2.2)
+                    pygame.draw.rect(shade, (0, 0, 0, a),
+                                     (i, i, IW - 2 * i, IH - 2 * i), 1)
+                frame.blit(shade, (0, 0))
+            except Exception:
+                pass
         try:
             import glpresent as _gp
             _gp.set_preserve(False)

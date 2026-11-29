@@ -6,6 +6,11 @@ constexpr uint32_t SW_MAGIC = 0x53574652u;
 constexpr int SW_MAX_W = 1920;
 constexpr int SW_MAX_H = 1080;
 constexpr int SW_GRID = 64;
+constexpr int SW_MAX_OBJ_TRIS = 30000;
+struct ObjTri { float x0,y0,x1,y1,x2,y2; uint8_t r,g,b,a; };
+constexpr int SW_SPRITE_ATLAS = 1024;
+constexpr int SW_MAX_SPRITES = 512;
+struct SpriteCmd { float x,y,w,h,u0,v0,u1,v1; };
 
 struct FrameHeader {
     uint32_t magic, version, width, height, sequence, quit;

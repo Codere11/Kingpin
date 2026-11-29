@@ -352,7 +352,7 @@ class Scene:
                 if outline is not None:
                     pygame.draw.polygon(screen, outline, pts, 1)
 
-    def draw(self, screen):
+    def draw(self, screen, include_faces=True, include_sprites=True):
         # Worked ground is a surface under everything else, even when a
         # crop/character is at almost the same depth.
         self.ground_ops.sort(key=lambda op: (op[0], -op[1]))
@@ -367,7 +367,10 @@ class Scene:
         run = []
         for op in self.ops:
             if op[1] == "face":
-                run.append(op)
+                if include_faces:
+                    run.append(op)
+                continue
+            if not include_sprites:
                 continue
             if run:
                 self._draw_face_run(screen, run)

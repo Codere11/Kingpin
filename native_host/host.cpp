@@ -33,7 +33,10 @@ int main() {
     size_t far_bytes = (size_t)hdr->far_w * hdr->far_h;
     size_t need = SW_HEADER + (size_t)hdr->width * hdr->height * 4 +
                   near_bytes + far_bytes + 4 + 256 * sizeof(TreeDesc) +
-                  (size_t)ATLAS_LAYERS * ATLAS_SIZE * ATLAS_SIZE * 4;
+                  (size_t)ATLAS_LAYERS * ATLAS_SIZE * ATLAS_SIZE * 4 +
+                  4 + (size_t)SW_MAX_OBJ_TRIS * sizeof(ObjTri) +
+                  4 + (size_t)SW_MAX_SPRITES * sizeof(SpriteCmd) +
+                  (size_t)SW_SPRITE_ATLAS * SW_SPRITE_ATLAS * 4;
     if ((size_t)st.st_size < need) {
         std::fprintf(stderr, "bridge too small: %zu < %zu\n", (size_t)st.st_size, need);
         return 1;
@@ -43,6 +46,12 @@ int main() {
     auto *tree_count = reinterpret_cast<uint32_t *>(far_ids + far_bytes);
     auto *trees = reinterpret_cast<TreeDesc *>(tree_count + 1);
     auto *atlas = reinterpret_cast<uint8_t *>(trees + 256);
+    auto *obj_count = reinterpret_cast<uint32_t *>(
+        atlas + (size_t)ATLAS_LAYERS * ATLAS_SIZE * ATLAS_SIZE * 4);
+    auto *obj_tris = reinterpret_cast<ObjTri *>(obj_count + 1);
+    auto *spr_count = reinterpret_cast<uint32_t *>(obj_tris + SW_MAX_OBJ_TRIS);
+    auto *spr_cmds = reinterpret_cast<SpriteCmd *>(spr_count + 1);
+    auto *spr_atlas = reinterpret_cast<uint8_t *>(spr_cmds + SW_MAX_SPRITES);
 
     SDL_Window *win = SDL_CreateWindow("SettleWest",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
@@ -53,6 +62,11 @@ int main() {
         SDL_TEXTUREACCESS_STREAMING, hdr->width, hdr->height);
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
+
+    SDL_Texture *sprite_tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32,
+        SDL_TEXTUREACCESS_STREAMING, SW_SPRITE_ATLAS, SW_SPRITE_ATLAS);
+    SDL_SetTextureBlendMode(sprite_tex, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(sprite_tex, SDL_ScaleModeNearest);
 
     SDL_Texture *gtex[ATLAS_LAYERS]{};
     for (int i = 0; i < ATLAS_LAYERS; ++i) {
@@ -148,6 +162,59 @@ int main() {
             draw_grid(hdr->far_x, hdr->far_y, hdr->far_w, hdr->far_h, 256.0f, far_ids);
         if (hdr->grid_w > 0 && hdr->grid_h > 0)
             draw_grid(hdr->grid_x, hdr->grid_y, hdr->grid_w, hdr->grid_h, 32.0f, ids);
+        uint32_t ntri = *obj_count;
+        if (ntri > SW_MAX_OBJ_TRIS) ntri = SW_MAX_OBJ_TRIS;
+        if (ntri) {
+            int vw = 1280, vh = 720;
+            SDL_GetRendererOutputSize(ren, &vw, &vh);
+            std::vector<SDL_Vertex> tv;
+            tv.reserve((size_t)ntri * 3);
+            for (uint32_t i=0; i<ntri; ++i) {
+                const ObjTri &t = obj_tris[i];
+                float xs[3] = {t.x0, t.x1, t.x2};
+                float ys[3] = {t.y0, t.y1, t.y2};
+                SDL_Color col{t.r, t.g, t.b, t.a};
+                for (int k=0;k<3;k++) {
+                    SDL_Vertex v;
+                    v.position.x = xs[k] * vw / 280.0f;
+                    v.position.y = ys[k] * vh / 158.0f;
+                    v.color = col;
+                    v.tex_coord = {0,0};
+                    tv.push_back(v);
+                }
+            }
+            if (!tv.empty())
+                SDL_RenderGeometry(ren, nullptr, tv.data(), (int)tv.size(), nullptr, 0);
+        }
+        uint32_t nsp = *spr_count;
+        if (nsp > SW_MAX_SPRITES) nsp = SW_MAX_SPRITES;
+        if (nsp) {
+            int vw = 1280, vh = 720;
+            SDL_GetRendererOutputSize(ren, &vw, &vh);
+            SDL_UpdateTexture(sprite_tex, nullptr, spr_atlas, SW_SPRITE_ATLAS * 4);
+            std::vector<SDL_Vertex> sv;
+            sv.reserve((size_t)nsp * 6);
+            for (uint32_t i=0;i<nsp;i++) {
+                const SpriteCmd &c = spr_cmds[i];
+                float x0 = c.x * vw / 280.0f, y0 = c.y * vh / 158.0f;
+                float x1 = (c.x + c.w) * vw / 280.0f;
+                float y1 = (c.y + c.h) * vh / 158.0f;
+                float xs[4] = {x0, x1, x1, x0};
+                float ys[4] = {y0, y0, y1, y1};
+                float us[4] = {c.u0, c.u1, c.u1, c.u0};
+                float vs[4] = {c.v0, c.v0, c.v1, c.v1};
+                int tri[6] = {0,1,2,0,2,3};
+                for (int k=0;k<6;k++) {
+                    SDL_Vertex v;
+                    v.position = {xs[tri[k]], ys[tri[k]]};
+                    v.color = {255,255,255,255};
+                    v.tex_coord = {us[tri[k]], vs[tri[k]]};
+                    sv.push_back(v);
+                }
+            }
+            if (!sv.empty())
+                SDL_RenderGeometry(ren, sprite_tex, sv.data(), (int)sv.size(), nullptr, 0);
+        }
         uint32_t seq = hdr->sequence;
         if (seq != last && hdr->width && hdr->height) {
             last = seq;
@@ -165,6 +232,7 @@ int main() {
     }
     hdr->quit = 1;
     for (auto *t : gtex) SDL_DestroyTexture(t);
+    SDL_DestroyTexture(sprite_tex);
     SDL_DestroyTexture(tex); SDL_DestroyRenderer(ren); SDL_DestroyWindow(win);
     SDL_Quit();
     return 0;
