@@ -812,6 +812,13 @@ def _edge_strips(scene, x0, y0, x1, y1, z, color, width=0.9, layer=1):
                     (x1, y1, z), (x1 - w, y1, z)), color, ground=True, layer=layer)
 
 
+def _add_ground_quad(scene, pts, color):
+    # Ground quads are wide screen-space fills.  The simple native rasterizer
+    # is slower than Pygame for those large polygons, so keep ground on the
+    # proven path; native geometry is used for the small scatter details.
+    scene.add_face(pts, color, ground=True)
+
+
 def add_ground_target(scene, g):
     """The block under the crosshair gets a bright visible edge."""
     if scene.fwd[2] >= -1e-4:
@@ -852,9 +859,8 @@ def _add_natural_layer(scene, g, size, min_dist, max_dist):
             top = _tile_colour(g, int(wx // 32), int(wy // 32))
             x0, x1 = wx - half, wx + half
             y0, y1 = wy - half, wy + half
-            scene.add_face(((x0, y0, 0.58), (x1, y0, 0.58),
-                            (x1, y1, 0.58), (x0, y1, 0.58)),
-                           top, ground=True)
+            _add_ground_quad(scene, ((x0, y0, 0.58), (x1, y0, 0.58),
+                                     (x1, y1, 0.58), (x0, y1, 0.58)), top)
 
 
 def add_ground_blocks(scene, g, radius=320.0):
@@ -893,9 +899,8 @@ def add_ground_blocks(scene, g, radius=320.0):
             z = 0.65
             x0, x1 = wx - 32.0, wx + 32.0
             y0, y1 = wy - 32.0, wy + 32.0
-            scene.add_face(((x0, y0, z), (x1, y0, z),
-                            (x1, y1, z), (x0, y1, z)),
-                           top, ground=True)
+            _add_ground_quad(scene, ((x0, y0, z), (x1, y0, z),
+                                     (x1, y1, z), (x0, y1, z)), top)
     # Exact worked squares on top of the coarse natural blocks.
     try:
         ptx0 = int((scene.ex - radius) // 32)
