@@ -673,6 +673,11 @@ def _project(fwd, right, up, ex, ey, px, py, pz):
 def _collect(g, yaw: float):
     """Return actor billboards only; the world above ground is mesh3d now."""
     out = []
+    def _sea(x, y):
+        try:
+            return bool(g.world.is_ocean(x, y))
+        except Exception:
+            return False
     ex, ey = float(g.player.x), float(g.player.y)
     # Actors are tiny beyond this; a settlement was collecting every person
     # in a nine-thousand-pixel radius every frame.
@@ -694,6 +699,8 @@ def _collect(g, yaw: float):
         d = math.hypot(float(npc.x) - ex, float(npc.y) - ey)
         if d > lim:
             continue
+        if _sea(float(npc.x), float(npc.y)) and not getattr(npc, "is_ship", False):
+            continue
         tfx, tfy = ex - float(npc.x), ey - float(npc.y)
         ffx, ffy = getattr(npc, "facing", (0.0, 1.0))
         front = (ffx * tfx + ffy * tfy) >= -0.01
@@ -706,6 +713,8 @@ def _collect(g, yaw: float):
             continue
         if math.hypot(float(e.x) - ex, float(e.y) - ey) > lim:
             continue
+        if _sea(float(e.x), float(e.y)):
+            continue
         _atk = (float(getattr(e, "attack_flash", 0.0)) > 0.0
                 or float(getattr(e, "lunging", 0.0)) > 0.0
                 or bool(getattr(e, "aggro", False)))
@@ -714,12 +723,16 @@ def _collect(g, yaw: float):
     for e in list(getattr(g, "rabbits", ()) or ()):
         if math.hypot(float(e.x) - ex, float(e.y) - ey) > lim:
             continue
+        if _sea(float(e.x), float(e.y)):
+            continue
         card, ax, ay, wh = _animal_sprite(e, yaw)
         out.append((card, float(e.x), float(e.y), wh, ax, ay, ""))
     for e in list(getattr(g, "horses", ()) or ()):
         if e is getattr(g, "riding", None):
             continue          # the horse he is on is his first-person head
         if math.hypot(float(e.x) - ex, float(e.y) - ey) > lim:
+            continue
+        if _sea(float(e.x), float(e.y)):
             continue
         card, ax, ay, wh = _animal_sprite(e, yaw)
         out.append((card, float(e.x), float(e.y), wh, ax, ay, ""))

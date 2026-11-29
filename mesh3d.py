@@ -734,6 +734,8 @@ def add_crops(scene, g, radius=1400.0):
     except Exception:
         return
     for x, y, planted_at, kind, biome, blight in plants:
+        if _ocean(x, y):
+            continue
         if math.hypot(x - scene.ex, y - scene.ey) > radius:
             continue
         if _behind(scene, x, y, 36.0):
@@ -1414,7 +1416,7 @@ def add_built_props(scene, g):
         import corpse as _corpse
         now = float(getattr(g, "now", 0.0))
         for c in list(getattr(_corpse, "CORPSES", ()) or ()):
-            if c.is_gone(now):
+            if _ocean(c.x, c.y) or c.is_gone(now):
                 continue
             if math.hypot(c.x - scene.ex, c.y - scene.ey) > 900.0 or _behind(scene, c.x, c.y, 24):
                 continue
@@ -1450,6 +1452,8 @@ def add_built_props(scene, g):
         vis = _wild.visible(g.world, getattr(g, "visible_villages", ()),
                             scene.ex - 800, scene.ey - 800, 1600, 1600, pad=80)
         for x, y, kind, stage in vis:
+            if _ocean(x, y):
+                continue
             if math.hypot(x - scene.ex, y - scene.ey) > 900.0 or _behind(scene, x, y, 24):
                 continue
             age = (stage + 0.4) * _crop.GROW_SECONDS / 4.0
@@ -1461,6 +1465,8 @@ def add_built_props(scene, g):
     try:
         for chunk in (g.ore_field.visible(scene.ex - 900, scene.ey - 900, 1800, 1800)
                       if getattr(g, "ore_field", None) is not None else ()):
+            if _ocean(chunk.x, chunk.y):
+                continue
             if math.hypot(chunk.x - scene.ex, chunk.y - scene.ey) > 900.0 or _behind(scene, chunk.x, chunk.y, 30):
                 continue
             key = ("oreviz", chunk.variant, round(float(chunk.x), 1),
@@ -1521,9 +1527,12 @@ def build_scene(g, fwd, right, up, ex, ey, include_ground=True):
         _bt[0] = _n
     # trees -- nearest first, with a cap; the wider list is for collision too
     trees = list(getattr(g, "view3d_trees", ()) or getattr(g, "view_trees", ()) or ())
+    _world = getattr(g, "world", None)
+    _ocean = (lambda x, y: bool(_world.is_ocean(x, y))) if _world is not None else (lambda x, y: False)
     trees = [t for t in trees
              if not getattr(t, "felled", False)
              or True]                        # stumps are visible too
+    trees = [t for t in trees if not _ocean(t.x, t.y)]
     trees.sort(key=lambda t: (float(t.x) - ex) ** 2 + (float(t.y) - ey) ** 2)
     for t in trees[:140]:
         d = math.hypot(float(t.x) - ex, float(t.y) - ey)
@@ -1550,6 +1559,8 @@ def build_scene(g, fwd, right, up, ex, ey, include_ground=True):
         houses.extend(getattr(v, "houses", ()) or ())
     houses.extend(getattr(g, "built_houses", ()) or ())
     for h in houses:
+        if _ocean(h.x, h.y):
+            continue
         if _behind(scene, float(h.x), float(h.y),
                    max(80.0, float(getattr(h, "w", 100)) + float(getattr(h, "h", 90)))):
             continue
@@ -1559,6 +1570,8 @@ def build_scene(g, fwd, right, up, ex, ey, include_ground=True):
         works.extend(getattr(v, "workplaces", ()) or ())
     works.extend(getattr(g, "placed_work", ()) or ())
     for wp in works:
+        if _ocean(wp.x, wp.y):
+            continue
         if _behind(scene, float(wp.x), float(wp.y),
                    max(60.0, float(getattr(wp, "w", 64)) + float(getattr(wp, "h", 64)))):
             continue
