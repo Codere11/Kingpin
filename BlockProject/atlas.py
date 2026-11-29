@@ -36,15 +36,18 @@ def build(seed=20240501):
         src = g.chunk_surface(cx, cy).subsurface((0, 0, 256, 256)).copy()
         out.append(_mirror(src))
     # Pure ocean layer: never a coastal crop that could contain land pixels.
+    # Pure, seamless water.  No per-block lines: any grid at 32px would
+    # be repeated as visible seams between ocean blocks.
     water = pygame.Surface((256, 256), pygame.SRCALPHA)
-    water.fill(tuple(world.WATER) + (255,))
-    rng = pygame.math.Vector2  # keep this file free of extra imports
-    for y in range(256):
-        shade = 4 if (y // 8) % 2 == 0 else 0
-        pygame.draw.line(water, (30 + shade, 88 + shade, 146 + shade),
-                         (0, y), (255, y))
-    for x in range(0, 256, 32):
-        pygame.draw.line(water, (55, 120, 170), (x, 0), (x, 255), 1)
+    base = tuple(world.WATER)
+    water.fill(base + (255,))
+    wave = tuple(min(255, v + 9) for v in base)
+    for y in range(0, 256, 11):
+        span = 58 + (y * 7) % 90
+        x0 = (y * 13) % 256
+        pygame.draw.line(water, wave, (x0, y), (min(255, x0 + span), y), 1)
+        if x0 + span > 256:
+            pygame.draw.line(water, wave, (0, y), (x0 + span - 256, y), 1)
     out.append(_mirror(water))
     return out
 
