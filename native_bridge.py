@@ -17,6 +17,10 @@ _TRIS_BYTES = 4 + _MAX_TRIS * 28
 _SPRITE_ATLAS = 1024
 _MAX_SPRITES = 512
 _SPRITES_BYTES = 4 + _MAX_SPRITES * 32 + _SPRITE_ATLAS * _SPRITE_ATLAS * 4
+_HUD_MAX_CMDS = 4096
+_HUD_CMDS_BYTES = 4 + _HUD_MAX_CMDS * 40
+_HUD_ATLAS = 1024
+_HUD_BYTES = _HUD_CMDS_BYTES + _HUD_ATLAS * _HUD_ATLAS * 4
 _FMT = "<6I512B2iI4xQ3f3f3f3f8i"
 _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
@@ -47,7 +51,7 @@ _KEYMAP = {
 def _open():
     global _mm
     fd = os.open(_PATH, os.O_RDWR | os.O_CREAT, 0o600)
-    _EXTRA = 4 + 256 * 24 + _ATLAS_BYTES + _TRIS_BYTES + _SPRITES_BYTES
+    _EXTRA = 4 + 256 * 24 + _ATLAS_BYTES + _TRIS_BYTES + _SPRITES_BYTES + _HUD_BYTES
     _GRID_BYTES = _GRID * _GRID + _FAR * _FAR
     os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA)
     _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA,
@@ -63,6 +67,11 @@ def _open():
                 _atlas_off + (_i + 1) * 512 * 512 * 4] = _raw
     except Exception:
         pass
+    try:
+        import native_hud as _nh
+        _hud_sheet = _nh.build_atlas(_g.font)
+    except Exception:
+        _hud_sheet = None
     struct.pack_into(_FMT, _mm, 0, 0x53574652, 1, _W, _H, 0, 0,
                      *([0] * 512), _W // 2, _H // 2, 0, 0,
                      0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
@@ -257,6 +266,24 @@ def _flip():
         if satlas is not None:
             _mm[so:so + _SPRITE_ATLAS * _SPRITE_ATLAS * 4] = \
                 pygame.image.tostring(satlas, "RGBA", False)
+        hud_off = sprite_off + _SPRITES_BYTES
+        try:
+            import native_hud as _nh
+            hcmds = _nh.commands(_g)
+        except Exception:
+            hcmds = []
+        struct.pack_into("<I", _mm, hud_off, len(hcmds))
+        ho = hud_off + 4
+        for c in hcmds:
+            struct.pack_into("<9f4B", _mm, ho,
+                             float(c[0]), float(c[1]), float(c[2]),
+                             float(c[3]), float(c[4]), float(c[5]),
+                             float(c[6]), float(c[7]), float(c[8]),
+                             int(c[9]), int(c[10]), int(c[11]), int(c[12]))
+            ho += 40
+        if _hud_sheet is not None:
+            _mm[ho:ho + _HUD_ATLAS * _HUD_ATLAS * 4] = \
+                pygame.image.tostring(_hud_sheet, "RGBA", False)
         seq = struct.unpack_from("<I", _mm, 16)[0] + 1
         struct.pack_into("<I", _mm, 16, seq)
     except Exception:

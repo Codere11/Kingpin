@@ -2048,7 +2048,8 @@ def draw_hud(g) -> None:
     except Exception:
         pass
     if not getattr(g, "hud_hidden", False):
-        _crosshair(screen)
+        if os.environ.get("KINGPIN_NATIVE_BRIDGE") != "1":
+            _crosshair(screen)
         try:
             g.hotbar.draw(screen)
             g.hotbar.draw_action(screen, g.player)
@@ -2057,12 +2058,13 @@ def draw_hud(g) -> None:
             g.hotbar.draw_hunger(screen, g.player.hunger / g.player.max_hunger)
         except Exception:
             pass
-        try:
-            font = g.font
-            txt = font.render("[V] top-down", True, (220, 216, 198))
-            screen.blit(txt, (g.vw - txt.get_width() - 16, g.vh - 28))
-        except Exception:
-            pass
+        if os.environ.get("KINGPIN_NATIVE_BRIDGE") != "1":
+            try:
+                font = g.font
+                txt = font.render("[V] top-down", True, (220, 216, 198))
+                screen.blit(txt, (g.vw - txt.get_width() - 16, g.vh - 28))
+            except Exception:
+                pass
         try:
             if getattr(g, "placing", None) is not None:
                 _hint = "Left click: place        Right click: cancel"

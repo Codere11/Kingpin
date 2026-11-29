@@ -36,7 +36,9 @@ int main() {
                   (size_t)ATLAS_LAYERS * ATLAS_SIZE * ATLAS_SIZE * 4 +
                   4 + (size_t)SW_MAX_OBJ_TRIS * sizeof(ObjTri) +
                   4 + (size_t)SW_MAX_SPRITES * sizeof(SpriteCmd) +
-                  (size_t)SW_SPRITE_ATLAS * SW_SPRITE_ATLAS * 4;
+                  (size_t)SW_SPRITE_ATLAS * SW_SPRITE_ATLAS * 4 +
+                  4 + (size_t)SW_MAX_HUD_CMDS * sizeof(HudCmd) +
+                  (size_t)SW_HUD_ATLAS * SW_HUD_ATLAS * 4;
     if ((size_t)st.st_size < need) {
         std::fprintf(stderr, "bridge too small: %zu < %zu\n", (size_t)st.st_size, need);
         return 1;
@@ -52,6 +54,10 @@ int main() {
     auto *spr_count = reinterpret_cast<uint32_t *>(obj_tris + SW_MAX_OBJ_TRIS);
     auto *spr_cmds = reinterpret_cast<SpriteCmd *>(spr_count + 1);
     auto *spr_atlas = reinterpret_cast<uint8_t *>(spr_cmds + SW_MAX_SPRITES);
+    auto *hud_count = reinterpret_cast<uint32_t *>(
+        spr_atlas + (size_t)SW_SPRITE_ATLAS * SW_SPRITE_ATLAS * 4);
+    auto *hud_cmds = reinterpret_cast<HudCmd *>(hud_count + 1);
+    auto *hud_atlas = reinterpret_cast<uint8_t *>(hud_cmds + SW_MAX_HUD_CMDS);
 
     SDL_Window *win = SDL_CreateWindow("SettleWest",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
@@ -62,6 +68,12 @@ int main() {
         SDL_TEXTUREACCESS_STREAMING, hdr->width, hdr->height);
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
+
+    SDL_Texture *hud_tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32,
+        SDL_TEXTUREACCESS_STREAMING, SW_HUD_ATLAS, SW_HUD_ATLAS);
+    SDL_SetTextureBlendMode(hud_tex, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(hud_tex, SDL_ScaleModeNearest);
+    bool hud_loaded = false;
 
     SDL_Texture *sprite_tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32,
         SDL_TEXTUREACCESS_STREAMING, SW_SPRITE_ATLAS, SW_SPRITE_ATLAS);
@@ -221,6 +233,40 @@ int main() {
             SDL_UpdateTexture(tex, nullptr, pixels, int(hdr->width) * 4);
         }
         SDL_RenderCopy(ren, tex, nullptr, nullptr);
+        if (!hud_loaded) {
+            SDL_UpdateTexture(hud_tex, nullptr, hud_atlas, SW_HUD_ATLAS * 4);
+            hud_loaded = true;
+        }
+        uint32_t nhud = *hud_count;
+        if (nhud > SW_MAX_HUD_CMDS) nhud = SW_MAX_HUD_CMDS;
+        int vw = 1280, vh = 720;
+        SDL_GetRendererOutputSize(ren, &vw, &vh);
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        for (uint32_t i=0;i<nhud;i++) {
+            const HudCmd &c = hud_cmds[i];
+            if (c.type == 0) {
+                SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
+                SDL_Rect rr{int(c.x * vw / 1280.0f), int(c.y * vh / 720.0f),
+                            int(c.w * vw / 1280.0f + 0.5f),
+                            int(c.h * vh / 720.0f + 0.5f)};
+                SDL_RenderFillRect(ren, &rr);
+            } else if (c.type == 1) {
+                float x0 = c.x * vw / 1280.0f, y0 = c.y * vh / 720.0f;
+                float x1 = (c.x + c.w) * vw / 1280.0f;
+                float y1 = (c.y + c.h) * vh / 720.0f;
+                float xs[4] = {x0,x1,x1,x0}, ys[4] = {y0,y0,y1,y1};
+                float us[4] = {c.u0,c.u1,c.u1,c.u0};
+                float vs[4] = {c.v0,c.v0,c.v1,c.v1};
+                SDL_Vertex vv[6];
+                int tri[6] = {0,1,2,0,2,3};
+                for (int k=0;k<6;k++) {
+                    vv[k].position = {xs[tri[k]], ys[tri[k]]};
+                    vv[k].color = {c.r,c.g,c.b,c.a};
+                    vv[k].tex_coord = {us[tri[k]], vs[tri[k]]};
+                }
+                SDL_RenderGeometry(ren, hud_tex, vv, 6, nullptr, 0);
+            }
+        }
         SDL_RenderPresent(ren);
         ++fps_n;
         if (SDL_GetTicks() - fps_t >= 2000) {
@@ -233,6 +279,7 @@ int main() {
     hdr->quit = 1;
     for (auto *t : gtex) SDL_DestroyTexture(t);
     SDL_DestroyTexture(sprite_tex);
+    SDL_DestroyTexture(hud_tex);
     SDL_DestroyTexture(tex); SDL_DestroyRenderer(ren); SDL_DestroyWindow(win);
     SDL_Quit();
     return 0;

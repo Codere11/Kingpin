@@ -11,6 +11,9 @@ struct ObjTri { float x0,y0,x1,y1,x2,y2; uint8_t r,g,b,a; };
 constexpr int SW_SPRITE_ATLAS = 1024;
 constexpr int SW_MAX_SPRITES = 512;
 struct SpriteCmd { float x,y,w,h,u0,v0,u1,v1; };
+constexpr int SW_HUD_ATLAS = 1024;
+constexpr int SW_MAX_HUD_CMDS = 4096;
+struct HudCmd { int32_t type; float x,y,w,h,u0,v0,u1,v1; uint8_t r,g,b,a; };
 
 struct FrameHeader {
     uint32_t magic, version, width, height, sequence, quit;
