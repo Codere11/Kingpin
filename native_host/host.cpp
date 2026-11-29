@@ -286,10 +286,14 @@ int main() {
             int maxy=std::min(vh-1,(int)std::ceil(std::max(ay,std::max(by,cy))));
             float area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
             if (std::fabs(area)<0.0001f) return;
+            // Triangles arrive in both windings.  Flip the barycentric sign
+            // for clockwise triangles; otherwise exactly half of every quad
+            // (and many tree faces) is discarded as "outside".
+            float sign = area < 0.0f ? -1.0f : 1.0f;
             for (int y=miny;y<=maxy;y++) for (int x=minx;x<=maxx;x++) {
                 float px=x+0.5f, py=y+0.5f;
-                float w0=((bx-px)*(cy-py)-(by-py)*(cx-px))/area;
-                float w1=((cx-px)*(ay-py)-(cy-py)*(ax-px))/area;
+                float w0=sign*((bx-px)*(cy-py)-(by-py)*(cx-px))/area;
+                float w1=sign*((cx-px)*(ay-py)-(cy-py)*(ax-px))/area;
                 float w2=1.0f-w0-w1;
                 if (w0 < -0.0001f || w1 < -0.0001f || w2 < -0.0001f) continue;
                 size_t oi=(size_t)y*vw+x;
