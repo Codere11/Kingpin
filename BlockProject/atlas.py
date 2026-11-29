@@ -1,8 +1,7 @@
-"""Build a small block atlas from SettleWest's own ground surfaces."""
+"""Build one continuous ground texture from SettleWest's own land art."""
 from __future__ import annotations
 
 import os
-import random
 import sys
 
 import pygame
@@ -14,8 +13,7 @@ if _ROOT not in sys.path:
 
 import world  # noqa: E402
 
-TILE = 32
-COLS = 4
+TEXTURE_BLOCKS = 8          # 8x8 blocks of 32px pixels
 
 
 def build(seed=20240501):
@@ -23,23 +21,9 @@ def build(seed=20240501):
     w = world.World(seed=seed)
     g = world.GroundRenderer(w)
     w.ground = g
-    atlas = pygame.Surface((TILE * COLS, TILE * COLS), pygame.SRCALPHA)
-    rng = random.Random(seed)
-    # Sample real 32px ground squares from several chunks.  These are the
-    # same surfaces the main game paints, not placeholder colours.
-    n = 0
-    # The origin chunk is ocean.  Borrow land chunks from the settled west
-    # so the prototype starts on grass/soil, not a blue sea tile.
-    for cx, cy in ((-4, -2), (-8, -3), (-2, -6), (-20, -20)):
-        if True:
-            src = g.chunk_surface(cx, cy)
-            for _ in range(4):
-                sx = rng.randrange(0, 256 - TILE + 1)
-                sy = rng.randrange(0, 256 - TILE + 1)
-                tile = src.subsurface((sx, sy, TILE, TILE)).copy()
-                atlas.blit(tile, ((n % COLS) * TILE, (n // COLS) * TILE))
-                n += 1
-    return atlas
+    # A land chunk, not the ocean chunk at the origin.
+    src = g.chunk_surface(-4, -2)
+    return src.subsurface((0, 0, 256, 256)).copy()
 
 
 if __name__ == "__main__":

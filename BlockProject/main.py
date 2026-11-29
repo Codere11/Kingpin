@@ -51,10 +51,10 @@ in vec2 v_uv; in float v_mat; in float v_dist;
 uniform sampler2D tex;
 out vec4 color;
 void main() {
-    float col = mod(v_mat - 1.0, 4.0);
-    float row = floor((v_mat - 1.0) / 4.0);
-    vec2 uv = (vec2(col, row) + v_uv) * 0.25;
-    vec3 c = texture(tex, uv).rgb;
+    vec3 c = texture(tex, v_uv).rgb;
+    // Keep material differences as a mild tint rather than a hard tile switch.
+    float tint = (v_mat < 1.5) ? 1.00 : (v_mat < 2.5 ? 1.04 : (v_mat < 3.5 ? 1.10 : 0.94));
+    c *= tint;
     // Keep the streamed ground visible across the whole loaded radius; the
     // old fog started at 80 units and hid almost the entire world.
     float fog = clamp((v_dist - 70.0) / 35.0, 0.0, 1.0);
@@ -147,8 +147,15 @@ class World:
                 # must be scaled to world units before the chunk offset; the
                 # missing *BLOCK left every chunk only 16 units wide while
                 # chunks were placed 512 units apart.
-                verts[:, 0] = verts[:, 0] * BLOCK + cx * CHUNK * BLOCK
-                verts[:, 1] = verts[:, 1] * BLOCK + cy * CHUNK * BLOCK
+                lx = verts[:, 0].copy()
+                ly = verts[:, 1].copy()
+                # Sample one continuous world texture at block resolution.
+                # Adjacent blocks therefore share the same continuous ground
+                # pixels instead of switching between unrelated random tiles.
+                verts[:, 3] = (cx * CHUNK + lx) / 8.0
+                verts[:, 4] = (cy * CHUNK + ly) / 8.0
+                verts[:, 0] = lx * BLOCK + cx * CHUNK * BLOCK
+                verts[:, 1] = ly * BLOCK + cy * CHUNK * BLOCK
             vbo = self.ctx.buffer(verts.tobytes())
             self.chunks[key] = Chunk(cx, cy, vbo, len(verts))
 
@@ -183,6 +190,8 @@ def main():
     tex = ctx.texture(tex_surf.get_size(), 4,
                       pygame.image.tostring(tex_surf, "RGBA", True))
     tex.filter = (0, 0)
+    tex.repeat_x = True
+    tex.repeat_y = True
     world3d = World(ctx, prog, tex)
 
     eye = [0.0, 0.0, EYE]
