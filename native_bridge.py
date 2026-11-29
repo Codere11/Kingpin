@@ -333,7 +333,10 @@ def _flip():
             struct.pack_into("<9f", _mm, so, *[float(v) for v in c])
             so += 36
         if satlas is not None:
-            _mm[so:so + _SPRITE_ATLAS * _SPRITE_ATLAS * 4] = \
+            # The C++ sprite table is fixed-capacity.  The atlas starts after
+            # the reserved command slots, not after the commands used today.
+            _spr_atlas_pos = sprite_off + 4 + _MAX_SPRITES * 36
+            _mm[_spr_atlas_pos:_spr_atlas_pos + _SPRITE_ATLAS * _SPRITE_ATLAS * 4] = \
                 pygame.image.tostring(satlas, "RGBA", False)
         _pt4 = _time.perf_counter()
         hud_off = sprite_off + _SPRITES_BYTES
