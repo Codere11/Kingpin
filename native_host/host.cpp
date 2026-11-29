@@ -93,7 +93,7 @@ int main() {
                          const uint8_t *mats) {
         int vw = 1280, vh = 720;
         SDL_GetRendererOutputSize(ren, &vw, &vh);
-        float focal = vw * 0.5f * focalConst * 2.0f;
+        float focal = vw * 0.5f * focalConst;
         std::vector<SDL_Vertex> verts[ATLAS_LAYERS];
         for (int i = 0; i < ATLAS_LAYERS; ++i)
             verts[i].reserve((size_t)gw * gh * 6 / ATLAS_LAYERS + 64);
