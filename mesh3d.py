@@ -513,36 +513,81 @@ def voxel_animal_faces(kind, x, y, facing=(1.0, 0.0), phase=0.0,
                 "white": (232,230,222), "palomino": (196,152,78)}
         c = cols.get(str(coat), cols["brown"])
         dark = tuple(max(0, v - 34) for v in c)
+        light = tuple(min(255, v + 26) for v in c)
         hoof = (48, 38, 30)
-        out += _box(x, y, z+22+bob, 48, 22, 24, c, rot)
-        out += _box(x, y, z+44+bob, 30, 20, 10, dark, rot)
-        # neck/head point in facing direction
-        hx, hy = x + fx*20, y + fy*20
-        out += _box(hx, hy, z+40+bob, 13, 13, 30, c, rot)
-        out += _box(hx + fx*10, hy + fy*10, z+62+bob, 13, 20, 15, c, rot)
-        out += _box(hx + fx*10, hy + fy*10, z+60+bob, 4, 22, 4, dark, rot)
-        for sx in (-15, 15):
-            for sy in (-8, 8):
-                out += _box(x+sx, y+sy, z, 7, 7, 22, c, rot)
-                out += _box(x+sx, y+sy, z, 7, 7, 3, hoof, rot)
-        # mane, ears, eyes, muzzle, saddle and tail — the readable horse bits.
-        sx_, sy_ = -fy, fx
-        mane = (52, 36, 24)
-        for k in range(3):
-            out += _box(hx - fx*(2+k*5), hy - fy*(2+k*5),
-                        z+52+bob+k*7, 7, 7, 9, mane, rot)
-        out += _box(hx+fx*10+sx_*5, hy+fy*10+sy_*5, z+74+bob,
-                    4, 4, 9, c, rot)
-        out += _box(hx+fx*10-sx_*5, hy+fy*10-sy_*5, z+74+bob,
-                    4, 4, 9, c, rot)
+        leather = (72, 42, 30)
+        mane = (48, 34, 22)
+        sock = (208, 194, 168)
+        side = (-fy, fx)  # local right side
+        # barrel, chest, rump and belly
+        out += _box(x, y, z+20+bob, 46, 22, 24, c, rot)
+        out += _box(x+fx*20, y+fy*20, z+22+bob, 16, 20, 20, c, rot)
+        out += _box(x-fx*21, y-fy*21, z+22+bob, 10, 20, 21, dark, rot)
+        out += _box(x, y, z+17+bob, 38, 15, 9, light, rot)
+        # stepped, forward-sloping neck instead of a vertical llama column
+        neck = (
+            (20, 34, 13, 17, 18),
+            (25, 42, 12, 16, 17),
+            (30, 50, 11, 15, 15),
+            (35, 56, 10, 14, 13),
+        )
+        for nx, nz, nw, nd, nh in neck:
+            out += _box(x+fx*nx, y+fy*nx, z+nz+bob, nw, nd, nh, c, rot)
+        # long horizontal head, cheek, jaw and muzzle
+        hx, hy = x+fx*39, y+fy*39
+        out += _box(hx, hy, z+57+bob, 13, 22, 14, c, rot)
+        out += _box(hx+fx*7, hy+fy*7, z+56+bob, 11, 12, 10, light, rot)
+        out += _box(hx+fx*14, hy+fy*14, z+53+bob, 9, 9, 8, dark, rot)
+        out += _box(hx+fx*18, hy+fy*18, z+52+bob, 7, 5, 6, (64, 46, 34), rot)
+        # cheek/jaw blocks make the head read as horse, not llama
+        out += _box(hx+fx*2, hy+fy*2, z+53+bob, 11, 9, 7, dark, rot)
+        out += _box(hx+fx*12, hy+fy*12, z+50+bob, 8, 8, 5, c, rot)
+        # eyes with white glint, on both sides
         for es in (-1, 1):
-            out += _box(hx+fx*13+sx_*es*5, hy+fy*13+sy_*es*5,
-                        z+68+bob, 3, 3, 4, (22, 16, 12), rot)
-        out += _box(hx+fx*19, hy+fy*19, z+59+bob, 10, 12, 8, dark, rot)
-        out += _box(hx+fx*20, hy+fy*20, z+60+bob, 2, 2, 2, (30, 22, 18), rot)
-        out += _box(x, y, z+43+bob, 30, 24, 5, (112, 54, 44), rot)
-        out += _box(x-fx*25, y-fy*25, z+30+bob, 4, 4, 22, dark, rot)
-        out += _box(x-fx*29, y-fy*29, z+28+bob, 8, 8, 13, mane, rot)
+            exx = hx+fx*2+side[0]*es*7
+            eyy = hy+fy*2+side[1]*es*7
+            out += _box(exx, eyy, z+63+bob, 3, 4, 4, (18, 12, 8), rot)
+            out += _box(exx+fx*1.5, eyy+fy*1.5, z+64+bob,
+                        1.5, 1.5, 1.5, (245, 240, 220), rot)
+            out += _box(hx+fx*17+side[0]*es*4, hy+fy*17+side[1]*es*4,
+                        z+53+bob, 2, 2, 2, (25, 16, 12), rot)
+        # ears, forelock and mane along the crest
+        for es in (-1, 1):
+            out += _box(hx-fx*3+side[0]*es*4, hy-fy*3+side[1]*es*4,
+                        z+67+bob, 3, 4, 9, c, rot)
+            out += _box(hx-fx*3+side[0]*es*4, hy-fy*5+side[1]*es*4,
+                        z+70+bob, 2, 2, 5, dark, rot)
+        for i in range(6):
+            out += _box(x+fx*(19+i*4), y+fy*(19+i*4),
+                        z+(45+i*4)+bob, 5, 6, 8, mane, rot)
+        out += _box(hx-fx*7, hy-fy*7, z+68+bob, 5, 7, 6, mane, rot)
+        # bridle, bit, reins
+        out += _box(hx+fx*14, hy+fy*14, z+57+bob, 11, 2, 2, leather, rot)
+        out += _box(hx+fx*8, hy+fy*8, z+56+bob, 2, 13, 2, leather, rot)
+        out += _box(hx+fx*8, hy+fy*8, z+50+bob, 2, 16, 2, leather, rot)
+        # saddle, blanket, girth and stirrups
+        out += _box(x, y, z+42+bob, 25, 23, 3, (116, 52, 42), rot)
+        out += _box(x-fx*2, y-fy*2, z+44+bob, 14, 14, 5, leather, rot)
+        out += _box(x+fx*3, y+fy*3, z+47+bob, 6, 8, 4, (154, 96, 54), rot)
+        out += _box(x, y, z+17+bob, 10, 25, 3, leather, rot)
+        for es in (-1, 1):
+            out += _box(x+side[0]*es*12, y+side[1]*es*12, z+22+bob,
+                        2, 3, 18, leather, rot)
+            out += _box(x+side[0]*es*12+fx*2, y+side[1]*es*12+fy*2,
+                        z+16+bob, 4, 4, 3, (160, 122, 54), rot)
+        # four articulated legs, socks and hooves
+        for lx in (-15, 15):
+            for ly in (-8, 8):
+                lxx, lyy = x+fx*lx+side[0]*ly, y+fy*lx+side[1]*ly
+                out += _box(lxx, lyy, z+17+bob, 7, 7, 10, c, rot)
+                out += _box(lxx, lyy, z+6+bob, 5, 5, 11, dark, rot)
+                out += _box(lxx, lyy, z, 6, 6, 5, sock if lx < 0 else c, rot)
+                out += _box(lxx, lyy, z, 7, 7, 3, hoof, rot)
+        # long tail with a dark tuft
+        out += _box(x-fx*26, y-fy*26, z+31+bob, 4, 4, 18, c, rot)
+        out += _box(x-fx*29, y-fy*29, z+22+bob, 6, 6, 15, mane, rot)
+        out += _box(x-fx*31, y-fy*31, z+16+bob, 8, 8, 10, dark, rot)
+        return out
     elif k == "bison":
         c = (88, 62, 44)
         dark = (58, 40, 30)
