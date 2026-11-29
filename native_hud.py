@@ -4,6 +4,7 @@ Only the font atlas and primitive commands live here.  The C++ host executes
 them; no Pygame surface from this module is uploaded as a finished HUD.
 """
 from __future__ import annotations
+import math
 import pygame
 
 ATLAS = 1024
@@ -16,6 +17,30 @@ _icon_cache = {}
 _icon_x = 0
 _icon_y = 512
 _icon_shelf = 0
+_dynamic_slots = {}
+_dynamic_x = 300
+_dynamic_y = 512
+_dynamic_shelf = 0
+
+
+def _dynamic_uv(key, image):
+    global _dynamic_x, _dynamic_y, _dynamic_shelf
+    w, h = image.get_size()
+    slot = _dynamic_slots.get(key)
+    if slot is None or slot[2] < w or slot[3] < h:
+        if _dynamic_x + w > ATLAS:
+            _dynamic_x = 0
+            _dynamic_y += _dynamic_shelf
+            _dynamic_shelf = 0
+        if _dynamic_y + h > ATLAS:
+            return None
+        slot = (_dynamic_x, _dynamic_y, w, h)
+        _dynamic_slots[key] = slot
+        _dynamic_x += w
+        _dynamic_shelf = max(_dynamic_shelf, h)
+    x, y, sw, sh = slot
+    _atlas.blit(image, (x, y))
+    return (x / ATLAS, y / ATLAS, (x + w) / ATLAS, (y + h) / ATLAS)
 
 
 def _icon_uv(image):
@@ -203,6 +228,67 @@ def _hotbar(g, cmds):
                  else (196, 64, 52))
         except Exception:
             pass
+    except Exception:
+        pass
+
+
+def _viewmodel(g, cmds, sw, sh):
+    try:
+        if getattr(g, "hud_hidden", False) or getattr(g.player, "dead", False):
+            return
+        import mesh3d
+        vm = pygame.Surface((280, 158), pygame.SRCALPHA)
+        mesh3d.draw_viewmodel(g, vm)
+        uv = _dynamic_uv("viewmodel", vm)
+        if uv is not None:
+            cmds.append((1, 0.0, 0.0, float(sw), float(sh),
+                         uv[0], uv[1], uv[2], uv[3], 255, 255, 255, 255))
+    except Exception:
+        pass
+
+
+def _chat(g, cmds, sw, sh):
+    try:
+        import comm
+        import view3d as _v3
+        clouds = list(getattr(comm, "_clouds", ()) or ())
+        if not clouds:
+            return
+        fwd, right, up = _v3._cam(g)
+        ex, ey = _v3._eye_xy(g, update=False)
+        best = None
+        best_d = 240.0
+        for cloud in clouds:
+            x, y, kind, text, ttl = cloud[:5]
+            speaker = cloud[5] if len(cloud) > 5 else None
+            if speaker is not None and getattr(speaker, "alive", True):
+                x, y = speaker.x, speaker.y
+            d = math.hypot(float(x) - ex, float(y) - ey)
+            if d > best_d:
+                continue
+            p = _v3._project(fwd, right, up, ex, ey, float(x), float(y), 82.0)
+            if p is None:
+                continue
+            sx, sy, _cz = p
+            sx = sx * sw / 280.0
+            sy = sy * sh / 158.0
+            if sx < -160 or sx > sw + 160:
+                continue
+            best = (kind, text, ttl, sx, sy)
+            best_d = d
+        if best is None:
+            return
+        font = pygame.font.SysFont("dejavusans", 18, bold=True)
+        surf, _rect = comm._cloud_surf(font, best[0], best[1], best[2])
+        surf = pygame.transform.smoothscale(
+            surf, (max(1, int(surf.get_width() * 1.25)),
+                   max(1, int(surf.get_height() * 1.25))))
+        uv = _dynamic_uv("chat", surf)
+        if uv is not None:
+            cmds.append((1, best[3] - surf.get_width() // 2,
+                         best[4] - 10 - surf.get_height() // 2,
+                         surf.get_width(), surf.get_height(),
+                         uv[0], uv[1], uv[2], uv[3], 255, 255, 255, 255))
     except Exception:
         pass
 

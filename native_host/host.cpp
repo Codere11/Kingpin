@@ -73,7 +73,6 @@ int main() {
         SDL_TEXTUREACCESS_STREAMING, SW_HUD_ATLAS, SW_HUD_ATLAS);
     SDL_SetTextureBlendMode(hud_tex, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(hud_tex, SDL_ScaleModeNearest);
-    bool hud_loaded = false;
 
     SDL_Texture *sprite_tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32,
         SDL_TEXTUREACCESS_STREAMING, SW_SPRITE_ATLAS, SW_SPRITE_ATLAS);
@@ -233,9 +232,10 @@ int main() {
             SDL_UpdateTexture(tex, nullptr, pixels, int(hdr->width) * 4);
         }
         SDL_RenderCopy(ren, tex, nullptr, nullptr);
-        if (!hud_loaded) {
+        static bool hud_uploaded = false;
+        if (!hud_uploaded) {
             SDL_UpdateTexture(hud_tex, nullptr, hud_atlas, SW_HUD_ATLAS * 4);
-            hud_loaded = true;
+            hud_uploaded = true;
         }
         uint32_t nhud = *hud_count;
         if (nhud > SW_MAX_HUD_CMDS) nhud = SW_MAX_HUD_CMDS;
