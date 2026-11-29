@@ -14,7 +14,7 @@ if _ROOT not in sys.path:
 import world  # noqa: E402
 
 TEXTURE_BLOCKS = 16         # each mirrored layer is 16x16 blocks
-_BIOME_CHUNKS = ((-4, 0), (-8, 0), (12, -2), (-20, -20), (0, 0))
+_BIOME_CHUNKS = ((-4, 0), (-8, 0), (12, -2), (-20, -20))
 
 
 def _mirror(src):
@@ -35,10 +35,21 @@ def build(seed=20240501):
     for cx, cy in _BIOME_CHUNKS:
         src = g.chunk_surface(cx, cy).subsurface((0, 0, 256, 256)).copy()
         out.append(_mirror(src))
+    # Pure ocean layer: never a coastal crop that could contain land pixels.
+    water = pygame.Surface((256, 256), pygame.SRCALPHA)
+    water.fill(tuple(world.WATER) + (255,))
+    rng = pygame.math.Vector2  # keep this file free of extra imports
+    for y in range(256):
+        shade = 4 if (y // 8) % 2 == 0 else 0
+        pygame.draw.line(water, (30 + shade, 88 + shade, 146 + shade),
+                         (0, y), (255, y))
+    for x in range(0, 256, 32):
+        pygame.draw.line(water, (55, 120, 170), (x, 0), (x, 255), 1)
+    out.append(_mirror(water))
     return out
 
 
 if __name__ == "__main__":
     for i, a in enumerate(build()):
         pygame.image.save(a, os.path.join(_HERE, "atlas_%d.png" % i))
-    print("wrote 4 layers")
+    print("wrote %d layers" % len(_BIOME_CHUNKS) + " + ocean")
