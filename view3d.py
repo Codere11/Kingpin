@@ -1591,12 +1591,14 @@ def draw(g) -> None:
     if not _blockground:
         if os.environ.get("KINGPIN_NATIVE_BRIDGE") == "1":
             frame = pygame.Surface((IW, IH), pygame.SRCALPHA)
+            # One scene, one depth order: trees, buildings, crops and actors
+            # must be composited together.  Sending only faces to C++ and
+            # drawing actors in a later overlay put every actor in front of
+            # every tree.
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
-                                       include_ground=False,
-                                       include_trees=False)
-            g._native_scene = scene
-            g._native_trees = list(getattr(g, "view3d_trees", ())
-                                   or getattr(g, "view_trees", ()) or ())
+                                       include_ground=False)
+            g._native_scene = None
+            g._native_trees = []
         else:
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
     _t2 = time.perf_counter()
