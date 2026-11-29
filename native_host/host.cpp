@@ -38,7 +38,7 @@ int main() {
                   4 + (size_t)SW_MAX_SPRITES * sizeof(SpriteCmd) +
                   (size_t)SW_SPRITE_ATLAS * SW_SPRITE_ATLAS * 4 +
                   4 + (size_t)SW_MAX_HUD_CMDS * sizeof(HudCmd) +
-                  (size_t)SW_HUD_ATLAS * SW_HUD_ATLAS * 4;
+                  4 + (size_t)SW_HUD_ATLAS * SW_HUD_ATLAS * 4;
     if ((size_t)st.st_size < need) {
         std::fprintf(stderr, "bridge too small: %zu < %zu\n", (size_t)st.st_size, need);
         return 1;
@@ -57,7 +57,8 @@ int main() {
     auto *hud_count = reinterpret_cast<uint32_t *>(
         spr_atlas + (size_t)SW_SPRITE_ATLAS * SW_SPRITE_ATLAS * 4);
     auto *hud_cmds = reinterpret_cast<HudCmd *>(hud_count + 1);
-    auto *hud_atlas = reinterpret_cast<uint8_t *>(hud_cmds + SW_MAX_HUD_CMDS);
+    auto *hud_version = reinterpret_cast<uint32_t *>(hud_cmds + SW_MAX_HUD_CMDS);
+    auto *hud_atlas = reinterpret_cast<uint8_t *>(hud_version + 1);
 
     SDL_Window *win = SDL_CreateWindow("SettleWest",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
@@ -285,10 +286,10 @@ int main() {
             SDL_UpdateTexture(tex, nullptr, pixels, int(hdr->width) * 4);
         }
         SDL_RenderCopy(ren, tex, nullptr, nullptr);
-        static bool hud_uploaded = false;
-        if (!hud_uploaded) {
+        static uint32_t hud_uploaded = 0xFFFFFFFFu;
+        if (*hud_version != hud_uploaded) {
             SDL_UpdateTexture(hud_tex, nullptr, hud_atlas, SW_HUD_ATLAS * 4);
-            hud_uploaded = true;
+            hud_uploaded = *hud_version;
         }
         uint32_t nhud = *hud_count;
         if (nhud > SW_MAX_HUD_CMDS) nhud = SW_MAX_HUD_CMDS;

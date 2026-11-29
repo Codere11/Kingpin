@@ -20,7 +20,7 @@ _SPRITES_BYTES = 4 + _MAX_SPRITES * 32 + _SPRITE_ATLAS * _SPRITE_ATLAS * 4
 _HUD_MAX_CMDS = 4096
 _HUD_CMDS_BYTES = 4 + _HUD_MAX_CMDS * 40
 _HUD_ATLAS = 1024
-_HUD_BYTES = _HUD_CMDS_BYTES + _HUD_ATLAS * _HUD_ATLAS * 4
+_HUD_BYTES = _HUD_CMDS_BYTES + 4 + _HUD_ATLAS * _HUD_ATLAS * 4
 _FMT = "<6I512B2iI4xQ3f3f3f3f10i"
 _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
@@ -34,6 +34,8 @@ _buttons_last = 0
 _pressed_keys = set()
 _hud_sheet = None
 _perf_n = 0
+_hud_version = 0
+_hud_sig = None
 _near_cache = (None, None)
 _far_cache = (None, None)
 _KEYMAP = {
@@ -312,7 +314,16 @@ def _flip():
             hcmds = _nh.commands(_g)
         except Exception:
             hcmds = []
+        global _hud_version, _hud_sig
+        sig = tuple((getattr(s.defn, "id", None), s.count,
+                     getattr(s, "quality", None))
+                    for s in (getattr(_g.inventory, "slots", ()) or ())[:8]
+                    if s is not None) if hasattr(_g, "inventory") else ()
+        if sig != _hud_sig:
+            _hud_sig = sig
+            _hud_version = (_hud_version + 1) & 0xFFFFFFFF
         struct.pack_into("<I", _mm, hud_off, len(hcmds))
+        struct.pack_into("<I", _mm, hud_off + 4 + _HUD_MAX_CMDS * 40, _hud_version)
         ho = hud_off + 4
         for c in hcmds:
             struct.pack_into("<i8f4B", _mm, ho,
@@ -322,7 +333,8 @@ def _flip():
                              int(c[9]), int(c[10]), int(c[11]), int(c[12]))
             ho += 40
         if _hud_sheet is not None:
-            _mm[ho:ho + _HUD_ATLAS * _HUD_ATLAS * 4] = \
+            _atlas_pos = hud_off + 4 + _HUD_MAX_CMDS * 40 + 4
+            _mm[_atlas_pos:_atlas_pos + _HUD_ATLAS * _HUD_ATLAS * 4] = \
                 pygame.image.tostring(_hud_sheet, "RGBA", False)
         _pt5 = _time.perf_counter()
         _perf_n += 1
