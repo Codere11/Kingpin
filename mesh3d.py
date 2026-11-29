@@ -908,13 +908,74 @@ def _scatter_image(scat, scx, scy, i, snowf, sandf, blackf, barrenf):
     return scat.pebbles[int(scat._rand(scx, scy, i, 5) * len(scat.pebbles))]
 
 
-def add_ground_scatter(scene, g, radius=260.0):
-    """Bring the 2D grass/desert/snow scatter into the 3D world.
+def _scatter_cell_geo(scat, g, scx, scy, snowf, sandf, blackf, barrenf):
+    """Build one scatter cell in world space once, then reuse it every frame."""
+    cell = 64.0
+    wx = (scx + 0.5) * cell
+    wy = (scy + 0.5) * cell
+    out = []
+    if sandf > 0.35:
+        # Tiny, frequent, flat sand grains and grit.  A vertical billboard
+        # reads as a floating card; these are thin ground quads plus a small
+        # low-poly pebble.
+        for i in range(3):
+            px = wx + (scat._rand(scx, scy, i, 11) - 0.5) * cell
+            py = wy + (scat._rand(scx, scy, i, 12) - 0.5) * cell
+            r = 0.7 + scat._rand(scx, scy, i, 13) * 1.5
+            col = ((184, 158, 108), (202, 176, 124), (166, 142, 96))[
+                int(scat._rand(scx, scy, i, 14) * 3)]
+            out.append(("face", ((px - r, py - r * 0.55, 0.82),
+                                  (px + r, py - r * 0.55, 0.82),
+                                  (px + r, py + r * 0.55, 0.82),
+                                  (px - r, py + r * 0.55, 0.82)), col))
+        if scat._rand(scx, scy, 6, 15) < 0.30:
+            px = wx + (scat._rand(scx, scy, 7, 11) - 0.5) * cell
+            py = wy + (scat._rand(scx, scy, 7, 12) - 0.5) * cell
+            out += [("face", f, c) for f, c in _octa(
+                px, py, 0.80, 1.6, 1.3, 0.7, (132, 126, 112))]
+    elif snowf > 0.35:
+        for i in range(3):
+            px = wx + (scat._rand(scx, scy, i, 21) - 0.5) * cell
+            py = wy + (scat._rand(scx, scy, i, 22) - 0.5) * cell
+            r = 0.8 + scat._rand(scx, scy, i, 23) * 1.7
+            col = ((228, 238, 248), (246, 249, 255), (206, 222, 238))[
+                int(scat._rand(scx, scy, i, 24) * 3)]
+            out.append(("face", ((px - r, py - r * 0.5, 0.84),
+                                  (px + r, py - r * 0.5, 0.84),
+                                  (px + r, py + r * 0.5, 0.84),
+                                  (px - r, py + r * 0.5, 0.84)), col))
+    elif blackf > 0.35 or barrenf > 0.35:
+        for i in range(2):
+            px = wx + (scat._rand(scx, scy, i, 31) - 0.5) * cell
+            py = wy + (scat._rand(scx, scy, i, 32) - 0.5) * cell
+            rr = 1.2 + scat._rand(scx, scy, i, 33) * 2.0
+            out += [("face", f, c) for f, c in _octa(
+                px, py, 0.82, rr, rr * 0.8, rr * 0.65,
+                (88, 82, 76) if blackf > 0.35 else (124, 114, 98))]
+    else:
+        # Grass and flowers keep the 2D painted blits, but smaller and more
+        # frequent so they sit in the ground instead of towering over it.
+        count = 2 + int(scat._rand(scx, scy, 0, 1) * 2.0)
+        for i in range(count):
+            ix = wx + (scat._rand(scx, scy, i, 2) - 0.5) * cell
+            iy = wy + (scat._rand(scx, scy, i, 3) - 0.5) * cell
+            pick = scat._rand(scx, scy, i, 4)
+            if pick < 0.82:
+                img = scat.tufts[int(scat._rand(scx, scy, i, 5) * len(scat.tufts))]
+            else:
+                img = scat.flowers[int(scat._rand(scx, scy, i, 5) * len(scat.flowers))]
+            out.append(("sprite", img, ix, iy,
+                        max(2.0, float(img.get_height()) * 0.58)))
+    return out
 
-    These are the same deterministic tufts, flowers, pebbles, sand grains and
-    snow mounds the top-down ground used.  They are world-anchored billboards
-    standing on the terrain, so grass and desert detail no longer disappear
-    when the game switches to first person.
+
+def add_ground_scatter(scene, g, radius=220.0):
+    """Bring the 2D grass/desert/snow detail into the 3D world.
+
+    The 2D ground was never only a colour field: it had tufts, flowers,
+    pebbles, grit, snow and rubble.  The first 3D pass dropped them.  Grass and
+    flowers are small tall blits; sand, snow and rubble are flat/low-poly
+    ground geometry, so they do not read as vertical cards.
     """
     scat = getattr(g, "scatter", None)
     if scat is None:
@@ -929,11 +990,14 @@ def add_ground_scatter(scene, g, radius=260.0):
     cx1 = int(math.ceil((scene.ex + radius) / cell))
     cy0 = int(math.floor((scene.ey - radius) / cell))
     cy1 = int(math.ceil((scene.ey + radius) / cell))
-    # Biome factors are static; cache them per cell so this is not a noise
-    # evaluation on every frame.
-    cache = getattr(g, "_v3_scatter_biome", None)
-    if not isinstance(cache, dict):
-        cache = g._v3_scatter_biome = {}
+    biome_cache = getattr(g, "_v3_scatter_biome", None)
+    if not isinstance(biome_cache, dict):
+        biome_cache = g._v3_scatter_biome = {}
+    geo_cache = getattr(g, "_v3_scatter_geo", None)
+    if not isinstance(geo_cache, dict):
+        geo_cache = g._v3_scatter_geo = {}
+    if len(geo_cache) > 4096:
+        geo_cache.clear()
     for scy in range(cy0, cy1 + 1):
         for scx in range(cx0, cx1 + 1):
             wx = (scx + 0.5) * cell
@@ -941,40 +1005,36 @@ def add_ground_scatter(scene, g, radius=260.0):
             if math.hypot(wx - scene.ex, wy - scene.ey) > radius:
                 continue
             key = (scx, scy)
-            fac = cache.get(key)
+            fac = biome_cache.get(key)
             if fac is None:
                 try:
                     tt = float(g.world.temperature(wx, wy))
                     hh = float(g.world.humidity(wx, wy))
                     snowf = float(_biomes.snow_factor(tt, hh))
                     sandf = float(_biomes.sand_factor(tt, hh))
-                    # The top-down scatter uses a matched palette; use the
-                    # ground colour to distinguish dark forest / rock.
                     base = g.ground._coarse_color(int(wx // 256), int(wy // 256))
                     blackf = 1.0 if (base[0] < 62 and base[1] < 66) else 0.0
-                    barrenf = 1.0 if (snowf < 0.1 and sandf < 0.1 and base[1] < 92
-                                      and base[0] > base[1] * 0.9) else 0.0
+                    barrenf = 1.0 if (snowf < 0.1 and sandf < 0.1 and
+                                      base[1] < 92 and base[0] > base[1] * 0.9) else 0.0
                 except Exception:
                     snowf = sandf = blackf = barrenf = 0.0
                 fac = (snowf, sandf, blackf, barrenf)
-                cache[key] = fac
+                biome_cache[key] = fac
             snowf, sandf, blackf, barrenf = fac
-            count = 1 + int(scat._rand(scx, scy, 0, 1) * 2.6)
-            for i in range(count):
-                ix = (scx + scat._rand(scx, scy, i, 2)) * cell
-                iy = (scy + scat._rand(scx, scy, i, 3)) * cell
-                # Do not scatter grass through a worked field.
+            geo = geo_cache.get(key)
+            if geo is None:
+                geo = _scatter_cell_geo(scat, g, scx, scy, snowf, sandf,
+                                        blackf, barrenf)
+                geo_cache[key] = geo
+            for item in geo:
                 try:
-                    if g.world.plot_at(int(ix // 32), int(iy // 32)) is not None:
-                        continue
+                    if item[0] == "face":
+                        scene.add_face(item[1], item[2])
+                    else:
+                        scene.add_float_sprite(item[1], item[2], item[3],
+                                               0.75, item[4])
                 except Exception:
                     pass
-                img = _scatter_image(scat, scx, scy, i, snowf, sandf,
-                                     blackf, barrenf)
-                if img is None:
-                    continue
-                h = float(img.get_height())
-                scene.add_float_sprite(img, ix, iy, 0.95, h)
 
 
 def add_plot_tiles(scene, g, radius=1300.0):
@@ -1381,6 +1441,12 @@ def add_ship(scene, g):
 
 def build_scene(g, fwd, right, up, ex, ey):
     scene = Scene(fwd, right, up, ex, ey, bool(getattr(g, "night", False)))
+    _bp = {}
+    _bt = [__import__("time").perf_counter()]
+    def _mark(name):
+        _n = __import__("time").perf_counter()
+        _bp[name] = round((_n - _bt[0]) * 1000.0, 2)
+        _bt[0] = _n
     # trees -- nearest first, with a cap; the wider list is for collision too
     trees = list(getattr(g, "view3d_trees", ()) or getattr(g, "view_trees", ()) or ())
     trees = [t for t in trees
@@ -1395,7 +1461,7 @@ def build_scene(g, fwd, right, up, ex, ey):
         # DETAIL NEAR, A CHEAP CARD FAR AWAY.  Full low-poly trees are
         # expensive; a distant tree is two dozen pixels tall, so its old
         # sprite is both faster and just as readable.
-        if d <= 700.0:
+        if d <= 180.0:
             add_tree(scene, g, t)
         elif d <= 2200.0:
             try:
@@ -1406,6 +1472,7 @@ def build_scene(g, fwd, right, up, ex, ey):
                                  ay=float(getattr(t, "sy", img.get_height())))
             except Exception:
                 pass
+    _mark("trees")
     houses = []
     for v in getattr(g, "visible_villages", ()) or ():
         houses.extend(getattr(v, "houses", ()) or ())
@@ -1426,8 +1493,11 @@ def build_scene(g, fwd, right, up, ex, ey):
         add_workplace(scene, g, wp)
         if getattr(wp, "kind", "") == "fireplace":
             add_fire(scene, wp, float(getattr(g, "now", 0.0)))
+    _mark("houses_work")
     add_ground_blocks(scene, g)
+    _mark("ground")
     add_ground_scatter(scene, g)
+    _mark("scatter")
     add_built_blocks(scene, g)
     for _r in (getattr(g, "built_fences", ()) or ()):
         add_fence_rect(scene, g, _r)
@@ -1440,6 +1510,8 @@ def build_scene(g, fwd, right, up, ex, ey):
     add_crops(scene, g)
     add_ground_target(scene, g)
     add_projectiles(scene, g)
+    _mark("rest")
+    g._v3_build_profile = _bp
     return scene
 
 

@@ -355,6 +355,28 @@ def run(g):
             # draw_boot() already presented the loading frame.  Do not then
             # draw the live world onto the same surface and flip again.
             continue
+        # Real loop-frame measurement.  This counts every presented game loop
+        # frame, including early-continue paths; the view3d-only counter could
+        # miss those and make a different renderer look better than it was.
+        if os.environ.get("KINGPIN_FPS_LOG"):
+            try:
+                import plog
+                _fnow = time.perf_counter()
+                _ft0 = float(getattr(g, "_loop_fps_t0", 0.0))
+                _fn = int(getattr(g, "_loop_fps_n", 0)) + 1
+                if _ft0 <= 0.0:
+                    g._loop_fps_t0, g._loop_fps_n = _fnow, 1
+                else:
+                    _fel = _fnow - _ft0
+                    if _fel >= 1.0:
+                        plog.log("FRAME_FPS", "%s %.1f fps  (%d loop frames / %.2fs)"
+                                 % ("3D" if getattr(g, "view3d", False) else "2D",
+                                    _fn / _fel, _fn, _fel))
+                        g._loop_fps_t0, g._loop_fps_n = _fnow, 0
+                    else:
+                        g._loop_fps_n = _fn
+            except Exception:
+                pass
         g._framet0 = time.perf_counter()
         g._pt1 = g._pt2 = g._pt3 = g._framet0      # phase marks, if no phase runs
         # THE HIDDEN DART BAR DOES NOT REFILL. A dart is a dose; the bar is

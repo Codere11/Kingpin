@@ -1525,6 +1525,7 @@ def draw(g) -> None:
     screen = g.screen
     w, h = screen.get_size()
     _sync_eye(g)
+    _gpu = False
     _t0 = time.perf_counter()
     frame = _ground_frame(g)
     _t1 = time.perf_counter()
@@ -1580,10 +1581,11 @@ def draw(g) -> None:
                 elapsed = now - t0
                 if elapsed >= 1.0:
                     plog.log("V3FPS", "%s %.1f fps  (%d frames / %.2fs)  "
-                             "ground %.1f build %.1f draw %.1f present %.1f ms"
+                             "ground %.1f build %.1f draw %.1f present %.1f ms  %s"
                              % ("GPU" if _gpu else "CPU", n / elapsed, n, elapsed,
                                 (_t1-_t0)*1000.0, (_t2-_t1)*1000.0,
-                                (_t3-_t2)*1000.0, (_t4-_t3)*1000.0))
+                                (_t3-_t2)*1000.0, (_t4-_t3)*1000.0,
+                                getattr(g, "_v3_build_profile", {})))
                     g._v3_fps_t0, g._v3_fps_n = now, 0
                 else:
                     g._v3_fps_n = n
