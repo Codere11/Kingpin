@@ -177,6 +177,55 @@ int main() {
             draw_grid(hdr->far_x, hdr->far_y, hdr->far_w, hdr->far_h, 256.0f, far_ids);
         if (hdr->grid_w > 0 && hdr->grid_h > 0)
             draw_grid(hdr->grid_x, hdr->grid_y, hdr->grid_w, hdr->grid_h, 32.0f, ids);
+        uint32_t ntree = *tree_count;
+        if (ntree > 256) ntree = 256;
+        if (ntree) {
+            int vw = 1280, vh = 720;
+            SDL_GetRendererOutputSize(ren, &vw, &vh);
+            float fc = 1.0f / std::tan(78.0f * 3.14159265358979f / 360.0f);
+            float focal = vw * 0.5f * fc;
+            std::vector<SDL_Vertex> tv;
+            tv.reserve((size_t)ntree * 12);
+            auto tri = [&](float ax,float ay,float az,float bx,float by,float bz,
+                           float cx,float cy,float cz,Uint8 r,Uint8 g,Uint8 b) {
+                float px[3], py[3];
+                float xs[3]={ax,bx,cx}, ys[3]={ay,by,cy}, zs[3]={az,bz,cz};
+                for (int i=0;i<3;i++) {
+                    float dx=xs[i]-hdr->cam_x, dy=ys[i]-hdr->cam_y, dz=zs[i]-hdr->cam_z;
+                    float cz2=hdr->fwd[0]*dx+hdr->fwd[1]*dy+hdr->fwd[2]*dz;
+                    if (cz2 < 20) return;
+                    float sx=hdr->right[0]*dx+hdr->right[1]*dy+hdr->right[2]*dz;
+                    float sy=hdr->up[0]*dx+hdr->up[1]*dy+hdr->up[2]*dz;
+                    px[i]=vw*0.5f+focal*sx/cz2;
+                    py[i]=vh*0.5f-focal*sy/cz2;
+                }
+                for (int i=0;i<3;i++) {
+                    SDL_Vertex v;
+                    v.position={px[i],py[i]};
+                    v.color={r,g,b,255};
+                    v.tex_coord={0,0};
+                    tv.push_back(v);
+                }
+            };
+            for (int ti=(int)ntree-1; ti>=0; --ti) {
+                const TreeDesc &t = trees[ti];
+                if (t.felled) continue;
+                Uint8 r=74,g=118,b=60;
+                if (t.snow > 0.5f) { r=225; g=232; b=242; }
+                float h = t.r * 2.15f;
+                float tw = t.r * 0.09f + 1.0f;
+                tri(t.x-tw,t.y,0,t.x+tw,t.y,h*0.72f,t.x,t.y,h*0.72f,105,76,48);
+                tri(t.x,t.y,h*0.72f,t.x+tw,t.y,0,t.x-tw,t.y,0,105,76,48);
+                float cz=h*0.72f;
+                tri(t.x,t.y,cz+t.r,t.x+t.r,t.y,cz,t.x,t.y+t.r,cz,r,g,b);
+                tri(t.x,t.y,cz+t.r,t.x,t.y+t.r,cz,t.x-t.r,t.y,cz,r,g,b);
+                tri(t.x,t.y,cz+t.r,t.x-t.r,t.y,cz,t.x,t.y-t.r,cz,r,g,b);
+                tri(t.x,t.y,cz+t.r,t.x,t.y-t.r,cz,t.x+t.r,t.y,cz,r,g,b);
+                tri(t.x,t.y,cz-t.r,t.x+t.r,t.y,cz,t.x,t.y+t.r,cz,r*7/10,g*7/10,b*7/10);
+                tri(t.x,t.y,cz-t.r,t.x,t.y+t.r,cz,t.x-t.r,t.y,cz,r*7/10,g*7/10,b*7/10);
+            }
+            if (!tv.empty()) SDL_RenderGeometry(ren,nullptr,tv.data(),(int)tv.size(),nullptr,0);
+        }
         uint32_t ntri = *obj_count;
         if (ntri > SW_MAX_OBJ_TRIS) ntri = SW_MAX_OBJ_TRIS;
         if (ntri) {

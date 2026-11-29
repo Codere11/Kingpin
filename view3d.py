@@ -1562,8 +1562,11 @@ def draw(g) -> None:
             _bg = get_backend(getattr(g.world, "seed", 20240501),
                               getattr(g, "world", None))
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
-                                       include_ground=False)
+                                       include_ground=False,
+                                       include_trees=False)
             g._native_scene = scene
+            g._native_trees = list(getattr(g, "view3d_trees", ())
+                                   or getattr(g, "view_trees", ()) or ())
             _all_trees = list(getattr(g, "view3d_trees", ())
                               or getattr(g, "view_trees", ()) or ())
             _trees = []
@@ -1591,8 +1594,11 @@ def draw(g) -> None:
         if os.environ.get("KINGPIN_NATIVE_BRIDGE") == "1":
             frame = pygame.Surface((IW, IH), pygame.SRCALPHA)
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
-                                       include_ground=False)
+                                       include_ground=False,
+                                       include_trees=False)
             g._native_scene = scene
+            g._native_trees = list(getattr(g, "view3d_trees", ())
+                                   or getattr(g, "view_trees", ()) or ())
         else:
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
     _t2 = time.perf_counter()
@@ -1647,6 +1653,17 @@ def draw(g) -> None:
         pygame.transform.scale(frame, (w, h), screen)
     _t3 = time.perf_counter()
     _t4 = time.perf_counter()
+    if os.environ.get("KINGPIN_V3_PERF"):
+        try:
+            g._v3_pt = int(getattr(g, "_v3_pt", 0)) + 1
+            if g._v3_pt % 20 == 0:
+                with open("/tmp/v3_perf.log", "a") as _pf:
+                    _pf.write("build %.1f draw %.1f scale %.1f ms %s\n" %
+                              ((_t2-_t0)*1000, (_t3-_t2)*1000,
+                               (_t4-_t3)*1000,
+                               getattr(g, "_v3_build_profile", {})))
+        except Exception:
+            pass
     if os.environ.get("KINGPIN_FPS_LOG"):
         try:
             import plog

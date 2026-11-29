@@ -264,8 +264,11 @@ class Scene:
         return
 
     def add_sprite(self, image, x, y, world_h=50.0, ax=None, ay=None):
-        # Sprites stand on the terrain surface; z=0 is below the ground.
-        return self.add_float_sprite(image, x, y, 0.0, world_h, ax, ay)
+        # Use the full image bottom as the ground anchor.  Art-specific AY
+        # values are torso anchors, not feet anchors, and made animals hover
+        # or sink depending on the projected scale.
+        return self.add_float_sprite(image, x, y, 0.0, world_h, ax,
+                                     image.get_height())
 
     def add_float_sprite(self, image, x, y, z, world_h=50.0, ax=None, ay=None):
         base = self._cam((x, y, z))

@@ -33,6 +33,7 @@ _wheel_last = (0, 0)
 _buttons_last = 0
 _pressed_keys = set()
 _hud_sheet = None
+_perf_n = 0
 _near_cache = (None, None)
 _far_cache = (None, None)
 _KEYMAP = {
@@ -162,13 +163,16 @@ def _read_input():
 
 
 def _flip():
-    global _mm
+    global _mm, _perf_n
+    import time as _time
+    _pt0 = _time.perf_counter()
     if _mm is None or _g is None:
         return
     try:
         screen = _g.screen
         raw = pygame.image.tostring(screen, "RGBA", False)
         _mm[_HEADER:_HEADER + len(raw)] = raw
+        _pt1 = _time.perf_counter()
         # Camera and ground grid.
         import view3d as _v3
         import mesh3d as _m
@@ -215,8 +219,24 @@ def _flip():
                          *[float(v) for v in up],
                          int(tx0), int(ty0), _GRID, _GRID,
                          int(fx0), int(fy0), _FAR, _FAR)
+        _pt2 = _time.perf_counter()
         tree_off = off + len(colors) + len(far)
-        struct.pack_into("<I", _mm, tree_off, 0)
+        native_trees = list(getattr(_g, "_native_trees", ()) or ())
+        native_trees = [t for t in native_trees
+                        if not _g.world.is_ocean(float(t.x), float(t.y))]
+        native_trees.sort(key=lambda t: (float(t.x)-float(ex))**2 +
+                                      (float(t.y)-float(ey))**2)
+        native_trees = native_trees[:256]
+        struct.pack_into("<I", _mm, tree_off, len(native_trees))
+        tp = tree_off + 4
+        for t in native_trees:
+            sp = str(getattr(t, "species", "broadleaf"))
+            typ = 1.0 if sp == "conifer" else (2.0 if "palm" in sp else 0.0)
+            struct.pack_into("<6f", _mm, tp, float(t.x), float(t.y),
+                             float(getattr(t, "canopy_r", 20.0)), typ,
+                             1.0 if getattr(t, "snowy", False) else 0.0,
+                             1.0 if getattr(t, "felled", False) else 0.0)
+            tp += 24
         # Object faces are projected by the Python scene builder, but drawn
         # by the C++ host.  Sprites/HUD remain in the overlay for now.
         tri_off = tree_off + 4 + 256 * 24 + _ATLAS_BYTES
@@ -239,6 +259,7 @@ def _flip():
                         break
                 if len(tris) >= _MAX_TRIS:
                     break
+        _pt3 = _time.perf_counter()
         struct.pack_into("<I", _mm, tri_off, len(tris))
         to = tri_off + 4
         for t in tris:
@@ -284,6 +305,7 @@ def _flip():
         if satlas is not None:
             _mm[so:so + _SPRITE_ATLAS * _SPRITE_ATLAS * 4] = \
                 pygame.image.tostring(satlas, "RGBA", False)
+        _pt4 = _time.perf_counter()
         hud_off = sprite_off + _SPRITES_BYTES
         try:
             import native_hud as _nh
@@ -302,6 +324,16 @@ def _flip():
         if _hud_sheet is not None:
             _mm[ho:ho + _HUD_ATLAS * _HUD_ATLAS * 4] = \
                 pygame.image.tostring(_hud_sheet, "RGBA", False)
+        _pt5 = _time.perf_counter()
+        _perf_n += 1
+        if os.environ.get("KINGPIN_NATIVE_PROFILE") and _perf_n % 20 == 0:
+            try:
+                with open("/tmp/native_flip_perf.log", "a") as _pf:
+                    _pf.write("raw %.1f colors %.1f tri %.1f sprite %.1f hud %.1f ms\n" % (
+                        (_pt1-_pt0)*1000, (_pt2-_pt1)*1000, (_pt3-_pt2)*1000,
+                        (_pt4-_pt3)*1000, (_pt5-_pt4)*1000))
+            except Exception:
+                pass
         seq = struct.unpack_from("<I", _mm, 16)[0] + 1
         struct.pack_into("<I", _mm, 16, seq)
     except Exception:
