@@ -27,7 +27,7 @@ W, H = 960, 540
 BLOCK = 1.0           # one world unit = one block; the 32px art is a texture
 CHUNK = 16            # 16x16 blocks per chunk
 RADIUS = 6            # chunks around the camera
-EYE = 3.10             # above the tallest prototype hill
+EYE = 1.70             # flat ground; only built blocks create elevation
 
 VERT = """
 #version 330
@@ -118,13 +118,10 @@ class World:
         ids[sand > 0.35] = 2                            # desert
         ids[snow > 0.35] = 3                            # snow
         ids[(h > 0.70) & (ids == 1)] = 4                # wet/forest floor
-        # Small height steps make the side-face path real and testable.  The
-        # eventual SettleWest adapter can pass its own height grid here.
-        elev = (0.55 + 0.28 * np.sin(X * 0.021) +
-                0.22 * np.cos(Y * 0.017))
+        # The natural ground is flat, exactly like SettleWest.  Elevation is
+        # reserved for player-built blocks and buildings; this height grid is
+        # the hook those will use later.
         heights = np.zeros((n, n), np.uint8)
-        heights[elev > 0.82] = 1
-        heights[elev > 1.04] = 2
         return ids, heights
 
     def ensure(self, px, py):
