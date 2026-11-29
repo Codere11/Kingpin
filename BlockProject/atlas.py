@@ -28,8 +28,10 @@ def build(seed=20240501):
     # Sample real 32px ground squares from several chunks.  These are the
     # same surfaces the main game paints, not placeholder colours.
     n = 0
-    for cy in range(2):
-        for cx in range(2):
+    # The origin chunk is ocean.  Borrow land chunks from the settled west
+    # so the prototype starts on grass/soil, not a blue sea tile.
+    for cx, cy in ((-4, -2), (-8, -3), (-2, -6), (-20, -20)):
+        if True:
             src = g.chunk_surface(cx, cy)
             for _ in range(4):
                 sx = rng.randrange(0, 256 - TILE + 1)

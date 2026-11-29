@@ -62,7 +62,7 @@ def look(eye, yaw, pitch):
     cy, sy = math.cos(yaw), math.sin(yaw)
     f = np.array((cy*cp, sy*cp, sp), np.float32)
     r = np.array((-sy, cy, 0.0), np.float32)
-    u = np.cross(r, f)
+    u = np.cross(f, r)
     eye = np.array(eye, np.float32)
     m = np.eye(4, dtype=np.float32)
     m[0, :3], m[0, 3] = r, -r.dot(eye)
@@ -93,23 +93,31 @@ def main():
     vbo = ctx.buffer(verts.tobytes())
     vao = ctx.vertex_array(prog, [(vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
 
-    eye = np.array([-GRID/2, -GRID/2, 1.7], np.float32)
+    eye = np.array([GRID/2, GRID/2, 1.7], np.float32)
     yaw, pitch = 0.0, -0.05
     running = True
     clock = pygame.time.Clock()
+    pygame.mouse.set_visible(False)
+    pygame.mouse.set_relative_mode(True)
     while running:
         for e in pygame.event.get():
             if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
                 running = False
+        mdx, mdy = pygame.mouse.get_rel()
+        yaw += mdx * 0.0025
+        pitch = max(-1.35, min(1.35, pitch - mdy * 0.0025))
         keys = pygame.key.get_pressed()
-        speed = 8.0 * clock.tick(60) / 1000.0
-        dx = math.cos(yaw); dy = math.sin(yaw)
+        dt = clock.tick(60) / 1000.0
+        speed = 14.0 * dt
+        dx, dy = math.cos(yaw), math.sin(yaw)
         if keys[pygame.K_w]: eye[0] += dx*speed; eye[1] += dy*speed
         if keys[pygame.K_s]: eye[0] -= dx*speed; eye[1] -= dy*speed
         if keys[pygame.K_a]: eye[0] -= dy*speed; eye[1] += dx*speed
         if keys[pygame.K_d]: eye[0] += dy*speed; eye[1] -= dx*speed
-        if keys[pygame.K_LEFT]: yaw -= 1.5*speed
-        if keys[pygame.K_RIGHT]: yaw += 1.5*speed
+        if keys[pygame.K_LSHIFT]: eye[2] += speed
+        if keys[pygame.K_LCTRL]: eye[2] -= speed
+        if keys[pygame.K_LEFT]: yaw -= 1.7*dt
+        if keys[pygame.K_RIGHT]: yaw += 1.7*dt
         ctx.clear(0.45, 0.65, 0.85)
         mvp = perspective(math.radians(75), W/H, 0.05, 200.0) @ look(eye, yaw, pitch)
         prog["mvp"].write(mvp.T.tobytes())
