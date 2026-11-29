@@ -30,13 +30,13 @@ finished.
 
 #### 2B -- bars and hotbar
 
-- [ ] Hotbar panel
-- [ ] Eight slots, selection highlight, slot numbers
-- [ ] Item icons, counts, quality badges
-- [ ] Selected-item label
-- [ ] Action/reload bar
-- [ ] Stamina bar
-- [ ] Hunger bar
+- [x] Hotbar panel
+- [x] Eight slots, selection highlight, slot numbers
+- [x] Item icons, counts, quality badges
+- [x] Selected-item label
+- [x] Action/reload bar
+- [x] Stamina bar
+- [x] Hunger bar
 
 #### 2C -- overlays and text
 

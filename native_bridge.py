@@ -30,6 +30,7 @@ _mouse_pos = (640, 360)
 _mouse_last = (640, 360)
 _mouse_buttons = 0
 _pressed_keys = set()
+_hud_sheet = None
 _near_cache = (None, None)
 _far_cache = (None, None)
 _KEYMAP = {
@@ -49,7 +50,7 @@ _KEYMAP = {
 
 
 def _open():
-    global _mm
+    global _mm, _hud_sheet
     fd = os.open(_PATH, os.O_RDWR | os.O_CREAT, 0o600)
     _EXTRA = 4 + 256 * 24 + _ATLAS_BYTES + _TRIS_BYTES + _SPRITES_BYTES + _HUD_BYTES
     _GRID_BYTES = _GRID * _GRID + _FAR * _FAR
@@ -275,8 +276,8 @@ def _flip():
         struct.pack_into("<I", _mm, hud_off, len(hcmds))
         ho = hud_off + 4
         for c in hcmds:
-            struct.pack_into("<9f4B", _mm, ho,
-                             float(c[0]), float(c[1]), float(c[2]),
+            struct.pack_into("<i8f4B", _mm, ho,
+                             int(c[0]), float(c[1]), float(c[2]),
                              float(c[3]), float(c[4]), float(c[5]),
                              float(c[6]), float(c[7]), float(c[8]),
                              int(c[9]), int(c[10]), int(c[11]), int(c[12]))

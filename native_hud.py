@@ -12,15 +12,34 @@ _atlas = None
 _glyphs = {}
 
 
-def _pack_glyph(sheet, x, y, surf, cursor, shelf):
-    w, h = surf.get_size()
-    if x + w > ATLAS:
-        x, y, shelf = 0, y + shelf, 0
-    if y + h > ATLAS:
+_icon_cache = {}
+_icon_x = 0
+_icon_y = 512
+_icon_shelf = 0
+
+
+def _icon_uv(image):
+    global _icon_x, _icon_y, _icon_shelf
+    key = (id(image), image.get_size())
+    got = _icon_cache.get(key)
+    if got is not None:
+        return got
+    w, h = image.get_size()
+    if w <= 0 or h <= 0:
         return None
-    sheet.blit(surf, (x, y))
-    cursor[w] = cursor.get(w, 0) + 1
-    return (x, y, w, h, y + h)
+    if _icon_x + w > ATLAS:
+        _icon_x = 0
+        _icon_y += _icon_shelf
+        _icon_shelf = 0
+    if _icon_y + h > ATLAS:
+        return None
+    _atlas.blit(image, (_icon_x, _icon_y))
+    got = (_icon_x / ATLAS, _icon_y / ATLAS,
+           (_icon_x + w) / ATLAS, (_icon_y + h) / ATLAS)
+    _icon_x += w
+    _icon_shelf = max(_icon_shelf, h)
+    _icon_cache[key] = got
+    return got
 
 
 def build_atlas(font):
@@ -90,6 +109,104 @@ def _crosshair(cmds, sw, sh):
             _rect(cmds, cx, min(y0, y1), 1, abs(y1 - y0), col)
 
 
+def _bar(cmds, x, y, w, h, ratio, color, border=True):
+    _rect(cmds, x - 1, y - 1, w + 2, h + 2, (22, 22, 26))
+    fill = int(w * max(0.0, min(1.0, ratio)))
+    if fill > 0:
+        _rect(cmds, x, y, fill, h, color)
+    if border:
+        # thin border as four one-pixel strips
+        _rect(cmds, x, y, w, 1, (70, 70, 78))
+        _rect(cmds, x, y + h - 1, w, 1, (70, 70, 78))
+        _rect(cmds, x, y, 1, h, (70, 70, 78))
+        _rect(cmds, x + w - 1, y, 1, h, (70, 70, 78))
+
+
+def _hotbar(g, cmds):
+    try:
+        import ui
+        import items
+        hb = g.hotbar
+        sw, sh = g.screen.get_size()
+        panel, rects = hb._layout(sw, sh)
+        inv = g.inventory
+        defn = inv.selected_stack()
+        if defn is not None:
+            label = ui.stack_label(defn)
+            _text(cmds, label, panel.centerx - 50, panel.top - 26,
+                  (240, 226, 172))
+            _rect(cmds, panel.centerx - 60, panel.top - 26, 120, 24,
+                  (18, 18, 22))
+            _text(cmds, label, panel.centerx - 50, panel.top - 25,
+                  (240, 226, 172))
+        _rect(cmds, panel.left, panel.top - 20, 110, 20, (18, 18, 22))
+        _text(cmds, "INVENTORY", panel.left + 10, panel.top - 17, (150, 150, 150))
+        _rect(cmds, panel.left, panel.top, panel.w, panel.h, (28, 28, 34))
+        # border
+        _rect(cmds, panel.left, panel.top, panel.w, 1, (74, 70, 62))
+        _rect(cmds, panel.left, panel.bottom - 1, panel.w, 1, (74, 70, 62))
+        _rect(cmds, panel.left, panel.top, 1, panel.h, (74, 70, 62))
+        _rect(cmds, panel.right - 1, panel.top, 1, panel.h, (74, 70, 62))
+        for i, r in enumerate(rects):
+            stack = inv.slots[i] if i < len(inv.slots) else None
+            selected = i == inv.selected
+            _rect(cmds, r.left, r.top, r.w, r.h,
+                  (74, 66, 52) if selected else (38, 38, 42))
+            _rect(cmds, r.left, r.top, r.w, 2,
+                  (214, 176, 92) if selected else (74, 70, 62))
+            _rect(cmds, r.left, r.top, 2, r.h,
+                  (214, 176, 92) if selected else (74, 70, 62))
+            if stack is not None:
+                try:
+                    ic = items.icon_for(stack, hb.slot - 14)
+                    uv = _icon_uv(ic)
+                    if uv is not None:
+                        cmds.append((1, r.centerx - ic.get_width() // 2,
+                                     r.centery - ic.get_height() // 2,
+                                     ic.get_width(), ic.get_height(),
+                                     uv[0], uv[1], uv[2], uv[3],
+                                     255, 255, 255, 255))
+                except Exception:
+                    pass
+                if getattr(stack.defn, "stackable", False) and stack.count > 1:
+                    _text(cmds, str(stack.count), r.right - 18,
+                          r.bottom - 16, (240, 226, 172))
+                q = getattr(stack, "quality", None)
+                if q:
+                    _text(cmds, str(q)[:1].upper(), r.left + 4, r.bottom - 13,
+                          (226, 184, 80))
+            _text(cmds, str(i + 1), r.left + 4, r.top + 2, (142, 138, 128))
+        # Action / stamina / hunger bars, same geometry as ui.Hotbar.
+        try:
+            player = g.player
+            reloading = max(0.0, float(getattr(player, "reloading", 0.0)))
+            rtotal = max(0.0, float(getattr(player, "reload_total", 0.0)))
+            if reloading > 0.0 and rtotal > 0.0:
+                _bar(cmds, panel.centerx - 105, panel.top - 76, 210, 8,
+                     1.0 - reloading / rtotal, (198, 112, 54))
+            else:
+                cd = max(0.0, float(getattr(player, "swing_cd", 0.0)))
+                total = max(0.001, float(getattr(player, "skill_axe_cd", 1.0)))
+                _bar(cmds, panel.centerx - 105, panel.top - 76, 210, 8,
+                     1.0 - min(1.0, cd / total),
+                     (112, 190, 100) if cd <= 0.001 else (198, 112, 54))
+        except Exception:
+            pass
+        try:
+            _bar(cmds, panel.centerx - 105, panel.top - 64, 210, 8,
+                 g.player.stamina / g.player.max_stamina,
+                 (196, 64, 52) if getattr(g.player, "exhausted", False)
+                 else (86, 156, 214))
+            _bar(cmds, panel.centerx - 105, panel.top - 52, 210, 8,
+                 g.player.hunger / g.player.max_hunger,
+                 (214, 138, 60) if g.player.hunger / g.player.max_hunger > 0.25
+                 else (196, 64, 52))
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
 def commands(g):
     global _atlas, _glyphs
     if not _glyphs:
@@ -105,6 +222,7 @@ def commands(g):
     except Exception:
         sw, sh = int(g.vw), int(g.vh)
     _crosshair(cmds, int(sw), int(sh))
+    _hotbar(g, cmds)
     try:
         txt = "[V] top-down"
         _text(cmds, txt, sw - 16 - 96, sh - 28, (220, 216, 198))

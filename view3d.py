@@ -2050,14 +2050,15 @@ def draw_hud(g) -> None:
     if not getattr(g, "hud_hidden", False):
         if os.environ.get("KINGPIN_NATIVE_BRIDGE") != "1":
             _crosshair(screen)
-        try:
-            g.hotbar.draw(screen)
-            g.hotbar.draw_action(screen, g.player)
-            g.hotbar.draw_stamina(screen, g.player.stamina / g.player.max_stamina,
-                                  getattr(g.player, "exhausted", False))
-            g.hotbar.draw_hunger(screen, g.player.hunger / g.player.max_hunger)
-        except Exception:
-            pass
+        if os.environ.get("KINGPIN_NATIVE_BRIDGE") != "1":
+            try:
+                g.hotbar.draw(screen)
+                g.hotbar.draw_action(screen, g.player)
+                g.hotbar.draw_stamina(screen, g.player.stamina / g.player.max_stamina,
+                                      getattr(g.player, "exhausted", False))
+                g.hotbar.draw_hunger(screen, g.player.hunger / g.player.max_hunger)
+            except Exception:
+                pass
         if os.environ.get("KINGPIN_NATIVE_BRIDGE") != "1":
             try:
                 font = g.font
