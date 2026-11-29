@@ -14,7 +14,7 @@ if _ROOT not in sys.path:
 import world  # noqa: E402
 
 TEXTURE_BLOCKS = 16         # each mirrored layer is 16x16 blocks
-_BIOME_CHUNKS = ((-4, 0), (-8, 0), (12, -2), (-20, -20))
+_BIOME_CHUNKS = ((-4, 0), (-8, 0), (-12, 2), (-20, -20))
 
 
 def _mirror(src):
