@@ -138,11 +138,14 @@ class World:
                 # chunks were placed 512 units apart.
                 lx = verts[:, 0].copy()
                 ly = verts[:, 1].copy()
-                # Sample one continuous world texture at block resolution.
-                # Adjacent blocks therefore share the same continuous ground
-                # pixels instead of switching between unrelated random tiles.
-                verts[:, 3] = (cx * CHUNK + lx) / 16.0
-                verts[:, 4] = (cy * CHUNK + ly) / 16.0
+                # Use unexpanded texture coordinates at chunk edges.  The mesh
+                # itself overlaps by 0.02 units to hide raster seams, but if
+                # that overlap is used for UVs the texture wraps and creates a
+                # thin grey seam exactly at the chunk border.
+                ux = np.clip(lx, 0.0, float(CHUNK))
+                uy = np.clip(ly, 0.0, float(CHUNK))
+                verts[:, 3] = (cx * CHUNK + ux) / 16.0
+                verts[:, 4] = (cy * CHUNK + uy) / 16.0
                 verts[:, 0] = lx * BLOCK + cx * CHUNK * BLOCK
                 verts[:, 1] = ly * BLOCK + cy * CHUNK * BLOCK
             vbo = self.ctx.buffer(verts.tobytes())
