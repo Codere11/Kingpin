@@ -1517,7 +1517,8 @@ def add_ship(scene, g):
     _add_faces(scene, faces)
 
 
-def build_scene(g, fwd, right, up, ex, ey, include_ground=True):
+def build_scene(g, fwd, right, up, ex, ey, include_ground=True,
+                include_trees=True):
     scene = Scene(fwd, right, up, ex, ey, bool(getattr(g, "night", False)))
     _bp = {}
     _bt = [__import__("time").perf_counter()]
@@ -1526,7 +1527,10 @@ def build_scene(g, fwd, right, up, ex, ey, include_ground=True):
         _bp[name] = round((_n - _bt[0]) * 1000.0, 2)
         _bt[0] = _n
     # trees -- nearest first, with a cap; the wider list is for collision too
-    trees = list(getattr(g, "view3d_trees", ()) or getattr(g, "view_trees", ()) or ())
+    if include_trees:
+        trees = list(getattr(g, "view3d_trees", ()) or getattr(g, "view_trees", ()) or ())
+    else:
+        trees = []
     _world = getattr(g, "world", None)
     _ocean = (lambda x, y: bool(_world.is_ocean(x, y))) if _world is not None else (lambda x, y: False)
     trees = [t for t in trees

@@ -1562,7 +1562,23 @@ def draw(g) -> None:
             _bg = get_backend(getattr(g.world, "seed", 20240501),
                               getattr(g, "world", None))
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
-                                       include_ground=False)
+                                       include_ground=False,
+                                       include_trees=False)
+            _all_trees = list(getattr(g, "view3d_trees", ())
+                              or getattr(g, "view_trees", ()) or ())
+            _trees = []
+            for _t in _all_trees:
+                try:
+                    if math.hypot(float(_t.x) - ex, float(_t.y) - ey) > 2200.0:
+                        continue
+                    if g.world.is_ocean(float(_t.x), float(_t.y)):
+                        continue
+                except Exception:
+                    continue
+                _trees.append(_t)
+            _trees.sort(key=lambda t: (float(t.x) - ex) ** 2 +
+                                    (float(t.y) - ey) ** 2)
+            _trees = _trees[:140]
             _gpu_objects = True
         except Exception as _bge:
             try:
@@ -1591,7 +1607,8 @@ def draw(g) -> None:
     if _gpu_objects:
         _tg0 = time.perf_counter()
         import glpresent as _gp
-        _bg.render_direct(float(ex), float(ey), fwd, right, up, w, h, scene)
+        _bg.render_direct(float(ex), float(ey), fwd, right, up, w, h,
+                          scene, _trees)
         _gp.set_preserve(True)
         screen.fill((0, 0, 0, 0))
         _tg1 = time.perf_counter()

@@ -209,7 +209,8 @@ class GroundBackend:
                 self._use.pop(key, None)
 
 
-    def render_direct(self, ex, ey, fwd, right, up, width, height, scene=None):
+    def render_direct(self, ex, ey, fwd, right, up, width, height, scene=None,
+                      trees=None):
         self.ensure(ex, ey, fwd, right)
         self._drain()
         ctx = self.ctx
@@ -239,6 +240,12 @@ class GroundBackend:
                     self.prog, [(vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
                 self.vaos[key] = vao
             vao.render()
+        if trees:
+            try:
+                from BlockProject.gpu_trees import get_renderer
+                get_renderer().draw(trees, mvp)
+            except Exception as _te:
+                _log("gpu trees failed", repr(_te)[:120])
         if scene is not None:
             from BlockProject.gpu_scene import get_scene
             get_scene().draw(scene, width, height)
