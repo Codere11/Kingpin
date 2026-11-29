@@ -25,6 +25,7 @@ class DamageVignette:
         self._small: pygame.Surface | None = None
         self._out: pygame.Surface | None = None
         self._veins: list = []
+        self._cached_bucket = -1.0
 
     # -- one-time geometry --------------------------------------------------
     def _prepare(self, w: int, h: int) -> None:
@@ -98,14 +99,17 @@ class DamageVignette:
         strength = max(strength, low * 1.80)
         strength = max(0.0, min(1.0, strength))
         if strength > 0.002:
-            alpha = (self._alpha.astype(np.float32) * strength).astype(np.uint8)
-            pixels = pygame.surfarray.pixels_alpha(self._small)
-            pixels[:] = alpha.T
-            del pixels
-            try:
-                pygame.transform.smoothscale(self._small, (w, h), self._out)
-            except TypeError:
-                self._out = pygame.transform.smoothscale(self._small, (w, h))
+            bucket = round(strength * 16.0) / 16.0
+            if bucket != self._cached_bucket:
+                self._cached_bucket = bucket
+                alpha = (self._alpha.astype(np.float32) * bucket).astype(np.uint8)
+                pixels = pygame.surfarray.pixels_alpha(self._small)
+                pixels[:] = alpha.T
+                del pixels
+                try:
+                    pygame.transform.smoothscale(self._small, (w, h), self._out)
+                except TypeError:
+                    self._out = pygame.transform.smoothscale(self._small, (w, h))
             screen.blit(self._out, (0, 0))
 
         self._draw_veins(screen, damage, now, hit_flash)

@@ -1713,7 +1713,17 @@ def _draw_toast(g, screen) -> None:
 
 def _viewmodel(g, screen) -> None:
     try:
-        mesh3d.draw_viewmodel(g, screen)
+        # The viewmodel used to project and fill its polygons across the
+        # full 1280x720 HUD every frame.  Draw it at the same internal
+        # resolution as the world, then scale once.
+        vm = getattr(g, "_v3_vm_surface", None)
+        if vm is None or vm.get_size() != (IW, IH):
+            vm = pygame.Surface((IW, IH), pygame.SRCALPHA)
+            g._v3_vm_surface = vm
+        vm.fill((0, 0, 0, 0))
+        mesh3d.draw_viewmodel(g, vm)
+        w, h = screen.get_size()
+        screen.blit(pygame.transform.scale(vm, (w, h)), (0, 0))
     except Exception:
         pass
 
