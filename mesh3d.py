@@ -1511,7 +1511,7 @@ def add_ship(scene, g):
     _add_faces(scene, faces)
 
 
-def build_scene(g, fwd, right, up, ex, ey):
+def build_scene(g, fwd, right, up, ex, ey, include_ground=True):
     scene = Scene(fwd, right, up, ex, ey, bool(getattr(g, "night", False)))
     _bp = {}
     _bt = [__import__("time").perf_counter()]
@@ -1566,10 +1566,11 @@ def build_scene(g, fwd, right, up, ex, ey):
         if getattr(wp, "kind", "") == "fireplace":
             add_fire(scene, wp, float(getattr(g, "now", 0.0)))
     _mark("houses_work")
-    add_ground_blocks(scene, g)
-    _mark("ground")
-    add_ground_scatter(scene, g)
-    _mark("scatter")
+    if include_ground:
+        add_ground_blocks(scene, g)
+        _mark("ground")
+        add_ground_scatter(scene, g)
+        _mark("scatter")
     add_built_blocks(scene, g)
     for _r in (getattr(g, "built_fences", ()) or ()):
         add_fence_rect(scene, g, _r)
@@ -1580,7 +1581,8 @@ def build_scene(g, fwd, right, up, ex, ey):
     add_built_props(scene, g)
     add_ship(scene, g)
     add_crops(scene, g)
-    add_ground_target(scene, g)
+    if include_ground:
+        add_ground_target(scene, g)
     add_projectiles(scene, g)
     _mark("rest")
     g._v3_build_profile = _bp

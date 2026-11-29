@@ -1,0 +1,158 @@
+"""Ground-only backend for SettleWest.
+
+Renders the block ground with the BlockProject mesher into an offscreen
+framebuffer and returns a transparent RGBA surface.  It does not own NPCs,
+animals, buildings or gameplay; those remain on SettleWest's existing path.
+"""
+from __future__ import annotations
+
+import math
+import os
+import sys
+
+import moderngl
+import numpy as np
+import pygame
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for p in (HERE, ROOT):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import atlas
+import game_source
+import mesher
+
+BLOCK = 32.0
+CHUNK = 16
+IW, IH = 280, 158
+FOV = math.radians(78.0)
+EYE_Z = 56.0
+
+VERT = """
+#version 330
+in vec3 in_pos;
+in vec2 in_uv;
+in float in_mat;
+out vec2 v_uv;
+out float v_mat;
+uniform mat4 mvp;
+void main() { v_uv=in_uv; v_mat=in_mat; gl_Position=mvp*vec4(in_pos,1.0); }
+"""
+FRAG = """
+#version 330
+in vec2 v_uv; in float v_mat;
+uniform sampler2DArray tex;
+out vec4 color;
+void main() {
+    int mi = clamp(int(floor(v_mat + 0.5)) - 1, 0, 3);
+    vec3 c = texture(tex, vec3(v_uv, float(mi))).rgb;
+    color = vec4(c, 1.0);
+}
+"""
+
+
+def perspective(fov, aspect, near=1.0, far=12000.0):
+    f = 1.0 / math.tan(fov * 0.5)
+    m = np.zeros((4, 4), np.float32)
+    m[0, 0] = f / aspect; m[1, 1] = f
+    m[2, 2] = (far + near) / (near - far)
+    m[2, 3] = (2 * far * near) / (near - far)
+    m[3, 2] = -1.0
+    return m
+
+
+def look(eye, fwd, right, up):
+    eye = np.asarray(eye, np.float32)
+    f = np.asarray(fwd, np.float32)
+    r = np.asarray(right, np.float32)
+    u = np.asarray(up, np.float32)
+    m = np.eye(4, dtype=np.float32)
+    m[0, :3], m[0, 3] = r, -r.dot(eye)
+    m[1, :3], m[1, 3] = u, -u.dot(eye)
+    m[2, :3], m[2, 3] = -f, f.dot(eye)
+    return m
+
+
+class GroundBackend:
+    def __init__(self):
+        self.ctx = moderngl.create_standalone_context()
+        self.fbo = self.ctx.simple_framebuffer((IW, IH), components=4)
+        self.prog = self.ctx.program(vertex_shader=VERT, fragment_shader=FRAG)
+        layers = atlas.build()
+        data = b"".join(pygame.image.tostring(a, "RGBA", True) for a in layers)
+        self.tex = self.ctx.texture_array((512, 512, len(layers)), 4, data)
+        self.tex.filter = (0, 0)
+        self.tex.repeat_x = True
+        self.tex.repeat_y = True
+        self.source = game_source.SettleWestSource()
+        self.chunks = {}
+        self.vaos = {}
+        self.budget = 2
+
+    def _build(self, cx, cy):
+        ids, heights = self.source.ids_and_heights(cx, cy, CHUNK)
+        verts = mesher.mesh(ids, heights)
+        if len(verts):
+            lx = verts[:, 0].copy()
+            ly = verts[:, 1].copy()
+            ux = np.clip(lx, 0.0, float(CHUNK))
+            uy = np.clip(ly, 0.0, float(CHUNK))
+            verts[:, 3] = (cx * CHUNK + ux) / 16.0
+            verts[:, 4] = (cy * CHUNK + uy) / 16.0
+            verts[:, 0] = lx * BLOCK + cx * CHUNK * BLOCK
+            verts[:, 1] = ly * BLOCK + cy * CHUNK * BLOCK
+        vbo = self.ctx.buffer(verts.tobytes())
+        self.chunks[(cx, cy)] = vbo
+
+    def ensure(self, px, py, radius=4):
+        pcx = int(px // (CHUNK * BLOCK))
+        pcy = int(py // (CHUNK * BLOCK))
+        need = set()
+        for cy in range(pcy - radius, pcy + radius + 1):
+            for cx in range(pcx - radius, pcx + radius + 1):
+                need.add((cx, cy))
+        for key in list(self.chunks):
+            if key not in need:
+                self.chunks.pop(key).release()
+                vao = self.vaos.pop(key, None)
+                if vao:
+                    vao.release()
+        missing = [k for k in need if k not in self.chunks]
+        missing.sort(key=lambda k: (k[0]*CHUNK*BLOCK-px)**2 + (k[1]*CHUNK*BLOCK-py)**2)
+        for k in missing[:self.budget]:
+            self._build(*k)
+
+    def render(self, ex, ey, fwd, right, up):
+        self.ensure(ex, ey)
+        self.fbo.use()
+        self.ctx.viewport = (0, 0, IW, IH)
+        self.ctx.clear(0.0, 0.0, 0.0, 0.0)
+        self.ctx.disable(self.ctx.DEPTH_TEST)
+        proj = perspective(FOV, IW / float(IH), 1.0, 12000.0)
+        mvp = proj @ look((ex, ey, EYE_Z), fwd, right, up)
+        self.prog["mvp"].write(mvp.T.tobytes())
+        self.tex.use(0)
+        self.prog["tex"] = 0
+        for key, vbo in self.chunks.items():
+            vao = self.vaos.get(key)
+            if vao is None:
+                vao = self.ctx.vertex_array(
+                    self.prog, [(vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
+                self.vaos[key] = vao
+            vao.render()
+        data = self.fbo.read(components=4, alignment=1)
+        surf = pygame.image.frombuffer(data, (IW, IH), "RGBA")
+        surf = pygame.transform.flip(surf, False, True)
+        return surf
+
+
+_backend = None
+
+
+def get_backend():
+    global _backend
+    if _backend is None:
+        _backend = GroundBackend()
+    return _backend

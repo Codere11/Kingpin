@@ -112,6 +112,11 @@ done
     --hidden-import cropgenetics \
     --hidden-import bisonart \
     --hidden-import view3d \
+    --hidden-import BlockProject.ground_backend \
+    --hidden-import BlockProject.atlas \
+    --hidden-import BlockProject.game_source \
+    --hidden-import BlockProject.mesher \
+    --add-binary "$PWD/BlockProject/libblockmesher.so:BlockProject" \
     --hidden-import mesh3d \
     --add-binary "$PWD/native_raster.so:." \
     "${DATA_ARGS[@]}" \

@@ -1536,7 +1536,24 @@ def draw(g) -> None:
     fwd, right, up = _cam(g)
     ex, ey = _eye_xy(g)
     yaw = float(getattr(g, "v3d_yaw", 0.0))
-    scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
+    _blockground = os.environ.get("KINGPIN_BLOCKGROUND", "1") != "0"
+    _bg = None
+    if _blockground:
+        try:
+            from BlockProject.ground_backend import get_backend
+            _bg = get_backend()
+            frame.blit(_bg.render(float(ex), float(ey), fwd, right, up), (0, 0))
+            scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
+                                       include_ground=False)
+        except Exception as _bge:
+            try:
+                import plog
+                plog.log("BLOCKGROUND-ERR", repr(_bge)[:180])
+            except Exception:
+                pass
+            _blockground = False
+    if not _blockground:
+        scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
     _t2 = time.perf_counter()
     for img, wx, wy, wh, ax, ay, label in _collect(g, yaw):
         scene.add_shadow(wx, wy, max(7.0, wh * 0.22))
