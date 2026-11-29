@@ -26,5 +26,6 @@ struct FrameHeader {
     int32_t grid_x, grid_y, grid_w, grid_h;
     int32_t far_x, far_y, far_w, far_h;
     int32_t wheel_x, wheel_y;
+    int32_t capture, mouse_dx, mouse_dy;
 };
 constexpr size_t SW_HEADER = sizeof(FrameHeader);

@@ -21,7 +21,7 @@ _HUD_MAX_CMDS = 4096
 _HUD_CMDS_BYTES = 4 + _HUD_MAX_CMDS * 40
 _HUD_ATLAS = 1024
 _HUD_BYTES = _HUD_CMDS_BYTES + 4 + _HUD_ATLAS * _HUD_ATLAS * 4
-_FMT = "<6I512B2iI4xQ3f3f3f3f10i"
+_FMT = "<6I512B2iI4xQ3f3f3f3f13i"
 _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
 _mm = None
@@ -31,6 +31,9 @@ _mouse_last = (640, 360)
 _mouse_buttons = 0
 _wheel_last = (0, 0)
 _buttons_last = 0
+_rel_x = 0
+_rel_y = 0
+_capture = False
 _pressed_keys = set()
 _hud_sheet = None
 _perf_n = 0
@@ -82,7 +85,8 @@ def _open():
                      *([0] * 512), _W // 2, _H // 2, 0, 0,
                      0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
                      0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-                     0, 0, _GRID, _GRID, 0, 0, _FAR, _FAR, 0, 0)
+                     0, 0, _GRID, _GRID, 0, 0, _FAR, _FAR, 0, 0,
+                     0, 0, 0)
 
 
 class _KeyState:
@@ -95,11 +99,19 @@ def _get_pos():
 
 
 def _get_rel():
-    global _mouse_last
-    dx = _mouse_pos[0] - _mouse_last[0]
-    dy = _mouse_pos[1] - _mouse_last[1]
-    _mouse_last = _mouse_pos
+    global _rel_x, _rel_y
+    dx, dy = _rel_x, _rel_y
+    _rel_x = _rel_y = 0
     return (dx, dy)
+
+
+def _set_relative(flag):
+    global _capture
+    _capture = bool(flag)
+    try:
+        struct.pack_into("<i", _mm, _HEADER - 12, int(_capture))
+    except Exception:
+        pass
 
 
 def _get_pressed():
@@ -144,7 +156,17 @@ def _read_input():
                             pygame.MOUSEBUTTONDOWN if (mb & bit) else pygame.MOUSEBUTTONUP,
                             pos=(int(mx), int(my)), button=button))
                 _buttons_last = int(mb)
-            wx, wy = struct.unpack_from("<2i", _mm, _HEADER - 8)
+            global _rel_x, _rel_y
+            dx, dy = struct.unpack_from("<2i", _mm, _HEADER - 8)
+            if dx or dy:
+                _rel_x += int(dx)
+                _rel_y += int(dy)
+                pygame.event.post(pygame.event.Event(
+                    pygame.MOUSEMOTION, pos=(int(mx), int(my)),
+                    rel=(int(dx), int(dy)),
+                    buttons=((mb & 1), (mb >> 1) & 1, (mb >> 2) & 1)))
+                struct.pack_into("<2i", _mm, _HEADER - 8, 0, 0)
+            wx, wy = struct.unpack_from("<2i", _mm, _HEADER - 20)
             if (wx, wy) != (0, 0):
                 pygame.event.post(pygame.event.Event(
                     pygame.MOUSEWHEEL, x=wx, y=wy, flipped=False,
@@ -371,5 +393,6 @@ def install(g):
     pygame.mouse.get_rel = _get_rel
     pygame.mouse.get_pressed = _get_pressed
     pygame.key.get_pressed = _key_pressed
+    pygame.mouse.set_relative_mode = _set_relative
     g._native_stop = False
     threading.Thread(target=_read_input, daemon=True).start()

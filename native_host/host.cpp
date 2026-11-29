@@ -148,6 +148,7 @@ int main() {
 
     uint32_t last = 0;
     bool running = true;
+    bool captured = false;
     uint32_t fps_t = SDL_GetTicks(), fps_n = 0;
     while (running) {
         SDL_Event ev;
@@ -161,6 +162,10 @@ int main() {
             }
             if (ev.type == SDL_MOUSEMOTION) {
                 hdr->mouse_x = ev.motion.x; hdr->mouse_y = ev.motion.y;
+                if (captured) {
+                    hdr->mouse_dx += ev.motion.xrel;
+                    hdr->mouse_dy += ev.motion.yrel;
+                }
             }
             if (ev.type == SDL_MOUSEWHEEL) {
                 hdr->wheel_x = ev.wheel.x; hdr->wheel_y = ev.wheel.y;
@@ -171,6 +176,11 @@ int main() {
                 if (ev.type == SDL_MOUSEBUTTONDOWN) hdr->mouse_buttons |= bit;
                 else hdr->mouse_buttons &= ~bit;
             }
+        }
+        if (hdr->capture != (captured ? 1 : 0)) {
+            captured = hdr->capture != 0;
+            SDL_SetRelativeMouseMode(captured ? SDL_TRUE : SDL_FALSE);
+            SDL_ShowCursor(captured ? SDL_DISABLE : SDL_ENABLE);
         }
         SDL_SetRenderDrawColor(ren, 92, 132, 172, 255);
         SDL_RenderClear(ren);
