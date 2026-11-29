@@ -3560,15 +3560,37 @@ def run(g):
             # world below is deliberately skipped; the HUD and panels are
             # drawn on top of the 3D frame.
             try:
+                _hp0 = time.perf_counter()
                 view3d.draw(g)
+                _hp1 = time.perf_counter()
                 view3d.draw_hud(g)
+                _hp2 = time.perf_counter()
+                g._hp = getattr(g, "_hp", [0.0, 0.0, 0.0, 0.0, 0])
+                g._hp[0] += _hp0 - g._framet0
+                g._hp[1] += _hp1 - _hp0
+                g._hp[2] += _hp2 - _hp1
+                g._hp[3] += time.perf_counter() - _hp2
+                g._hp[4] += 1
             except Exception as _v3d:
                 plog.log("VIEW3D-DRAW", repr(_v3d)[:200])
                 g.view3d = False
                 view3d._release_mouse(g)
                 g.toast("3D view failed: %s" % _v3d)
             else:
+                _hf0 = time.perf_counter()
                 pygame.display.flip()
+                g._hp[3] += time.perf_counter() - _hf0
+                if os.environ.get("KINGPIN_FPS_LOG") and g._hp[4] >= 20:
+                    import plog
+                    if time.time() - float(getattr(g, "_hp_log", 0.0)) >= 5.0:
+                        g._hp_log = time.time()
+                        plog.log("FRAMEPROF",
+                                 "preview %.1f hud %.1f present %.1f other %.1f ms"
+                                 % (g._hp[0]/g._hp[4]*1000.0,
+                                    g._hp[1]/g._hp[4]*1000.0,
+                                    g._hp[2]/g._hp[4]*1000.0,
+                                    g._hp[3]/g._hp[4]*1000.0))
+                        g._hp = [0.0, 0.0, 0.0, 0.0, 0]
                 continue
         if g.inside_house is not None and g.inside_mine is None:
             g.interior = g.inside_house.interior
