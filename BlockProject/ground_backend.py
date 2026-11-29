@@ -106,7 +106,10 @@ class GroundBackend:
         _log("source ok")
         self.chunks = {}
         self.vaos = {}
-        self.budget = 2
+        self.budget = 1
+        self.max_chunks = 384
+        self._use = {}
+        self._use_n = 0
 
     def _build(self, cx, cy):
         ids, heights = self.source.ids_and_heights(cx, cy, CHUNK)
@@ -123,23 +126,53 @@ class GroundBackend:
         vbo = self.ctx.buffer(verts.tobytes())
         self.chunks[(cx, cy)] = vbo
 
-    def ensure(self, px, py, radius=4):
+    def ensure(self, px, py, fwd, right, radius=4):
+        """Build only chunks in front of the player; keep built chunks cached.
+
+        Chunks are never rebuilt while they remain in the LRU cache.  Only
+        missing, in-view chunks are queued, one per frame.
+        """
         pcx = int(px // (CHUNK * BLOCK))
         pcy = int(py // (CHUNK * BLOCK))
-        need = set()
+        fx, fy = float(fwd[0]), float(fwd[1])
+        rx, ry = float(right[0]), float(right[1])
+        span = CHUNK * BLOCK
+        needed = []
         for cy in range(pcy - radius, pcy + radius + 1):
             for cx in range(pcx - radius, pcx + radius + 1):
-                need.add((cx, cy))
-        for key in list(self.chunks):
-            if key not in need:
+                wx = (cx + 0.5) * span
+                wy = (cy + 0.5) * span
+                dx, dy = wx - px, wy - py
+                forward = dx * fx + dy * fy
+                side = dx * rx + dy * ry
+                if forward < -span * 0.55:
+                    continue
+                if abs(side) > max(span * 1.6, forward * 1.9):
+                    continue
+                needed.append((cx, cy))
+        self._use_n += 1
+        missing = []
+        for key in needed:
+            self._use[key] = self._use_n
+            if key not in self.chunks:
+                missing.append(key)
+        missing.sort(key=lambda k: (k[0]*span-px)**2 + (k[1]*span-py)**2)
+        for cx, cy in missing[:self.budget]:
+            self._build(cx, cy)
+        # LRU eviction only when the cache is genuinely full, never just
+        # because the player looked away.
+        if len(self.chunks) > self.max_chunks:
+            keep = set(needed)
+            for key in sorted(self.chunks, key=lambda k: self._use.get(k, 0)):
+                if len(self.chunks) <= self.max_chunks:
+                    break
+                if key in keep:
+                    continue
                 self.chunks.pop(key).release()
                 vao = self.vaos.pop(key, None)
                 if vao:
                     vao.release()
-        missing = [k for k in need if k not in self.chunks]
-        missing.sort(key=lambda k: (k[0]*CHUNK*BLOCK-px)**2 + (k[1]*CHUNK*BLOCK-py)**2)
-        for k in missing[:self.budget]:
-            self._build(*k)
+                self._use.pop(key, None)
 
     def render(self, ex, ey, fwd, right, up, scene=None):
         import time as _time
@@ -147,7 +180,7 @@ class GroundBackend:
         if not getattr(self, "_logged_render", False):
             self._logged_render = True
             _log("first render")
-        self.ensure(ex, ey)
+        self.ensure(ex, ey, fwd, right)
         _p1 = _time.perf_counter()
         self.fbo.use()
         self.ctx.viewport = (0, 0, IW, IH)
@@ -159,6 +192,16 @@ class GroundBackend:
         self.tex.use(0)
         self.prog["tex"] = 0
         for key, vbo in self.chunks.items():
+            ccx = (key[0] + 0.5) * CHUNK * BLOCK
+            ccy = (key[1] + 0.5) * CHUNK * BLOCK
+            dx, dy = ccx - ex, ccy - ey
+            forward = dx * fwd[0] + dy * fwd[1]
+            side = dx * right[0] + dy * right[1]
+            if forward < -CHUNK * BLOCK * 0.55:
+                continue
+            if abs(side) > max(CHUNK * BLOCK * 1.6, forward * 1.9):
+                continue
+            self._use[key] = self._use_n
             vao = self.vaos.get(key)
             if vao is None:
                 vao = self.ctx.vertex_array(

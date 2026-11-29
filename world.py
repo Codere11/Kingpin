@@ -225,6 +225,29 @@ class World:
     def can_spawn(self, x, y, margin: float = 40.0) -> bool:
         return self.ocean.can_spawn(x, y, margin)
 
+    def block_kind_array(self, tx0: int, ty0: int, w: int, d: int):
+        """Vectorized ground materials for a chunk.
+
+        This is the same World shoreline/biome decision as block_kind(), but
+        one numpy pass instead of 256 locked scalar calls.  Chunk generation
+        was spending hundreds of milliseconds in the scalar path.
+        """
+        xs = np.arange(tx0, tx0 + w, dtype=np.float32)
+        ys = np.arange(ty0, ty0 + d, dtype=np.float32)
+        X, Y = np.meshgrid(xs * TILE + TILE * 0.5,
+                           ys * TILE + TILE * 0.5)
+        coast = np.asarray(self.coast_at(Y), np.float64)
+        ocean = X > coast
+        t = biomes.temperature(X, Y, self.seed)
+        h = biomes.humidity(X, Y, self.seed)
+        sand = biomes.sand_factor_array(t, h) > 0.35
+        snow = biomes.snow_factor_array(t, h) > 0.35
+        kinds = np.full((d, w), "grass", dtype="<U5")
+        kinds[sand] = "sand"
+        kinds[snow] = "snow"
+        kinds[ocean] = "ocean"
+        return kinds
+
     def block_kind(self, tx: int, ty: int) -> str:
         """The one material decision for a block/tile."""
         # A block may not contain land pixels east of the load-time edge.

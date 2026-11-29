@@ -38,14 +38,12 @@ class SettleWestSource:
             self.ground = self.world.ground
 
     def ids_and_heights(self, cx, cy, chunk):
+        kinds = self.world.block_kind_array(cx * chunk, cy * chunk,
+                                            chunk, chunk)
         ids = np.ones((chunk, chunk), np.uint8)
+        ids[kinds == "sand"] = SAND
+        ids[kinds == "snow"] = SNOW
+        ids[kinds == "dry"] = DRY
+        ids[kinds == "ocean"] = OCEAN
         heights = np.zeros((chunk, chunk), np.uint8)
-        for ly in range(chunk):
-            ty = cy * chunk + ly
-            for lx in range(chunk):
-                kind = self.world.block_kind(cx * chunk + lx, ty)
-                ids[ly, lx] = {
-                    "ocean": OCEAN, "sand": SAND, "snow": SNOW,
-                    "dry": DRY,
-                }.get(kind, GRASS)
         return ids, heights
