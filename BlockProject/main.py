@@ -143,8 +143,12 @@ class World:
             ids = self.block_ids(cx, cy)
             verts = mesher.mesh(ids)
             if len(verts):
-                verts[:, 0] += cx * CHUNK * BLOCK
-                verts[:, 1] += cy * CHUNK * BLOCK
+                # The native mesher emits block-local 0..15 coordinates.  They
+                # must be scaled to world units before the chunk offset; the
+                # missing *BLOCK left every chunk only 16 units wide while
+                # chunks were placed 512 units apart.
+                verts[:, 0] = verts[:, 0] * BLOCK + cx * CHUNK * BLOCK
+                verts[:, 1] = verts[:, 1] * BLOCK + cy * CHUNK * BLOCK
             vbo = self.ctx.buffer(verts.tobytes())
             self.chunks[key] = Chunk(cx, cy, vbo, len(verts))
 
