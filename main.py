@@ -202,6 +202,12 @@ def _present(dest, src, w, h):
 
 def main() -> None:
     g = SimpleNamespace()
+    # Native bridge step 2: the SDL host owns the visible window.  Pygame
+    # supplies an offscreen software surface and receives forwarded input.
+    _native_bridge = os.environ.get("KINGPIN_NATIVE_BRIDGE", "0") == "1"
+    if _native_bridge:
+        os.environ["SDL_VIDEODRIVER"] = "dummy"
+        os.environ["KINGPIN_BLOCKGROUND"] = "0"
     pygame.init()
     # Headless build/self-test runs use SDL's dummy driver, which has no
     # OpenGL support.  Keep the normal software window there.
@@ -226,6 +232,9 @@ def main() -> None:
     # 1280x720 window and a true fullscreen surface that covers the screen.
     g.fullscreen = False
     g.hud_hidden = False          # 'P' toggles the HUD for clean recording
+    if _native_bridge:
+        import native_bridge
+        native_bridge.install(g)
 
     def set_fullscreen(fs: bool) -> None:
         g.fullscreen = bool(fs)
