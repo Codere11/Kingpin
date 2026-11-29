@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import math
 import os
+import queue
 import sys
+import threading
 
 import moderngl
 import numpy as np
@@ -110,8 +112,12 @@ class GroundBackend:
         self.max_chunks = 384
         self._use = {}
         self._use_n = 0
+        self._jobs = queue.Queue()
+        self._done = queue.Queue()
+        self._queued = set()
+        threading.Thread(target=self._worker, daemon=True).start()
 
-    def _build(self, cx, cy):
+    def _build_cpu(self, cx, cy):
         ids, heights = self.source.ids_and_heights(cx, cy, CHUNK)
         verts = mesher.mesh(ids, heights)
         if len(verts):
@@ -123,8 +129,30 @@ class GroundBackend:
             verts[:, 4] = (cy * CHUNK + uy) / 16.0
             verts[:, 0] = lx * BLOCK + cx * CHUNK * BLOCK
             verts[:, 1] = ly * BLOCK + cy * CHUNK * BLOCK
-        vbo = self.ctx.buffer(verts.tobytes())
-        self.chunks[(cx, cy)] = vbo
+        return verts
+
+    def _worker(self):
+        while True:
+            cx, cy = self._jobs.get()
+            try:
+                verts = self._build_cpu(cx, cy)
+                self._done.put(((cx, cy), verts))
+            except Exception as exc:
+                _log("chunk worker failed", repr(exc)[:120])
+                self._done.put(((cx, cy), None))
+
+    def _drain(self):
+        while True:
+            try:
+                key, verts = self._done.get_nowait()
+            except queue.Empty:
+                break
+            self._queued.discard(key)
+            if verts is None:
+                continue
+            if key in self.chunks:
+                continue
+            self.chunks[key] = self.ctx.buffer(verts.tobytes())
 
     def ensure(self, px, py, fwd, right, radius=4):
         """Build only chunks in front of the player; keep built chunks cached.
@@ -157,8 +185,14 @@ class GroundBackend:
             if key not in self.chunks:
                 missing.append(key)
         missing.sort(key=lambda k: (k[0]*span-px)**2 + (k[1]*span-py)**2)
-        for cx, cy in missing[:self.budget]:
-            self._build(cx, cy)
+        self._drain()
+        for key in missing:
+            if len(self._queued) >= 16:
+                break
+            if key in self._queued:
+                continue
+            self._queued.add(key)
+            self._jobs.put(key)
         # LRU eviction only when the cache is genuinely full, never just
         # because the player looked away.
         if len(self.chunks) > self.max_chunks:
@@ -181,6 +215,7 @@ class GroundBackend:
             self._logged_render = True
             _log("first render")
         self.ensure(ex, ey, fwd, right)
+        self._drain()
         _p1 = _time.perf_counter()
         self.fbo.use()
         self.ctx.viewport = (0, 0, IW, IH)
