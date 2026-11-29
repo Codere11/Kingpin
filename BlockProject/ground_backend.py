@@ -24,6 +24,13 @@ import atlas
 import game_source
 import mesher
 
+def _log(*a):
+    try:
+        import plog
+        plog.log("BLOCKGROUND", *a)
+    except Exception:
+        pass
+
 BLOCK = 32.0
 CHUNK = 16
 IW, IH = 280, 158
@@ -77,16 +84,26 @@ def look(eye, fwd, right, up):
 
 class GroundBackend:
     def __init__(self):
-        self.ctx = moderngl.create_standalone_context()
+        _log("init ctx")
+        # Use the SDL window's real OpenGL context.  A standalone context
+        # renders correctly into its own FBO but cannot present to the game
+        # window, which was the black-screen failure.
+        import glpresent
+        self.ctx = glpresent.ensure_context()
+        _log("ctx ok")
         self.fbo = self.ctx.simple_framebuffer((IW, IH), components=4)
         self.prog = self.ctx.program(vertex_shader=VERT, fragment_shader=FRAG)
+        _log("atlas build")
         layers = atlas.build()
+        _log("atlas ok")
         data = b"".join(pygame.image.tostring(a, "RGBA", True) for a in layers)
         self.tex = self.ctx.texture_array((512, 512, len(layers)), 4, data)
         self.tex.filter = (0, 0)
         self.tex.repeat_x = True
         self.tex.repeat_y = True
+        _log("source build")
         self.source = game_source.SettleWestSource()
+        _log("source ok")
         self.chunks = {}
         self.vaos = {}
         self.budget = 2
@@ -125,6 +142,9 @@ class GroundBackend:
             self._build(*k)
 
     def render(self, ex, ey, fwd, right, up):
+        if not getattr(self, "_logged_render", False):
+            self._logged_render = True
+            _log("first render")
         self.ensure(ex, ey)
         self.fbo.use()
         self.ctx.viewport = (0, 0, IW, IH)
@@ -142,7 +162,9 @@ class GroundBackend:
                     self.prog, [(vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
                 self.vaos[key] = vao
             vao.render()
+        _log("before read")
         data = self.fbo.read(components=4, alignment=1)
+        _log("after read")
         surf = pygame.image.frombuffer(data, (IW, IH), "RGBA")
         surf = pygame.transform.flip(surf, False, True)
         return surf

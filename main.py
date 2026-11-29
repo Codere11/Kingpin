@@ -203,8 +203,22 @@ def _present(dest, src, w, h):
 def main() -> None:
     g = SimpleNamespace()
     pygame.init()
-    g.screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
-    pygame.display.set_caption("SettleWest")
+    # Headless build/self-test runs use SDL's dummy driver, which has no
+    # OpenGL support.  Keep the normal software window there.
+    _gl_ok = os.environ.get("SDL_VIDEODRIVER", "").lower() != "dummy"
+    if _gl_ok:
+        pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, 3)
+        pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MINOR_VERSION, 3)
+        pygame.display.set_mode((WIDTH, HEIGHT),
+                                pygame.OPENGL | pygame.DOUBLEBUF | pygame.RESIZABLE)
+        pygame.display.set_caption("SettleWest")
+        import glpresent
+        g.screen = pygame.Surface((WIDTH, HEIGHT))
+        glpresent.install(g.screen)
+        glpresent.refresh_drawable((WIDTH, HEIGHT))
+    else:
+        g.screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
+        pygame.display.set_caption("SettleWest")
     pygame.mouse.set_visible(False)
     g.clock = pygame.time.Clock()
     # FULLSCREEN TOGGLE. The GPU Screen Recorder captures the whole desktop,
@@ -215,14 +229,36 @@ def main() -> None:
 
     def set_fullscreen(fs: bool) -> None:
         g.fullscreen = bool(fs)
-        if g.fullscreen:
-            g.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        if _gl_ok:
+            flags = pygame.OPENGL | pygame.DOUBLEBUF
+            if g.fullscreen:
+                pygame.display.set_mode((0, 0), flags | pygame.FULLSCREEN)
+            else:
+                pygame.display.set_mode((WIDTH, HEIGHT), flags | pygame.RESIZABLE)
+            w, h = pygame.display.get_window_size()
+            g.screen = pygame.Surface((w, h))
+            glpresent.bind(g.screen)
+            glpresent.refresh_drawable((w, h))
         else:
-            g.screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
+            g.screen = pygame.display.set_mode(
+                (0, 0) if g.fullscreen else (WIDTH, HEIGHT),
+                pygame.FULLSCREEN if g.fullscreen else pygame.RESIZABLE)
         g.vw, g.vh = g.screen.get_size()
 
     def toggle_fullscreen() -> None:
         set_fullscreen(not g.fullscreen)
+
+    def set_window_size(w, h) -> None:
+        if _gl_ok:
+            pygame.display.set_mode((int(w), int(h)),
+                                    pygame.OPENGL | pygame.DOUBLEBUF | pygame.RESIZABLE)
+            g.screen = pygame.Surface((int(w), int(h)))
+            glpresent.bind(g.screen)
+            glpresent.refresh_drawable((int(w), int(h)))
+        else:
+            g.screen = pygame.display.set_mode((int(w), int(h)), pygame.RESIZABLE)
+        g.vw, g.vh = g.screen.get_size()
+    g.set_window_size = set_window_size
 
     import menu
     pygame.mouse.set_visible(True)

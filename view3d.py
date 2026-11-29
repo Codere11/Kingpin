@@ -1539,7 +1539,7 @@ def draw(g) -> None:
     # The offscreen block backend is not safe enough to be the default yet:
     # it lengthened startup and could leave the packaged window black.  Keep
     # the proven ground path until it passes a real packaged run.
-    _blockground = os.environ.get("KINGPIN_BLOCKGROUND", "0") == "1"
+    _blockground = os.environ.get("KINGPIN_BLOCKGROUND", "1") != "0"
     _bg = None
     if _blockground:
         try:
