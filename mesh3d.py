@@ -403,7 +403,7 @@ def _tree_faces(t):
         return _cylinder(x, y, 0.0, max(3.0, t.canopy_r * 0.10),
                           max(8.0, t.canopy_r * 0.25), 6, (112, 82, 52))
     r = max(8.0, float(getattr(t, "canopy_r", 20.0)))
-    h = max(42.0, r * 2.15)
+    h = max(84.0, r * 4.30)
     species = getattr(t, "species", "broadleaf")
     rng = random.Random(int(x * 17 + y * 31) & 0xFFFFFFFF)
     trunk_r = max(2.8, r * 0.075)

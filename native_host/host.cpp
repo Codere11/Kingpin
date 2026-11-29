@@ -214,7 +214,7 @@ int main() {
                 if (t.felled) continue;
                 Uint8 r=74,g=118,b=60;
                 if (t.snow > 0.5f) { r=225; g=232; b=242; }
-                float h = t.r * 2.15f;
+                float h = t.r * 4.30f;
                 float sway = 0.0f;
                 if (t.hit > 0.0f) {
                     sway = std::sin(now_s * 72.0f + t.x * 0.11f) *
