@@ -193,6 +193,19 @@ def main():
     tex.repeat_y = True
     world3d = World(ctx, prog, tex)
 
+    # A continuous ground underlay.  Chunk-edge raster gaps can then only
+    # reveal more ground texture, never the grey/blue clear colour.
+    base = np.array([
+        [-5000, -5000, -0.05, -312.5, -312.5, 1],
+        [ 5000, -5000, -0.05,  312.5, -312.5, 1],
+        [ 5000,  5000, -0.05,  312.5,  312.5, 1],
+        [-5000, -5000, -0.05, -312.5, -312.5, 1],
+        [ 5000,  5000, -0.05,  312.5,  312.5, 1],
+        [-5000,  5000, -0.05, -312.5,  312.5, 1],
+    ], dtype=np.float32)
+    base_vbo = ctx.buffer(base.tobytes())
+    base_vao = ctx.vertex_array(prog, [(base_vbo, "3f 2f 1f", "in_pos", "in_uv", "in_mat")])
+
     eye = [0.0, 0.0, EYE]
     world3d._budget = 25
     world3d.ensure(eye[0], eye[1])
@@ -223,6 +236,11 @@ def main():
         world3d.ensure(eye[0], eye[1])
         ctx.clear(0.45, 0.65, 0.85)
         mvp = perspective(math.radians(75), W/H, 0.05, RADIUS * CHUNK * BLOCK + 50.0) @ look(eye, yaw, pitch)
+        prog["mvp"].write(mvp.T.tobytes())
+        prog["eye"].value = tuple(float(v) for v in eye)
+        tex.use(0)
+        prog["tex"] = 0
+        base_vao.render()
         world3d.draw(mvp, eye)
         pygame.display.flip()
     pygame.quit()
