@@ -575,14 +575,20 @@ def voxel_animal_faces(kind, x, y, facing=(1.0, 0.0), phase=0.0,
                         2, 3, 18, leather, rot)
             out += _box(x+side[0]*es*12+fx*2, y+side[1]*es*12+fy*2,
                         z+16+bob, 4, 4, 3, (160, 122, 54), rot)
-        # four articulated legs, socks and hooves
-        for lx in (-15, 15):
-            for ly in (-8, 8):
-                lxx, lyy = x+fx*lx+side[0]*ly, y+fy*lx+side[1]*ly
-                out += _box(lxx, lyy, z+17+bob, 7, 7, 10, c, rot)
-                out += _box(lxx, lyy, z+6+bob, 5, 5, 11, dark, rot)
-                out += _box(lxx, lyy, z, 6, 6, 5, sock if lx < 0 else c, rot)
-                out += _box(lxx, lyy, z, 7, 7, 3, hoof, rot)
+        # four articulated legs with a diagonal walking gait
+        for li, lx in enumerate((-15, 15)):
+            for lj, ly in enumerate((-8, 8)):
+                lp = phase + (0.0 if li == 0 else math.pi) + \
+                     (0.0 if lj == 0 else math.pi * 0.5)
+                lift = max(0.0, math.sin(lp)) * 4.5
+                swing = math.cos(lp) * 3.2
+                lxx = x + fx*(lx+swing) + side[0]*ly
+                lyy = y + fy*(lx+swing) + side[1]*ly
+                out += _box(lxx, lyy, z+17+lift+bob, 7, 7, 10, c, rot)
+                out += _box(lxx, lyy, z+6+lift+bob, 5, 5, 11, dark, rot)
+                out += _box(lxx, lyy, z+lift, 6, 6, 5,
+                            sock if lx < 0 else c, rot)
+                out += _box(lxx, lyy, z+lift, 7, 7, 3, hoof, rot)
         # long tail with a dark tuft
         out += _box(x-fx*26, y-fy*26, z+31+bob, 4, 4, 18, c, rot)
         out += _box(x-fx*29, y-fy*29, z+22+bob, 6, 6, 15, mane, rot)
@@ -594,9 +600,14 @@ def voxel_animal_faces(kind, x, y, facing=(1.0, 0.0), phase=0.0,
         out += _box(x, y, z+20+bob, 52, 28, 26, c, rot)
         hx, hy = x+fx*24, y+fy*24
         out += _box(hx, hy, z+32+bob, 24, 24, 24, dark, rot)
-        for sx in (-14, 14):
-            for sy in (-10, 10):
-                out += _box(x+sx, y+sy, z, 8, 8, 20, dark, rot)
+        for li, sx in enumerate((-14, 14)):
+            for lj, sy in enumerate((-10, 10)):
+                lp = phase + (0.0 if li == 0 else math.pi) + \
+                     (0.0 if lj == 0 else math.pi * 0.5)
+                lift = max(0.0, math.sin(lp)) * 2.8
+                swing = math.cos(lp) * 2.0
+                out += _box(x+fx*swing+sx, y+fy*swing+sy,
+                            z+lift, 8, 8, 20, dark, rot)
         out += _box(hx, hy, z+50+bob, 5, 30, 5, (214,204,180), rot)
         sx_, sy_ = -fy, fx
         for es in (-1, 1):
@@ -624,9 +635,14 @@ def voxel_animal_faces(kind, x, y, facing=(1.0, 0.0), phase=0.0,
         out += _box(hx, hy, z+16+bob, 13, 13, 13, c, rot)
         out += _box(hx+fx*7, hy+fy*7, z+19+bob, 5, 9, 6, c, rot)
         out += _box(hx, hy, z+28+bob, 4, 6, 7, c, rot)
-        for sx in (-10, 10):
-            for sy in (-5, 5):
-                out += _box(x+sx, y+sy, z, 5, 5, 11, dark, rot)
+        for li, sx in enumerate((-10, 10)):
+            for lj, sy in enumerate((-5, 5)):
+                lp = phase + (0.0 if li == 0 else math.pi) + \
+                     (0.0 if lj == 0 else math.pi * 0.5)
+                lift = max(0.0, math.sin(lp)) * 3.0
+                swing = math.cos(lp) * 2.2
+                out += _box(x+fx*swing+sx, y+fy*swing+sy,
+                            z+lift, 5, 5, 11, dark, rot)
         sx_, sy_ = -fy, fx
         for es in (-1, 1):
             out += _box(hx+fx*6+sx_*es*4, hy+fy*6+sy_*es*4,
