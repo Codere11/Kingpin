@@ -26,10 +26,16 @@ OCEAN = 5
 
 
 class SettleWestSource:
-    def __init__(self, seed=20240501):
-        self.world = world.World(seed=seed)
-        self.ground = world.GroundRenderer(self.world)
-        self.world.ground = self.ground
+    def __init__(self, seed=20240501, world_obj=None):
+        # Use the live SettleWest World when supplied.  This is essential:
+        # a private World loses the spawn ocean_edge and renders land where
+        # the game says ocean.
+        self.world = world_obj if world_obj is not None else world.World(seed=seed)
+        if getattr(self.world, "ground", None) is None:
+            self.ground = world.GroundRenderer(self.world)
+            self.world.ground = self.ground
+        else:
+            self.ground = self.world.ground
 
     def ids_and_heights(self, cx, cy, chunk):
         ids = np.ones((chunk, chunk), np.uint8)

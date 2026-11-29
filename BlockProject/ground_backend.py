@@ -83,7 +83,7 @@ def look(eye, fwd, right, up):
 
 
 class GroundBackend:
-    def __init__(self, seed=20240501):
+    def __init__(self, seed=20240501, world_obj=None):
         _log("init ctx")
         # Use the SDL window's real OpenGL context.  A standalone context
         # renders correctly into its own FBO but cannot present to the game
@@ -102,7 +102,7 @@ class GroundBackend:
         self.tex.repeat_x = True
         self.tex.repeat_y = True
         _log("source build")
-        self.source = game_source.SettleWestSource(seed=seed)
+        self.source = game_source.SettleWestSource(seed=seed, world_obj=world_obj)
         _log("source ok")
         self.chunks = {}
         self.vaos = {}
@@ -174,10 +174,11 @@ _backend = None
 _backend_seed = None
 
 
-def get_backend(seed=20240501):
+def get_backend(seed=20240501, world_obj=None):
     global _backend, _backend_seed
     seed = int(seed)
-    if _backend is None or _backend_seed != seed:
-        _backend = GroundBackend(seed=seed)
-        _backend_seed = seed
+    key = (seed, id(world_obj))
+    if _backend is None or _backend_seed != key:
+        _backend = GroundBackend(seed=seed, world_obj=world_obj)
+        _backend_seed = key
     return _backend

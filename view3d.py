@@ -1557,7 +1557,8 @@ def draw(g) -> None:
     if _blockground:
         try:
             from BlockProject.ground_backend import get_backend
-            _bg = get_backend(getattr(g.world, "seed", 20240501))
+            _bg = get_backend(getattr(g.world, "seed", 20240501),
+                              getattr(g, "world", None))
             frame.blit(_bg.render(float(ex), float(ey), fwd, right, up), (0, 0))
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
                                        include_ground=False)
