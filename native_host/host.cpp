@@ -71,6 +71,11 @@ int main() {
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
 
+    SDL_Texture *obj_tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32,
+        SDL_TEXTUREACCESS_STREAMING, 1280, 720);
+    SDL_SetTextureBlendMode(obj_tex, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(obj_tex, SDL_ScaleModeNearest);
+
     SDL_Texture *hud_tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32,
         SDL_TEXTUREACCESS_STREAMING, SW_HUD_ATLAS, SW_HUD_ATLAS);
     SDL_SetTextureBlendMode(hud_tex, SDL_BLENDMODE_BLEND);
@@ -265,45 +270,68 @@ int main() {
         if (ntri > SW_MAX_OBJ_TRIS) ntri = SW_MAX_OBJ_TRIS;
         uint32_t nsp = *spr_count;
         if (nsp > SW_MAX_SPRITES) nsp = SW_MAX_SPRITES;
-        struct Ev { float depth; int type; uint32_t idx; };
-        std::vector<Ev> events;
-        events.reserve(ntri + nsp);
-        for (uint32_t i=0;i<ntri;i++) events.push_back({obj_tris[i].depth,0,i});
-        for (uint32_t i=0;i<nsp;i++) events.push_back({spr_cmds[i].depth,1,i});
-        std::sort(events.begin(), events.end(), [](const Ev&a,const Ev&b){
-            return a.depth > b.depth;
-        });
+        // Depth-buffered object overlay.  Painter ordering alone let sprites
+        // bleed through nearer tree faces when their depths tied or overlapped.
+        static std::vector<uint8_t> objpx(1280 * 720 * 4);
+        static std::vector<float> zbuf(1280 * 720);
+        std::fill(objpx.begin(), objpx.end(), 0);
+        std::fill(zbuf.begin(), zbuf.end(), 1.0e30f);
         if (nsp) SDL_UpdateTexture(sprite_tex, nullptr, spr_atlas, SW_SPRITE_ATLAS * 4);
-        for (const Ev &e : events) {
-            if (e.type == 0) {
-                const ObjTri &t = obj_tris[e.idx];
-                float xs[3] = {t.x0, t.x1, t.x2};
-                float ys[3] = {t.y0, t.y1, t.y2};
-                SDL_Vertex vv[3];
-                for (int k=0;k<3;k++) {
-                    vv[k].position = {xs[k] * vw / 280.0f, ys[k] * vh / 158.0f};
-                    vv[k].color = {t.r,t.g,t.b,t.a};
-                    vv[k].tex_coord = {0,0};
+        auto tri_raster = [&](float ax,float ay,float bx,float by,float cx,float cy,
+                              float depth,Uint8 r,Uint8 g,Uint8 b,
+                              const float *uvs=nullptr) {
+            int minx=std::max(0,(int)std::floor(std::min(ax,std::min(bx,cx))));
+            int maxx=std::min(vw-1,(int)std::ceil(std::max(ax,std::max(bx,cx))));
+            int miny=std::max(0,(int)std::floor(std::min(ay,std::min(by,cy))));
+            int maxy=std::min(vh-1,(int)std::ceil(std::max(ay,std::max(by,cy))));
+            float area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+            if (std::fabs(area)<0.0001f) return;
+            for (int y=miny;y<=maxy;y++) for (int x=minx;x<=maxx;x++) {
+                float px=x+0.5f, py=y+0.5f;
+                float w0=((bx-px)*(cy-py)-(by-py)*(cx-px))/area;
+                float w1=((cx-px)*(ay-py)-(cy-py)*(ax-px))/area;
+                float w2=1.0f-w0-w1;
+                if (w0 < -0.0001f || w1 < -0.0001f || w2 < -0.0001f) continue;
+                size_t oi=(size_t)y*vw+x;
+                if (depth >= zbuf[oi]) continue;
+                if (uvs) {
+                    float u=w0*uvs[0]+w1*uvs[2]+w2*uvs[4];
+                    float v=w0*uvs[1]+w1*uvs[3]+w2*uvs[5];
+                    int tx=std::max(0,std::min(SW_SPRITE_ATLAS-1,(int)(u*SW_SPRITE_ATLAS)));
+                    int ty=std::max(0,std::min(SW_SPRITE_ATLAS-1,(int)(v*SW_SPRITE_ATLAS)));
+                    const uint8_t *sp=spr_atlas+((size_t)ty*SW_SPRITE_ATLAS+tx)*4;
+                    if (sp[3] < 8) continue;
+                    uint8_t *dp=&objpx[oi*4];
+                    float sa=sp[3]/255.0f;
+                    dp[0]=(uint8_t)(sp[0]*sa + dp[0]*(1-sa));
+                    dp[1]=(uint8_t)(sp[1]*sa + dp[1]*(1-sa));
+                    dp[2]=(uint8_t)(sp[2]*sa + dp[2]*(1-sa));
+                    dp[3]=255;
+                } else {
+                    uint8_t *dp=&objpx[oi*4];
+                    dp[0]=r; dp[1]=g; dp[2]=b; dp[3]=255;
                 }
-                SDL_RenderGeometry(ren, nullptr, vv, 3, nullptr, 0);
-            } else {
-                const SpriteCmd &c = spr_cmds[e.idx];
-                float x0 = c.x * vw / 280.0f, y0 = c.y * vh / 158.0f;
-                float x1 = (c.x + c.w) * vw / 280.0f;
-                float y1 = (c.y + c.h) * vh / 158.0f;
-                float xs[4] = {x0,x1,x1,x0}, ys[4] = {y0,y0,y1,y1};
-                float us[4] = {c.u0,c.u1,c.u1,c.u0};
-                float vs[4] = {c.v0,c.v0,c.v1,c.v1};
-                SDL_Vertex vv[6];
-                int tri[6] = {0,1,2,0,2,3};
-                for (int k=0;k<6;k++) {
-                    vv[k].position = {xs[tri[k]], ys[tri[k]]};
-                    vv[k].color = {255,255,255,255};
-                    vv[k].tex_coord = {us[tri[k]], vs[tri[k]]};
-                }
-                SDL_RenderGeometry(ren, sprite_tex, vv, 6, nullptr, 0);
+                zbuf[oi]=depth;
             }
+        };
+        for (uint32_t i=0;i<ntri;i++) {
+            const ObjTri &t=obj_tris[i];
+            tri_raster(t.x0*vw/280.0f,t.y0*vh/158.0f,
+                       t.x1*vw/280.0f,t.y1*vh/158.0f,
+                       t.x2*vw/280.0f,t.y2*vh/158.0f,
+                       t.depth,t.r,t.g,t.b);
         }
+        for (uint32_t i=0;i<nsp;i++) {
+            const SpriteCmd &c=spr_cmds[i];
+            float x0=c.x*vw/280.0f, y0=c.y*vh/158.0f;
+            float x1=(c.x+c.w)*vw/280.0f, y1=(c.y+c.h)*vh/158.0f;
+            float uv0[6]={c.u0,c.v0,c.u1,c.v0,c.u1,c.v1};
+            float uv1[6]={c.u0,c.v0,c.u1,c.v1,c.u0,c.v1};
+            tri_raster(x0,y0,x1,y0,x1,y1,c.depth,0,0,0,uv0);
+            tri_raster(x0,y0,x1,y1,x0,y1,c.depth,0,0,0,uv1);
+        }
+        SDL_UpdateTexture(obj_tex,nullptr,objpx.data(),vw*4);
+        SDL_RenderCopy(ren,obj_tex,nullptr,nullptr);
         uint32_t seq = hdr->sequence;
         if (seq != last && hdr->width && hdr->height) {
             last = seq;
