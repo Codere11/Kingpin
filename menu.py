@@ -353,7 +353,10 @@ def run(screen, clock, fullscreen=False, set_fullscreen=None):
     menu.set_fullscreen = set_fullscreen
     while True:
         clock.tick(60)
-        cur = pygame.display.get_surface() or screen
+        # Under the OpenGL presenter the display surface is not drawable.
+        # The menu must always paint into the offscreen software screen that
+        # glpresent uploads.
+        cur = screen
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 return None
