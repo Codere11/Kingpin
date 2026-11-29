@@ -15,7 +15,7 @@
 static constexpr int ATLAS_LAYERS = 5;
 static constexpr int ATLAS_SIZE = 512;
 
-struct TreeDesc { float x, y, r, type, snow, felled; };
+struct TreeDesc { float x, y, r, type, snow, felled, hit; };
 
 int main() {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
@@ -216,11 +216,16 @@ int main() {
                 if (t.snow > 0.5f) { r=225; g=232; b=242; }
                 float h = t.r * 2.15f;
                 float tw = t.r * 0.09f + 1.0f;
-                // Restore the old local-wind canopy motion in the native tree.
-                float sway = std::sin(now_s * 1.7f + t.x * 0.013f +
-                                      t.y * 0.007f) * t.r * 0.075f;
-                tri(t.x-tw,t.y,0,t.x+tw,t.y,h*0.72f,t.x,t.y,h*0.72f,105,76,48);
-                tri(t.x,t.y,h*0.72f,t.x+tw,t.y,0,t.x-tw,t.y,0,105,76,48);
+                // No idle wind sway.  Only the axe-hit shake moves the canopy.
+                float sway = 0.0f;
+                if (t.hit > 0.0f) {
+                    sway = std::sin(now_s * 72.0f + t.x * 0.11f) *
+                           t.r * 0.42f * t.hit;
+                }
+                // The whole tree moves on impact: trunk and canopy share the
+                // same hit displacement.
+                tri(t.x-tw+sway,t.y,0,t.x+tw+sway,t.y,h*0.72f,t.x+sway,t.y,h*0.72f,105,76,48);
+                tri(t.x+sway,t.y,h*0.72f,t.x+tw+sway,t.y,0,t.x-tw+sway,t.y,0,105,76,48);
                 float cz=h*0.72f;
                 tri(t.x+sway,t.y,cz+t.r,t.x+t.r+sway,t.y,cz,t.x+sway,t.y+t.r,cz,r,g,b);
                 tri(t.x+sway,t.y,cz+t.r,t.x+sway,t.y+t.r,cz,t.x-t.r+sway,t.y,cz,r,g,b);
