@@ -525,7 +525,24 @@ def voxel_animal_faces(kind, x, y, facing=(1.0, 0.0), phase=0.0,
             for sy in (-8, 8):
                 out += _box(x+sx, y+sy, z, 7, 7, 22, c, rot)
                 out += _box(x+sx, y+sy, z, 7, 7, 3, hoof, rot)
+        # mane, ears, eyes, muzzle, saddle and tail — the readable horse bits.
+        sx_, sy_ = -fy, fx
+        mane = (52, 36, 24)
+        for k in range(3):
+            out += _box(hx - fx*(2+k*5), hy - fy*(2+k*5),
+                        z+52+bob+k*7, 7, 7, 9, mane, rot)
+        out += _box(hx+fx*10+sx_*5, hy+fy*10+sy_*5, z+74+bob,
+                    4, 4, 9, c, rot)
+        out += _box(hx+fx*10-sx_*5, hy+fy*10-sy_*5, z+74+bob,
+                    4, 4, 9, c, rot)
+        for es in (-1, 1):
+            out += _box(hx+fx*13+sx_*es*5, hy+fy*13+sy_*es*5,
+                        z+68+bob, 3, 3, 4, (22, 16, 12), rot)
+        out += _box(hx+fx*19, hy+fy*19, z+59+bob, 10, 12, 8, dark, rot)
+        out += _box(hx+fx*20, hy+fy*20, z+60+bob, 2, 2, 2, (30, 22, 18), rot)
+        out += _box(x, y, z+43+bob, 30, 24, 5, (112, 54, 44), rot)
         out += _box(x-fx*25, y-fy*25, z+30+bob, 4, 4, 22, dark, rot)
+        out += _box(x-fx*29, y-fy*29, z+28+bob, 8, 8, 13, mane, rot)
     elif k == "bison":
         c = (88, 62, 44)
         dark = (58, 40, 30)
@@ -536,13 +553,24 @@ def voxel_animal_faces(kind, x, y, facing=(1.0, 0.0), phase=0.0,
             for sy in (-10, 10):
                 out += _box(x+sx, y+sy, z, 8, 8, 20, dark, rot)
         out += _box(hx, hy, z+50+bob, 5, 30, 5, (214,204,180), rot)
+        sx_, sy_ = -fy, fx
+        for es in (-1, 1):
+            out += _box(hx+fx*12+sx_*es*6, hy+fy*12+sy_*es*6,
+                        z+36+bob, 3, 3, 3, (20, 16, 12), rot)
+            out += _box(hx+sx_*es*15, hy+sy_*es*15, z+48+bob,
+                        4, 12, 4, (224, 214, 184), rot)
     elif k == "rabbit":
         c = (156, 130, 96)
         out += _box(x, y, z+6+bob, 14, 20, 12, c, rot)
         hx, hy = x+fx*10, y+fy*10
         out += _box(hx, hy, z+14+bob, 12, 12, 12, c, rot)
-        out += _box(hx, hy, z+25+bob, 4, 5, 12, c, rot)
-        out += _box(hx, hy, z+25+bob, 4, 5, 12, c, rot)
+        sx_, sy_ = -fy, fx
+        out += _box(hx+sx_*4, hy+sy_*4, z+25+bob, 4, 5, 12, c, rot)
+        out += _box(hx-sx_*4, hy-sy_*4, z+25+bob, 4, 5, 12, c, rot)
+        for es in (-1, 1):
+            out += _box(hx+fx*6+sx_*es*3, hy+fy*6+sy_*es*3,
+                        z+19+bob, 2, 2, 2, (18, 14, 12), rot)
+        out += _box(x-fx*9, y-fy*9, z+7+bob, 4, 4, 4, (230, 226, 214), rot)
     else:  # wolf / generic blocky animal
         c = (112, 116, 120) if k == "wolf" else (136, 104, 72)
         dark = tuple(max(0, v - 28) for v in c)
@@ -554,7 +582,15 @@ def voxel_animal_faces(kind, x, y, facing=(1.0, 0.0), phase=0.0,
         for sx in (-10, 10):
             for sy in (-5, 5):
                 out += _box(x+sx, y+sy, z, 5, 5, 11, dark, rot)
+        sx_, sy_ = -fy, fx
+        for es in (-1, 1):
+            out += _box(hx+fx*6+sx_*es*4, hy+fy*6+sy_*es*4,
+                        z+22+bob, 3, 3, 3, (20, 18, 16), rot)
+            out += _box(hx+sx_*es*5, hy+sy_*es*5, z+27+bob,
+                        3, 5, 7, c, rot)
+        out += _box(hx+fx*6, hy+fy*6, z+15+bob, 8, 7, 5, dark, rot)
         out += _box(x-fx*18, y-fy*18, z+14+bob, 4, 4, 14, dark, rot)
+        out += _box(x-fx*22, y-fy*22, z+20+bob, 5, 5, 8, c, rot)
     return out
 
 
