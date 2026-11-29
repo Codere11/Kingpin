@@ -101,7 +101,7 @@ class World:
         self.source = game_source.SettleWestSource(seed=20240501)
         self.chunks = {}
         self.vaos = {}
-        self._budget = 4
+        self._budget = 2
         self.rng = np.random.default_rng(20240501)
 
     def block_ids(self, cx, cy):
@@ -193,7 +193,7 @@ def main():
     eye = [0.0, 0.0, EYE]
     world3d._budget = 25
     world3d.ensure(eye[0], eye[1])
-    world3d._budget = 4
+    world3d._budget = 2
     yaw, pitch = 0.0, -0.08
     running = True
     clock = pygame.time.Clock()

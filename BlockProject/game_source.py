@@ -1,12 +1,13 @@
 """Adapter between SettleWest's world and BlockProject's chunk mesher.
 
-BlockProject never owns a second terrain generator.  This file is the only
-place that translates SettleWest tiles into block material IDs.
+The adapter reads the game's climate fields in arrays so a chunk does not make
+256 locked `tile_kind()` calls on the render thread (the cause of the streaming
+hitch).  It still uses SettleWest data and never generates a second world.
 """
 from __future__ import annotations
 
-import sys
 import os
+import sys
 
 import numpy as np
 
@@ -30,30 +31,16 @@ class SettleWestSource:
         self.world.ground = self.ground
 
     def ids_and_heights(self, cx, cy, chunk):
+        tx = np.arange(cx * chunk, cx * chunk + chunk, dtype=np.float32) * 32.0 + 16.0
+        ty = np.arange(cy * chunk, cy * chunk + chunk, dtype=np.float32) * 32.0 + 16.0
+        X, Y = np.meshgrid(tx, ty)
+        t = self.world.temperature(X, Y)
+        h = self.world.humidity(X, Y)
+        snow = biomes.snow_factor_array(t, h)
+        sand = biomes.sand_factor_array(t, h)
         ids = np.ones((chunk, chunk), np.uint8)
+        ids[sand > 0.35] = SAND
+        ids[snow > 0.35] = SNOW
+        ids[(ids == GRASS) & (h > 0.70)] = DRY
         heights = np.zeros((chunk, chunk), np.uint8)
-        for ly in range(chunk):
-            ty = cy * chunk + ly
-            for lx in range(chunk):
-                tx = cx * chunk + lx
-                try:
-                    kind = self.world.tile_kind(tx, ty)
-                except Exception:
-                    kind = "grass"
-                if kind in ("ocean", "marsh"):
-                    mid = DRY
-                elif kind == "sand":
-                    mid = SAND
-                elif kind == "dry":
-                    mid = DRY
-                else:
-                    # Use the real climate snow factor, so the snow biome
-                    # uses snow texture while ordinary grass stays grass.
-                    try:
-                        t = float(self.world.temperature(tx * 32 + 16,
-                                                         ty * 32 + 16))
-                        mid = SNOW if biomes.snow_factor(t, 0.0) > 0.35 else GRASS
-                    except Exception:
-                        mid = GRASS
-                ids[ly, lx] = mid
         return ids, heights
