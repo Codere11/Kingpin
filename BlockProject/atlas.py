@@ -1,4 +1,4 @@
-"""Build one continuous, mirror-tileable ground texture from SettleWest art."""
+"""Build four seamless ground texture layers from SettleWest art."""
 from __future__ import annotations
 
 import os
@@ -13,10 +13,7 @@ if _ROOT not in sys.path:
 
 import world  # noqa: E402
 
-TEXTURE_BLOCKS = 16         # 16x16 blocks per biome tile
-
-# One land chunk per broad ground family.  These are real GroundRenderer
-# surfaces from SettleWest, not generated placeholder colours.
+TEXTURE_BLOCKS = 16         # each mirrored layer is 16x16 blocks
 _BIOME_CHUNKS = ((-4, 0), (-8, 0), (12, -2), (-20, -20))
 
 
@@ -34,15 +31,14 @@ def build(seed=20240501):
     w = world.World(seed=seed)
     g = world.GroundRenderer(w)
     w.ground = g
-    out = pygame.Surface((1024, 1024), pygame.SRCALPHA)
-    for i, (cx, cy) in enumerate(_BIOME_CHUNKS):
+    out = []
+    for cx, cy in _BIOME_CHUNKS:
         src = g.chunk_surface(cx, cy).subsurface((0, 0, 256, 256)).copy()
-        tile = _mirror(src)
-        out.blit(tile, ((i % 2) * 512, (i // 2) * 512))
+        out.append(_mirror(src))
     return out
 
 
 if __name__ == "__main__":
-    a = build()
-    pygame.image.save(a, os.path.join(_HERE, "atlas.png"))
-    print("wrote", a.get_size())
+    for i, a in enumerate(build()):
+        pygame.image.save(a, os.path.join(_HERE, "atlas_%d.png" % i))
+    print("wrote 4 layers")

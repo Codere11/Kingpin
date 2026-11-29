@@ -47,13 +47,11 @@ void main() {
 FRAG = """
 #version 330
 in vec2 v_uv; in float v_mat; in float v_dist;
-uniform sampler2D tex;
+uniform sampler2DArray tex;
 out vec4 color;
 void main() {
-    int mi = int(floor(v_mat + 0.5)) - 1;
-    vec2 tile = vec2(float(mi % 2), float(mi / 2));
-    vec2 local = fract(v_uv);
-    vec3 c = texture(tex, (tile + local) * 0.5).rgb;
+    int mi = clamp(int(floor(v_mat + 0.5)) - 1, 0, 3);
+    vec3 c = texture(tex, vec3(v_uv, float(mi))).rgb;
     // Keep the streamed ground visible across the whole loaded radius; the
     // old fog started at 80 units and hid almost the entire world.
     float fog = clamp((v_dist - 70.0) / 35.0, 0.0, 1.0);
@@ -181,13 +179,10 @@ def main():
     pygame.display.set_mode((W, H), pygame.OPENGL | pygame.DOUBLEBUF)
     ctx = moderngl.create_context()
     prog = ctx.program(vertex_shader=VERT, fragment_shader=FRAG)
-    _atlas_path = os.path.join(HERE, "atlas.png")
-    if os.path.exists(_atlas_path):
-        tex_surf = pygame.image.load(_atlas_path)
-    else:
-        tex_surf = atlas.build()
-    tex = ctx.texture(tex_surf.get_size(), 4,
-                      pygame.image.tostring(tex_surf, "RGBA", True))
+    layers = atlas.build()
+    layer_data = b"".join(pygame.image.tostring(layer, "RGBA", True)
+                          for layer in layers)
+    tex = ctx.texture_array((512, 512, len(layers)), 4, layer_data)
     tex.filter = (0, 0)
     tex.repeat_x = True
     tex.repeat_y = True
