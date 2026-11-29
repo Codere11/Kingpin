@@ -56,12 +56,14 @@ int main() {
     if (hdr == MAP_FAILED) return 1;
     auto *pixels = reinterpret_cast<uint8_t *>(hdr + 1);
     size_t need = SW_HEADER + (size_t)hdr->width * hdr->height * 4 +
-                  (size_t)hdr->grid_w * hdr->grid_h * 3;
+                  (size_t)hdr->grid_w * hdr->grid_h * 3 +
+                  (size_t)hdr->far_w * hdr->far_h * 3;
     if ((size_t)st.st_size < need) {
         std::fprintf(stderr, "bridge too small\n"); return 1;
     }
     auto *ids = pixels + (size_t)hdr->width * hdr->height * 4;
-    auto *tree_count = reinterpret_cast<uint32_t *>(ids + (size_t)hdr->grid_w * hdr->grid_h * 3);
+    auto *far_ids = ids + (size_t)hdr->grid_w * hdr->grid_h * 3;
+    auto *tree_count = reinterpret_cast<uint32_t *>(far_ids + (size_t)hdr->far_w * hdr->far_h * 3);
     auto *trees = reinterpret_cast<TreeDesc *>(tree_count + 1);
     SDL_Window *win = SDL_CreateWindow("SettleWest",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
@@ -97,6 +99,40 @@ int main() {
         SDL_SetRenderDrawColor(ren, 92, 132, 172, 255);
         SDL_RenderClear(ren);
 
+        // Coarse far ground first: 256-unit cells covering the horizon.
+        if (hdr->far_w > 0 && hdr->far_h > 0) {
+            const float pi = 3.14159265358979f;
+            float focal = vw / (2.0f * std::tan(78.0f * pi / 360.0f));
+            SDL_Vertex verts[6];
+            for (int gy = 0; gy < hdr->far_h; ++gy) {
+                for (int gx = 0; gx < hdr->far_w; ++gx) {
+                    float wx = (hdr->far_x + gx) * 256.0f;
+                    float wy = (hdr->far_y + gy) * 256.0f;
+                    size_t co = (size_t)(gy * hdr->far_w + gx) * 3;
+                    SDL_Color col{far_ids[co], far_ids[co+1], far_ids[co+2], 255};
+                    float corners[4][2] = {{wx,wy},{wx+256,wy},{wx+256,wy+256},{wx,wy+256}};
+                    float sp[4][2];
+                    for (int i=0;i<4;i++) {
+                        float dx = corners[i][0]-hdr->cam_x;
+                        float dy = corners[i][1]-hdr->cam_y;
+                        float cz2 = hdr->fwd[0]*dx + hdr->fwd[1]*dy - hdr->fwd[2]*hdr->cam_z;
+                        if (cz2 < 20) { sp[i][0] = -10000; sp[i][1] = -10000; continue; }
+                        float sxx = hdr->right[0]*dx + hdr->right[1]*dy - hdr->right[2]*hdr->cam_z;
+                        float syy = hdr->up[0]*dx + hdr->up[1]*dy - hdr->up[2]*hdr->cam_z;
+                        sp[i][0] = vw*0.5f + focal*sxx/cz2;
+                        sp[i][1] = vh*0.5f - focal*syy/cz2;
+                    }
+                    int tri[6] = {0,1,2,0,2,3};
+                    for (int k=0;k<6;k++) {
+                        verts[k].position.x = sp[tri[k]][0];
+                        verts[k].position.y = sp[tri[k]][1];
+                        verts[k].color = col;
+                        verts[k].tex_coord.x = 0; verts[k].tex_coord.y = 0;
+                    }
+                    SDL_RenderGeometry(ren, nullptr, verts, 6, nullptr, 0);
+                }
+            }
+        }
         // C++ ground: flat 32-unit tiles, camera supplied by Python.
         if (hdr->grid_w > 0 && hdr->grid_h > 0) {
             const float pi = 3.14159265358979f;

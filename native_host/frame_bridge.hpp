@@ -16,5 +16,6 @@ struct FrameHeader {
     float cam_x, cam_y, cam_z;
     float fwd[3], right[3], up[3];
     int32_t grid_x, grid_y, grid_w, grid_h;
+    int32_t far_x, far_y, far_w, far_h;
 };
 constexpr size_t SW_HEADER = sizeof(FrameHeader);

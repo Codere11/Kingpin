@@ -1,7 +1,7 @@
 """Native frame bridge: camera, ground colours, and the object/HUD overlay.
 
-The C++ host draws the near ground from a 64x64 sampled-colour window.  Python
-keeps drawing the original trees, objects and HUD over it.
+The C++ host draws a coloured near grid and a coarse far grid.  Python keeps
+drawing the original trees, objects and HUD over it.
 """
 from __future__ import annotations
 import mmap, os, struct, threading, time
@@ -9,7 +9,8 @@ import pygame
 
 _W, _H = 1280, 720
 _GRID = 64
-_FMT = "<6I512B2iI4xQ3f3f3f3f4i"
+_FAR = 32
+_FMT = "<6I512B2iI4xQ3f3f3f3f8i"
 _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
 _mm = None
@@ -38,7 +39,7 @@ def _open():
     global _mm
     fd = os.open(_PATH, os.O_RDWR | os.O_CREAT, 0o600)
     _EXTRA = 4 + 256 * 24
-    _GRID_BYTES = _GRID * _GRID * 3
+    _GRID_BYTES = _GRID * _GRID * 3 + _FAR * _FAR * 3
     os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA)
     _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA,
                     access=mmap.ACCESS_WRITE)
@@ -47,7 +48,7 @@ def _open():
                      *([0] * 512), _W // 2, _H // 2, 0, 0,
                      0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
                      0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-                     0, 0, _GRID, _GRID)
+                     0, 0, _GRID, _GRID, 0, 0, _FAR, _FAR)
 
 
 class _KeyState:
@@ -137,13 +138,24 @@ def _flip():
                 colors[o:o + 3] = bytes((int(c[0]), int(c[1]), int(c[2])))
         off = _HEADER + len(raw)
         _mm[off:off + len(colors)] = colors
-        struct.pack_into("<3f3f3f3f4i", _mm, 560,
+        fx0 = int(float(_g.player.x) // 256.0) - _FAR // 2
+        fy0 = int(float(_g.player.y) // 256.0) - _FAR // 2
+        far = bytearray(_FAR * _FAR * 3)
+        for y in range(_FAR):
+            for x in range(_FAR):
+                c = _m._tile_colour(_g, fx0 * 8 + x * 8 + 4,
+                                    fy0 * 8 + y * 8 + 4)
+                o = (y * _FAR + x) * 3
+                far[o:o + 3] = bytes((int(c[0]), int(c[1]), int(c[2])))
+        _mm[off + len(colors):off + len(colors) + len(far)] = far
+        struct.pack_into("<3f3f3f3f8i", _mm, 560,
                          float(ex), float(ey), float(_m.EYE_Z),
                          *[float(v) for v in fwd],
                          *[float(v) for v in right],
                          *[float(v) for v in up],
-                         int(tx0), int(ty0), _GRID, _GRID)
-        tree_off = off + len(colors)
+                         int(tx0), int(ty0), _GRID, _GRID,
+                         int(fx0), int(fy0), _FAR, _FAR)
+        tree_off = off + len(colors) + len(far)
         struct.pack_into("<I", _mm, tree_off, 0)
         seq = struct.unpack_from("<I", _mm, 16)[0] + 1
         struct.pack_into("<I", _mm, 16, seq)
