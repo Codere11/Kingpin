@@ -20,8 +20,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import atlas
 import mesher
-import world
-import biomes
+import game_source
 
 W, H = 960, 540
 BLOCK = 1.0           # one world unit = one block; the 32px art is a texture
@@ -99,30 +98,16 @@ class World:
         self.ctx = ctx
         self.prog = prog
         self.tex = tex
-        self.w = world.World(seed=20240501)
+        self.source = game_source.SettleWestSource(seed=20240501)
         self.chunks = {}
         self.vaos = {}
         self._budget = 4
         self.rng = np.random.default_rng(20240501)
 
     def block_ids(self, cx, cy):
-        n = CHUNK
-        xs = np.arange(cx * n, cx * n + n, dtype=np.float32) * BLOCK + BLOCK * 0.5
-        ys = np.arange(cy * n, cy * n + n, dtype=np.float32) * BLOCK + BLOCK * 0.5
-        X, Y = np.meshgrid(xs, ys)
-        t = self.w.temperature(X, Y)
-        h = self.w.humidity(X, Y)
-        sand = biomes.sand_factor_array(t, h)
-        snow = biomes.snow_factor_array(t, h)
-        ids = np.ones((n, n), np.uint8)                 # grass
-        ids[sand > 0.35] = 2                            # desert
-        ids[snow > 0.35] = 3                            # snow
-        ids[(h > 0.70) & (ids == 1)] = 4                # wet/forest floor
-        # The natural ground is flat, exactly like SettleWest.  Elevation is
-        # reserved for player-built blocks and buildings; this height grid is
-        # the hook those will use later.
-        heights = np.zeros((n, n), np.uint8)
-        return ids, heights
+        # The block grid is SettleWest's actual tile grid: one block is one
+        # 32px game tile.  No independent biome generation happens here.
+        return self.source.ids_and_heights(cx, cy, CHUNK)
 
     def ensure(self, px, py):
         pcx, pcy = int(px // (CHUNK * BLOCK)), int(py // (CHUNK * BLOCK))
