@@ -1536,7 +1536,10 @@ def draw(g) -> None:
     fwd, right, up = _cam(g)
     ex, ey = _eye_xy(g)
     yaw = float(getattr(g, "v3d_yaw", 0.0))
-    _blockground = os.environ.get("KINGPIN_BLOCKGROUND", "1") != "0"
+    # The offscreen block backend is not safe enough to be the default yet:
+    # it lengthened startup and could leave the packaged window black.  Keep
+    # the proven ground path until it passes a real packaged run.
+    _blockground = os.environ.get("KINGPIN_BLOCKGROUND", "0") == "1"
     _bg = None
     if _blockground:
         try:
