@@ -1590,8 +1590,7 @@ def draw(g) -> None:
         if os.environ.get("KINGPIN_NATIVE_BRIDGE") == "1":
             frame = pygame.Surface((IW, IH), pygame.SRCALPHA)
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
-                                       include_ground=False,
-                                       include_trees=False)
+                                       include_ground=False)
         else:
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey)
     _t2 = time.perf_counter()
