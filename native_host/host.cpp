@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -75,6 +76,7 @@ int main() {
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
     uint32_t last = 0;
     bool running = true;
+    uint32_t fps_t = SDL_GetTicks(), fps_n = 0;
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -103,7 +105,8 @@ int main() {
         if (hdr->far_w > 0 && hdr->far_h > 0) {
             const float pi = 3.14159265358979f;
             float focal = vw / (2.0f * std::tan(78.0f * pi / 360.0f));
-            SDL_Vertex verts[6];
+            std::vector<SDL_Vertex> fv;
+            fv.reserve((size_t)hdr->far_w * hdr->far_h * 6);
             for (int gy = 0; gy < hdr->far_h; ++gy) {
                 for (int gx = 0; gx < hdr->far_w; ++gx) {
                     float wx = (hdr->far_x + gx) * 256.0f;
@@ -112,73 +115,69 @@ int main() {
                     SDL_Color col{far_ids[co], far_ids[co+1], far_ids[co+2], 255};
                     float corners[4][2] = {{wx,wy},{wx+256,wy},{wx+256,wy+256},{wx,wy+256}};
                     float sp[4][2];
+                    bool ok = true;
                     for (int i=0;i<4;i++) {
                         float dx = corners[i][0]-hdr->cam_x;
                         float dy = corners[i][1]-hdr->cam_y;
                         float cz2 = hdr->fwd[0]*dx + hdr->fwd[1]*dy - hdr->fwd[2]*hdr->cam_z;
-                        if (cz2 < 20) { sp[i][0] = -10000; sp[i][1] = -10000; continue; }
+                        if (cz2 < 20) { ok = false; break; }
                         float sxx = hdr->right[0]*dx + hdr->right[1]*dy - hdr->right[2]*hdr->cam_z;
                         float syy = hdr->up[0]*dx + hdr->up[1]*dy - hdr->up[2]*hdr->cam_z;
                         sp[i][0] = vw*0.5f + focal*sxx/cz2;
                         sp[i][1] = vh*0.5f - focal*syy/cz2;
                     }
+                    if (!ok) continue;
                     int tri[6] = {0,1,2,0,2,3};
                     for (int k=0;k<6;k++) {
-                        verts[k].position.x = sp[tri[k]][0];
-                        verts[k].position.y = sp[tri[k]][1];
-                        verts[k].color = col;
-                        verts[k].tex_coord.x = 0; verts[k].tex_coord.y = 0;
+                        SDL_Vertex v;
+                        v.position.x = sp[tri[k]][0];
+                        v.position.y = sp[tri[k]][1];
+                        v.color = col;
+                        v.tex_coord.x = 0; v.tex_coord.y = 0;
+                        fv.push_back(v);
                     }
-                    SDL_RenderGeometry(ren, nullptr, verts, 6, nullptr, 0);
                 }
             }
+            if (!fv.empty()) SDL_RenderGeometry(ren, nullptr, fv.data(), (int)fv.size(), nullptr, 0);
         }
         // C++ ground: flat 32-unit tiles, camera supplied by Python.
         if (hdr->grid_w > 0 && hdr->grid_h > 0) {
             const float pi = 3.14159265358979f;
             float focal = vw / (2.0f * std::tan(78.0f * pi / 360.0f));
-            SDL_Vertex verts[6];
+            std::vector<SDL_Vertex> nv;
+            nv.reserve((size_t)hdr->grid_w * hdr->grid_h * 6);
             for (int gy = 0; gy < hdr->grid_h; ++gy) {
                 for (int gx = 0; gx < hdr->grid_w; ++gx) {
                     float wx = (hdr->grid_x + gx) * 32.0f;
                     float wy = (hdr->grid_y + gy) * 32.0f;
-                    float z = 0.0f;
-                    float cx = wx + 16.0f - hdr->cam_x;
-                    float cy = wy + 16.0f - hdr->cam_y;
-                    float cz = hdr->fwd[0] * cx + hdr->fwd[1] * cy +
-                               hdr->fwd[2] * (z - hdr->cam_z);
-                    if (cz < 20.0f) continue;
-                    float sx = hdr->right[0] * cx + hdr->right[1] * cy +
-                               hdr->right[2] * (z - hdr->cam_z);
-                    float sy = hdr->up[0] * cx + hdr->up[1] * cy +
-                               hdr->up[2] * (z - hdr->cam_z);
-                    float px = vw * 0.5f + focal * sx / cz;
-                    float py = vh * 0.5f - focal * sy / cz;
-                    if (px < -80 || px > vw + 80 || py < -80 || py > vh + 80) continue;
                     size_t co = (size_t)(gy * hdr->grid_w + gx) * 3;
                     SDL_Color col{ids[co], ids[co+1], ids[co+2], 255};
                     float corners[4][2] = {{wx,wy},{wx+32,wy},{wx+32,wy+32},{wx,wy+32}};
                     float sp[4][2];
+                    bool ok = true;
                     for (int i=0;i<4;i++) {
                         float dx = corners[i][0]-hdr->cam_x;
                         float dy = corners[i][1]-hdr->cam_y;
                         float cz2 = hdr->fwd[0]*dx + hdr->fwd[1]*dy - hdr->fwd[2]*hdr->cam_z;
-                        if (cz2 < 20) { sp[i][0] = -10000; sp[i][1] = -10000; continue; }
+                        if (cz2 < 20) { ok = false; break; }
                         float sxx = hdr->right[0]*dx + hdr->right[1]*dy - hdr->right[2]*hdr->cam_z;
                         float syy = hdr->up[0]*dx + hdr->up[1]*dy - hdr->up[2]*hdr->cam_z;
                         sp[i][0] = vw*0.5f + focal*sxx/cz2;
                         sp[i][1] = vh*0.5f - focal*syy/cz2;
                     }
+                    if (!ok) continue;
                     int tri[6] = {0,1,2,0,2,3};
                     for (int k=0;k<6;k++) {
-                        verts[k].position.x = sp[tri[k]][0];
-                        verts[k].position.y = sp[tri[k]][1];
-                        verts[k].color = col;
-                        verts[k].tex_coord.x = 0; verts[k].tex_coord.y = 0;
+                        SDL_Vertex v;
+                        v.position.x = sp[tri[k]][0];
+                        v.position.y = sp[tri[k]][1];
+                        v.color = col;
+                        v.tex_coord.x = 0; v.tex_coord.y = 0;
+                        nv.push_back(v);
                     }
-                    SDL_RenderGeometry(ren, nullptr, verts, 6, nullptr, 0);
                 }
             }
+            if (!nv.empty()) SDL_RenderGeometry(ren, nullptr, nv.data(), (int)nv.size(), nullptr, 0);
         }
         uint32_t ntree = *tree_count;
         if (ntree > 256) ntree = 256;
@@ -209,6 +208,12 @@ int main() {
         }
         SDL_RenderCopy(ren, tex, nullptr, nullptr);
         SDL_RenderPresent(ren);
+        ++fps_n;
+        if (SDL_GetTicks() - fps_t >= 2000) {
+            if (getenv("SW_DEBUG_FPS"))
+                std::fprintf(stderr, "HOSTFPS %.1f\n", fps_n * 1000.0 / (SDL_GetTicks() - fps_t));
+            fps_t = SDL_GetTicks(); fps_n = 0;
+        }
     }
     hdr->quit = 1;
     SDL_DestroyTexture(tex); SDL_DestroyRenderer(ren); SDL_DestroyWindow(win);

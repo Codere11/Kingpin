@@ -19,6 +19,8 @@ _mouse_pos = (640, 360)
 _mouse_last = (640, 360)
 _mouse_buttons = 0
 _pressed_keys = set()
+_near_cache = (None, None)
+_far_cache = (None, None)
 _KEYMAP = {
     4: pygame.K_a, 7: pygame.K_d, 22: pygame.K_s, 26: pygame.K_w,
     82: pygame.K_UP, 81: pygame.K_DOWN, 80: pygame.K_LEFT,
@@ -130,23 +132,32 @@ def _flip():
         ex, ey = _v3._eye_xy(_g)
         tx0 = int(float(_g.player.x) // 32.0) - 32
         ty0 = int(float(_g.player.y) // 32.0) - 32
-        colors = bytearray(_GRID * _GRID * 3)
-        for y in range(_GRID):
-            for x in range(_GRID):
-                c = _m._tile_colour(_g, tx0 + x, ty0 + y)
-                o = (y * _GRID + x) * 3
-                colors[o:o + 3] = bytes((int(c[0]), int(c[1]), int(c[2])))
+        global _near_cache, _far_cache
+        nkey = (tx0, ty0)
+        if _near_cache[0] != nkey:
+            colors = bytearray(_GRID * _GRID * 3)
+            for y in range(_GRID):
+                for x in range(_GRID):
+                    c = _m._tile_colour(_g, tx0 + x, ty0 + y)
+                    o = (y * _GRID + x) * 3
+                    colors[o:o + 3] = bytes((int(c[0]), int(c[1]), int(c[2])))
+            _near_cache = (nkey, colors)
+        colors = _near_cache[1]
         off = _HEADER + len(raw)
         _mm[off:off + len(colors)] = colors
         fx0 = int(float(_g.player.x) // 256.0) - _FAR // 2
         fy0 = int(float(_g.player.y) // 256.0) - _FAR // 2
-        far = bytearray(_FAR * _FAR * 3)
-        for y in range(_FAR):
-            for x in range(_FAR):
-                c = _m._tile_colour(_g, fx0 * 8 + x * 8 + 4,
-                                    fy0 * 8 + y * 8 + 4)
-                o = (y * _FAR + x) * 3
-                far[o:o + 3] = bytes((int(c[0]), int(c[1]), int(c[2])))
+        fkey = (fx0, fy0)
+        if _far_cache[0] != fkey:
+            far = bytearray(_FAR * _FAR * 3)
+            for y in range(_FAR):
+                for x in range(_FAR):
+                    c = _m._tile_colour(_g, fx0 * 8 + x * 8 + 4,
+                                        fy0 * 8 + y * 8 + 4)
+                    o = (y * _FAR + x) * 3
+                    far[o:o + 3] = bytes((int(c[0]), int(c[1]), int(c[2])))
+            _far_cache = (fkey, far)
+        far = _far_cache[1]
         _mm[off + len(colors):off + len(colors) + len(far)] = far
         struct.pack_into("<3f3f3f3f8i", _mm, 560,
                          float(ex), float(ey), float(_m.EYE_Z),
