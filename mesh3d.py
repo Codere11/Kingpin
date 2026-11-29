@@ -1536,7 +1536,7 @@ def build_scene(g, fwd, right, up, ex, ey):
         # DETAIL NEAR, A CHEAP CARD FAR AWAY.  Full low-poly trees are
         # expensive; a distant tree is two dozen pixels tall, so its old
         # sprite is both faster and just as readable.
-        if d <= 180.0:
+        if d <= 120.0:
             add_tree(scene, g, t)
         elif d <= 2200.0:
             try:
