@@ -504,7 +504,7 @@ def main() -> None:
     # ONE LOAD-TIME OCEAN RULE: everything east of the spawn is ocean.
     # Invalidate terrain decisions that may have been sampled before the
     # spawn was known, otherwise the tile cache keeps land east of the shore.
-    g.world.set_ocean_edge(float(_sx))
+    g.world.set_ocean_edge(float(_sx), float(_sy))
     try:
         g.ground._cache.clear()
         g.trees._presence.clear()

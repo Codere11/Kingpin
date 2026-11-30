@@ -206,9 +206,10 @@ class World:
     def ocean_edge(self, value):
         self.ocean.edge = None if value is None else float(value)
 
-    def set_ocean_edge(self, x):
+    def set_ocean_edge(self, x, y=None):
         """Set the load-time shoreline and invalidate every cached terrain decision."""
-        self.ocean.edge = float(x)
+        self.ocean.set_edge(float(x), y, self.seed)
+        self.ocean_edge = float(x)
         with self._lock:
             self._kind_cache.clear()
 
@@ -260,9 +261,7 @@ class World:
 
     def block_kind(self, tx: int, ty: int) -> str:
         """The one material decision for a block/tile."""
-        # A block may not contain land pixels east of the load-time edge.
-        if self.ocean_edge is not None and (int(tx) + 1) * TILE > float(self.ocean_edge):
-            return "ocean"
+        # Use the same wandering coastline for gameplay and rendering.
         kind = self.tile_kind(int(tx), int(ty))
         if kind in ("ocean", "sand", "dry"):
             return kind
