@@ -51,3 +51,39 @@ void bp_fill_materials(uint8_t *out,int tx0,int ty0,int w,int h,float cell,
         out[y*w+x]=bp_material(wx,wy,seed,edge,anchor_y,anchor_shape);
     }
 }
+
+// 3x3 climate grid from SettleWest biomes.py (post-palette rich values).
+static const int BIOME_DARK[3][3][3] = {
+ {{198,208,218},{132,138,128},{186,198,210}},
+ {{126,134,68},{74,112,56},{64,90,58}},
+ {{206,184,128},{150,138,72},{44,90,52}},
+};
+static const int BIOME_LITE[3][3][3] = {
+ {{236,242,249},{184,186,174},{224,232,242}},
+ {{188,184,104},{136,166,86},{112,138,82}},
+ {{240,224,168},{198,184,108},{96,152,72}},
+};
+void bp_biome_color(float wx,float wy,int seed,uint8_t *rgb) {
+    float t=tfbm(wx*0.0000031f,wy*0.0000031f,seed+71,3);
+    t=std::clamp((t-0.5f)*2.15f+0.5f,0.0f,1.0f);
+    float h=tfbm(wx*0.0000037f+1731.0f,wy*0.0000037f-921.0f,seed+29,2);
+    h=std::clamp((h-0.5f)*1.9f+0.5f,0.0f,1.0f);
+    float ti=std::clamp(t*2.0f,0.0f,2.0f), hi=std::clamp(h*2.0f,0.0f,2.0f);
+    int r0=std::min(1,(int)ti), c0=std::min(1,(int)hi);
+    float ft=ti-r0, fh=hi-c0;
+    float out[3]={0,0,0};
+    for(int dr=0;dr<2;dr++)for(int dc=0;dc<2;dc++){
+        float w=(dr?ft:1-ft)*(dc?fh:1-fh);
+        for(int k=0;k<3;k++) out[k]+=w*BIOME_DARK[r0+dr][c0+dc][k];
+    }
+    // highlight blend adds the same climate's lite tone slightly
+    for(int k=0;k<3;k++){
+        float lit=0;
+        for(int dr=0;dr<2;dr++)for(int dc=0;dc<2;dc++){
+            float w=(dr?ft:1-ft)*(dc?fh:1-fh);
+            lit+=w*BIOME_LITE[r0+dr][c0+dc][k];
+        }
+        out[k]=out[k]*0.72f+lit*0.28f;
+        rgb[k]=(uint8_t)std::clamp((int)out[k],0,255);
+    }
+}

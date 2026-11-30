@@ -87,8 +87,13 @@ int main(){
             project(p,W,H,x0+BLOCK,y0+BLOCK,0,sx[2],sy[2],cz);if(cz<8)continue;
             project(p,W,H,x0,y0+BLOCK,0,sx[3],sy[3],cz);if(cz<8)continue;
             int m=mats[gy*(2*range+1)+gx]-1; if(m<0)m=0; if(m>4)m=4;
-            if(tex[m]) quad(ren,tex[m],sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],
-                            (tx&15)/16.0f,(ty&15)/16.0f,((tx&15)+1)/16.0f,((ty&15)+1)/16.0f);
+            if(tex[m]){
+                uint8_t bc[3]; bp_biome_color(x0,y0,seed,bc);
+                SDL_SetTextureColorMod(tex[m],bc[0],bc[1],bc[2]);
+                quad(ren,tex[m],sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],
+                     (tx&15)/16.0f,(ty&15)/16.0f,((tx&15)+1)/16.0f,((ty&15)+1)/16.0f);
+                SDL_SetTextureColorMod(tex[m],255,255,255);
+            }
         }
         // C++ HUD: crosshair, bars, hotbar and textured block hand.
         SDL_SetRenderDrawColor(ren,238,238,238,255);
