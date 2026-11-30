@@ -1,33 +1,40 @@
 #include "biomes.hpp"
 #include <cmath>
 #include <algorithm>
+#include <cstdint>
+static float SPAWN_X=0,SPAWN_Y=0;
+static const float R1=165000.f,R2=495000.f,R3=990000.f,OUT=11000.f;
+enum {TUNDRA,STEPPE,TAIGA,PRAIRIE,WOODLAND,MARSH,DESERT,SAVANNA,JUNGLE,BARREN,TROPICS,FLOWER,BLACK};
+static const int P[13][2][3]={
+{{198,208,218},{236,242,249}},{{132,138,128},{184,186,174}},{{186,198,210},{224,232,242}},
+{{126,134,68},{188,184,104}},{{74,112,56},{136,166,86}},{{64,90,58},{112,138,82}},
+{{206,184,128},{240,224,168}},{{150,138,72},{198,184,108}},{{44,90,52},{96,152,72}},
+{{88,88,86},{142,142,138}},{{46,104,64},{98,156,82}},{{92,116,68},{164,176,98}},
+{{18,18,20},{46,44,48}}};
 static uint32_t H(int64_t x,int64_t y,int64_t s){uint64_t h=(uint64_t)x*374761393ULL+(uint64_t)y*668265263ULL+(uint64_t)s*1013904223ULL;h=(h^(h>>13))*1274126177ULL;h^=h>>16;return (uint32_t)(h&0xFFFFFFULL);}
 static float N(float x,float y,int64_t s){int64_t x0=(int64_t)std::floor(x),y0=(int64_t)std::floor(y);float xf=x-x0,yf=y-y0,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);float a=H(x0,y0,s)/16777216.f,b=H(x0+1,y0,s)/16777216.f,c=H(x0,y0+1,s)/16777216.f,d=H(x0+1,y0+1,s)/16777216.f;float t=a+(b-a)*u,bo=c+(d-c)*u;return t+(bo-t)*v;}
 static float F(float x,float y,int64_t s,int o){float t=0,a=1,f=1,n=0;for(int i=0;i<o;i++){t+=a*N(x*f,y*f,s+i*131);n+=a;a*=.5f;f*=2;}return t/n;}
 static float SS(float a,float b,float x){float t=std::clamp((x-a)/(b-a),0.f,1.f);return t*t*(3-2*t);}
 static float coast_shape(float y,int seed){return (F(0,y*.008f,seed+77,3)-.5f)*300.f;}
-static float coast_at(float y,int seed,float edge,float ay,float ash){return edge+(coast_shape(y,seed)-coast_shape(ay,seed));}
-static float temp_at(float x,float y,int seed){float t=F(x*.0000031f,y*.0000031f,seed+71,3);return std::clamp((t-.5f)*2.15f+.5f,0.f,1.f);}
-static float hum_at(float x,float y,int seed){float h=F(x*.0000037f+1731.f,y*.0000037f-921.f,seed+29,2);return std::clamp((h-.5f)*1.9f+.5f,0.f,1.f);}
-static const int DARK[3][3][3]={{{198,208,218},{132,138,128},{186,198,210}},{{126,134,68},{74,112,56},{64,90,58}},{{206,184,128},{150,138,72},{44,90,52}}};
-static const int LITE[3][3][3]={{{236,242,249},{184,186,174},{224,232,242}},{{188,184,104},{136,166,86},{112,138,82}},{{240,224,168},{198,184,108},{96,152,72}}};
+static float coast_at(float y,int seed,float edge,float ay){return edge+(coast_shape(y,seed)-coast_shape(ay,seed));}
+static float temp_raw(float x,float y,int s){float t=F(x*.0000031f,y*.0000031f,s+71,3);return std::clamp((t-.5f)*2.15f+.5f,0.f,1.f);}
+static float hum_raw(float x,float y,int s){float h=F(x*.0000037f+1731.f,y*.0000037f-921.f,s+29,2);return std::clamp((h-.5f)*1.9f+.5f,0.f,1.f);}
+static void first_ring(float x,float y,float &t,float &h){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d>=R1)return;float warp=12000.f*std::sin(x*.000017f+y*.000011f)+4500.f*std::sin(y*.000031f-x*.000007f);int band=(int)std::floor((y-SPAWN_Y+warp)/(R1*.5f))%4;if(band<0)band+=4;static const float tt[4]={.15f,.44f,.60f,.85f},hh[4]={.55f,.66f,.45f,.20f};float edge=std::clamp((d-R1*.88f)/(R1*.12f),0.f,1.f);float w=1.f-edge*edge*(3-2*edge);t=t*(1-w)+tt[band]*w;h=h*(1-w)+hh[band]*w;}
+static uint32_t outer_cat(float x,float y,int64_t seed){float w=F(x*.000018f,y*.000018f,71113,2);int64_t gx=(int64_t)std::floor((x+(w-.5f)*18000.f)/OUT),gy=(int64_t)std::floor((y+(w-.5f)*18000.f)/OUT);uint32_t h=(uint32_t)((gx*73856093)^(gy*19349663)^(71113u*2654435761u));h=(h^(h>>13))*1274126177u;h^=h>>16;return h;}
+static bool barren_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1||d>=R2)return false;return (outer_cat(x,y,0)>>24&3)==0;}
+static bool tropics_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1||d>=R2)return false;return (outer_cat(x,y,0)>>24&3)==1;}
+static bool flower_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1||d>=R2)return false;return (outer_cat(x,y,0)>>24&3)==2;}
+static bool black_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R2)return false;return (outer_cat(x,y,0)>>24&3)!=3;}
+static int biome_id(float x,float y,int s){float t=temp_raw(x,y,s),h=hum_raw(x,y,s);first_ring(x,y,t,h);if(barren_at(x,y))return BARREN;if(tropics_at(x,y))return TROPICS;if(flower_at(x,y))return FLOWER;if(black_at(x,y))return BLACK;int ti=(int)std::min(1.99f,t*2.f),hi=(int)std::min(1.99f,h*2.f);static const int G[3][3]={{TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE}};return G[ti][hi];}
+void bp_set_spawn(float x,float y){SPAWN_X=x;SPAWN_Y=y;}
 void bp_ground_sample(float wx,float wy,int seed,float edge,float ay,float ash,GroundSample*o){
-    for(int i=0;i<5;i++) o->weights[i]=0;
-    float c=coast_at(wy,seed,edge,ay,ash);
-    if(wx>c){o->weights[4]=1; o->rgb[0]=30;o->rgb[1]=88;o->rgb[2]=146;return;}
-    if(wx>c-110.f){o->weights[1]=1; o->rgb[0]=202;o->rgb[1]=178;o->rgb[2]=130;return;}
-    float t=temp_at(wx,wy,seed), h=hum_at(wx,wy,seed);
-    float snow=SS(.34f,.22f,t), sand=SS(.60f,.72f,t)*SS(.36f,.22f,h), dry=SS(.24f,.12f,h);
-    float grass=std::max(0.f,1-snow-sand-dry);
-    o->weights[0]=grass; o->weights[1]=sand; o->weights[2]=snow; o->weights[3]=dry;
-    float s=o->weights[0]+o->weights[1]+o->weights[2]+o->weights[3];
-    if(s>.0001f) for(int i=0;i<4;i++) o->weights[i]/=s;
-    float ti=std::clamp(t*2.f,0.f,2.f), hi=std::clamp(h*2.f,0.f,2.f);
-    int r0=std::min(1,(int)ti), c0=std::min(1,(int)hi); float ft=ti-r0, fh=hi-c0;
-    float col[3]={0,0,0};
-    for(int dr=0;dr<2;dr++)for(int dc=0;dc<2;dc++){
-        float w=(dr?ft:1-ft)*(dc?fh:1-fh);
-        for(int k=0;k<3;k++) col[k]+=w*(DARK[r0+dr][c0+dc][k]*.72f+LITE[r0+dr][c0+dc][k]*.28f);
-    }
-    for(int k=0;k<3;k++) o->rgb[k]=(uint8_t)std::clamp((int)col[k],0,255);
+    (void)ash; for(int i=0;i<5;i++)o->weights[i]=0;
+    float c=coast_at(wy,seed,edge,ay);
+    if(wx>c){o->weights[4]=1;o->biome=-1;o->rgb[0]=30;o->rgb[1]=88;o->rgb[2]=146;return;}
+    if(wx>c-110.f){o->weights[1]=1;o->biome=-2;o->rgb[0]=202;o->rgb[1]=178;o->rgb[2]=130;return;}
+    int b=biome_id(wx,wy,seed);o->biome=b;
+    if(b==TUNDRA||b==TAIGA){o->weights[2]=1;o->rgb[0]=P[b][0][0];o->rgb[1]=P[b][0][1];o->rgb[2]=P[b][0][2];}
+    else if(b==DESERT||b==SAVANNA||b==PRAIRIE){o->weights[1]=1;o->rgb[0]=P[b][1][0];o->rgb[1]=P[b][1][1];o->rgb[2]=P[b][1][2];}
+    else if(b==BARREN||b==BLACK){o->weights[3]=1;o->rgb[0]=P[b][0][0];o->rgb[1]=P[b][0][1];o->rgb[2]=P[b][0][2];}
+    else {o->weights[0]=1;o->rgb[0]=P[b][0][0];o->rgb[1]=P[b][0][1];o->rgb[2]=P[b][0][2];}
 }
