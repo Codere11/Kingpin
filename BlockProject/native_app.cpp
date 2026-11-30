@@ -154,7 +154,8 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
     float fw=HC.palm_w*0.13f;
     for(int i=0;i<4;i++){
         float spread=-0.34f + i*0.225f;
-        float bx, bz, y0=-HC.len+8.0f;
+        // Four lateral side faces are centered on the palm's length.
+        float bx, bz, y0=-HC.len+HC.palm_len*0.5f-25.0f;
         // Calibratable exposed face: 0=-Z, 1=+Z, 2=-X, 3=+X,
         // 4=far end (-Y), 5=palm/arm boundary (+Y).
         if(HC.finger_side==0){ bx=HC.palm_w*spread; bz=-HC.palm_d/2.0f-fw/2.0f-HC.finger_out; }
