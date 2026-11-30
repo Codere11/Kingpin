@@ -88,7 +88,8 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
     // The hand's full length is 2*SH.  The far third spans -SH..-SH/3 and
     // keeps its exact full size.  The near two-thirds spans -SH/3..+SH and
     // only its width/depth are halved.
-    box(-2.0f*SH/3.0f, 2.0f*SH/3.0f, SW, SD);
+    // Palm: same length/depth/position, substantially wider.
+    box(-2.0f*SH/3.0f, 2.0f*SH/3.0f, SW*2.2f, SD);
     box(SH/3.0f, 4.0f*SH/3.0f, SW/2.0f, SD/2.0f);
 }
 int main(){
