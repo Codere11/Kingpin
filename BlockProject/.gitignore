@@ -1,4 +1,5 @@
-libblockmesher.so
-atlas.png
-
-atlas_*.png
+blockproject_native
+terrain_probe
+terrain.o
+libblockterrain.so
+atlas.bmp

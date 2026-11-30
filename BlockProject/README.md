@@ -28,3 +28,9 @@ culling, and fog/render distance.
 `terrain.cpp` owns the fBm coastline, ocean/land rule, beach width and biome
 material classification in C++.  `libblockterrain.so` exposes it through
 `terrain.hpp`.  Python is no longer the authority for coastline shape.
+
+## Standalone C++ app
+
+`blockproject_native` is a C++-only first-person shell using `terrain.cpp` for
+the coast/biome materials.  Controls: WASD, mouse look, click to capture,
+Space jump, Ctrl crouch, F1 release mouse, Esc quit.

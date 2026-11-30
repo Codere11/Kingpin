@@ -5,3 +5,6 @@ g++ -O3 -std=c++17 -shared -fPIC mesher.cpp -o libblockmesher.so
 g++ -O3 -std=c++17 -shared -fPIC terrain.cpp -o libblockterrain.so
 g++ -O3 -std=c++17 terrain_probe.cpp terrain.cpp -o terrain_probe
 ~/.kingpin-buildenv/bin/python3 atlas.py
+
+# Standalone C++ BlockProject app
+g++ -O3 -std=c++17 native_app.cpp terrain.cpp -o blockproject_native $(pkg-config --cflags --libs sdl2)
