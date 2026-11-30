@@ -32,9 +32,27 @@ void bp_ground_sample(float wx,float wy,int seed,float edge,float ay,float ash,G
     float c=coast_at(wy,seed,edge,ay);
     if(wx>c){o->weights[4]=1;o->biome=-1;o->rgb[0]=30;o->rgb[1]=88;o->rgb[2]=146;return;}
     if(wx>c-110.f){o->weights[1]=1;o->biome=-2;o->rgb[0]=202;o->rgb[1]=178;o->rgb[2]=130;return;}
-    int b=biome_id(wx,wy,seed);o->biome=b;
-    if(b==TUNDRA||b==TAIGA){o->weights[2]=1;o->rgb[0]=P[b][0][0];o->rgb[1]=P[b][0][1];o->rgb[2]=P[b][0][2];}
-    else if(b==DESERT||b==SAVANNA||b==PRAIRIE){o->weights[1]=1;o->rgb[0]=P[b][1][0];o->rgb[1]=P[b][1][1];o->rgb[2]=P[b][1][2];}
-    else if(b==BARREN||b==BLACK){o->weights[3]=1;o->rgb[0]=P[b][0][0];o->rgb[1]=P[b][0][1];o->rgb[2]=P[b][0][2];}
-    else {o->weights[0]=1;o->rgb[0]=P[b][0][0];o->rgb[1]=P[b][0][1];o->rgb[2]=P[b][0][2];}
+    int b=biome_id(wx,wy,seed); o->biome=b;
+    float t=temp_raw(wx,wy,seed), h=hum_raw(wx,wy,seed);
+    first_ring(wx,wy,t,h);
+    float snow=SS(.34f,.22f,t);
+    float sand=SS(.60f,.72f,t)*SS(.36f,.22f,h);
+    float dry=SS(.24f,.12f,h);
+    float grass=std::max(0.f,1.f-snow-sand-dry);
+    float sum=grass+snow+sand+dry; if(sum<.0001f) sum=1;
+    o->weights[0]=grass/sum; o->weights[1]=sand/sum; o->weights[2]=snow/sum; o->weights[3]=dry/sum;
+    // Continuous 3x3 palette blend for the normal climate.
+    float ti=std::clamp(t*2.f,0.f,2.f), hi=std::clamp(h*2.f,0.f,2.f);
+    int r0=std::min(1,(int)ti), c0=std::min(1,(int)hi); float ft=ti-r0, fh=hi-c0;
+    static const int G[3][3]={ {TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE} };
+    float col[3]={0,0,0};
+    for(int dr=0;dr<2;dr++)for(int dc=0;dc<2;dc++){
+        float w=(dr?ft:1-ft)*(dc?fh:1-fh); int id=G[r0+dr][c0+dc];
+        for(int k=0;k<3;k++) col[k]+=w*(P[id][0][k]*.72f+P[id][1][k]*.28f);
+    }
+    // Outer regions use their own palette, still smoothly tinted.
+    if(b==BARREN||b==TROPICS||b==FLOWER||b==BLACK){
+        for(int k=0;k<3;k++) col[k]=(P[b][0][k]*.72f+P[b][1][k]*.28f);
+    }
+    for(int k=0;k<3;k++) o->rgb[k]=(uint8_t)std::clamp((int)col[k],0,255);
 }
