@@ -60,14 +60,14 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
     (void)swing;
     // Standard Minecraft-style first-person arm: one skin-textured cuboid,
     // anchored bottom-right and angled in toward the center.  No taper.
-    float cx=W*0.72f, cy=H*0.88f, focal=620.0f;
+    float cx=W*0.72f, cy=H*1.05f, focal=620.0f;
     float ry=45.0f*3.14159265f/180.0f;
     float rx=-18.0f*3.14159265f/180.0f;
     float rr=-22.0f*3.14159265f/180.0f;
     float cyaw=std::cos(ry), syaw=std::sin(ry);
     float cxr=std::cos(rx), sxr=std::sin(rx);
     float cr=std::cos(rr), sr=std::sin(rr);
-    float SW=36.0f, SH=54.0f, SD=36.0f;
+    float SW=40.0f, SH=92.0f, SD=40.0f;
     auto P=[&](float x,float y,float z,float &ox,float &oy,float &d){
         float x1=x*cyaw+z*syaw, z1=-x*syaw+z*cyaw;
         float yy=y*cxr-z1*sxr, zz=y*sxr+z1*cxr;
