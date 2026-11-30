@@ -86,7 +86,7 @@ static void adjust_hand(SDL_Keycode k){
     else if(k==SDLK_n) HC.palm_w+=2;
     else if(k==SDLK_v) HC.palm_d=std::max(1.0f,HC.palm_d-2);
     else if(k==SDLK_c) HC.palm_d+=2;
-    else if(k==SDLK_t) HC.finger_side=(HC.finger_side+1)%4;
+    else if(k==SDLK_t) HC.finger_side=(HC.finger_side+1)%6;
     else return;
     log_hand();
 }
@@ -150,13 +150,15 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
     float fw=HC.palm_w*0.13f;
     for(int i=0;i<4;i++){
         float spread=-0.34f + i*0.225f;
-        float bx, bz;
-        // Calibratable exposed side: 0=-Z, 1=+Z, 2=-X, 3=+X.
+        float bx, bz, y0=-HC.len+8.0f;
+        // Calibratable exposed face: 0=-Z, 1=+Z, 2=-X, 3=+X,
+        // 4=far end (-Y), 5=palm/arm boundary (+Y).
         if(HC.finger_side==0){ bx=HC.palm_w*spread; bz=-HC.palm_d*0.52f; }
         else if(HC.finger_side==1){ bx=HC.palm_w*spread; bz= HC.palm_d*0.52f; }
         else if(HC.finger_side==2){ bx=-HC.palm_w*0.52f; bz=HC.palm_d*spread; }
-        else { bx= HC.palm_w*0.52f; bz=HC.palm_d*spread; }
-        float y0=-HC.len+8.0f;
+        else if(HC.finger_side==3){ bx= HC.palm_w*0.52f; bz=HC.palm_d*spread; }
+        else if(HC.finger_side==4){ bx=HC.palm_w*spread; bz=0.0f; y0=-HC.len-10.0f; }
+        else { bx=HC.palm_w*spread; bz=0.0f; y0=-HC.len+HC.palm_len+10.0f; }
         for(int k=0;k<3;k++){
             float ang=0.785398f*(1.0f+k*0.18f);
             float yc=y0+k*17.0f;
