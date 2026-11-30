@@ -73,7 +73,9 @@ SDL_Texture *bp_make_axe_texture(SDL_Renderer *ren){
     int blade2[]={24,11,14,14,6,22,8,32,17,34,26,30,29,24};
     ppoly(p,blade2,7,168,176,186);
     int edge[]={17,14,8,22,10,31,17,32}; ppoly(p,edge,4,236,240,244);
-    ppoly(p,blade,7,45,42,42);
+    // Python's outline is one pixel wide.  Filling the whole blade dark here
+    // erased the steel; draw the perimeter only.
+    for(int i=0;i<7;i++){int j=(i+1)%7;pline(p,blade[2*i],blade[2*i+1],blade[2*j],blade[2*j+1],1,45,42,42);}
     for(int y=-3;y<=3;y++)for(int x=-3;x<=3;x++)if(x*x+y*y<=9)pset(p,29+x,25+y,36,34,32);
     SDL_Texture*t=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,64,96);
     if(t){SDL_UpdateTexture(t,nullptr,p.data(),64*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
