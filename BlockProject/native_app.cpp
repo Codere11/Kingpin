@@ -40,6 +40,37 @@ static void quad(SDL_Renderer*r,SDL_Texture*tx,float ax,float ay,float bx,float 
     for(int i=0;i<6;i++){v[i].position={X[tri[i]],Y[tri[i]]};v[i].color={255,255,255,alpha};v[i].tex_coord={U[tri[i]],V[tri[i]]};}
     SDL_RenderGeometry(r,tx,v,6,nullptr,0);
 }
+
+static void hquad(SDL_Renderer*r, float ax,float ay,float bx,float by,float cx,float cy,float dx,float dy, Uint8 cr,Uint8 cg,Uint8 cb){
+    SDL_Vertex v[6]; int t[6]={0,1,2,0,2,3}; float X[4]={ax,bx,cx,dx},Y[4]={ay,by,cy,dy};
+    for(int i=0;i<6;i++){v[i].position={X[t[i]],Y[t[i]]};v[i].color={cr,cg,cb,255};v[i].tex_coord={0,0};}
+    SDL_RenderGeometry(r,nullptr,v,6,nullptr,0);
+}
+// A real perspective hand, not a screen-aligned card: palm plus five angled
+// finger segments with depth and shaded faces.
+static void draw_hand3d(SDL_Renderer*r,int W,int H,float swing){
+    float cx=W*0.58f, cy=H*0.78f, f=520.0f;
+    auto P=[&](float x,float y,float z,float &sx,float &sy){float zz=z+380.f; sx=cx+f*x/zz; sy=cy+f*y/zz;};
+    auto box=[&](float x,float y,float z,float w,float h,float d,Uint8 cr,Uint8 cg,Uint8 cb){
+        float p[8][2]; int k=0; for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++) P(x+(dx?w:-w),y+(dy?h:-h),z+(dz?d:-d),p[k][0],p[k][1]),k++;
+        int q[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+        for(int i=0;i<6;i++){auto&a=q[i]; Uint8 r0=(i<2)?cr:cr*8/10,g0=(i<2)?cg:cg*8/10,b0=(i<2)?cb:cb*8/10; hquad(r,p[a[0]][0],p[a[0]][1],p[a[1]][0],p[a[1]][1],p[a[2]][0],p[a[2]][1],p[a[3]][0],p[a[3]][1],r0,g0,b0);}    };
+    box(0,28,0,52,64,9,196,142,104);
+    box(-4,74,0,48,20,10,224,172,132);
+    // fingers, each with two angled segments
+    for(int i=0;i<4;i++){
+        float ox=-38+i*26, ang=-0.12f+i*0.06f;
+        float x=ox+std::sin(ang)*54, y=-52-std::cos(ang)*54;
+        box(x,y,2,10,52,8,198,144,108);
+        box(x+std::sin(ang)*48,y-std::cos(ang)*48,3,9,42,8,214,158,118);
+    }
+    // thumb angled across the palm
+    box(-62,26,5,11,46,9,202,148,112);
+    box(-78,2,6,10,38,8,220,164,124);
+    // cuff
+    box(0,96,0,58,18,10,84,62,48);
+}
+
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
@@ -51,6 +82,8 @@ int main(){
     SDL_Texture *hand = bp_make_hand_texture(ren);
     int selected = 0;
     bool inventory = false;
+    int inv[8]={1,2,3,4,5,6,7,8};
+    int drag=-1, mouse_x=W/2, mouse_y=H/2;
     Player p; bool run=true; bool capture=false; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
     float last=SDL_GetTicks()/1000.0f;
@@ -62,8 +95,14 @@ int main(){
                 if(e.key.keysym.sym==SDLK_ESCAPE) run=false;
                 if(e.key.keysym.sym==SDLK_F1){capture=!capture;SDL_SetRelativeMouseMode(capture?SDL_TRUE:SDL_FALSE);SDL_ShowCursor(capture?SDL_DISABLE:SDL_ENABLE);}
             }
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e) inventory=!inventory;
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;SDL_SetRelativeMouseMode(inventory?SDL_FALSE:SDL_TRUE);SDL_ShowCursor(inventory?SDL_ENABLE:SDL_DISABLE);if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
+            if(inventory && e.type==SDL_MOUSEMOTION){mouse_x=e.motion.x;mouse_y=e.motion.y;}
+            if(inventory && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
+                int gx=W/2-420+320, gy=H/2-260+40;
+                int ix=(e.button.x-gx)/62, iy=(e.button.y-gy)/62;
+                if(ix>=0&&ix<8&&iy>=0&&iy<3){int idx=iy*8+ix;if(drag<0)drag=idx;else{int tmp=inv[drag%8];inv[drag%8]=inv[idx%8];inv[idx%8]=tmp;drag=-1;}}
+            }
             if(e.type==SDL_MOUSEMOTION && capture){p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
         }
@@ -101,7 +140,7 @@ int main(){
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
                 SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,255);SDL_RenderFillRect(ren,&s);
                 SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&s);}
-            if(hand){int hw=230,hh=230;SDL_Rect hr{W-hw+30,H-hh+50,hw,hh};SDL_RenderCopy(ren,hand,nullptr,&hr);}
+            draw_hand3d(ren,W,H,0.0f);
         } else {
             SDL_SetRenderDrawColor(ren,15,15,20,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
             SDL_Rect panel{W/2-420,H/2-260,840,520};SDL_SetRenderDrawColor(ren,30,30,38,255);SDL_RenderFillRect(ren,&panel);
@@ -114,6 +153,8 @@ int main(){
             for(int i=0;i<4;i++){SDL_Rect st{card.x+28,card.y+190+i*58,204,36};SDL_SetRenderDrawColor(ren,56,52,62,255);SDL_RenderFillRect(ren,&st);SDL_SetRenderDrawColor(ren,120,170,220,255);SDL_Rect fill=st;fill.w=80+i*24;SDL_RenderFillRect(ren,&fill);}
             int gx=panel.x+320,gy=panel.y+40;for(int i=0;i<24;i++){SDL_Rect s{gx+(i%8)*62,gy+(i/8)*62,54,54};SDL_SetRenderDrawColor(ren,56,54,62,255);SDL_RenderFillRect(ren,&s);SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&s);}
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_Rect sel{gx+((selected%8)*62)-4,gy+((selected/8)*62)-4,62,62};SDL_RenderDrawRect(ren,&sel);
+            for(int i=0;i<24;i++){int v=inv[i%8];SDL_Rect ic{gx+(i%8)*62+12,gy+(i/8)*62+12,30,30};SDL_SetRenderDrawColor(ren,80+v*18,110+v*10,60+v*14,255);SDL_RenderFillRect(ren,&ic);}
+            if(drag>=0){int v=inv[drag%8];SDL_Rect ic{mouse_x-16,mouse_y-16,32,32};SDL_SetRenderDrawColor(ren,100+v*16,150,70,255);SDL_RenderFillRect(ren,&ic);}
             SDL_Rect hint{panel.x+320,panel.y+430,430,30};SDL_SetRenderDrawColor(ren,20,20,25,255);SDL_RenderFillRect(ren,&hint);
         }
         SDL_RenderPresent(ren);
