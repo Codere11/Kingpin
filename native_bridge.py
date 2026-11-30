@@ -401,12 +401,14 @@ def _flip():
                                        float(fx), float(fy), float(scale),
                                        float(phase), int(species), int(color))
             _sp = _SP
+            scene_off = hud_off + _HUD_BYTES
+            struct.pack_into("<II", _mm, scene_off, _sp.VERSION, 0)
             descs = []
             for t in list(getattr(_g, "view3d_trees", ())
                           or getattr(_g, "view_trees", ()) or ())[:180]:
                 sp = str(getattr(t, "species", "broadleaf"))
                 species = 1 if sp == "conifer" else (2 if "palm" in sp else 0)
-                descs.append(_sp.pack(_sp.TREE, id(t), t.x, t.y, 0.0,
+                descs.append(_sp.pack(_sp.TREE, id(t) & 0xffffffff, t.x, t.y, 0.0,
                                       1.0, 0.0, getattr(t, "canopy_r", 20.0),
                                       0.0, species, 0))
             for attr in ("enemies", "rabbits", "horses"):
@@ -421,11 +423,10 @@ def _flip():
                     if attr == "horses":
                         kind = "horse"
                     fx, fy = getattr(e, "facing", (1.0, 0.0))
-                    descs.append(_sp.pack(_sp.ANIMAL, id(e), e.x, e.y,
+                    descs.append(_sp.pack(_sp.ANIMAL, id(e) & 0xffffffff, e.x, e.y,
                                           getattr(e, "z", 0.0), fx, fy, 1.0,
                                           getattr(e, "_anim_phase", 0.0),
                                           hash(kind) & 0xffffffff, 0))
-            scene_off = hud_off + _HUD_BYTES
             struct.pack_into("<II", _mm, scene_off, _sp.VERSION, len(descs))
             o = scene_off + 8
             for d in descs[:_SCENE_MAX]:
