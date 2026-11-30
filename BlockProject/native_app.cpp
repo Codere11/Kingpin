@@ -96,101 +96,23 @@ static void adjust_hand(SDL_Keycode k){
     else return;
     log_hand();
 }
-static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing){
-    (void)swing;
-    float cx=W*HC.x/100.0f, cy=H*HC.y/100.0f;
-    float ry=HC.yaw*3.14159265f/180.0f;
-    float rx=HC.pitch*3.14159265f/180.0f;
-    float rr=HC.roll*3.14159265f/180.0f;
-    float cyaw=std::cos(ry), syaw=std::sin(ry);
-    float cxr=std::cos(rx), sxr=std::sin(rx);
-    float cr=std::cos(rr), sr=std::sin(rr);
-    float focal=620.0f;
-    auto P=[&](float x,float y,float z,float &ox,float &oy,float &d){
-        float x1=x*cyaw+z*syaw, z1=-x*syaw+z*cyaw;
-        float yy=y*cxr-z1*sxr, zz=y*sxr+z1*cxr;
-        float xr=x1*cr-yy*sr, yr=x1*sr+yy*cr;
-        float zp=zz+420.0f+HC.z; d=zz;
-        ox=cx+focal*xr/zp; oy=cy+focal*yr/zp;
+static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Texture*axe,float swing){
+    (void)hand;(void)swing;
+    // The old SettleWest axe viewmodel: a 64x96 pixel axe on a perspective
+    // plane, held lower-right.  No fingers.
+    if(!axe)return;
+    float w=W,h=H;
+    float focal=std::min(w,h)/(2.0f*std::tan(78.0f*3.14159265f/360.0f));
+    float bx=0.90f, by=-0.35f, bz=0.85f, yaw=0.50f;
+    float ca=std::cos(yaw),sa=std::sin(yaw);
+    auto proj=[&](float lx,float ly,float &ox,float &oy){
+        float x=lx*ca, z=-lx*sa; x+=bx; float y=by+ly; z+=bz;
+        ox=w*0.5f+focal*x/z; oy=h*0.5f-focal*y/z;
     };
-    auto segment=[&](float y0,float y1,float w,float d,bool colorize=false){
-        float p[8][2], pd[8]; int k=0;
-        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-            P(dx?w/2:-w/2, dy?y1:y0, dz?d/2:-d/2,
-              p[k][0],p[k][1],pd[k]),k++;
-        int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
-        int fid[6]={0,1,2,3,4,5};
-        for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
-            float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
-            float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
-            if(dj>di){for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);std::swap(fid[i],fid[j]);}
-        }
-        static const Uint8 FC[6][3]={{230,60,60},{60,90,230},{60,200,90},{230,210,60},{220,60,220},{60,210,220}};
-        int selected_face = (HC.finger_side==0?2:HC.finger_side==1?3:HC.finger_side==2?4:HC.finger_side==3?5:HC.finger_side==4?0:1);
-        for(int i=0;i<6;i++){int*q=faces[i];
-            if(colorize){bool sel=fid[i]==selected_face;Uint8 cr=FC[fid[i]][0],cg=FC[fid[i]][1],cb=FC[fid[i]][2];
-                if(!sel){cr=cr*45/100;cg=cg*45/100;cb=cb*45/100;}
-                hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],cr,cg,cb);
-            } else hquadtex(r,skin,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
-    };
-    // Palm keeps the exact far endpoint and rotation; only its length and
-    // cross-section are independently adjustable.  Arm joins it with no gap.
-    segment(-HC.len, -HC.len + HC.palm_len, HC.palm_w, HC.palm_d, FACE_DEBUG);
-    segment(-HC.len + HC.palm_len, 0.0f, HC.sw, HC.sd, false);
-
-    // Four curled fingers on the front face of the palm.  Each is three
-    // phalanges rotating 45 degrees toward the closed grip.
-    auto finger_box=[&](float xc,float yc,float zc,float w,float h,float d,float ax){
-        float p[8][2], pd[8]; int k=0;
-        float ca=std::cos(ax), sa=std::sin(ax);
-        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
-            float lx=dx?w/2:-w/2, ly=dy?h/2:-h/2, lz=dz?d/2:-d/2;
-            float ry=ly*ca-lz*sa, rz=ly*sa+lz*ca;
-            P(xc+lx, yc+ry, zc+rz, p[k][0],p[k][1],pd[k]); k++;
-        }
-        int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
-        for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
-            float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
-            float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
-            if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
-        }
-        for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,
-            p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
-            p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
-    };
-    float fw=HC.palm_w*0.13f;
-    // Frozen camera/hand: choose the palm face centre with the greatest
-    // 3D distance from the camera.
-    {
-        float best=-1.0f; int bestside=0;
-        for(int sd=0;sd<6;sd++){
-            float lx=0,ly=-HC.len+HC.palm_len*0.5f,lz=0;
-            if(sd==0)lz=-HC.palm_d/2; else if(sd==1)lz=HC.palm_d/2;
-            else if(sd==2)lx=-HC.palm_w/2; else if(sd==3)lx=HC.palm_w/2;
-            else if(sd==4)ly=-HC.len; else ly=-HC.len+HC.palm_len;
-            float x1=lx*cyaw+lz*syaw, z1=-lx*syaw+lz*cyaw;
-            float yy=ly*cxr-z1*sxr, zz=ly*sxr+z1*cxr;
-            float d2=x1*x1+yy*yy+zz*zz;
-            if(d2>best){best=d2;bestside=sd;}
-        }
-        if(HC.finger_side!=bestside){HC.finger_side=bestside;log_hand();}
-    }
-    for(int i=0;i<4;i++){
-        float spread=-0.34f + i*0.225f;
-        // Finger roots are centered on the selected palm face.
-        float bx=0, bz=0, y0=-HC.len+HC.palm_len*0.5f;
-        if(HC.finger_side==0){ bx=HC.palm_w*spread; bz=-HC.palm_d/2.0f-fw/2.0f-HC.finger_out; }
-        else if(HC.finger_side==1){ bx=HC.palm_w*spread; bz= HC.palm_d/2.0f+fw/2.0f+HC.finger_out; }
-        else if(HC.finger_side==2){ bx=-HC.palm_w/2.0f-fw/2.0f-HC.finger_out; bz=HC.palm_d*spread; }
-        else if(HC.finger_side==3){ bx= HC.palm_w/2.0f+fw/2.0f+HC.finger_out; bz=HC.palm_d*spread; }
-        else if(HC.finger_side==4){ bx=HC.palm_w*spread; bz=HC.palm_d*0.15f; y0=-HC.len-fw-HC.finger_out; }
-        else { bx=HC.palm_w*spread; bz=HC.palm_d*0.15f; y0=-HC.len+HC.palm_len+fw+HC.finger_out; }
-        for(int k=0;k<3;k++){
-            float ang=0.785398f*(1.0f+k*0.18f);
-            float yc=y0+k*17.0f;
-            finger_box(bx,yc,bz,fw,18.0f,fw,ang);
-        }
-    }
+    float tl[2],tr[2],br[2],bl[2];
+    proj(-0.5f,1.0f,tl[0],tl[1]);proj(0.5f,1.0f,tr[0],tr[1]);
+    proj(0.5f,-1.0f,br[0],br[1]);proj(-0.5f,-1.0f,bl[0],bl[1]);
+    hquadtex(r,axe,bl[0],bl[1],br[0],br[1],tr[0],tr[1],tl[0],tl[1]);
 }
 
 struct GhostCam { float x,y,z,yaw,pitch; };
@@ -209,8 +131,7 @@ static void debug_hand_cube(SDL_Renderer*r,const GhostCam&c,int W,int H,float hx
         project_cam(c,hx+(dx?S:-S),hy+(dy?S:-S),hz+(dz?S:-S),W,H,p[k][0],p[k][1]),k++;
     int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
     Uint8 cols[6][3]={{230,60,60},{60,90,230},{60,200,90},{230,210,60},{220,60,220},{60,210,220}};
-    for(int i=0;i<6;i++){int*q=faces[i];hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
-        p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],cols[i][0],cols[i][1],cols[i][2]);}
+    for(int i=0;i<6;i++){int*q=faces[i];hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],cols[i][0],cols[i][1],cols[i][2]);}
 }
 
 int main(){
@@ -222,6 +143,7 @@ int main(){
     BlockAtlas atlas;
     bp_load_atlas(ren, atlas);
     SDL_Texture *hand = bp_make_minecraft_skin(ren);
+    SDL_Texture *axe = bp_make_axe_texture(ren);
     log_hand();
     int selected = 0;
     bool inventory = false;
@@ -285,7 +207,7 @@ int main(){
         } else {
             bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
                            p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
-            if(!inventory) draw_hand3d(ren,W,H,hand,0.0f);
+            if(!inventory) draw_hand3d(ren,W,H,hand,axe,0.0f);
         }
         // C++ HUD: crosshair, bars, scrollable hotbar.
         if(!inventory){

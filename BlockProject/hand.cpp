@@ -48,3 +48,34 @@ SDL_Texture *bp_make_minecraft_skin(SDL_Renderer *ren){
     if(t){SDL_UpdateTexture(t,nullptr,px.data(),S*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
     return t;
 }
+static void pset(std::vector<uint8_t>&p,int x,int y,int r,int g,int b,int a=255){if(x<0||y<0||x>=64||y>=96)return;int o=(y*64+x)*4;p[o]=r;p[o+1]=g;p[o+2]=b;p[o+3]=a;}
+static void pline(std::vector<uint8_t>&p,int x0,int y0,int x1,int y1,int th,int r,int g,int b){
+    int dx=std::abs(x1-x0),dy=-std::abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,err=dx+dy;
+    for(;;){for(int yy=-th/2;yy<=th/2;yy++)for(int xx=-th/2;xx<=th/2;xx++)
+        if(xx*xx+yy*yy<=(th*th)/4)pset(p,x0+xx,y0+yy,r,g,b);
+        if(x0==x1&&y0==y1)break;int e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}
+}
+static void prect(std::vector<uint8_t>&p,int x0,int y0,int w,int h,int r,int g,int b){for(int y=y0;y<y0+h;y++)for(int x=x0;x<x0+w;x++)pset(p,x,y,r,g,b);}
+static void ppoly(std::vector<uint8_t>&p,const int*xy,int n,int r,int g,int b){
+    int minx=64,maxx=0,miny=96,maxy=0;for(int i=0;i<n;i++){minx=std::min(minx,xy[2*i]);maxx=std::max(maxx,xy[2*i]);miny=std::min(miny,xy[2*i+1]);maxy=std::max(maxy,xy[2*i+1]);}
+    for(int y=miny;y<=maxy;y++)for(int x=minx;x<=maxx;x++){bool in=false;for(int i=0,j=n-1;i<n;j=i++){int xi=xy[2*i],yi=xy[2*i+1],xj=xy[2*j],yj=xy[2*j+1];if(((yi>y)!=(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))in=!in;}if(in)pset(p,x,y,r,g,b);}
+}
+SDL_Texture *bp_make_axe_texture(SDL_Renderer *ren){
+    std::vector<uint8_t> p(64*96*4,0);
+    // handle, wraps, eye/poll and curved steel blade copied from the Python axe
+    pline(p,47,91,27,26,9,62,40,24);
+    pline(p,47,91,27,26,6,122,82,44);
+    pline(p,45,88,30,36,2,176,118,62);
+    for(int k=0;k<3;k++)pline(p,42-k*2,68+k*7,50-k*2,69+k*7,2,70,44,26);
+    prect(p,21,18,18,16,78,84,92); prect(p,23,20,14,12,168,176,186);
+    int blade[]={23,10,13,13,5,22,7,33,17,35,27,31,30,24};
+    ppoly(p,blade,7,78,84,92);
+    int blade2[]={24,11,14,14,6,22,8,32,17,34,26,30,29,24};
+    ppoly(p,blade2,7,168,176,186);
+    int edge[]={17,14,8,22,10,31,17,32}; ppoly(p,edge,4,236,240,244);
+    ppoly(p,blade,7,45,42,42);
+    for(int y=-3;y<=3;y++)for(int x=-3;x<=3;x++)if(x*x+y*y<=9)pset(p,29+x,25+y,36,34,32);
+    SDL_Texture*t=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,64,96);
+    if(t){SDL_UpdateTexture(t,nullptr,p.data(),64*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
+    return t;
+}
