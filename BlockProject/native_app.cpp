@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <vector>
+#include <fstream>
+#include <string>
 #include "world.hpp"
 #include "atlas.hpp"
 #include "ground_backend.hpp"
@@ -56,21 +58,52 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 // First-person hand in true camera-space perspective.  The fingers extend
 // FORWARD along +z, so they foreshorten into the screen instead of standing
 // up like a flat screen-space card.
+struct HandCfg { float x, y, z, yaw, pitch, roll, sw, len, sd; float palm_len, palm_w, palm_d; };
+static HandCfg HC{89.0f, 109.0f, 0.0f, 63.0f, -5.0f, -13.0f,
+                 108.0f, 227.5f, 98.0f, 75.833f, 108.0f, 98.0f};
+static void log_hand(){
+    std::ofstream f("/tmp/hand_calibration.log");
+    f << "x=" << HC.x << " y=" << HC.y << " z=" << HC.z
+      << " yaw=" << HC.yaw << " pitch=" << HC.pitch << " roll=" << HC.roll
+      << " width=" << HC.sw << " length=" << HC.len << " depth=" << HC.sd
+      << " palm_len=" << HC.palm_len << " palm_w=" << HC.palm_w
+      << " palm_d=" << HC.palm_d << "\n";
+}
+static void adjust_hand(SDL_Keycode k){
+    const float d=2.0f, r=1.0f;
+    if(k==SDLK_LEFT) HC.x-=d; else if(k==SDLK_RIGHT) HC.x+=d;
+    else if(k==SDLK_UP) HC.y-=d; else if(k==SDLK_DOWN) HC.y+=d;
+    else if(k==SDLK_PAGEUP) HC.z+=d; else if(k==SDLK_PAGEDOWN) HC.z-=d;
+    else if(k==SDLK_LEFTBRACKET) HC.yaw-=r; else if(k==SDLK_RIGHTBRACKET) HC.yaw+=r;
+    else if(k==SDLK_COMMA) HC.pitch-=r; else if(k==SDLK_PERIOD) HC.pitch+=r;
+    else if(k==SDLK_SEMICOLON) HC.roll-=r; else if(k==SDLK_QUOTE) HC.roll+=r;
+    else if(k==SDLK_MINUS) HC.sw=std::max(1.0f,HC.sw-2); else if(k==SDLK_EQUALS) HC.sw+=2;
+    else if(k==SDLK_9) HC.len=std::max(1.0f,HC.len-2); else if(k==SDLK_0) HC.len+=2;
+    else if(k==SDLK_k) HC.sd=std::max(1.0f,HC.sd-2); else if(k==SDLK_m) HC.sd+=2;
+    else if(k==SDLK_g) HC.palm_len=std::max(1.0f,HC.palm_len-2);
+    else if(k==SDLK_h) HC.palm_len+=2;
+    else if(k==SDLK_b) HC.palm_w=std::max(1.0f,HC.palm_w-2);
+    else if(k==SDLK_n) HC.palm_w+=2;
+    else if(k==SDLK_v) HC.palm_d=std::max(1.0f,HC.palm_d-2);
+    else if(k==SDLK_c) HC.palm_d+=2;
+    else return;
+    log_hand();
+}
 static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing){
     (void)swing;
-    float cx=W*0.95f, cy=H*1.10f, focal=620.0f;
-    float ry=225.0f*3.14159265f/180.0f;
-    float rx=-18.0f*3.14159265f/180.0f;
-    float rr=-20.0f*3.14159265f/180.0f;
+    float cx=W*HC.x/100.0f, cy=H*HC.y/100.0f;
+    float ry=HC.yaw*3.14159265f/180.0f;
+    float rx=HC.pitch*3.14159265f/180.0f;
+    float rr=HC.roll*3.14159265f/180.0f;
     float cyaw=std::cos(ry), syaw=std::sin(ry);
     float cxr=std::cos(rx), sxr=std::sin(rx);
     float cr=std::cos(rr), sr=std::sin(rr);
-    const float SW=108.0f, LENGTH=227.5f, SD=108.0f;
+    float focal=620.0f;
     auto P=[&](float x,float y,float z,float &ox,float &oy,float &d){
         float x1=x*cyaw+z*syaw, z1=-x*syaw+z*cyaw;
         float yy=y*cxr-z1*sxr, zz=y*sxr+z1*cxr;
         float xr=x1*cr-yy*sr, yr=x1*sr+yy*cr;
-        float zp=zz+420.0f; d=zz;
+        float zp=zz+420.0f+HC.z; d=zz;
         ox=cx+focal*xr/zp; oy=cy+focal*yr/zp;
     };
     auto segment=[&](float y0,float y1,float w,float d){
@@ -88,10 +121,10 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
             p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
             p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
     };
-    // Far third = palm: full width, half height/depth, no fingers.
-    segment(-LENGTH, -2.0f*LENGTH/3.0f, SW, SD*0.5f);
-    // Near two-thirds = arm: half width and half height/depth.
-    segment(-2.0f*LENGTH/3.0f, 0.0f, SW*0.5f, SD*0.5f);
+    // Palm keeps the exact far endpoint and rotation; only its length and
+    // cross-section are independently adjustable.  Arm joins it with no gap.
+    segment(-HC.len, -HC.len + HC.palm_len, HC.palm_w, HC.palm_d);
+    segment(-HC.len + HC.palm_len, 0.0f, HC.sw, HC.sd);
 }
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
@@ -102,6 +135,7 @@ int main(){
     BlockAtlas atlas;
     bp_load_atlas(ren, atlas);
     SDL_Texture *hand = bp_make_minecraft_skin(ren);
+    log_hand();
     int selected = 0;
     bool inventory = false;
     int inv[8]={1,2,3,4,5,6,7,8};
@@ -116,6 +150,7 @@ int main(){
                 if(e.key.keysym.sym==SDLK_ESCAPE) run=false;
                 if(e.key.keysym.sym==SDLK_F1){capture=!capture;SDL_SetRelativeMouseMode(capture?SDL_TRUE:SDL_FALSE);SDL_ShowCursor(capture?SDL_DISABLE:SDL_ENABLE);}
             }
+            if(e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;SDL_SetRelativeMouseMode(inventory?SDL_FALSE:SDL_TRUE);SDL_ShowCursor(inventory?SDL_ENABLE:SDL_DISABLE);if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
             if(e.type==SDL_MOUSEMOTION && capture){p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
