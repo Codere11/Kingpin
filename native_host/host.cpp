@@ -247,31 +247,66 @@ int main() {
                     sway = std::sin(now_s * 72.0f + t.x * 0.11f) *
                            t.r * 0.14f * t.hit;
                 }
-                float tw = t.r * 0.135f + 0.75f;
+                float tw = t.r * 0.12f + 0.8f;
                 float ztop = h * 0.72f;
-                // Low-poly round trunk: six facets read as a pixelated circle
-                // at distance, without the boxy square silhouette.
-                float rx[6], ry[6];
-                for (int k=0;k<6;k++) {
-                    float a = k * 1.0471975512f;
-                    rx[k] = t.x + sway + std::cos(a) * tw;
-                    ry[k] = t.y + std::sin(a) * tw;
+                float ax = t.x + sway, ay = t.y;
+                Uint8 bark = 102, bark2 = 82, bark3 = 64;
+                // eight-sided trunk with bark bands
+                for (int k=0;k<8;k++) {
+                    float a0 = k * 0.7853981634f, a1 = a0 + 0.7853981634f;
+                    float x0=ax+std::cos(a0)*tw, y0=ay+std::sin(a0)*tw;
+                    float x1=ax+std::cos(a1)*tw, y1=ay+std::sin(a1)*tw;
+                    Uint8 bc = (k & 1) ? bark : bark2;
+                    tri(x0,y0,0,x1,y1,0,x1,y1,ztop,bc,bc-18,bc-34);
+                    tri(x0,y0,0,x1,y1,ztop,x0,y0,ztop,bc,bc-18,bc-34);
+                    if (k == 0 || k == 4) {
+                        tri(x0,y0,ztop*0.45f,x1,y1,ztop*0.45f,x1,y1,ztop*0.49f,bark3,bark3-12,bark3-24);
+                    }
                 }
-                Uint8 tr=105, tg=76, tb=48;
-                for (int k=0;k<6;k++) {
-                    int j=(k+1)%6;
-                    Uint8 cr=tr, cg=tg, cb=tb;
-                    if (k>=3) { cr=88; cg=62; cb=38; }
-                    tri(rx[k],ry[k],0,rx[j],ry[j],0,rx[j],ry[j],ztop,cr,cg,cb);
-                    tri(rx[k],ry[k],0,rx[j],ry[j],ztop,rx[k],ry[k],ztop,cr,cg,cb);
+                // root flares
+                for (int k=0;k<4;k++) {
+                    float a = k*1.5707963268f + 0.4f;
+                    float rx=ax+std::cos(a)*tw*2.4f, ry=ay+std::sin(a)*tw*2.4f;
+                    tri(ax,ay,0,rx,ry,0,rx,ry,tw*0.65f,bark3,bark3-14,bark3-28);
                 }
-                float cz=h*0.72f;
-                tri(t.x+sway,t.y,cz+t.r,t.x+t.r+sway,t.y,cz,t.x+sway,t.y+t.r,cz,r,g,b);
-                tri(t.x+sway,t.y,cz+t.r,t.x+sway,t.y+t.r,cz,t.x-t.r+sway,t.y,cz,r,g,b);
-                tri(t.x+sway,t.y,cz+t.r,t.x-t.r+sway,t.y,cz,t.x+sway,t.y-t.r,cz,r,g,b);
-                tri(t.x+sway,t.y,cz+t.r,t.x+sway,t.y-t.r,cz,t.x+t.r+sway,t.y,cz,r,g,b);
-                tri(t.x+sway,t.y,cz-t.r,t.x+t.r+sway,t.y,cz,t.x+sway,t.y+t.r,cz,r*7/10,g*7/10,b*7/10);
-                tri(t.x+sway,t.y,cz-t.r,t.x+sway,t.y+t.r,cz,t.x-t.r+sway,t.y,cz,r*7/10,g*7/10,b*7/10);
+                float cz=ztop;
+                if (t.type > 0.5f && t.type < 1.5f) {
+                    // conifer: stacked dark/light tiers
+                    for (int tier=0;tier<3;tier++) {
+                        float rr=t.r*(1.0f-tier*0.22f);
+                        float zz=ztop+tier*t.r*0.62f;
+                        Uint8 cr=(Uint8)(52+tier*8), cg=(Uint8)(92+tier*8), cb=(Uint8)(48+tier*6);
+                        tri(ax,ay,zz+rr*1.4f,ax+rr,ay,zz,ax,ay+rr,zz,cr,cg,cb);
+                        tri(ax,ay,zz+rr*1.4f,ax,ay+rr,zz,ax-rr,ay,zz,cr,cg,cb);
+                        tri(ax,ay,zz+rr*1.4f,ax-rr,ay,zz,ax,ay-rr,zz,cr,cg,cb);
+                        tri(ax,ay,zz+rr*1.4f,ax,ay-rr,zz,ax+rr,ay,zz,cr,cg,cb);
+                        tri(ax,ay,zz-rr*0.2f,ax+rr,ay,zz,ax,ay+rr,zz,cr-12,cg-12,cb-10);
+                        tri(ax,ay,zz-rr*0.2f,ax,ay+rr,zz,ax-rr,ay,zz,cr-12,cg-12,cb-10);
+                    }
+                } else {
+                    float cr=t.r, ch=t.r*1.3f;
+                    // four limbs
+                    for (int k=0;k<4;k++) {
+                        float a=k*1.5707963268f+0.35f;
+                        float bx=ax+std::cos(a)*t.r*0.45f, by=ay+std::sin(a)*t.r*0.45f;
+                        tri(ax,ay,ztop*0.55f,bx,by,ztop+ch*0.45f,bx,by,ztop+ch*0.60f,bark3,bark3-14,bark3-28);
+                    }
+                    // clustered canopy, 6 lumps
+                    float offs[6][2] = {{0,0},{0.55f,0},{-0.55f,0},{0,0.55f},{0,-0.55f},{0.35f,0.35f}};
+                    for (int k=0;k<6;k++) {
+                        float ox=offs[k][0]*cr, oy=offs[k][1]*cr;
+                        float rr=cr*(0.62f + (k%2)*0.12f);
+                        float zz=ztop+ch*0.55f + (k%3)*cr*0.12f;
+                        Uint8 gr=(Uint8)(58+(k%3)*10), gg=(Uint8)(104+(k%3)*9), gb=(Uint8)(48+(k%2)*8);
+                        tri(ax+ox,ay+oy,zz+rr,ax+ox+rr,ay+oy,zz,ax+ox,ay+oy+rr,zz,gr,gg,gb);
+                        tri(ax+ox,ay+oy,zz+rr,ax+ox,ay+oy+rr,zz,ax+ox-rr,ay+oy,zz,gr,gg,gb);
+                        tri(ax+ox,ay+oy,zz+rr,ax+ox-rr,ay+oy,zz,ax+ox,ay+oy-rr,zz,gr,gg,gb);
+                        tri(ax+ox,ay+oy,zz+rr,ax+ox,ay+oy-rr,zz,ax+ox+rr,ay+oy,zz,gr,gg,gb);
+                        if (t.snow > 0.5f) {
+                            tri(ax+ox,ay+oy,zz+rr,ax+ox+rr*0.7f,ay+oy,zz+rr*0.25f,ax+ox,ay+oy-rr*0.7f,zz+rr*0.2f,225,232,242);
+                        }
+                    }
+                }
             }
             if (!tv.empty()) SDL_RenderGeometry(ren,nullptr,tv.data(),(int)tv.size(),nullptr,0);
         }
