@@ -85,10 +85,11 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
             p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
             p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
     };
-    // Far third (top): keep the exact full-size cuboid and position.
-    box(-2.0f*SH/3.0f, SH/3.0f, SW, SD);
-    // Near two-thirds: same centerline/rotation, but half the cross-section.
-    box(SH/3.0f, 2.0f*SH/3.0f, SW/2.0f, SD/2.0f);
+    // The hand's full length is 2*SH.  The far third spans -SH..-SH/3 and
+    // keeps its exact full size.  The near two-thirds spans -SH/3..+SH and
+    // only its width/depth are halved.
+    box(-2.0f*SH/3.0f, 2.0f*SH/3.0f, SW, SD);
+    box(SH/3.0f, 4.0f*SH/3.0f, SW/2.0f, SD/2.0f);
 }
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
