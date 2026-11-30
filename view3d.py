@@ -1605,9 +1605,11 @@ def draw(g) -> None:
             _bg = get_backend(getattr(g.world, "seed", 20240501),
                               getattr(g, "world", None))
             scene = mesh3d.build_scene(g, fwd, right, up, ex, ey,
-                                       include_ground=False)
+                                       include_ground=False,
+                                       include_trees=False)
             g._native_scene = scene
-            g._native_trees = []
+            g._native_trees = list(getattr(g, "view3d_trees", ())
+                                   or getattr(g, "view_trees", ()) or ())
             _all_trees = list(getattr(g, "view3d_trees", ())
                               or getattr(g, "view_trees", ()) or ())
             _trees = []
