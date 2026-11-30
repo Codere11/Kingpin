@@ -2,6 +2,7 @@
 // crouch, C++ HUD and a textured block hand.  No Python in the frame.
 #include <SDL2/SDL.h>
 #include <cmath>
+#include <algorithm>
 #include <cstdio>
 #include <vector>
 #include "terrain.hpp"
@@ -27,11 +28,12 @@ static SDL_Texture* load(SDL_Renderer*r,const char*path){
     SDL_Texture*t=SDL_CreateTextureFromSurface(r,s); SDL_FreeSurface(s); return t;
 }
 static void quad(SDL_Renderer*r,SDL_Texture*tx,float ax,float ay,float bx,float by,
-                 float cx,float cy,float dx,float dy,float u0,float v0,float u1,float v1){
+                 float cx,float cy,float dx,float dy,float u0,float v0,float u1,float v1,
+                 Uint8 alpha=255){
     SDL_Vertex v[6]; int tri[6]={0,1,2,0,2,3};
     float X[4]={ax,bx,cx,dx},Y[4]={ay,by,cy,dy};
     float U[4]={u0,u1,u1,u0},V[4]={v0,v0,v1,v1};
-    for(int i=0;i<6;i++){v[i].position={X[tri[i]],Y[tri[i]]};v[i].color={255,255,255,255};v[i].tex_coord={U[tri[i]],V[tri[i]]};}
+    for(int i=0;i<6;i++){v[i].position={X[tri[i]],Y[tri[i]]};v[i].color={255,255,255,alpha};v[i].tex_coord={U[tri[i]],V[tri[i]]};}
     SDL_RenderGeometry(r,tx,v,6,nullptr,0);
 }
 int main(){
@@ -44,7 +46,7 @@ int main(){
     SDL_Texture*tex[5]={};
     for(int i=0;i<5;i++){
         SDL_Surface*s=SDL_LoadBMP(paths[i]);
-        if(s){tex[i]=SDL_CreateTextureFromSurface(ren,s);SDL_FreeSurface(s);}
+        if(s){tex[i]=SDL_CreateTextureFromSurface(ren,s);SDL_SetTextureBlendMode(tex[i],SDL_BLENDMODE_BLEND);SDL_FreeSurface(s);}
     }
     Player p; bool run=true; bool capture=false; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
@@ -86,13 +88,16 @@ int main(){
             project(p,W,H,x0+BLOCK,y0,0,sx[1],sy[1],cz);if(cz<8)continue;
             project(p,W,H,x0+BLOCK,y0+BLOCK,0,sx[2],sy[2],cz);if(cz<8)continue;
             project(p,W,H,x0,y0+BLOCK,0,sx[3],sy[3],cz);if(cz<8)continue;
-            int m=mats[gy*(2*range+1)+gx]-1; if(m<0)m=0; if(m>4)m=4;
-            if(tex[m]){
-                uint8_t bc[3]; bp_biome_color(x0,y0,seed,bc);
-                SDL_SetTextureColorMod(tex[m],bc[0],bc[1],bc[2]);
-                quad(ren,tex[m],sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],
-                     (tx&15)/16.0f,(ty&15)/16.0f,((tx&15)+1)/16.0f,((ty&15)+1)/16.0f);
-                SDL_SetTextureColorMod(tex[m],255,255,255);
+            float wts[5]; bp_biome_weights(x0,y0,seed,wts);
+            uint8_t bc[3]; bp_biome_color(x0,y0,seed,bc);
+            // Blend the material layers exactly where the climate blends.
+            for(int layer=0;layer<5;layer++){
+                if(wts[layer] < 0.004f || !tex[layer]) continue;
+                SDL_SetTextureColorMod(tex[layer],bc[0],bc[1],bc[2]);
+                quad(ren,tex[layer],sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],
+                     (tx&15)/16.0f,(ty&15)/16.0f,((tx&15)+1)/16.0f,((ty&15)+1)/16.0f,
+                     (Uint8)std::clamp((int)(wts[layer]*255.0f),0,255));
+                SDL_SetTextureColorMod(tex[layer],255,255,255);
             }
         }
         // C++ HUD: crosshair, bars, hotbar and textured block hand.

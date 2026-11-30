@@ -87,3 +87,22 @@ void bp_biome_color(float wx,float wy,int seed,uint8_t *rgb) {
         rgb[k]=(uint8_t)std::clamp((int)out[k],0,255);
     }
 }
+
+static float smoothstepf(float a,float b,float x){float t=std::clamp((x-a)/(b-a),0.0f,1.0f);return t*t*(3-2*t);}
+void bp_biome_weights(float wx,float wy,int seed,float *w){
+    // order: grass, sand, snow, dry, ocean
+    for(int i=0;i<5;i++) w[i]=0.0f;
+    float c=bp_coast_at(wy,seed,0,0,0);
+    if(wx>c){w[4]=1.0f;return;}
+    if(wx>c-110.0f){w[1]=1.0f;return;}
+    float t=tfbm(wx*0.0000031f,wy*0.0000031f,seed+71,3);
+    t=std::clamp((t-0.5f)*2.15f+0.5f,0.0f,1.0f);
+    float h=tfbm(wx*0.0000037f+1731.0f,wy*0.0000037f-921.0f,seed+29,2);
+    h=std::clamp((h-0.5f)*1.9f+0.5f,0.0f,1.0f);
+    float snow=smoothstepf(0.34f,0.22f,t);
+    float sand=smoothstepf(0.60f,0.72f,t)*smoothstepf(0.36f,0.22f,h);
+    float dry=smoothstepf(0.24f,0.12f,h);
+    float grass=std::max(0.0f,1.0f-snow-sand-dry);
+    w[0]=grass; w[1]=sand; w[2]=snow; w[3]=dry;
+    float sum=w[0]+w[1]+w[2]+w[3]; if(sum>0.0001f) for(int i=0;i<4;i++) w[i]/=sum;
+}
