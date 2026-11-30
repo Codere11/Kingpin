@@ -58,16 +58,17 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 // First-person hand in true camera-space perspective.  The fingers extend
 // FORWARD along +z, so they foreshorten into the screen instead of standing
 // up like a flat screen-space card.
-struct HandCfg { float x, y, z, yaw, pitch, roll, sw, len, sd; float palm_len, palm_w, palm_d; int finger_side; };
+struct HandCfg { float x, y, z, yaw, pitch, roll, sw, len, sd; float palm_len, palm_w, palm_d; int finger_side; float finger_out; };
 static HandCfg HC{89.0f, 109.0f, 0.0f, 63.0f, -5.0f, -13.0f,
-                 36.0f, 227.5f, 94.0f, 75.833f, 78.0f, 134.0f};
+                 36.0f, 227.5f, 94.0f, 75.833f, 78.0f, 134.0f, 0, 0.0f};
 static void log_hand(){
     std::ofstream f("/tmp/hand_calibration.log");
     f << "x=" << HC.x << " y=" << HC.y << " z=" << HC.z
       << " yaw=" << HC.yaw << " pitch=" << HC.pitch << " roll=" << HC.roll
       << " width=" << HC.sw << " length=" << HC.len << " depth=" << HC.sd
       << " palm_len=" << HC.palm_len << " palm_w=" << HC.palm_w
-      << " palm_d=" << HC.palm_d << " finger_side=" << HC.finger_side << "\n";
+      << " palm_d=" << HC.palm_d << " finger_side=" << HC.finger_side
+      << " finger_out=" << HC.finger_out << "\n";
 }
 static void adjust_hand(SDL_Keycode k){
     const float d=2.0f, r=1.0f;
@@ -87,6 +88,8 @@ static void adjust_hand(SDL_Keycode k){
     else if(k==SDLK_v) HC.palm_d=std::max(1.0f,HC.palm_d-2);
     else if(k==SDLK_c) HC.palm_d+=2;
     else if(k==SDLK_t) HC.finger_side=(HC.finger_side+1)%6;
+    else if(k==SDLK_r) HC.finger_out+=2.0f;
+    else if(k==SDLK_f) HC.finger_out-=2.0f;
     else return;
     log_hand();
 }
@@ -153,12 +156,12 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
         float bx, bz, y0=-HC.len+8.0f;
         // Calibratable exposed face: 0=-Z, 1=+Z, 2=-X, 3=+X,
         // 4=far end (-Y), 5=palm/arm boundary (+Y).
-        if(HC.finger_side==0){ bx=HC.palm_w*spread; bz=-HC.palm_d*0.52f; }
-        else if(HC.finger_side==1){ bx=HC.palm_w*spread; bz= HC.palm_d*0.52f; }
-        else if(HC.finger_side==2){ bx=-HC.palm_w*0.52f; bz=HC.palm_d*spread; }
-        else if(HC.finger_side==3){ bx= HC.palm_w*0.52f; bz=HC.palm_d*spread; }
-        else if(HC.finger_side==4){ bx=HC.palm_w*spread; bz=0.0f; y0=-HC.len-10.0f; }
-        else { bx=HC.palm_w*spread; bz=0.0f; y0=-HC.len+HC.palm_len+10.0f; }
+        if(HC.finger_side==0){ bx=HC.palm_w*spread; bz=-HC.palm_d*0.52f-HC.finger_out; }
+        else if(HC.finger_side==1){ bx=HC.palm_w*spread; bz= HC.palm_d*0.52f+HC.finger_out; }
+        else if(HC.finger_side==2){ bx=-HC.palm_w*0.52f-HC.finger_out; bz=HC.palm_d*spread; }
+        else if(HC.finger_side==3){ bx= HC.palm_w*0.52f+HC.finger_out; bz=HC.palm_d*spread; }
+        else if(HC.finger_side==4){ bx=HC.palm_w*spread; bz=0.0f; y0=-HC.len-10.0f-HC.finger_out; }
+        else { bx=HC.palm_w*spread; bz=0.0f; y0=-HC.len+HC.palm_len+10.0f+HC.finger_out; }
         for(int k=0;k<3;k++){
             float ang=0.785398f*(1.0f+k*0.18f);
             float yc=y0+k*17.0f;
