@@ -50,30 +50,45 @@ static void hquad(SDL_Renderer*r, float ax,float ay,float bx,float by,float cx,f
 // FORWARD along +z, so they foreshorten into the screen instead of standing
 // up like a flat screen-space card.
 static void draw_hand3d(SDL_Renderer*r,int W,int H,float swing){
-    float cx=W*0.66f, cy=H*0.72f, f=620.0f;
-    auto P=[&](float x,float y,float z,float &sx,float &sy){float zz=z+300.f; sx=cx+f*x/zz; sy=cy+f*y/zz;};
-    auto box=[&](float x,float y,float z,float w,float h,float d,Uint8 cr,Uint8 cg,Uint8 cb){
+    float cx=W*0.64f, cy=H*0.72f, f=680.0f;
+    auto P=[&](float x,float y,float z,float &sx,float &sy){
+        float zz=z+320.f; sx=cx+f*x/zz; sy=cy+f*y/zz;
+    };
+    auto boxr=[&](float x,float y,float z,float w,float h,float d,
+                  float ax,float ay,float az,Uint8 cr,Uint8 cg,Uint8 cb){
         float p[8][2]; int k=0;
-        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-            P(x+(dx?w:-w),y+(dy?h:-h),z+(dz?d:-d),p[k][0],p[k][1]),k++;
+        float ca=std::cos(ax),sa=std::sin(ax),cyaw=std::cos(ay),syaw=std::sin(ay),cc=std::cos(az),sc=std::sin(az);
+        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
+            float px=(dx?w:-w),py=(dy?h:-h),pz=(dz?d:-d);
+            float ry=py*ca-pz*sa, rz=py*sa+pz*ca; py=ry;pz=rz;
+            float rx=px*cyaw+pz*syaw; rz=-px*syaw+pz*cyaw; px=rx;pz=rz;
+            rx=px*cc-py*sc; ry=px*sc+py*cc; px=rx;py=ry;
+            P(x+px,y+py,z+pz,p[k][0],p[k][1]);k++;
+        }
         int q[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
-        for(int i=0;i<6;i++){auto&a=q[i];Uint8 r0=(i<2)?cr:cr*8/10,g0=(i<2)?cg:cg*8/10,b0=(i<2)?cb:cb*8/10;
+        for(int i=0;i<6;i++){auto&a=q[i];Uint8 r0=(i<2)?cr:cr*7/10,g0=(i<2)?cg:cg*7/10,b0=(i<2)?cb:cb*7/10;
             hquad(r,p[a[0]][0],p[a[0]][1],p[a[1]][0],p[a[1]][1],p[a[2]][0],p[a[2]][1],p[a[3]][0],p[a[3]][1],r0,g0,b0);}
     };
-    // Fingers first, then palm occludes their roots.  Each finger points away
-    // from the player along depth, with only a slight spread in x.
+    // Held block is small enough for the hand to wrap around it.
+    boxr(0,4,115,18,18,18,0,0,0,108,114,124);
+    boxr(0,-13,118,13,3,13,0,0,0,166,172,180);
+    // Palm sits behind the grip, tilted in three dimensions.
+    boxr(0,16,10,52,58,20,0.12f,-0.18f,0.04f,196,142,104);
+    boxr(0,-13,10,48,12,22,0.12f,-0.18f,0.04f,224,172,132);
+    boxr(0,18,30,50,52,6,0.12f,-0.18f,0.04f,214,160,120);
+    // Four fingers wrap from the palm over the front of the block.
     for(int i=0;i<4;i++){
-        float fx=-42+i*28, fy=-18-i*2;
-        box(fx,fy,22,9,15,58,198,144,108);
-        box(fx*1.06f,fy-6,76,8,13,54,214,158,118);
+        float fx=-38+i*25;
+        boxr(fx,-34,38,9,13,44,0.55f,0.08f,0.02f,198,144,108); // first phalanx
+        boxr(fx,-16,78,9,12,38,1.05f,0.08f,0.02f,190,136,98);  // curl
+        boxr(fx,4,108,10,11,30,1.45f,0.08f,0.02f,208,152,110); // fingertip
+        boxr(fx+3,10,132,6,5,10,1.45f,0.08f,0.02f,242,214,180);
     }
-    // Thumb comes forward from the left side.
-    box(-62,18,12,10,17,48,202,148,112);
-    box(-78,10,52,9,15,40,220,164,124);
-    // Palm and wrist.
-    box(0,18,0,58,62,20,196,142,104);
-    box(0,18,20,56,58,6,224,172,132);
-    box(0,86,0,62,18,22,84,62,48);
+    // Thumb crosses the grip from the opposite side.
+    boxr(-52,2,28,13,20,46,0.30f,0.20f,-0.08f,202,148,112);
+    boxr(-68,8,68,14,12,34,0.85f,0.20f,-0.08f,220,164,124);
+    // Wrist/cuff behind everything.
+    boxr(0,78,4,60,17,24,0.12f,-0.18f,0.04f,84,62,48);
 }
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
