@@ -68,7 +68,7 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
     float cyaw=std::cos(ry), syaw=std::sin(ry);
     float cxr=std::cos(rx), sxr=std::sin(rx);
     float cr=std::cos(rr), sr=std::sin(rr);
-    const float SW=108.0f, LENGTH=175.0f, SD=108.0f;
+    const float SW=108.0f, LENGTH=227.5f, SD=108.0f;
     auto P=[&](float x,float y,float z,float &ox,float &oy,float &d){
         float x1=x*cyaw+z*syaw, z1=-x*syaw+z*cyaw;
         float yy=y*cxr-z1*sxr, zz=y*sxr+z1*cxr;
