@@ -38,14 +38,14 @@ int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
+    // Five real BlockProject material layers, exactly as the GPU renderer.
+    const char*paths[5]={"atlas_0.bmp","atlas_1.bmp","atlas_2.bmp",
+                         "atlas_3.bmp","atlas_4.bmp"};
     SDL_Texture*tex[5]={};
-    const char*paths[5]={"atlas_0.png","atlas_1.png","atlas_2.png","atlas_3.png","atlas_4.png"};
-    // SDL_LoadBMP cannot read PNG; use SDL_image-free texture via atlas.png is
-    // a 1024 sheet, so use one sheet for all materials for this first pass.
-    SDL_Surface*sheet=SDL_LoadBMP("atlas.bmp");
-    SDL_Texture*atlas=nullptr;
-    if(sheet){atlas=SDL_CreateTextureFromSurface(ren,sheet);SDL_FreeSurface(sheet);}
-    (void)paths;(void)tex;
+    for(int i=0;i<5;i++){
+        SDL_Surface*s=SDL_LoadBMP(paths[i]);
+        if(s){tex[i]=SDL_CreateTextureFromSurface(ren,s);SDL_FreeSurface(s);}
+    }
     Player p; bool run=true; bool capture=false; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
     float last=SDL_GetTicks()/1000.0f;
@@ -86,9 +86,9 @@ int main(){
             project(p,W,H,x0+BLOCK,y0,0,sx[1],sy[1],cz);if(cz<8)continue;
             project(p,W,H,x0+BLOCK,y0+BLOCK,0,sx[2],sy[2],cz);if(cz<8)continue;
             project(p,W,H,x0,y0+BLOCK,0,sx[3],sy[3],cz);if(cz<8)continue;
-            int m=mats[gy*(2*range+1)+gx]-1; if(m<0)m=0; if(m>4)m=0;
-            if(atlas) quad(ren,atlas,sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],
-                           (tx&15)/16.0f,(ty&15)/16.0f,((tx&15)+1)/16.0f,((ty&15)+1)/16.0f);
+            int m=mats[gy*(2*range+1)+gx]-1; if(m<0)m=0; if(m>4)m=4;
+            if(tex[m]) quad(ren,tex[m],sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],
+                            (tx&15)/16.0f,(ty&15)/16.0f,((tx&15)+1)/16.0f,((ty&15)+1)/16.0f);
         }
         // C++ HUD: crosshair, bars, hotbar and textured block hand.
         SDL_SetRenderDrawColor(ren,238,238,238,255);
@@ -101,9 +101,10 @@ int main(){
         int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
         SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,255);SDL_RenderFillRect(ren,&panel);
         for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};SDL_SetRenderDrawColor(ren,i==0?74:38,i==0?66:38,i==0?52:42,255);SDL_RenderFillRect(ren,&s);}
-        if(atlas){float hx=W-260,hy=H-210;quad(ren,atlas,hx,hy,hx+180,hy-40,hx+150,hy+170,hx-30,hy+120,0.25f,0.25f,0.5f,0.5f);}
+        if(tex[0]){float hx=W-260,hy=H-210;quad(ren,tex[0],hx,hy,hx+180,hy-40,hx+150,hy+170,hx-30,hy+120,0.25f,0.25f,0.5f,0.5f);}
         SDL_RenderPresent(ren);
         SDL_Delay(1);
     }
-    if(atlas)SDL_DestroyTexture(atlas);SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;
+    for(int i=0;i<5;i++) if(tex[i]) SDL_DestroyTexture(tex[i]);
+    SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;
 }

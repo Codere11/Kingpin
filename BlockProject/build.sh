@@ -14,4 +14,7 @@ import pygame
 pygame.init()
 im=pygame.image.load("atlas.png")
 pygame.image.save(im,"atlas.bmp")
+for i in range(5):
+    im=pygame.image.load(f"atlas_{i}.png")
+    pygame.image.save(im,f"atlas_{i}.bmp")
 PY
