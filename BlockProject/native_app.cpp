@@ -46,42 +46,42 @@ static void hquad(SDL_Renderer*r, float ax,float ay,float bx,float by,float cx,f
     for(int i=0;i<6;i++){v[i].position={X[t[i]],Y[t[i]]};v[i].color={cr,cg,cb,255};v[i].tex_coord={0,0};}
     SDL_RenderGeometry(r,nullptr,v,6,nullptr,0);
 }
+
+static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,float by,float cx,float cy,float dx,float dy){
+    SDL_Vertex v[6]; int t[6]={0,1,2,0,2,3}; float X[4]={ax,bx,cx,dx},Y[4]={ay,by,cy,dy};
+    float U[4]={0,1,1,0},V[4]={0,0,1,1};
+    for(int i=0;i<6;i++){v[i].position={X[t[i]],Y[t[i]]};v[i].color={255,255,255,255};v[i].tex_coord={U[t[i]],V[t[i]]};}
+    SDL_RenderGeometry(r,tx,v,6,nullptr,0);
+}
 // First-person hand in true camera-space perspective.  The fingers extend
 // FORWARD along +z, so they foreshorten into the screen instead of standing
 // up like a flat screen-space card.
-static void draw_hand3d(SDL_Renderer*r,int W,int H,float swing){
+static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing){
     (void)swing;
-    // Perspective-projected skin cube.  Depth is divided into the projection,
-    // so the far side visibly shrinks and the faces are not an oblique card.
-    float cx=W*0.68f, cy=H*0.72f, focal=620.0f;
-    float rz=-30.0f*3.14159265f/180.0f;
-    float rx=-22.0f*3.14159265f/180.0f;
-    float cz=std::cos(rz), sz=std::sin(rz), cxr=std::cos(rx), sxr=std::sin(rx);
-    float SW=46.0f, SH=23.0f, SD=46.0f;
-    auto P=[&](float x,float y,float z,float &ox,float &oy,float &depth){
-        float ry=y*cxr-z*sxr, rzz=y*sxr+z*cxr;
-        float rxx=x*cz-ry*sz, ryy=x*sz+ry*cz;
-        depth=rzz;
-        float zp=rzz+420.0f;
-        ox=cx+focal*rxx/zp; oy=cy+focal*ryy/zp;
+    // Minecraft-style first-person arm: one skin-textured rectangular cuboid,
+    // angled in from the lower-right and pointing into the screen.
+    float cx=W*0.73f, cy=H*0.84f, focal=620.0f;
+    float ry=18.0f*3.14159265f/180.0f;
+    float rx=-28.0f*3.14159265f/180.0f;
+    float cyaw=std::cos(ry), syaw=std::sin(ry);
+    float cxr=std::cos(rx), sxr=std::sin(rx);
+    float SW=30.0f, SH=105.0f, SD=34.0f;
+    auto P=[&](float x,float y,float z,float &ox,float &oy,float &d){
+        float x1=x*cyaw+z*syaw, z1=-x*syaw+z*cyaw;
+        float yy=y*cxr-z1*sxr, zz=y*sxr+z1*cxr;
+        float zp=zz+420.0f; d=zz;
+        ox=cx+focal*x1/zp; oy=cy+focal*yy/zp;
     };
     float p[8][2], pd[8]; int k=0;
     for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
         P(dx?SW:-SW,dy?SH:-SH,dz?SD:-SD,p[k][0],p[k][1],pd[k]),k++;
-    int all[6][4]={{4,5,7,6},{0,2,6,4},{1,3,7,5},{2,3,7,6},{1,5,7,3},{0,1,3,2}};
-    Uint8 cols[6][3]={{226,174,132},{172,120,86},{180,128,92},{196,142,104},{164,112,80},{214,160,120}};
-    // Painter sort: far faces first, near faces last.
+    int faces[6][4]={{4,5,7,6},{0,2,6,4},{1,3,7,5},{2,3,7,6},{1,5,7,3},{0,1,3,2}};
     for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
-        float di=(pd[all[i][0]]+pd[all[i][1]]+pd[all[i][2]]+pd[all[i][3]])*.25f;
-        float dj=(pd[all[j][0]]+pd[all[j][1]]+pd[all[j][2]]+pd[all[j][3]])*.25f;
-        if(dj>di){for(int q=0;q<4;q++){std::swap(all[i][q],all[j][q]);}for(int q=0;q<3;q++)std::swap(cols[i][q],cols[j][q]);}
+        float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
+        float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
+        if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
     }
-    for(int i=0;i<6;i++){
-        int*q=all[i];
-        hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
-              p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],
-              cols[i][0],cols[i][1],cols[i][2]);
-    }
+    for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
 }
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
@@ -91,7 +91,7 @@ int main(){
     bp_set_spawn(0.0f, 0.0f);
     BlockAtlas atlas;
     bp_load_atlas(ren, atlas);
-    SDL_Texture *hand = bp_make_hand_texture(ren);
+    SDL_Texture *hand = bp_make_minecraft_skin(ren);
     int selected = 0;
     bool inventory = false;
     int inv[8]={1,2,3,4,5,6,7,8};
@@ -131,6 +131,8 @@ int main(){
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
                        p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
+        // Hand is drawn first so the C++ HUD always sits above it.
+        if(!inventory) draw_hand3d(ren,W,H,hand,0.0f);
         // C++ HUD: crosshair, bars, scrollable hotbar.
         if(!inventory){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
@@ -145,7 +147,6 @@ int main(){
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
                 SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,255);SDL_RenderFillRect(ren,&s);
                 SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&s);}
-            draw_hand3d(ren,W,H,0.0f);
         } else {
             SDL_SetRenderDrawColor(ren,15,15,20,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
             SDL_Rect panel{W/2-420,H/2-260,840,520};SDL_SetRenderDrawColor(ren,30,30,38,255);SDL_RenderFillRect(ren,&panel);

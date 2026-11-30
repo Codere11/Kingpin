@@ -33,3 +33,18 @@ SDL_Texture *bp_make_hand_texture(SDL_Renderer *ren){
     if(t){SDL_UpdateTexture(t,nullptr,px.data(),S*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
     return t;
 }
+SDL_Texture *bp_make_minecraft_skin(SDL_Renderer *ren){
+    const int S=64; std::vector<uint8_t> px(S*S*4);
+    for(int y=0;y<S;y++)for(int x=0;x<S;x++){
+        int o=(y*S+x)*4;
+        int n=(x*13+y*7+(x*y)%11)%9;
+        int r=196+n*2, g=142+n*2, b=104+n;
+        if(y>52){r=176;g=124;b=88;} // wrist/cuff band
+        if(y>4&&y<9){r=214;g=160;b=120;} // knuckle highlight
+        if((x>27&&x<36)&&(y>18&&y<46)){r=184;g=132;b=92;} // center crease
+        px[o]=r;px[o+1]=g;px[o+2]=b;px[o+3]=255;
+    }
+    SDL_Texture*t=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,S,S);
+    if(t){SDL_UpdateTexture(t,nullptr,px.data(),S*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
+    return t;
+}
