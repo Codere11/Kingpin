@@ -22,3 +22,9 @@ game's `world.GroundRenderer` chunks.
 Current prototype scope: flat top faces, one chunk, no greedy merging yet.
 Next steps are exposed-face meshing, greedy merging, chunk cache, chunk
 culling, and fog/render distance.
+
+## Native terrain authority
+
+`terrain.cpp` owns the fBm coastline, ocean/land rule, beach width and biome
+material classification in C++.  `libblockterrain.so` exposes it through
+`terrain.hpp`.  Python is no longer the authority for coastline shape.
