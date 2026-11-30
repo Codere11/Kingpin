@@ -60,7 +60,8 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 // up like a flat screen-space card.
 struct HandCfg { float x, y, z, yaw, pitch, roll, sw, len, sd; float palm_len, palm_w, palm_d; int finger_side; float finger_out; };
 static HandCfg HC{89.0f, 109.0f, 0.0f, 63.0f, -5.0f, -13.0f,
-                 36.0f, 227.5f, 94.0f, 75.833f, 78.0f, 134.0f, 0, 15.0f};
+                 36.0f, 227.5f, 94.0f, 75.833f, 78.0f, 134.0f, 3, 15.0f};
+static bool FACE_DEBUG=false;
 static void log_hand(){
     std::ofstream f("/tmp/hand_calibration.log");
     f << "x=" << HC.x << " y=" << HC.y << " z=" << HC.z
@@ -87,8 +88,8 @@ static void adjust_hand(SDL_Keycode k){
     else if(k==SDLK_n) HC.palm_w+=2;
     else if(k==SDLK_v) HC.palm_d=std::max(1.0f,HC.palm_d-2);
     else if(k==SDLK_c) HC.palm_d+=2;
-    else if(k==SDLK_t) HC.finger_side=(HC.finger_side+1)%4;
-    else if(k>=SDLK_1 && k<=SDLK_4) HC.finger_side=int(k-SDLK_1);
+    else if(k==SDLK_t) HC.finger_side=(HC.finger_side+1)%6;
+    else if(k>=SDLK_1 && k<=SDLK_6) HC.finger_side=int(k-SDLK_1);
     else if(k==SDLK_r) HC.finger_out+=2.0f;
     else if(k==SDLK_f) HC.finger_out-=2.0f;
     else return;
@@ -111,25 +112,30 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
         float zp=zz+420.0f+HC.z; d=zz;
         ox=cx+focal*xr/zp; oy=cy+focal*yr/zp;
     };
-    auto segment=[&](float y0,float y1,float w,float d){
+    auto segment=[&](float y0,float y1,float w,float d,bool colorize=false){
         float p[8][2], pd[8]; int k=0;
         for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
             P(dx?w/2:-w/2, dy?y1:y0, dz?d/2:-d/2,
               p[k][0],p[k][1],pd[k]),k++;
         int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+        int fid[6]={0,1,2,3,4,5};
         for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
             float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
             float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
-            if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+            if(dj>di){for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);std::swap(fid[i],fid[j]);}
         }
-        for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,
-            p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
-            p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
+        static const Uint8 FC[6][3]={{230,60,60},{60,90,230},{60,200,90},{230,210,60},{220,60,220},{60,210,220}};
+        int selected_face = (HC.finger_side==0?2:HC.finger_side==1?3:HC.finger_side==2?4:HC.finger_side==3?5:HC.finger_side==4?0:1);
+        for(int i=0;i<6;i++){int*q=faces[i];
+            if(colorize){bool sel=fid[i]==selected_face;Uint8 cr=FC[fid[i]][0],cg=FC[fid[i]][1],cb=FC[fid[i]][2];
+                if(!sel){cr=cr*45/100;cg=cg*45/100;cb=cb*45/100;}
+                hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],cr,cg,cb);
+            } else hquadtex(r,skin,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
     };
     // Palm keeps the exact far endpoint and rotation; only its length and
     // cross-section are independently adjustable.  Arm joins it with no gap.
-    segment(-HC.len, -HC.len + HC.palm_len, HC.palm_w, HC.palm_d);
-    segment(-HC.len + HC.palm_len, 0.0f, HC.sw, HC.sd);
+    segment(-HC.len, -HC.len + HC.palm_len, HC.palm_w, HC.palm_d, FACE_DEBUG);
+    segment(-HC.len + HC.palm_len, 0.0f, HC.sw, HC.sd, false);
 
     // Four curled fingers on the front face of the palm.  Each is three
     // phalanges rotating 45 degrees toward the closed grip.
@@ -152,24 +158,6 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
             p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
     };
     float fw=HC.palm_w*0.13f;
-    // Pick the palm face whose CENTER is furthest from the player in camera
-    // depth.  Test all six faces, including the two end caps.
-    {
-        float best=-1e9f; int bestside=0;
-        for(int side=0;side<6;side++){
-            float lx=0,ly=-HC.len+HC.palm_len*0.5f,lz=0;
-            if(side==0) lz=-HC.palm_d/2.0f;
-            else if(side==1) lz=HC.palm_d/2.0f;
-            else if(side==2) lx=-HC.palm_w/2.0f;
-            else if(side==3) lx=HC.palm_w/2.0f;
-            else if(side==4) ly=-HC.len;
-            else ly=-HC.len+HC.palm_len;
-            float x1=lx*cyaw+lz*syaw, z1=-lx*syaw+lz*cyaw;
-            float yy=ly*cxr-z1*sxr, zz=ly*sxr+z1*cxr;
-            if(zz>best){best=zz;bestside=side;}
-        }
-        if(HC.finger_side!=bestside){ HC.finger_side=bestside; log_hand(); }
-    }
     for(int i=0;i<4;i++){
         float spread=-0.34f + i*0.225f;
         float bx=0, bz=0, y0=-HC.len+HC.palm_len*0.5f-25.0f;
@@ -233,6 +221,7 @@ int main(){
                 if(e.key.keysym.sym==SDLK_ESCAPE) run=false;
                 if(e.key.keysym.sym==SDLK_F1){capture=!capture;SDL_SetRelativeMouseMode(capture?SDL_TRUE:SDL_FALSE);SDL_ShowCursor(capture?SDL_DISABLE:SDL_ENABLE);}
             }
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_p){FACE_DEBUG=!FACE_DEBUG;}
             if(e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;SDL_SetRelativeMouseMode(inventory?SDL_FALSE:SDL_TRUE);SDL_ShowCursor(inventory?SDL_ENABLE:SDL_DISABLE);if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
