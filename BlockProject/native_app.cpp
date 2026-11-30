@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <vector>
-#include "terrain.hpp"
+#include "world.hpp"
+#include "atlas.hpp"
+#include "ground_backend.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
 struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false; };
@@ -40,14 +42,9 @@ int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
-    // Five real BlockProject material layers, exactly as the GPU renderer.
-    const char*paths[5]={"atlas_0.bmp","atlas_1.bmp","atlas_2.bmp",
-                         "atlas_3.bmp","atlas_4.bmp"};
-    SDL_Texture*tex[5]={};
-    for(int i=0;i<5;i++){
-        SDL_Surface*s=SDL_LoadBMP(paths[i]);
-        if(s){tex[i]=SDL_CreateTextureFromSurface(ren,s);SDL_SetTextureBlendMode(tex[i],SDL_BLENDMODE_BLEND);SDL_FreeSurface(s);}
-    }
+    TerrainWorld world(20240501, 0.0f, 0.0f, 0.0f);
+    BlockAtlas atlas;
+    bp_load_atlas(ren, atlas);
     Player p; bool run=true; bool capture=false; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
     float last=SDL_GetTicks()/1000.0f;
@@ -75,33 +72,7 @@ int main(){
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
         p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
-        // C++-owned coast/biome material grid, rendered as textured ground.
-        int range=28; float coastEdge=0, ay=0, ash=0; int seed=20240501;
-        std::vector<uint8_t> mats((2*range+1)*(2*range+1));
-        bp_fill_materials(mats.data(),(int)std::floor(p.x/BLOCK)-range,(int)std::floor(p.y/BLOCK)-range,
-                          2*range+1,2*range+1,(float)BLOCK,seed,coastEdge,ay,ash);
-        for(int gy=0;gy<2*range+1;gy++)for(int gx=0;gx<2*range+1;gx++){
-            int tx=(int)std::floor(p.x/BLOCK)-range+gx,ty=(int)std::floor(p.y/BLOCK)-range+gy;
-            float x0=tx*BLOCK,y0=ty*BLOCK;
-            float sx[4],sy[4],cz=0;
-            project(p,W,H,x0,y0,0,sx[0],sy[0],cz);if(cz<8)continue;
-            project(p,W,H,x0+BLOCK,y0,0,sx[1],sy[1],cz);if(cz<8)continue;
-            project(p,W,H,x0+BLOCK,y0+BLOCK,0,sx[2],sy[2],cz);if(cz<8)continue;
-            project(p,W,H,x0,y0+BLOCK,0,sx[3],sy[3],cz);if(cz<8)continue;
-            // atlas_0..3 are BIOME CHUNKS, not material textures.  Using
-            // them as grass/snow/desert layers produces alternating biome
-            // patches.  Use one neutral land texture and the continuous
-            // climate color; keep real sand/ocean layers only for the coast.
-            uint8_t bc[3]; bp_biome_color(x0,y0,seed,bc);
-            float wts[5]; bp_biome_weights(x0,y0,seed,wts);
-            int layer = (wts[4] > 0.5f) ? 4 : (wts[1] > 0.5f ? 1 : 0);
-            if(tex[layer]){
-                SDL_SetTextureColorMod(tex[layer],bc[0],bc[1],bc[2]);
-                quad(ren,tex[layer],sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],
-                     (tx&15)/16.0f,(ty&15)/16.0f,((tx&15)+1)/16.0f,((ty&15)+1)/16.0f);
-                SDL_SetTextureColorMod(tex[layer],255,255,255);
-            }
-        }
+        bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch, W, H, 28);
         // C++ HUD: crosshair, bars, hotbar and textured block hand.
         SDL_SetRenderDrawColor(ren,238,238,238,255);
         SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
@@ -113,10 +84,9 @@ int main(){
         int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
         SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,255);SDL_RenderFillRect(ren,&panel);
         for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};SDL_SetRenderDrawColor(ren,i==0?74:38,i==0?66:38,i==0?52:42,255);SDL_RenderFillRect(ren,&s);}
-        if(tex[0]){float hx=W-260,hy=H-210;quad(ren,tex[0],hx,hy,hx+180,hy-40,hx+150,hy+170,hx-30,hy+120,0.25f,0.25f,0.5f,0.5f);}
+        if(atlas.layer[0]){float hx=W-260,hy=H-210;quad(ren,atlas.layer[0],hx,hy,hx+180,hy-40,hx+150,hy+170,hx-30,hy+120,0.25f,0.25f,0.5f,0.5f);}
         SDL_RenderPresent(ren);
         SDL_Delay(1);
     }
-    for(int i=0;i<5;i++) if(tex[i]) SDL_DestroyTexture(tex[i]);
     SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;
 }

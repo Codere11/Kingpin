@@ -34,3 +34,9 @@ material classification in C++.  `libblockterrain.so` exposes it through
 `blockproject_native` is a C++-only first-person shell using `terrain.cpp` for
 the coast/biome materials.  Controls: WASD, mouse look, click to capture,
 Space jump, Ctrl crouch, F1 release mouse, Esc quit.
+
+## Single world authority
+
+`world.cpp` is the only owner of coastline, climate, biome weights/colors and
+material ids. `game_source.cpp` only queries it, `atlas.cpp` only owns textures,
+and `ground_backend.cpp` only draws it.
