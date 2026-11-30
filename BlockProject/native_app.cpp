@@ -88,15 +88,17 @@ int main(){
             project(p,W,H,x0+BLOCK,y0,0,sx[1],sy[1],cz);if(cz<8)continue;
             project(p,W,H,x0+BLOCK,y0+BLOCK,0,sx[2],sy[2],cz);if(cz<8)continue;
             project(p,W,H,x0,y0+BLOCK,0,sx[3],sy[3],cz);if(cz<8)continue;
-            float wts[5]; bp_biome_weights(x0,y0,seed,wts);
+            // atlas_0..3 are BIOME CHUNKS, not material textures.  Using
+            // them as grass/snow/desert layers produces alternating biome
+            // patches.  Use one neutral land texture and the continuous
+            // climate color; keep real sand/ocean layers only for the coast.
             uint8_t bc[3]; bp_biome_color(x0,y0,seed,bc);
-            // Blend the material layers exactly where the climate blends.
-            for(int layer=0;layer<5;layer++){
-                if(wts[layer] < 0.004f || !tex[layer]) continue;
+            float wts[5]; bp_biome_weights(x0,y0,seed,wts);
+            int layer = (wts[4] > 0.5f) ? 4 : (wts[1] > 0.5f ? 1 : 0);
+            if(tex[layer]){
                 SDL_SetTextureColorMod(tex[layer],bc[0],bc[1],bc[2]);
                 quad(ren,tex[layer],sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],
-                     (tx&15)/16.0f,(ty&15)/16.0f,((tx&15)+1)/16.0f,((ty&15)+1)/16.0f,
-                     (Uint8)std::clamp((int)(wts[layer]*255.0f),0,255));
+                     (tx&15)/16.0f,(ty&15)/16.0f,((tx&15)+1)/16.0f,((ty&15)+1)/16.0f);
                 SDL_SetTextureColorMod(tex[layer],255,255,255);
             }
         }
