@@ -46,31 +46,35 @@ static void hquad(SDL_Renderer*r, float ax,float ay,float bx,float by,float cx,f
     for(int i=0;i<6;i++){v[i].position={X[t[i]],Y[t[i]]};v[i].color={cr,cg,cb,255};v[i].tex_coord={0,0};}
     SDL_RenderGeometry(r,nullptr,v,6,nullptr,0);
 }
-// A real perspective hand, not a screen-aligned card: palm plus five angled
-// finger segments with depth and shaded faces.
+// First-person hand in true camera-space perspective.  The fingers extend
+// FORWARD along +z, so they foreshorten into the screen instead of standing
+// up like a flat screen-space card.
 static void draw_hand3d(SDL_Renderer*r,int W,int H,float swing){
-    float cx=W*0.58f, cy=H*0.78f, f=520.0f;
-    auto P=[&](float x,float y,float z,float &sx,float &sy){float zz=z+380.f; sx=cx+f*x/zz; sy=cy+f*y/zz;};
+    float cx=W*0.66f, cy=H*0.72f, f=620.0f;
+    auto P=[&](float x,float y,float z,float &sx,float &sy){float zz=z+300.f; sx=cx+f*x/zz; sy=cy+f*y/zz;};
     auto box=[&](float x,float y,float z,float w,float h,float d,Uint8 cr,Uint8 cg,Uint8 cb){
-        float p[8][2]; int k=0; for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++) P(x+(dx?w:-w),y+(dy?h:-h),z+(dz?d:-d),p[k][0],p[k][1]),k++;
+        float p[8][2]; int k=0;
+        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
+            P(x+(dx?w:-w),y+(dy?h:-h),z+(dz?d:-d),p[k][0],p[k][1]),k++;
         int q[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
-        for(int i=0;i<6;i++){auto&a=q[i]; Uint8 r0=(i<2)?cr:cr*8/10,g0=(i<2)?cg:cg*8/10,b0=(i<2)?cb:cb*8/10; hquad(r,p[a[0]][0],p[a[0]][1],p[a[1]][0],p[a[1]][1],p[a[2]][0],p[a[2]][1],p[a[3]][0],p[a[3]][1],r0,g0,b0);}    };
-    box(0,28,0,52,64,9,196,142,104);
-    box(-4,74,0,48,20,10,224,172,132);
-    // fingers, each with two angled segments
+        for(int i=0;i<6;i++){auto&a=q[i];Uint8 r0=(i<2)?cr:cr*8/10,g0=(i<2)?cg:cg*8/10,b0=(i<2)?cb:cb*8/10;
+            hquad(r,p[a[0]][0],p[a[0]][1],p[a[1]][0],p[a[1]][1],p[a[2]][0],p[a[2]][1],p[a[3]][0],p[a[3]][1],r0,g0,b0);}
+    };
+    // Fingers first, then palm occludes their roots.  Each finger points away
+    // from the player along depth, with only a slight spread in x.
     for(int i=0;i<4;i++){
-        float ox=-38+i*26, ang=-0.12f+i*0.06f;
-        float x=ox+std::sin(ang)*54, y=-52-std::cos(ang)*54;
-        box(x,y,2,10,52,8,198,144,108);
-        box(x+std::sin(ang)*48,y-std::cos(ang)*48,3,9,42,8,214,158,118);
+        float fx=-42+i*28, fy=-18-i*2;
+        box(fx,fy,22,9,15,58,198,144,108);
+        box(fx*1.06f,fy-6,76,8,13,54,214,158,118);
     }
-    // thumb angled across the palm
-    box(-62,26,5,11,46,9,202,148,112);
-    box(-78,2,6,10,38,8,220,164,124);
-    // cuff
-    box(0,96,0,58,18,10,84,62,48);
+    // Thumb comes forward from the left side.
+    box(-62,18,12,10,17,48,202,148,112);
+    box(-78,10,52,9,15,40,220,164,124);
+    // Palm and wrist.
+    box(0,18,0,58,62,20,196,142,104);
+    box(0,18,20,56,58,6,224,172,132);
+    box(0,86,0,62,18,22,84,62,48);
 }
-
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
@@ -83,7 +87,6 @@ int main(){
     int selected = 0;
     bool inventory = false;
     int inv[8]={1,2,3,4,5,6,7,8};
-    int drag=-1, mouse_x=W/2, mouse_y=H/2;
     Player p; bool run=true; bool capture=false; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
     float last=SDL_GetTicks()/1000.0f;
@@ -97,12 +100,6 @@ int main(){
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;SDL_SetRelativeMouseMode(inventory?SDL_FALSE:SDL_TRUE);SDL_ShowCursor(inventory?SDL_ENABLE:SDL_DISABLE);if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
-            if(inventory && e.type==SDL_MOUSEMOTION){mouse_x=e.motion.x;mouse_y=e.motion.y;}
-            if(inventory && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
-                int gx=W/2-420+320, gy=H/2-260+40;
-                int ix=(e.button.x-gx)/62, iy=(e.button.y-gy)/62;
-                if(ix>=0&&ix<8&&iy>=0&&iy<3){int idx=iy*8+ix;if(drag<0)drag=idx;else{int tmp=inv[drag%8];inv[drag%8]=inv[idx%8];inv[idx%8]=tmp;drag=-1;}}
-            }
             if(e.type==SDL_MOUSEMOTION && capture){p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
         }
@@ -154,7 +151,6 @@ int main(){
             int gx=panel.x+320,gy=panel.y+40;for(int i=0;i<24;i++){SDL_Rect s{gx+(i%8)*62,gy+(i/8)*62,54,54};SDL_SetRenderDrawColor(ren,56,54,62,255);SDL_RenderFillRect(ren,&s);SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&s);}
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_Rect sel{gx+((selected%8)*62)-4,gy+((selected/8)*62)-4,62,62};SDL_RenderDrawRect(ren,&sel);
             for(int i=0;i<24;i++){int v=inv[i%8];SDL_Rect ic{gx+(i%8)*62+12,gy+(i/8)*62+12,30,30};SDL_SetRenderDrawColor(ren,80+v*18,110+v*10,60+v*14,255);SDL_RenderFillRect(ren,&ic);}
-            if(drag>=0){int v=inv[drag%8];SDL_Rect ic{mouse_x-16,mouse_y-16,32,32};SDL_SetRenderDrawColor(ren,100+v*16,150,70,255);SDL_RenderFillRect(ren,&ic);}
             SDL_Rect hint{panel.x+320,panel.y+430,430,30};SDL_SetRenderDrawColor(ren,20,20,25,255);SDL_RenderFillRect(ren,&hint);
         }
         SDL_RenderPresent(ren);
