@@ -51,28 +51,37 @@ static void hquad(SDL_Renderer*r, float ax,float ay,float bx,float by,float cx,f
 // up like a flat screen-space card.
 static void draw_hand3d(SDL_Renderer*r,int W,int H,float swing){
     (void)swing;
-    // A low, blocky hand volume: much wider and deeper than it is tall.
-    float cx=W*0.67f, cy=H*0.76f;
-    float rz=-30.0f*3.14159265f/180.0f, rx=-18.0f*3.14159265f/180.0f;
+    // Perspective-projected skin cube.  Depth is divided into the projection,
+    // so the far side visibly shrinks and the faces are not an oblique card.
+    float cx=W*0.68f, cy=H*0.72f, focal=620.0f;
+    float rz=-30.0f*3.14159265f/180.0f;
+    float rx=-22.0f*3.14159265f/180.0f;
     float cz=std::cos(rz), sz=std::sin(rz), cxr=std::cos(rx), sxr=std::sin(rx);
-    float HW=165.0f, HH=18.0f, HD=70.0f;
-    auto P=[&](float x,float y,float z,float &ox,float &oy){
+    float SW=46.0f, SH=23.0f, SD=46.0f;
+    auto P=[&](float x,float y,float z,float &ox,float &oy,float &depth){
         float ry=y*cxr-z*sxr, rzz=y*sxr+z*cxr;
         float rxx=x*cz-ry*sz, ryy=x*sz+ry*cz;
-        ox=cx+rxx; oy=cy+ryy-rzz;
+        depth=rzz;
+        float zp=rzz+420.0f;
+        ox=cx+focal*rxx/zp; oy=cy+focal*ryy/zp;
     };
-    float p[8][2]; int k=0;
+    float p[8][2], pd[8]; int k=0;
     for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-        P(dx?HW:-HW,dy?HH:-HH,dz?HD:-HD,p[k][0],p[k][1]),k++;
-    // top (4,5,7,6), front (0,1,3,2), right (1,5,7,3)
-    int top[4]={4,5,7,6}, front[4]={0,1,3,2}, right[4]={1,5,7,3};
-    auto face=[&](int*q,Uint8 cr,Uint8 cg,Uint8 cb){
+        P(dx?SW:-SW,dy?SH:-SH,dz?SD:-SD,p[k][0],p[k][1],pd[k]),k++;
+    int all[6][4]={{4,5,7,6},{0,2,6,4},{1,3,7,5},{2,3,7,6},{1,5,7,3},{0,1,3,2}};
+    Uint8 cols[6][3]={{226,174,132},{172,120,86},{180,128,92},{196,142,104},{164,112,80},{214,160,120}};
+    // Painter sort: far faces first, near faces last.
+    for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
+        float di=(pd[all[i][0]]+pd[all[i][1]]+pd[all[i][2]]+pd[all[i][3]])*.25f;
+        float dj=(pd[all[j][0]]+pd[all[j][1]]+pd[all[j][2]]+pd[all[j][3]])*.25f;
+        if(dj>di){for(int q=0;q<4;q++){std::swap(all[i][q],all[j][q]);}for(int q=0;q<3;q++)std::swap(cols[i][q],cols[j][q]);}
+    }
+    for(int i=0;i<6;i++){
+        int*q=all[i];
         hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
-              p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],cr,cg,cb);
-    };
-    face(top,224,172,132);
-    face(front,196,142,104);
-    face(right,164,112,80);
+              p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],
+              cols[i][0],cols[i][1],cols[i][2]);
+    }
 }
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
