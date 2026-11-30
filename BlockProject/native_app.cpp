@@ -152,6 +152,19 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
             p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
     };
     float fw=HC.palm_w*0.13f;
+    // Pick the palm face whose outward normal points furthest AWAY from the
+    // camera (largest camera-space Z).  That is the side opposite the player.
+    {
+        float best=-1e9f; int bestside=0;
+        for(int s=0;s<4;s++){
+            float nx=0,nz=0;
+            if(s==0)nz=-1; else if(s==1)nz=1; else if(s==2)nx=-1; else nx=1;
+            float x1=nx*cyaw+nz*syaw, z1=-nx*syaw+nz*cyaw;
+            float yy=0.0f*cxr-z1*sxr, zz=0.0f*sxr+z1*cxr;
+            if(zz>best){best=zz;bestside=s;}
+        }
+        if(HC.finger_side!=bestside){ HC.finger_side=bestside; log_hand(); }
+    }
     for(int i=0;i<4;i++){
         float spread=-0.34f + i*0.225f;
         // Four lateral side faces are centered on the palm's length.
