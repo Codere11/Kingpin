@@ -60,7 +60,7 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 // up like a flat screen-space card.
 struct HandCfg { float x, y, z, yaw, pitch, roll, sw, len, sd; float palm_len, palm_w, palm_d; };
 static HandCfg HC{89.0f, 109.0f, 0.0f, 63.0f, -5.0f, -13.0f,
-                 108.0f, 227.5f, 98.0f, 75.833f, 78.0f, 134.0f};
+                 36.0f, 227.5f, 94.0f, 75.833f, 78.0f, 134.0f};
 static void log_hand(){
     std::ofstream f("/tmp/hand_calibration.log");
     f << "x=" << HC.x << " y=" << HC.y << " z=" << HC.z
