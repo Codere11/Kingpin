@@ -72,7 +72,8 @@ int main(){
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
         p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
-        bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch, W, H, 28);
+        bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
+                       p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
         // C++ HUD: crosshair, bars, hotbar and textured block hand.
         SDL_SetRenderDrawColor(ren,238,238,238,255);
         SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
