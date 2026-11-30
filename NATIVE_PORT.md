@@ -93,3 +93,57 @@ finished.
   work.
 - The Python HUD is still present for everything not checked above.
 - The full 1280x720 Python frame is still copied through shared memory.
+
+### Step 3 -- move scene construction into C++
+
+The current C++ path still consumes screen-space triangles/sprites that Python
+already built and projected.  This is the blocking architecture work.
+
+#### 3A -- shared scene descriptor protocol
+
+- [ ] Define one descriptor block for every scene object type:
+  - [ ] trees
+  - [ ] animals
+  - [ ] NPCs
+  - [ ] houses / workplaces / placed blocks
+  - [ ] crops / wild plants
+  - [ ] projectiles / effects
+- [ ] Each descriptor carries simulation identity, world x/y/z, facing,
+  animation state, species/kind, color/material and LOD.
+- [ ] Version the protocol and reject mismatched Python/C++ layouts.
+
+#### 3B -- native tree construction
+
+- [ ] Build tree trunk, canopy, branches and hit animation in C++.
+- [ ] Use world-space geometry, not Python-projected triangles.
+- [ ] Add tree LOD and frustum culling.
+
+#### 3C -- native animal construction
+
+- [ ] Build horse/wolf/rabbit/bison voxel models in C++.
+- [ ] Native walk cycle, head bob, tail and hit animation.
+- [ ] Ground contact from terrain height, not a fixed z.
+
+#### 3D -- native buildings and plants
+
+- [ ] Houses, workplaces, placed blocks and ships.
+- [ ] Crops, wild plants and tilled soil.
+
+#### 3E -- native NPC path
+
+- [ ] NPC bodies, clothing, equipment and name labels.
+- [ ] NPC animation and interaction markers.
+
+#### 3F -- remove Python scene construction
+
+- [ ] Delete native object triangle/sprite export from `native_bridge.py`.
+- [ ] Stop calling `mesh3d.build_scene` in native mode.
+- [ ] Python sends descriptors only.
+
+#### 3G -- validate
+
+- [ ] Verify animals cannot render through trees.
+- [ ] Verify all animals touch the ground.
+- [ ] Verify crops/plants/buildings appear.
+- [ ] Measure native FPS and CPU split.
+- [ ] Confirm 60 FPS target before removing the fallback.
