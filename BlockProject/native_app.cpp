@@ -58,43 +58,35 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 // up like a flat screen-space card.
 static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing){
     (void)swing;
-    float cx=W*0.73f, cy=H*0.84f, focal=620.0f;
-    float ry=18.0f*3.14159265f/180.0f;
-    float rx=-28.0f*3.14159265f/180.0f;
+    // Standard Minecraft-style first-person arm: one skin-textured cuboid,
+    // anchored bottom-right and angled in toward the center.  No taper.
+    float cx=W*0.72f, cy=H*0.88f, focal=620.0f;
+    float ry=45.0f*3.14159265f/180.0f;
+    float rx=-18.0f*3.14159265f/180.0f;
+    float rr=-22.0f*3.14159265f/180.0f;
     float cyaw=std::cos(ry), syaw=std::sin(ry);
     float cxr=std::cos(rx), sxr=std::sin(rx);
-    float SW=30.0f, SH=105.0f, SD=34.0f;
+    float cr=std::cos(rr), sr=std::sin(rr);
+    float SW=36.0f, SH=54.0f, SD=36.0f;
     auto P=[&](float x,float y,float z,float &ox,float &oy,float &d){
         float x1=x*cyaw+z*syaw, z1=-x*syaw+z*cyaw;
         float yy=y*cxr-z1*sxr, zz=y*sxr+z1*cxr;
-        // Rotate the entire hand 45 degrees to the player's right.
-        const float rr=-45.0f*3.14159265f/180.0f;
-        float xr=x1*std::cos(rr)-yy*std::sin(rr);
-        float yr=x1*std::sin(rr)+yy*std::cos(rr);
+        float xr=x1*cr-yy*sr, yr=x1*sr+yy*cr;
         float zp=zz+420.0f; d=zz;
         ox=cx+focal*xr/zp; oy=cy+focal*yr/zp;
     };
-    auto box=[&](float yc,float h,float w,float d){
-        float p[8][2], pd[8]; int k=0;
-        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-            P(dx?w/2:-w/2, yc+(dy?h/2:-h/2), dz?d/2:-d/2,
-              p[k][0],p[k][1],pd[k]),k++;
-        int faces[6][4]={{4,5,7,6},{0,2,6,4},{1,3,7,5},{2,3,7,6},{1,5,7,3},{0,1,3,2}};
-        for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
-            float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
-            float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
-            if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
-        }
-        for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,
-            p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
-            p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
-    };
-    // The hand's full length is 2*SH.  The far third spans -SH..-SH/3 and
-    // keeps its exact full size.  The near two-thirds spans -SH/3..+SH and
-    // only its width/depth are halved.
-    // Palm: same length/depth/position, substantially wider.
-    box(-2.0f*SH/3.0f, 2.0f*SH/3.0f, SW*2.2f, SD);
-    box(SH/3.0f, 4.0f*SH/3.0f, SW/2.0f, SD/2.0f);
+    float p[8][2], pd[8]; int k=0;
+    for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
+        P(dx?SW:-SW,dy?SH:-SH,dz?SD:-SD,p[k][0],p[k][1],pd[k]),k++;
+    int faces[6][4]={{4,5,7,6},{0,2,6,4},{1,3,7,5},{2,3,7,6},{1,5,7,3},{0,1,3,2}};
+    for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
+        float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
+        float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
+        if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+    }
+    for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,
+        p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
+        p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
 }
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
