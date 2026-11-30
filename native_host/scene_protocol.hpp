@@ -18,3 +18,5 @@ struct SceneObjectDesc {
     uint32_t color;     // packed fallback tint
 };
 constexpr size_t SW_SCENE_DESC_SIZE = sizeof(SceneObjectDesc);
+constexpr int SW_MAX_SCENE_DESCS = 512;
+constexpr size_t SW_SCENE_BYTES = 8 + (size_t)SW_MAX_SCENE_DESCS * SW_SCENE_DESC_SIZE;

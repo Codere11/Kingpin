@@ -119,6 +119,7 @@ done
     --add-binary "$PWD/BlockProject/libblockmesher.so:BlockProject" \
     --hidden-import mesh3d \
     --hidden-import native_bridge \
+    --hidden-import native_scene_protocol \
     --add-binary "$PWD/native_raster.so:." \
     "${DATA_ARGS[@]}" \
     main.py 2>&1 | tail -1

@@ -21,6 +21,9 @@ _HUD_MAX_CMDS = 4096
 _HUD_CMDS_BYTES = 4 + _HUD_MAX_CMDS * 40
 _HUD_ATLAS = 1024
 _HUD_BYTES = _HUD_CMDS_BYTES + 4 + _HUD_ATLAS * _HUD_ATLAS * 4
+_SCENE_MAX = 512
+_SCENE_BYTES = 8 + _SCENE_MAX * 48
+_SCENE_FMT = "<II8fII"
 _FMT = "<6I512B2iI4xQ3f3f3f3f13i4x"
 _HEADER = struct.calcsize(_FMT)
 _PATH = "/dev/shm/settlewest_frame"
@@ -60,7 +63,7 @@ _KEYMAP = {
 def _open():
     global _mm, _hud_sheet
     fd = os.open(_PATH, os.O_RDWR | os.O_CREAT, 0o600)
-    _EXTRA = 4 + 256 * 28 + _ATLAS_BYTES + _TRIS_BYTES + _SPRITES_BYTES + _HUD_BYTES
+    _EXTRA = 4 + 256 * 28 + _ATLAS_BYTES + _TRIS_BYTES + _SPRITES_BYTES + _HUD_BYTES + _SCENE_BYTES
     _GRID_BYTES = _GRID * _GRID + _FAR * _FAR
     os.ftruncate(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA)
     _mm = mmap.mmap(fd, _HEADER + _W * _H * 4 + _GRID_BYTES + _EXTRA,
@@ -385,6 +388,51 @@ def _flip():
                         (_pt4-_pt3)*1000, (_pt5-_pt4)*1000))
             except Exception:
                 pass
+        # 3A: world-space object descriptors for the future C++ scene builder.
+        try:
+            class _SP:
+                VERSION = 1
+                TREE, ANIMAL = 1, 2
+                @staticmethod
+                def pack(kind, ident, x, y, z, fx, fy, scale=1.0, phase=0.0,
+                         species=0, color=0):
+                    return struct.pack(_SCENE_FMT, int(kind), int(ident),
+                                       float(x), float(y), float(z),
+                                       float(fx), float(fy), float(scale),
+                                       float(phase), int(species), int(color))
+            _sp = _SP
+            descs = []
+            for t in list(getattr(_g, "view3d_trees", ())
+                          or getattr(_g, "view_trees", ()) or ())[:180]:
+                sp = str(getattr(t, "species", "broadleaf"))
+                species = 1 if sp == "conifer" else (2 if "palm" in sp else 0)
+                descs.append(_sp.pack(_sp.TREE, id(t), t.x, t.y, 0.0,
+                                      1.0, 0.0, getattr(t, "canopy_r", 20.0),
+                                      0.0, species, 0))
+            for attr in ("enemies", "rabbits", "horses"):
+                for e in list(getattr(_g, attr, ()) or ())[:80]:
+                    if e is getattr(_g, "riding", None):
+                        continue
+                    if getattr(e, "alive", True) is False:
+                        continue
+                    kind = str(getattr(e, "kind", "horse" if attr == "horses" else "wolf"))
+                    if attr == "rabbits":
+                        kind = "rabbit"
+                    if attr == "horses":
+                        kind = "horse"
+                    fx, fy = getattr(e, "facing", (1.0, 0.0))
+                    descs.append(_sp.pack(_sp.ANIMAL, id(e), e.x, e.y,
+                                          getattr(e, "z", 0.0), fx, fy, 1.0,
+                                          getattr(e, "_anim_phase", 0.0),
+                                          hash(kind) & 0xffffffff, 0))
+            scene_off = hud_off + _HUD_BYTES
+            struct.pack_into("<II", _mm, scene_off, _sp.VERSION, len(descs))
+            o = scene_off + 8
+            for d in descs[:_SCENE_MAX]:
+                _mm[o:o + 48] = d
+                o += 48
+        except Exception:
+            pass
         seq = struct.unpack_from("<I", _mm, 16)[0] + 1
         struct.pack_into("<I", _mm, 16, seq)
     except Exception:

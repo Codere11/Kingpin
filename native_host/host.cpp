@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "frame_bridge.hpp"
+#include "scene_protocol.hpp"
 
 static constexpr int ATLAS_LAYERS = 5;
 static constexpr int ATLAS_SIZE = 512;
@@ -39,7 +40,8 @@ int main() {
                   4 + (size_t)SW_MAX_SPRITES * sizeof(SpriteCmd) +
                   (size_t)SW_SPRITE_ATLAS * SW_SPRITE_ATLAS * 4 +
                   4 + (size_t)SW_MAX_HUD_CMDS * sizeof(HudCmd) +
-                  4 + (size_t)SW_HUD_ATLAS * SW_HUD_ATLAS * 4;
+                  4 + (size_t)SW_HUD_ATLAS * SW_HUD_ATLAS * 4 +
+                  SW_SCENE_BYTES;
     if ((size_t)st.st_size < need) {
         std::fprintf(stderr, "bridge too small: %zu < %zu\n", (size_t)st.st_size, need);
         return 1;
@@ -60,6 +62,15 @@ int main() {
     auto *hud_cmds = reinterpret_cast<HudCmd *>(hud_count + 1);
     auto *hud_version = reinterpret_cast<uint32_t *>(hud_cmds + SW_MAX_HUD_CMDS);
     auto *hud_atlas = reinterpret_cast<uint8_t *>(hud_version + 1);
+    auto *scene_hdr = reinterpret_cast<uint32_t *>(
+        hud_atlas + (size_t)SW_HUD_ATLAS * SW_HUD_ATLAS * 4);
+    auto *scene_descs = reinterpret_cast<SceneObjectDesc *>(scene_hdr + 2);
+
+    if (scene_hdr[0] && scene_hdr[0] != SW_SCENE_VERSION) {
+        std::fprintf(stderr, "scene protocol mismatch: %u != %u\n",
+                     scene_hdr[0], SW_SCENE_VERSION);
+        return 1;
+    }
 
     SDL_Window *win = SDL_CreateWindow("SettleWest",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
