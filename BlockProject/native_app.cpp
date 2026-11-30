@@ -59,7 +59,7 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing){
     (void)swing;
     float cx=W*0.95f, cy=H*1.10f, focal=620.0f;
-    float ry=45.0f*3.14159265f/180.0f;
+    float ry=225.0f*3.14159265f/180.0f;
     float rx=-18.0f*3.14159265f/180.0f;
     float rr=-20.0f*3.14159265f/180.0f;
     float cyaw=std::cos(ry), syaw=std::sin(ry);
