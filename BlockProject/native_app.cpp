@@ -125,6 +125,37 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
     // cross-section are independently adjustable.  Arm joins it with no gap.
     segment(-HC.len, -HC.len + HC.palm_len, HC.palm_w, HC.palm_d);
     segment(-HC.len + HC.palm_len, 0.0f, HC.sw, HC.sd);
+
+    // Four curled fingers on the front face of the palm.  Each is three
+    // phalanges rotating 45 degrees toward the closed grip.
+    auto finger_box=[&](float xc,float yc,float zc,float w,float h,float d,float ax){
+        float p[8][2], pd[8]; int k=0;
+        float ca=std::cos(ax), sa=std::sin(ax);
+        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
+            float lx=dx?w/2:-w/2, ly=dy?h/2:-h/2, lz=dz?d/2:-d/2;
+            float ry=ly*ca-lz*sa, rz=ly*sa+lz*ca;
+            P(xc+lx, yc+ry, zc+rz, p[k][0],p[k][1],pd[k]); k++;
+        }
+        int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+        for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
+            float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
+            float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
+            if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+        }
+        for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,
+            p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
+            p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
+    };
+    float fw=HC.palm_w*0.13f;
+    for(int i=0;i<4;i++){
+        float bx=-HC.palm_w*0.34f + i*HC.palm_w*0.225f;
+        float y0=-HC.len+8.0f, z0=-HC.palm_d*0.52f;
+        for(int k=0;k<3;k++){
+            float ang=0.785398f*(1.0f+k*0.18f);
+            float yc=y0+k*17.0f, zc=z0-3.0f*k;
+            finger_box(bx,yc,zc,fw,18.0f,fw,ang);
+        }
+    }
 }
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
