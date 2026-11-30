@@ -62,7 +62,7 @@ struct HandCfg { float x, y, z, yaw, pitch, roll, sw, len, sd; float palm_len, p
 static HandCfg HC{89.0f, 109.0f, 0.0f, 63.0f, -5.0f, -13.0f,
                  36.0f, 227.5f, 94.0f, 75.833f, 78.0f, 134.0f, 3, 0.0f};
 static bool FACE_DEBUG=false;
-static bool FREEZE=true;
+static bool FREEZE=false;
 static void log_hand(){
     std::ofstream f("/tmp/hand_calibration.log");
     f << "x=" << HC.x << " y=" << HC.y << " z=" << HC.z
@@ -112,7 +112,7 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Texture*
     float tl[2],tr[2],br[2],bl[2];
     proj(-0.5f,1.0f,tl[0],tl[1]);proj(0.5f,1.0f,tr[0],tr[1]);
     proj(0.5f,-1.0f,br[0],br[1]);proj(-0.5f,-1.0f,bl[0],bl[1]);
-    hquadtex(r,axe,bl[0],bl[1],br[0],br[1],tr[0],tr[1],tl[0],tl[1]);
+    hquadtex(r,axe,tl[0],tl[1],tr[0],tr[1],br[0],br[1],bl[0],bl[1]);
 }
 
 struct GhostCam { float x,y,z,yaw,pitch; };
@@ -148,7 +148,8 @@ int main(){
     int selected = 0;
     bool inventory = false;
     int inv[8]={1,2,3,4,5,6,7,8};
-    Player p; bool run=true; bool capture=false; bool jumpLatch=false;
+    Player p; bool run=true; bool capture=true; bool jumpLatch=false;
+    SDL_SetRelativeMouseMode(SDL_TRUE); SDL_ShowCursor(SDL_DISABLE);
     GhostCam gc{p.x,p.y,56.0f,0.0f,-0.18f};
     bool ghost=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
