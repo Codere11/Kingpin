@@ -58,7 +58,7 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 // First-person hand in true camera-space perspective.  The fingers extend
 // FORWARD along +z, so they foreshorten into the screen instead of standing
 // up like a flat screen-space card.
-struct HandCfg { float x, y, z, yaw, pitch, roll, sw, len, sd; float palm_len, palm_w, palm_d; };
+struct HandCfg { float x, y, z, yaw, pitch, roll, sw, len, sd; float palm_len, palm_w, palm_d; int finger_side; };
 static HandCfg HC{89.0f, 109.0f, 0.0f, 63.0f, -5.0f, -13.0f,
                  36.0f, 227.5f, 94.0f, 75.833f, 78.0f, 134.0f};
 static void log_hand(){
@@ -67,7 +67,7 @@ static void log_hand(){
       << " yaw=" << HC.yaw << " pitch=" << HC.pitch << " roll=" << HC.roll
       << " width=" << HC.sw << " length=" << HC.len << " depth=" << HC.sd
       << " palm_len=" << HC.palm_len << " palm_w=" << HC.palm_w
-      << " palm_d=" << HC.palm_d << "\n";
+      << " palm_d=" << HC.palm_d << " finger_side=" << HC.finger_side << "\n";
 }
 static void adjust_hand(SDL_Keycode k){
     const float d=2.0f, r=1.0f;
@@ -86,6 +86,7 @@ static void adjust_hand(SDL_Keycode k){
     else if(k==SDLK_n) HC.palm_w+=2;
     else if(k==SDLK_v) HC.palm_d=std::max(1.0f,HC.palm_d-2);
     else if(k==SDLK_c) HC.palm_d+=2;
+    else if(k==SDLK_t) HC.finger_side=(HC.finger_side+1)%4;
     else return;
     log_hand();
 }
@@ -148,12 +149,18 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
     };
     float fw=HC.palm_w*0.13f;
     for(int i=0;i<4;i++){
-        float bx=-HC.palm_w*0.34f + i*HC.palm_w*0.225f;
-        float y0=-HC.len+8.0f, z0=-HC.palm_d*0.52f;
+        float spread=-0.34f + i*0.225f;
+        float bx, bz;
+        // Calibratable exposed side: 0=-Z, 1=+Z, 2=-X, 3=+X.
+        if(HC.finger_side==0){ bx=HC.palm_w*spread; bz=-HC.palm_d*0.52f; }
+        else if(HC.finger_side==1){ bx=HC.palm_w*spread; bz= HC.palm_d*0.52f; }
+        else if(HC.finger_side==2){ bx=-HC.palm_w*0.52f; bz=HC.palm_d*spread; }
+        else { bx= HC.palm_w*0.52f; bz=HC.palm_d*spread; }
+        float y0=-HC.len+8.0f;
         for(int k=0;k<3;k++){
             float ang=0.785398f*(1.0f+k*0.18f);
-            float yc=y0+k*17.0f, zc=z0-3.0f*k;
-            finger_box(bx,yc,zc,fw,18.0f,fw,ang);
+            float yc=y0+k*17.0f;
+            finger_box(bx,yc,bz,fw,18.0f,fw,ang);
         }
     }
 }
