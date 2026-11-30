@@ -60,8 +60,9 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 // up like a flat screen-space card.
 struct HandCfg { float x, y, z, yaw, pitch, roll, sw, len, sd; float palm_len, palm_w, palm_d; int finger_side; float finger_out; };
 static HandCfg HC{89.0f, 109.0f, 0.0f, 63.0f, -5.0f, -13.0f,
-                 36.0f, 227.5f, 94.0f, 75.833f, 78.0f, 134.0f, 3, 15.0f};
+                 36.0f, 227.5f, 94.0f, 75.833f, 78.0f, 134.0f, 3, 0.0f};
 static bool FACE_DEBUG=false;
+static bool FREEZE=true;
 static void log_hand(){
     std::ofstream f("/tmp/hand_calibration.log");
     f << "x=" << HC.x << " y=" << HC.y << " z=" << HC.z
@@ -158,9 +159,26 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
             p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
     };
     float fw=HC.palm_w*0.13f;
+    // Frozen camera/hand: choose the palm face centre with the greatest
+    // 3D distance from the camera.
+    {
+        float best=-1.0f; int bestside=0;
+        for(int sd=0;sd<6;sd++){
+            float lx=0,ly=-HC.len+HC.palm_len*0.5f,lz=0;
+            if(sd==0)lz=-HC.palm_d/2; else if(sd==1)lz=HC.palm_d/2;
+            else if(sd==2)lx=-HC.palm_w/2; else if(sd==3)lx=HC.palm_w/2;
+            else if(sd==4)ly=-HC.len; else ly=-HC.len+HC.palm_len;
+            float x1=lx*cyaw+lz*syaw, z1=-lx*syaw+lz*cyaw;
+            float yy=ly*cxr-z1*sxr, zz=ly*sxr+z1*cxr;
+            float d2=x1*x1+yy*yy+zz*zz;
+            if(d2>best){best=d2;bestside=sd;}
+        }
+        if(HC.finger_side!=bestside){HC.finger_side=bestside;log_hand();}
+    }
     for(int i=0;i<4;i++){
         float spread=-0.34f + i*0.225f;
-        float bx=0, bz=0, y0=-HC.len+HC.palm_len*0.5f-25.0f;
+        // Finger roots are centered on the selected palm face.
+        float bx=0, bz=0, y0=-HC.len+HC.palm_len*0.5f;
         if(HC.finger_side==0){ bx=HC.palm_w*spread; bz=-HC.palm_d/2.0f-fw/2.0f-HC.finger_out; }
         else if(HC.finger_side==1){ bx=HC.palm_w*spread; bz= HC.palm_d/2.0f+fw/2.0f+HC.finger_out; }
         else if(HC.finger_side==2){ bx=-HC.palm_w/2.0f-fw/2.0f-HC.finger_out; bz=HC.palm_d*spread; }
@@ -221,11 +239,11 @@ int main(){
                 if(e.key.keysym.sym==SDLK_ESCAPE) run=false;
                 if(e.key.keysym.sym==SDLK_F1){capture=!capture;SDL_SetRelativeMouseMode(capture?SDL_TRUE:SDL_FALSE);SDL_ShowCursor(capture?SDL_DISABLE:SDL_ENABLE);}
             }
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_p){FACE_DEBUG=!FACE_DEBUG;}
-            if(e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
+            if(!FREEZE && e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_p){FACE_DEBUG=!FACE_DEBUG;}
+            if(!FREEZE && e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;SDL_SetRelativeMouseMode(inventory?SDL_FALSE:SDL_TRUE);SDL_ShowCursor(inventory?SDL_ENABLE:SDL_DISABLE);if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
-            if(e.type==SDL_MOUSEMOTION && capture){
+            if(!FREEZE && e.type==SDL_MOUSEMOTION && capture){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-1.2f,std::min(1.2f,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
             }
