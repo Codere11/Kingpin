@@ -88,6 +88,7 @@ static void adjust_hand(SDL_Keycode k){
     else if(k==SDLK_v) HC.palm_d=std::max(1.0f,HC.palm_d-2);
     else if(k==SDLK_c) HC.palm_d+=2;
     else if(k==SDLK_t) HC.finger_side=(HC.finger_side+1)%6;
+    else if(k>=SDLK_1 && k<=SDLK_6) HC.finger_side=int(k-SDLK_1);
     else if(k==SDLK_r) HC.finger_out+=2.0f;
     else if(k==SDLK_f) HC.finger_out-=2.0f;
     else return;
