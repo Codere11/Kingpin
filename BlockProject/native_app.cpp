@@ -9,6 +9,7 @@
 #include "atlas.hpp"
 #include "ground_backend.hpp"
 #include "biomes.hpp"
+#include "hand.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
 struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false; };
@@ -47,6 +48,9 @@ int main(){
     bp_set_spawn(0.0f, 0.0f);
     BlockAtlas atlas;
     bp_load_atlas(ren, atlas);
+    SDL_Texture *hand = bp_make_hand_texture(ren);
+    int selected = 0;
+    bool inventory = false;
     Player p; bool run=true; bool capture=false; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
     float last=SDL_GetTicks()/1000.0f;
@@ -58,6 +62,8 @@ int main(){
                 if(e.key.keysym.sym==SDLK_ESCAPE) run=false;
                 if(e.key.keysym.sym==SDLK_F1){capture=!capture;SDL_SetRelativeMouseMode(capture?SDL_TRUE:SDL_FALSE);SDL_ShowCursor(capture?SDL_DISABLE:SDL_ENABLE);}
             }
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e) inventory=!inventory;
+            if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
             if(e.type==SDL_MOUSEMOTION && capture){p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
         }
@@ -81,20 +87,38 @@ int main(){
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
                        p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
-        // C++ HUD: crosshair, bars, hotbar and textured block hand.
-        SDL_SetRenderDrawColor(ren,238,238,238,255);
-        SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
-        SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
-        SDL_Rect bar{W/2-105,H-64,210,8};SDL_SetRenderDrawColor(ren,22,22,26,255);SDL_RenderFillRect(ren,&bar);
-        bar.w=150;SDL_SetRenderDrawColor(ren,86,156,214,255);SDL_RenderFillRect(ren,&bar);
-        bar={W/2-105,H-52,210,8};SDL_SetRenderDrawColor(ren,22,22,26,255);SDL_RenderFillRect(ren,&bar);
-        bar.w=170;SDL_SetRenderDrawColor(ren,214,138,60,255);SDL_RenderFillRect(ren,&bar);
-        int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
-        SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,255);SDL_RenderFillRect(ren,&panel);
-        for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};SDL_SetRenderDrawColor(ren,i==0?74:38,i==0?66:38,i==0?52:42,255);SDL_RenderFillRect(ren,&s);}
-        if(atlas.layer[0]){float hx=W-260,hy=H-210;quad(ren,atlas.layer[0],hx,hy,hx+180,hy-40,hx+150,hy+170,hx-30,hy+120,0.25f,0.25f,0.5f,0.5f);}
+        // C++ HUD: crosshair, bars, scrollable hotbar.
+        if(!inventory){
+            SDL_SetRenderDrawColor(ren,238,238,238,255);
+            SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
+            SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
+            SDL_Rect bar{W/2-105,H-64,210,8};SDL_SetRenderDrawColor(ren,22,22,26,255);SDL_RenderFillRect(ren,&bar);
+            bar.w=150;SDL_SetRenderDrawColor(ren,86,156,214,255);SDL_RenderFillRect(ren,&bar);
+            bar={W/2-105,H-52,210,8};SDL_SetRenderDrawColor(ren,22,22,26,255);SDL_RenderFillRect(ren,&bar);
+            bar.w=170;SDL_SetRenderDrawColor(ren,214,138,60,255);SDL_RenderFillRect(ren,&bar);
+            int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
+            SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,255);SDL_RenderFillRect(ren,&panel);
+            for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
+                SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,255);SDL_RenderFillRect(ren,&s);
+                SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&s);}
+            if(hand){int hw=230,hh=230;SDL_Rect hr{W-hw+30,H-hh+50,hw,hh};SDL_RenderCopy(ren,hand,nullptr,&hr);}
+        } else {
+            SDL_SetRenderDrawColor(ren,15,15,20,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+            SDL_Rect panel{W/2-420,H/2-260,840,520};SDL_SetRenderDrawColor(ren,30,30,38,255);SDL_RenderFillRect(ren,&panel);
+            SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
+            SDL_Rect card{panel.x+24,panel.y+24,260,472};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&card);
+            SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&card);
+            SDL_Rect face{card.x+70,card.y+36,120,120};SDL_SetRenderDrawColor(ren,196,144,104,255);SDL_RenderFillRect(ren,&face);
+            SDL_Rect eyes1{face.x+28,face.y+38,16,8},eyes2{face.x+76,face.y+38,16,8};SDL_SetRenderDrawColor(ren,30,24,20,255);SDL_RenderFillRect(ren,&eyes1);SDL_RenderFillRect(ren,&eyes2);
+            SDL_Rect mouth{face.x+36,face.y+78,48,6};SDL_SetRenderDrawColor(ren,120,60,52,255);SDL_RenderFillRect(ren,&mouth);
+            for(int i=0;i<4;i++){SDL_Rect st{card.x+28,card.y+190+i*58,204,36};SDL_SetRenderDrawColor(ren,56,52,62,255);SDL_RenderFillRect(ren,&st);SDL_SetRenderDrawColor(ren,120,170,220,255);SDL_Rect fill=st;fill.w=80+i*24;SDL_RenderFillRect(ren,&fill);}
+            int gx=panel.x+320,gy=panel.y+40;for(int i=0;i<24;i++){SDL_Rect s{gx+(i%8)*62,gy+(i/8)*62,54,54};SDL_SetRenderDrawColor(ren,56,54,62,255);SDL_RenderFillRect(ren,&s);SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&s);}
+            SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_Rect sel{gx+((selected%8)*62)-4,gy+((selected/8)*62)-4,62,62};SDL_RenderDrawRect(ren,&sel);
+            SDL_Rect hint{panel.x+320,panel.y+430,430,30};SDL_SetRenderDrawColor(ren,20,20,25,255);SDL_RenderFillRect(ren,&hint);
+        }
         SDL_RenderPresent(ren);
         SDL_Delay(1);
     }
+    if(hand)SDL_DestroyTexture(hand);
     SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;
 }
