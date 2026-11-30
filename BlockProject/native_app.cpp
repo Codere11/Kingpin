@@ -222,7 +222,7 @@ int main(){
     int inv[8]={1,2,3,4,5,6,7,8};
     Player p; bool run=true; bool capture=false; bool jumpLatch=false;
     GhostCam gc{p.x,p.y,56.0f,0.0f,-0.18f};
-    bool ghost=true;
+    bool ghost=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
     float last=SDL_GetTicks()/1000.0f;
     while(run){
@@ -231,7 +231,6 @@ int main(){
             if(e.type==SDL_QUIT) run=false;
             if(e.type==SDL_KEYDOWN){
                 if(e.key.keysym.sym==SDLK_ESCAPE) run=false;
-                if(e.key.keysym.sym==SDLK_g){ghost=!ghost;}
                 if(e.key.keysym.sym==SDLK_F1){capture=!capture;SDL_SetRelativeMouseMode(capture?SDL_TRUE:SDL_FALSE);SDL_ShowCursor(capture?SDL_DISABLE:SDL_ENABLE);}
             }
             if(e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
