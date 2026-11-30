@@ -67,8 +67,12 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
     auto P=[&](float x,float y,float z,float &ox,float &oy,float &d){
         float x1=x*cyaw+z*syaw, z1=-x*syaw+z*cyaw;
         float yy=y*cxr-z1*sxr, zz=y*sxr+z1*cxr;
+        // Rotate the entire hand 45 degrees to the player's right.
+        const float rr=-45.0f*3.14159265f/180.0f;
+        float xr=x1*std::cos(rr)-yy*std::sin(rr);
+        float yr=x1*std::sin(rr)+yy*std::cos(rr);
         float zp=zz+420.0f; d=zz;
-        ox=cx+focal*x1/zp; oy=cy+focal*yy/zp;
+        ox=cx+focal*xr/zp; oy=cy+focal*yr/zp;
     };
     auto box=[&](float yc,float h,float w,float d){
         float p[8][2], pd[8]; int k=0;
