@@ -101,15 +101,15 @@ already built and projected.  This is the blocking architecture work.
 
 #### 3A -- shared scene descriptor protocol
 
-- [ ] Define one descriptor block for every scene object type:
+- [x] Define one versioned world-space descriptor block (`scene_protocol.hpp`, `native_scene_protocol.py`):
   - [ ] trees
   - [ ] animals
   - [ ] NPCs
   - [ ] houses / workplaces / placed blocks
   - [ ] crops / wild plants
   - [ ] projectiles / effects
-- [ ] Each descriptor carries simulation identity, world x/y/z, facing,
-  animation state, species/kind, color/material and LOD.
+- [x] Each descriptor carries simulation identity, world x/y/z, facing,
+  animation state, species/kind, color/material and LOD fields.
 - [ ] Version the protocol and reject mismatched Python/C++ layouts.
 
 #### 3B -- native tree construction
