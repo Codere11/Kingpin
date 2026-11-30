@@ -8,6 +8,7 @@
 #include "world.hpp"
 #include "atlas.hpp"
 #include "ground_backend.hpp"
+#include "biomes.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
 struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false; };
@@ -69,6 +70,11 @@ int main(){
         if(k[SDL_SCANCODE_D]){p.x+=rx*sp*dt;p.y+=ry*sp*dt;}
         if(k[SDL_SCANCODE_A]){p.x-=rx*sp*dt;p.y-=ry*sp*dt;}
         p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
+        // The ocean is impassable: keep the player west of the local coast.
+        {
+            float limit = bp_coast_at(p.y, 20240501, 0.0f, 0.0f) - 16.0f;
+            if (p.x > limit) p.x = limit;
+        }
         if(k[SDL_SCANCODE_SPACE]&&!jumpLatch&&p.z<=0.01f){p.vz=190.0f;jumpLatch=true;}
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
         p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}

@@ -27,6 +27,7 @@ static bool flower_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);i
 static bool black_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R2)return false;return (outer_cat(x,y,0)>>24&3)!=3;}
 static int biome_id(float x,float y,int s){float t=temp_raw(x,y,s),h=hum_raw(x,y,s);first_ring(x,y,t,h);if(barren_at(x,y))return BARREN;if(tropics_at(x,y))return TROPICS;if(flower_at(x,y))return FLOWER;if(black_at(x,y))return BLACK;int ti=(int)std::min(1.99f,t*2.f),hi=(int)std::min(1.99f,h*2.f);static const int G[3][3]={{TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE}};return G[ti][hi];}
 void bp_set_spawn(float x,float y){SPAWN_X=x;SPAWN_Y=y;}
+float bp_coast_at(float y,int seed,float edge,float anchor_y){return coast_at(y,seed,edge,anchor_y);}
 void bp_ground_sample(float wx,float wy,int seed,float edge,float ay,float ash,GroundSample*o){
     (void)ash; for(int i=0;i<5;i++)o->weights[i]=0;
     float c=coast_at(wy,seed,edge,ay);
