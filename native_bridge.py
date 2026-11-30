@@ -129,6 +129,10 @@ def _read_input():
     last = None
     while _g is not None and not getattr(_g, "_native_stop", False):
         try:
+            if (getattr(_g, "game_over", False)
+                    or getattr(getattr(_g, "player", None), "dead", False)):
+                if _capture:
+                    _set_relative(False)
             raw = _mm[24:536]
             _pressed_keys.clear()
             for _code, _down in enumerate(raw):
