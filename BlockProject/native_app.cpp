@@ -186,6 +186,27 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
         }
     }
 }
+
+struct GhostCam { float x,y,z,yaw,pitch; };
+static bool project_cam(const GhostCam&c,float wx,float wy,float wz,int W,int H,float&sx,float&sy){
+    float cy=std::cos(c.yaw),syaw=std::sin(c.yaw),cp=std::cos(c.pitch),sp=std::sin(c.pitch);
+    float fx=cy*cp,fy=syaw*cp,fz=sp,rx=-syaw,ry=cy,ux=-sp*cy,uy=-sp*syaw,uz=cp;
+    float dx=wx-c.x,dy=wy-c.y,dz=wz-c.z;
+    float cz=fx*dx+fy*dy+fz*dz; if(cz<1.0f)return false;
+    float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    sx=W*.5f+f*xx/cz; sy=H*.5f-f*yy/cz; return true;
+}
+static void debug_hand_cube(SDL_Renderer*r,const GhostCam&c,int W,int H,float hx,float hy,float hz){
+    float S=80.0f; float p[8][2]; int k=0;
+    for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
+        project_cam(c,hx+(dx?S:-S),hy+(dy?S:-S),hz+(dz?S:-S),W,H,p[k][0],p[k][1]),k++;
+    int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+    Uint8 cols[6][3]={{230,60,60},{60,90,230},{60,200,90},{230,210,60},{220,60,220},{60,210,220}};
+    for(int i=0;i<6;i++){int*q=faces[i];hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
+        p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],cols[i][0],cols[i][1],cols[i][2]);}
+}
+
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
@@ -200,6 +221,8 @@ int main(){
     bool inventory = false;
     int inv[8]={1,2,3,4,5,6,7,8};
     Player p; bool run=true; bool capture=false; bool jumpLatch=false;
+    GhostCam gc{p.x,p.y,56.0f,0.0f,-0.18f};
+    bool ghost=true;
     SDL_SetRelativeMouseMode(SDL_FALSE);
     float last=SDL_GetTicks()/1000.0f;
     while(run){
@@ -208,22 +231,37 @@ int main(){
             if(e.type==SDL_QUIT) run=false;
             if(e.type==SDL_KEYDOWN){
                 if(e.key.keysym.sym==SDLK_ESCAPE) run=false;
+                if(e.key.keysym.sym==SDLK_g){ghost=!ghost;}
                 if(e.key.keysym.sym==SDLK_F1){capture=!capture;SDL_SetRelativeMouseMode(capture?SDL_TRUE:SDL_FALSE);SDL_ShowCursor(capture?SDL_DISABLE:SDL_ENABLE);}
             }
             if(e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;SDL_SetRelativeMouseMode(inventory?SDL_FALSE:SDL_TRUE);SDL_ShowCursor(inventory?SDL_ENABLE:SDL_DISABLE);if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
-            if(e.type==SDL_MOUSEMOTION && capture){p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
+            if(e.type==SDL_MOUSEMOTION && capture){
+                if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-1.2f,std::min(1.2f,gc.pitch-e.motion.yrel*0.0028f));}
+                else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
+            }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
         }
         const Uint8*k=SDL_GetKeyboardState(nullptr);
         float dt=std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);last=SDL_GetTicks()/1000.0f;
+        if(ghost){
+            float sp=420.0f;
+            float fx=std::cos(gc.yaw),fy=std::sin(gc.yaw),rx=-fy,ry=fx;
+            if(k[SDL_SCANCODE_W]){gc.x+=fx*sp*dt;gc.y+=fy*sp*dt;}
+            if(k[SDL_SCANCODE_S]){gc.x-=fx*sp*dt;gc.y-=fy*sp*dt;}
+            if(k[SDL_SCANCODE_D]){gc.x+=rx*sp*dt;gc.y+=ry*sp*dt;}
+            if(k[SDL_SCANCODE_A]){gc.x-=rx*sp*dt;gc.y-=ry*sp*dt;}
+            if(k[SDL_SCANCODE_SPACE])gc.z+=sp*dt;
+            if(k[SDL_SCANCODE_LCTRL])gc.z-=sp*dt;
+        } else {
         float sp=220.0f*(p.crouch?0.45f:1.0f);
         float fx=std::cos(p.yaw),fy=std::sin(p.yaw),rx=-fy,ry=fx;
         if(k[SDL_SCANCODE_W]){p.x+=fx*sp*dt;p.y+=fy*sp*dt;}
         if(k[SDL_SCANCODE_S]){p.x-=fx*sp*dt;p.y-=fy*sp*dt;}
         if(k[SDL_SCANCODE_D]){p.x+=rx*sp*dt;p.y+=ry*sp*dt;}
         if(k[SDL_SCANCODE_A]){p.x-=rx*sp*dt;p.y-=ry*sp*dt;}
+        }
         p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
         // The ocean is impassable: keep the player west of the local coast.
         {
@@ -234,10 +272,15 @@ int main(){
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
         p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
-        bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
-                       p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
-        // Hand is drawn first so the C++ HUD always sits above it.
-        if(!inventory) draw_hand3d(ren,W,H,hand,0.0f);
+        if(ghost){
+            bp_draw_ground(ren, world, atlas, gc.x, gc.y, gc.yaw, gc.pitch,
+                           gc.z, W, H, 28);
+            debug_hand_cube(ren, gc, W, H, p.x + 240.0f, p.y, 80.0f);
+        } else {
+            bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
+                           p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
+            if(!inventory) draw_hand3d(ren,W,H,hand,0.0f);
+        }
         // C++ HUD: crosshair, bars, scrollable hotbar.
         if(!inventory){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
