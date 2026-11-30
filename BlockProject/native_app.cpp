@@ -152,29 +152,33 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
             p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
     };
     float fw=HC.palm_w*0.13f;
-    // Pick the palm face whose outward normal points furthest AWAY from the
-    // camera (largest camera-space Z).  That is the side opposite the player.
+    // Pick the palm face whose CENTER is furthest from the player in camera
+    // depth.  Test all six faces, including the two end caps.
     {
         float best=-1e9f; int bestside=0;
-        for(int s=0;s<4;s++){
-            float nx=0,nz=0;
-            if(s==0)nz=-1; else if(s==1)nz=1; else if(s==2)nx=-1; else nx=1;
-            float x1=nx*cyaw+nz*syaw, z1=-nx*syaw+nz*cyaw;
-            float yy=0.0f*cxr-z1*sxr, zz=0.0f*sxr+z1*cxr;
-            if(zz>best){best=zz;bestside=s;}
+        for(int side=0;side<6;side++){
+            float lx=0,ly=-HC.len+HC.palm_len*0.5f,lz=0;
+            if(side==0) lz=-HC.palm_d/2.0f;
+            else if(side==1) lz=HC.palm_d/2.0f;
+            else if(side==2) lx=-HC.palm_w/2.0f;
+            else if(side==3) lx=HC.palm_w/2.0f;
+            else if(side==4) ly=-HC.len;
+            else ly=-HC.len+HC.palm_len;
+            float x1=lx*cyaw+lz*syaw, z1=-lx*syaw+lz*cyaw;
+            float yy=ly*cxr-z1*sxr, zz=ly*sxr+z1*cxr;
+            if(zz>best){best=zz;bestside=side;}
         }
         if(HC.finger_side!=bestside){ HC.finger_side=bestside; log_hand(); }
     }
     for(int i=0;i<4;i++){
         float spread=-0.34f + i*0.225f;
-        // Four lateral side faces are centered on the palm's length.
-        float bx, bz, y0=-HC.len+HC.palm_len*0.5f-25.0f;
-        // Calibratable exposed face: 0=-Z, 1=+Z, 2=-X, 3=+X,
-        // 4=far end (-Y), 5=palm/arm boundary (+Y).
+        float bx=0, bz=0, y0=-HC.len+HC.palm_len*0.5f-25.0f;
         if(HC.finger_side==0){ bx=HC.palm_w*spread; bz=-HC.palm_d/2.0f-fw/2.0f-HC.finger_out; }
         else if(HC.finger_side==1){ bx=HC.palm_w*spread; bz= HC.palm_d/2.0f+fw/2.0f+HC.finger_out; }
         else if(HC.finger_side==2){ bx=-HC.palm_w/2.0f-fw/2.0f-HC.finger_out; bz=HC.palm_d*spread; }
-        else { bx= HC.palm_w/2.0f+fw/2.0f+HC.finger_out; bz=HC.palm_d*spread; }
+        else if(HC.finger_side==3){ bx= HC.palm_w/2.0f+fw/2.0f+HC.finger_out; bz=HC.palm_d*spread; }
+        else if(HC.finger_side==4){ bx=HC.palm_w*spread; bz=HC.palm_d*0.15f; y0=-HC.len-fw-HC.finger_out; }
+        else { bx=HC.palm_w*spread; bz=HC.palm_d*0.15f; y0=-HC.len+HC.palm_len+fw+HC.finger_out; }
         for(int k=0;k<3;k++){
             float ang=0.785398f*(1.0f+k*0.18f);
             float yc=y0+k*17.0f;
