@@ -58,8 +58,6 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 // up like a flat screen-space card.
 static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing){
     (void)swing;
-    // Minecraft-style first-person arm: one skin-textured rectangular cuboid,
-    // angled in from the lower-right and pointing into the screen.
     float cx=W*0.73f, cy=H*0.84f, focal=620.0f;
     float ry=18.0f*3.14159265f/180.0f;
     float rx=-28.0f*3.14159265f/180.0f;
@@ -72,16 +70,25 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
         float zp=zz+420.0f; d=zz;
         ox=cx+focal*x1/zp; oy=cy+focal*yy/zp;
     };
-    float p[8][2], pd[8]; int k=0;
-    for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-        P(dx?SW:-SW,dy?SH:-SH,dz?SD:-SD,p[k][0],p[k][1],pd[k]),k++;
-    int faces[6][4]={{4,5,7,6},{0,2,6,4},{1,3,7,5},{2,3,7,6},{1,5,7,3},{0,1,3,2}};
-    for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
-        float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
-        float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
-        if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
-    }
-    for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
+    auto box=[&](float yc,float h,float w,float d){
+        float p[8][2], pd[8]; int k=0;
+        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
+            P(dx?w/2:-w/2, yc+(dy?h/2:-h/2), dz?d/2:-d/2,
+              p[k][0],p[k][1],pd[k]),k++;
+        int faces[6][4]={{4,5,7,6},{0,2,6,4},{1,3,7,5},{2,3,7,6},{1,5,7,3},{0,1,3,2}};
+        for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
+            float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
+            float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
+            if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+        }
+        for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,
+            p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
+            p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
+    };
+    // Far third (top): keep the exact full-size cuboid and position.
+    box(-2.0f*SH/3.0f, SH/3.0f, SW, SD);
+    // Near two-thirds: same centerline/rotation, but half the cross-section.
+    box(SH/3.0f, 2.0f*SH/3.0f, SW/2.0f, SD/2.0f);
 }
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
