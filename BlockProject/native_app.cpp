@@ -58,9 +58,6 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 // up like a flat screen-space card.
 static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing){
     (void)swing;
-    // Minecraft-style arm anchored at the WRIST, not at its centre.
-    // The wrist is deliberately below the bottom of the viewport; the arm
-    // extends up-left into the frame along its local -Y axis.
     float cx=W*0.95f, cy=H*1.10f, focal=620.0f;
     float ry=45.0f*3.14159265f/180.0f;
     float rx=-18.0f*3.14159265f/180.0f;
@@ -76,20 +73,25 @@ static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*skin,float swing)
         float zp=zz+420.0f; d=zz;
         ox=cx+focal*xr/zp; oy=cy+focal*yr/zp;
     };
-    float p[8][2], pd[8]; int k=0;
-    // near ring y=0 (wrist, off-screen), far ring y=-LENGTH (hand).
-    for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-        P(dx?SW/2:-SW/2, dy?-LENGTH:0.0f, dz?SD/2:-SD/2,
-          p[k][0],p[k][1],pd[k]),k++;
-    int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
-    for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
-        float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
-        float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
-        if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
-    }
-    for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,
-        p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
-        p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
+    auto segment=[&](float y0,float y1,float w,float d){
+        float p[8][2], pd[8]; int k=0;
+        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
+            P(dx?w/2:-w/2, dy?y1:y0, dz?d/2:-d/2,
+              p[k][0],p[k][1],pd[k]),k++;
+        int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+        for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
+            float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
+            float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
+            if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+        }
+        for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,
+            p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
+            p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
+    };
+    // Far third = palm: full width, half height/depth, no fingers.
+    segment(-LENGTH, -2.0f*LENGTH/3.0f, SW, SD*0.5f);
+    // Near two-thirds = arm: half width and half height/depth.
+    segment(-2.0f*LENGTH/3.0f, 0.0f, SW*0.5f, SD*0.5f);
 }
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
