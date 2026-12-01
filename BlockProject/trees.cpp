@@ -47,7 +47,12 @@ void TreeSystem::addBox(std::vector<float>&v,std::vector<uint8_t>&c,float x,floa
 void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,float y,uint8_t sp,uint8_t var,float r,bool snowy,bool felled,float shake) const {
     float h=r*2.1f, tr=r*0.12f;
     if(felled){
-        addBox(v,c,x+shake,y,0,r*.30f,r*.16f,r*.30f,105,76,48);
+        uint8_t sr=102,sg=76,sb=48;
+        if(sp==8){sr=222;sg=216;sb=198;}
+        else if(sp==9){sr=154;sg=154;sb=150;}
+        else if(sp==10){sr=30;sg=30;sb=34;}
+        else if(sp==5){sr=52;sg=120;sb=62;}
+        addBox(v,c,x+shake,y,0,r*.30f,r*.16f,r*.30f,sr,sg,sb);
         return;
     }
     uint8_t wr=102,wg=76,wb=48;
