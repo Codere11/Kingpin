@@ -67,6 +67,30 @@ void ChestSystem::cycle_filter(int index,int dir){
     pos=(pos+dir+(int)c->filter_items.size())%(int)c->filter_items.size();c->filter=c->filter_items[pos];
 }
 ChestEntity* ChestSystem::get(int index){if(index<0||index>=(int)list_.size())return nullptr;return &list_[index];}
+ChestStrike ChestSystem::axe_hit(const ChestCamera&cam,float reach){
+    ChestStrike out;
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float dx=cyw*cp,dy=syw*cp,dz=sp;
+    float best=reach+1.0f;int besti=-1;
+    for(size_t idx=0;idx<list_.size();idx++){
+        auto &c=list_[idx];
+        float x0=c.bx*CB,x1=x0+CB,y0=c.by*CB,y1=y0+CB,z0=0,z1=CH;
+        float tmin=0.0f,tmax=reach;
+        auto slab=[&](float o,float d,float lo,float hi)->bool{
+            if(std::fabs(d)<1e-6f)return o>=lo&&o<=hi;
+            float a=(lo-o)/d,b=(hi-o)/d;if(a>b)std::swap(a,b);
+            tmin=std::max(tmin,a);tmax=std::min(tmax,b);return tmin<=tmax;
+        };
+        if(!slab(cam.x,dx,x0,x1)||!slab(cam.y,dy,y0,y1)||!slab(cam.z,dz,z0,z1))continue;
+        if(tmin<best){best=tmin;besti=(int)idx;}
+    }
+    if(besti<0)return out;
+    out.hit=true;out.broken=true;out.item=44;
+    // The chest itself is recovered. Its contents are deliberately discarded:
+    // chopping a loaded chest destroys what was inside it.
+    list_.erase(list_.begin()+besti);
+    return out;
+}
 void ChestSystem::collect(int W,int H,const ChestCamera&cam,float px,float py,std::vector<SceneTri>&out) const {
     for(auto &c:list_){
         float cx=(c.bx+.5f)*CB,cy=(c.by+.5f)*CB;

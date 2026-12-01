@@ -3,6 +3,7 @@
 #include <vector>
 #include "scene.hpp"
 struct ChestCamera { float x,y,z,yaw,pitch; };
+struct ChestStrike { bool hit=false, broken=false; int item=0; };
 struct ChestEntity {
     int bx,by;
     bool want_open=false;
@@ -23,6 +24,7 @@ public:
     void update(float dt);
     void collect(int W,int H,const ChestCamera&cam,float px,float py,
                  std::vector<SceneTri>&out) const;
+    ChestStrike axe_hit(const ChestCamera&cam,float reach);
     ChestEntity* get(int index);
     void cycle_filter(int index,int dir);
 private:

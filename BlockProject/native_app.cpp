@@ -1141,11 +1141,15 @@ int main(){
                     WorkbenchStrike ws=workbenches.axe_hit(WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
                     if(ws.hit){if(ws.broken)add_drop(ws.item?ws.item:ITEM_WORKBENCH,1);}
                     else {
+                    ChestStrike cs=chests.axe_hit(ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
+                    if(cs.hit){if(cs.broken)add_drop(cs.item?cs.item:ITEM_CHEST,1);}
+                    else {
                     TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,now);
                     if(hr.hit && hr.felled && hr.drop_id){
                         add_drop(hr.drop_id,hr.drop_amount);
                         if(hr.extra_id)add_drop(hr.extra_id,hr.extra_amount);
                         log_hand();
+                    }
                     }
                     }
                 }
