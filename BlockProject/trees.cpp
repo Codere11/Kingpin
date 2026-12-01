@@ -73,23 +73,32 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
             }
         }
         if(var==1){
-            // curved banana bunches: segmented yellow strips, not cubes
+            // three curved banana bunches hanging around the crown
             for(int b=0;b<3;b++){
-                float bx=x+shake+(b-1)*r*.15f, by=y+r*.12f;
+                float a=b*2.0943951f+0.4f;
+                float bx=x+shake+std::cos(a)*r*.34f, by=y+std::sin(a)*r*.34f;
+                float px=-std::sin(a),py=std::cos(a);
                 for(int j=0;j<3;j++){
-                    float z0=top-r*.32f-j*r*.11f,z1=z0-r*.11f;
-                    float bend=(b-1)*r*.035f;
-                    float w=r*.035f;
-                    addQuad(v,c,bx-w,by,z0,bx+w,by,z0,bx+w+bend,by,z1,bx-w+bend,by,z1,240,202,54);
+                    float z0=top-r*.38f-j*r*.11f,z1=z0-r*.11f;
+                    float w=r*.045f;
+                    addQuad(v,c,bx+px*w,by+py*w,z0,bx-px*w,by-py*w,z0,
+                             bx-px*w,by-py*w,z1,bx+px*w,by+py*w,z1,240,202,54);
+                    addQuad(v,c,bx+py*w,by-px*w,z0,bx-py*w,by+px*w,z0,
+                             bx-py*w,by+px*w,z1,bx+py*w,by-px*w,z1,252,220,72);
                 }
             }
         } else if(var==2){
             for(int b=0;b<3;b++){
-                float bx=x+shake+(b-1)*r*.16f, by=y+r*.10f;
+                float a=b*2.0943951f+0.7f;
+                float bx=x+shake+std::cos(a)*r*.32f, by=y+std::sin(a)*r*.32f;
+                float px=-std::sin(a),py=std::cos(a);
                 for(int j=0;j<3;j++){
-                    float z0=top-r*.30f-j*r*.12f,z1=z0-r*.12f;
-                    float w=r*.055f;
-                    addQuad(v,c,bx-w,by,z0,bx+w,by,z0,bx+((b-1)*r*.03f),by,z1,bx-w+((b-1)*r*.03f),by,z1,142,82,44);
+                    float z0=top-r*.36f-j*r*.12f,z1=z0-r*.12f;
+                    float w=r*.065f;
+                    addQuad(v,c,bx+px*w,by+py*w,z0,bx-px*w,by-py*w,z0,
+                             bx-px*w,by-py*w,z1,bx+px*w,by+py*w,z1,142,82,44);
+                    addQuad(v,c,bx+py*w,by-px*w,z0,bx-py*w,by+px*w,z0,
+                             bx-py*w,by+px*w,z1,bx+py*w,by-px*w,z1,166,102,54);
                 }
             }
         }
