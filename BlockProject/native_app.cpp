@@ -160,21 +160,35 @@ static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Textur
 
 static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
     if(id<=0||id==ITEM_AXE)return;
-    float cx=W*0.63f,cy=H*0.72f,f=620.0f;
-    auto P=[&](float x,float y,float z,float&ox,float&oy){float zp=z+420.f;ox=cx+f*x/zp;oy=cy+f*y/zp;};
     Uint8 cr=122,cg=82,cb=44;
     if(id==ITEM_IRONWOOD){cr=88;cg=88;cb=86;}
     else if(id==ITEM_TROPICAL_WOOD){cr=190;cg=174;cb=138;}
     else if(id==ITEM_BANANAS){cr=238;cg=196;cb=52;}
     else if(id==ITEM_COCOA){cr=142;cg=82;cb=44;}
-    float S=85.0f;float p[8][2];int k=0;
+    // A real camera-space 3D block, angled into the lower-right view.
+    float cx=W*0.64f, cy=H*0.70f, focal=620.0f;
+    float yaw=-0.52f, pitch=-0.26f, roll=0.08f;
+    float cyw=std::cos(yaw),syw=std::sin(yaw),cpt=std::cos(pitch),spt=std::sin(pitch),crl=std::cos(roll),srl=std::sin(roll);
+    auto P=[&](float x,float y,float z,float&ox,float&oy,float&d){
+        float x1=x*cyw+z*syw, z1=-x*syw+z*cyw;
+        float y1=y*cpt-z1*spt, z2=y*spt+z1*cpt;
+        float xr=x1*crl-y1*srl, yr=x1*srl+y1*crl;
+        float zp=z2+480.0f; d=z2;
+        ox=cx+focal*xr/zp; oy=cy+focal*yr/zp;
+    };
+    float SX=78.0f, SY=112.0f, SZ=78.0f;
+    float p[8][2],pd[8]; int k=0;
     for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-        P((dx?S:-S),(dy?S:-S),(dz?S:-S),p[k][0],p[k][1]),k++;
+        P(dx?SX/2:-SX/2,dy?SY/2:-SY/2,dz?SZ/2:-SZ/2,p[k][0],p[k][1],pd[k]),k++;
     int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+    for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
+        float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
+        float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
+        if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+    }
     for(int i=0;i<6;i++){int*q=faces[i];Uint8 rr=(i<2)?cr:cr*7/10,gg=(i<2)?cg:cg*7/10,bb=(i<2)?cb:cb*7/10;
         hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],rr,gg,bb);}
 }
-
 struct GhostCam { float x,y,z,yaw,pitch; };
 static bool project_cam(const GhostCam&c,float wx,float wy,float wz,int W,int H,float&sx,float&sy){
     float cy=std::cos(c.yaw),syaw=std::sin(c.yaw),cp=std::cos(c.pitch),sp=std::sin(c.pitch);
