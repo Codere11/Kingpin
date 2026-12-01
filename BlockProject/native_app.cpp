@@ -158,8 +158,51 @@ static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Textur
 }
 
 
+
+static void held_fruit_box(SDL_Renderer*r,int W,int H,float bx,float by,float bz,
+                           float sx,float sy,float sz,Uint8 cr,Uint8 cg,Uint8 cb){
+    float focal=620.0f,cx=W*0.64f,cy=H*0.70f;
+    float yaw=-0.52f,pitch=-0.26f,roll=0.08f;
+    float cyw=std::cos(yaw),syw=std::sin(yaw),cpt=std::cos(pitch),spt=std::sin(pitch),crl=std::cos(roll),srl=std::sin(roll);
+    auto P=[&](float x,float y,float z,float&ox,float&oy,float&d){
+        float x1=x*cyw+z*syw,z1=-x*syw+z*cyw;
+        float y1=y*cpt-z1*spt,z2=y*spt+z1*cpt;
+        float xr=x1*crl-y1*srl,yr=x1*srl+y1*crl;
+        float zp=z2+480.0f;d=z2;ox=cx+focal*xr/zp;oy=cy+focal*yr/zp;
+    };
+    float p[8][2],pd[8];int k=0;
+    for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
+        P(bx+(dx?sx/2:-sx/2),by+(dy?sy/2:-sy/2),bz+(dz?sz/2:-sz/2),p[k][0],p[k][1],pd[k]),k++;
+    int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+    for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
+        float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
+        float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
+        if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+    }
+    for(int i=0;i<6;i++){int*q=faces[i];Uint8 rr=(i<2)?cr:cr*75/100,gg=(i<2)?cg:cg*75/100,bb=(i<2)?cb:cb*75/100;
+        hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],rr,gg,bb);}
+}
+static void draw_banana_item(SDL_Renderer*r,int W,int H){
+    for(int b=0;b<3;b++){
+        float bx=(b-1)*34.0f,by=34.0f;
+        held_fruit_box(r,W,H,bx,by-14,0,8,44,8,88,126,58);
+        for(int j=0;j<3;j++)
+            held_fruit_box(r,W,H,bx+(j-1)*7.0f,by+j*24.0f,0,24,32,22,
+                           j==2?252:240,j==2?220:202,j==2?72:54);
+    }
+}
+static void draw_cocoa_item(SDL_Renderer*r,int W,int H){
+    for(int b=0;b<3;b++){
+        float bx=(b-1)*34.0f,by=(b%2)*8.0f;
+        held_fruit_box(r,W,H,bx,by-10,0,8,30,8,84,102,58);
+        held_fruit_box(r,W,H,bx,by+16,0,24,44,22,142,82,44);
+        held_fruit_box(r,W,H,bx,by+16,0,13,28,24,166,102,54);
+    }
+}
 static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
     if(id<=0||id==ITEM_AXE)return;
+    if(id==ITEM_BANANAS){draw_banana_item(r,W,H);return;}
+    if(id==ITEM_COCOA){draw_cocoa_item(r,W,H);return;}
     if(id==ITEM_BANANAS){
         float cx=W*0.64f,cy=H*0.70f;
         for(int b=0;b<3;b++){
