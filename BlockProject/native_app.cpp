@@ -71,6 +71,12 @@ static const char* item_name(int id){
     }
 }
 
+static bool is_food_item(int id){
+    // Python economy.FOOD items that exist in this native inventory.
+    return id==ITEM_BREAD||id==ITEM_BERRIES||id==ITEM_CACTUS_FRUIT||
+           id==ITEM_HARDBERRIES||id==ITEM_BANANAS||id==ITEM_RAW_HONEY;
+}
+
 
 
 static void project(const Player&p,int vw,int vh,float wx,float wy,float wz,float &sx,float &sy,float &cz){
@@ -854,7 +860,16 @@ int main(){
                     plantPicked=true;
                 }
             }
+            bool foodEaten=false;
             if(!plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+               e.button.button==SDL_BUTTON_RIGHT && is_food_item(hotbar[selected]) && hotbar_count[selected]>0){
+                // Python: player.eat(g.eat_restore), where eat_restore is 35.
+                p.hunger=std::min(p.max_hunger,p.hunger+35.0f);
+                hotbar_count[selected]--;
+                if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
+                foodEaten=true;
+            }
+            if(!plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_RIGHT ||
                 (e.button.button==SDL_BUTTON_LEFT &&
                  (hotbar[selected]==ITEM_WOOD||hotbar[selected]==ITEM_IRONWOOD||hotbar[selected]==ITEM_TROPICAL_WOOD)))){
@@ -879,7 +894,7 @@ int main(){
                     }
                 }
             }
-            if(!plantPicked && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
+            if(!plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
                 // Python: Player.start_swing() sets swing_cd from the current
                 // axe skill; resolve_swing() then grants the axe gain.
                 p.swing_cd=axe_cooldown(p.axe_skill);
