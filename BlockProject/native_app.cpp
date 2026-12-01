@@ -18,6 +18,7 @@
 #include "blocks.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
+static const float PITCH_LIMIT=1.5707963f; // +/- 90 degrees: full vertical look
 struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false;
     float health=100.0f, max_health=100.0f, stamina=30.0f, max_stamina=30.0f;
     float swing_cd=0.0f, swing_anim=0.0f, axe_skill=0.0f; };
@@ -534,8 +535,8 @@ int main(){
                 drag_zone=-1;drag_idx=-1;
             }
             if(!FREEZE && e.type==SDL_MOUSEMOTION && capture){
-                if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-1.2f,std::min(1.2f,gc.pitch-e.motion.yrel*0.0028f));}
-                else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
+                if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,gc.pitch-e.motion.yrel*0.0028f));}
+                else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));}
             }
             if(e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_RIGHT ||
