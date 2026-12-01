@@ -25,17 +25,24 @@ static void addBox(std::vector<SceneTri>&out,float x,float y,float z,float w,flo
     face(x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,r*8/10,g*8/10,b*8/10);
 }
 SettlementSystem::SettlementSystem(int seed):seed_(seed){
-    // Four starter camps, based on native.py's starter-camp rules.
+    // Four starter camps, based on native.py's starter-camp rules.  Each is
+    // rejected if it would crowd another camp.
     for(int i=0;i<4;i++){
-        uint32_t h=h32((uint32_t)i,0xB10C5u,(uint32_t)seed_);
-        float ang=rr(h)*6.2831853f;
-        float dist=18000.0f+rr(h*1664525u+1013904223u)*37000.0f;
-        float x=std::cos(ang)*dist,y=std::sin(ang)*dist;
-        float limit=bp_coast_at(y,seed,0,0)-1200.0f;
-        if(x>limit)x=limit-1000.0f;
-        list_.push_back(make_starter(i,x,y));
+        bool placed=false;
+        for(int attempt=0;attempt<80&&!placed;attempt++){
+            uint32_t h=h32((uint32_t)i,(uint32_t)attempt*7919u+0xB10C5u,(uint32_t)seed_);
+            float ang=rr(h)*6.2831853f;
+            float dist=18000.0f+rr(h*1664525u+1013904223u)*37000.0f;
+            float x=std::cos(ang)*dist,y=std::sin(ang)*dist;
+            float limit=bp_coast_at(y,seed_,0,0)-1200.0f;
+            if(x>limit)x=limit-1000.0f;
+            bool clear=true;for(auto &o:list_)if(std::hypot(x-o.x,y-o.y)<12000.0f)clear=false;
+            if(clear){list_.push_back(make_starter(i,x,y));placed=true;}
+        }
+        if(!placed)list_.push_back(make_starter(i,(i-1)*18000.0f,-30000.0f));
     }
 }
+
 Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     Settlement s;
     uint32_t h=h32((uint32_t)(int)ax,(uint32_t)(int)ay,(uint32_t)seed_);
