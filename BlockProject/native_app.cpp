@@ -817,7 +817,7 @@ int main(){
         else if(k==11){A(ITEM_COCOA,1+s+(std::rand()%2));A(ITEM_COCOA_SEED,1);}
     };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
-    Player p; bool run=true; bool capture=true; bool jumpLatch=false;
+    Player p; bool run=true; bool capture=true; bool jumpLatch=false; bool paused=false;
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);
     SDL_SetWindowMouseGrab(win, SDL_TRUE);
@@ -830,8 +830,20 @@ int main(){
         SDL_Event e;
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) run=false;
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
+                paused=!paused;if(paused){inventory=false;crafting=false;}capture=true;
+                continue;
+            }
+            if(paused){
+                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
+                if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
+                    int px=W/2-220,py=H/2-160;
+                    if(mouse_x>=px+40&&mouse_x<=px+400&&mouse_y>=py+115&&mouse_y<=py+169)paused=false;
+                    else if(mouse_x>=px+40&&mouse_x<=px+400&&mouse_y>=py+185&&mouse_y<=py+239)run=false;
+                }
+                continue;
+            }
             if(e.type==SDL_KEYDOWN){
-                if(e.key.keysym.sym==SDLK_ESCAPE) run=false;
                 if(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8)selected=(int)(e.key.keysym.sym-SDLK_1);
                 if(e.key.keysym.sym==SDLK_F1){capture=!capture;SDL_SetRelativeMouseMode(capture?SDL_TRUE:SDL_FALSE);SDL_ShowCursor(capture?SDL_DISABLE:SDL_ENABLE);}
             }
@@ -873,7 +885,7 @@ int main(){
                 if(zone>=0){int*src=(drag_zone==0?&hotbar[drag_idx]:&inv[drag_idx]);int*dst=(zone==0?&hotbar[hit]:&inv[hit]);int tmp=*src;*src=*dst;*dst=tmp;}
                 drag_zone=-1;drag_idx=-1;
             }
-            if(!FREEZE && e.type==SDL_MOUSEMOTION && capture && !crafting && !inventory){
+            if(!FREEZE && e.type==SDL_MOUSEMOTION && capture && !crafting && !inventory && !paused){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));}
             }
@@ -968,6 +980,7 @@ int main(){
         SDL_ShowCursor(SDL_DISABLE);
         const Uint8*k=SDL_GetKeyboardState(nullptr);
         float dt=std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);last=SDL_GetTicks()/1000.0f;
+        if(paused)dt=0.0f;
         if(ghost){
             float sp=420.0f;
             float fx=std::cos(gc.yaw),fy=std::sin(gc.yaw),rx=-fy,ry=fx;
@@ -1031,7 +1044,7 @@ int main(){
                 for(int j=0;j<3;j++){v[j].position={t.x[j],t.y[j]};v[j].color={t.r,t.g,t.b,255};v[j].tex_coord={t.u[j],t.v[j]};}
                 SDL_RenderGeometry(ren,t.tex,v,3,nullptr,0);
             }
-            if(!inventory && !crafting){
+            if(!inventory && !crafting && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);
             else draw_hand_view(ren,W,H,hand);
@@ -1039,7 +1052,7 @@ int main(){
         }
         draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
         // C++ HUD: crosshair, bars, scrollable hotbar.
-        if(!inventory && !crafting){
+        if(!inventory && !crafting && !paused){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
             SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
             SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
@@ -1128,7 +1141,7 @@ int main(){
             draw5(ren,"C TO CLOSE",px+270,py+340,2,160,154,140);
         }
         // Bottom hotbar is hidden while the inventory is open (it is at the top then).
-        if(!inventory && !crafting) {
+        if(!inventory && !crafting && !paused) {
             int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
             SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,235);SDL_RenderFillRect(ren,&panel);
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
@@ -1139,7 +1152,7 @@ int main(){
             }
             draw5(ren,item_name(hotbar[selected]),x0,y0-16,2,238,224,190);
         }
-        if(inventory||crafting){
+        if(inventory||crafting||paused){
             // In-game mouse cursor.  Drawn by the game, while the real mouse
             // remains in relative mode so the camera can still move.
             SDL_SetRenderDrawColor(ren,245,240,220,255);
@@ -1148,6 +1161,21 @@ int main(){
             SDL_RenderDrawLine(ren,mouse_x+7,mouse_y+14,mouse_x,mouse_y);
             SDL_SetRenderDrawColor(ren,20,20,24,255);
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
+        }
+        if(paused){
+            SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(ren,8,8,12,185);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+            int px=W/2-220,py=H/2-160;
+            SDL_Rect panel{px,py,440,320};SDL_SetRenderDrawColor(ren,30,28,34,248);SDL_RenderFillRect(ren,&panel);
+            SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
+            draw5(ren,"PAUSED",px+132,py+34,3,238,224,190);
+            SDL_Rect resume{px+40,py+115,360,54};SDL_SetRenderDrawColor(ren,64,54,38,255);SDL_RenderFillRect(ren,&resume);
+            SDL_SetRenderDrawColor(ren,224,184,92,255);SDL_RenderDrawRect(ren,&resume);
+            draw5(ren,"RESUME",resume.x+128,resume.y+14,2,255,232,160);
+            SDL_Rect exitb{px+40,py+185,360,54};SDL_SetRenderDrawColor(ren,58,38,36,255);SDL_RenderFillRect(ren,&exitb);
+            SDL_SetRenderDrawColor(ren,214,122,92,255);SDL_RenderDrawRect(ren,&exitb);
+            draw5(ren,"EXIT GAME",exitb.x+100,exitb.y+14,2,248,198,168);
+            draw5(ren,"ESC TO RESUME",px+112,py+275,2,160,154,140);
         }
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);

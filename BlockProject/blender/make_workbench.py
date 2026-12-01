@@ -15,37 +15,35 @@ def put(x,y,z,c): V[(x,y,z)]=c
 WOOD=(126,82,44); WOOD_D=(78,48,24); WOOD_L=(176,120,66)
 WOOD_X=(210,156,88); METAL=(120,128,138); METAL_L=(190,198,206)
 RED=(156,58,48); BLACK=(32,28,26); PAPER=(224,208,166); GREEN=(62,120,58)
-# top: eight voxels across, four deep, one thick
+# top: a clear 2x1 plank surface with four long boards and a dark border
 for x in range(8):
     for y in range(4):
-        c=WOOD_L if (x+y)%3==0 else (WOOD if (x+y)%2 else WOOD_X)
+        if y in (0, 3):
+            c=WOOD_D
+        elif x in (3, 4):
+            c=WOOD_X if y == 1 else WOOD_L
+        else:
+            c=WOOD_L if y in (1, 2) else WOOD
         put(x,y,4,c)
-        put(x,y,3,WOOD_D if x%2 else WOOD)
-# apron / front rail
-for x in range(8):
-    put(x,0,3,WOOD_D);put(x,3,3,WOOD_D)
-# legs
+        put(x,y,3,WOOD_D if y in (0,3) else WOOD)
+# leg posts at the four corners, deliberately separate from the top slab
 for x in (0,1,6,7):
     for y in (0,3):
-        for z in range(0,4):put(x,y,z,WOOD_D if z%2 else WOOD)
-# lower shelf
+        for z in range(0,4): put(x,y,z,WOOD_D if z%2 else WOOD)
+# lower shelf boards
 for x in range(2,6):
-    for y in range(1,3):put(x,y,1,WOOD_X if (x+y)%2 else WOOD_L)
-# top tools: a saw, hammer, small vice and a red cloth
-for x in range(1,5):put(x,1,5,METAL if x%2 else METAL_L)
-put(1,2,5,BLACK);put(4,1,5,BLACK)
-for x,y in ((5,1),(5,2)):
-    put(x,y,5,WOOD_D)
-put(6,1,5,METAL)
-put(6,2,5,METAL_L)
-# vice: metal jaws + red handle
+    for y in range(1,3): put(x,y,1,WOOD_X if (x+y)%2 else WOOD_L)
+# tools: saw, hammer, vice, red cloth, paper plans and a bottle
+for x in range(1,5):
+    put(x,1,5,METAL if x%2 else METAL_L)
+put(1,2,5,BLACK); put(4,1,5,BLACK)
+for x,y in ((5,1),(5,2)): put(x,y,5,WOOD_D)
+put(6,1,5,METAL); put(6,2,5,METAL_L)
 for x in (2,3):
-    put(x,2,5,METAL_L);put(x,2,6,METAL)
-put(2,3,6,RED);put(3,3,6,RED)
-# paper / plans on the shelf
-put(4,1,2,PAPER);put(5,1,2,PAPER);put(4,2,2,PAPER)
-# a small green bottle
-put(1,2,5,BLACK);put(1,2,6,GREEN)
+    put(x,2,5,METAL_L); put(x,2,6,METAL)
+put(2,3,6,RED); put(3,3,6,RED)
+put(4,1,2,PAPER); put(5,1,2,PAPER); put(4,2,2,PAPER)
+put(1,2,5,BLACK); put(1,2,6,GREEN)
 
 # Blender render
 for ob in list(bpy.data.objects): bpy.data.objects.remove(ob,do_unlink=True)
