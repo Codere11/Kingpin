@@ -64,16 +64,22 @@ static void save_png(const char* path,const Uint32 px[N][N]){
 static void save_bmp(const char* path,const Uint32 px[N][N]){
     SDL_Surface*s=SDL_CreateRGBSurfaceWithFormat(0,N,N,32,SDL_PIXELFORMAT_RGBA32);
     if(!s)return;
-    for(int y=0;y<N;y++)for(int x=0;x<N;x++)
-        ((Uint32*)((Uint8*)s->pixels+y*s->pitch))[x]=px[y][x];
+    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+        Uint32 c=px[y][x];
+        Uint8 rr=(c>>16)&255,gg=(c>>8)&255,bb=c&255,aa=(c>>24)&255;
+        ((Uint32*)((Uint8*)s->pixels+y*s->pitch))[x]=SDL_MapRGBA(s->format,rr,gg,bb,aa);
+    }
     SDL_SaveBMP(s,path); SDL_FreeSurface(s);
 }
 static void load_bmp(const char* path,Uint32 px[N][N]){
     SDL_Surface*raw=SDL_LoadBMP(path); if(!raw)return;
     SDL_Surface*s=SDL_ConvertSurfaceFormat(raw,SDL_PIXELFORMAT_RGBA32,0);
     SDL_FreeSurface(raw); if(!s)return;
-    for(int y=0;y<N;y++)for(int x=0;x<N;x++)
-        px[y][x]=((Uint32*)((Uint8*)s->pixels+y*s->pitch))[x];
+    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+        Uint32 c=((Uint32*)((Uint8*)s->pixels+y*s->pitch))[x];
+        Uint8 rr,gg,bb,aa; SDL_GetRGBA(c,s->format,&rr,&gg,&bb,&aa);
+        px[y][x]=((Uint32)aa<<24)|((Uint32)rr<<16)|((Uint32)gg<<8)|bb;
+    }
     SDL_FreeSurface(s);
 }
 static void save_target(int sprite,const Uint32 px[N][N]){

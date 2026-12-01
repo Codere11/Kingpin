@@ -56,8 +56,11 @@ static void save_png(const char* path,const Uint32 px[N][N]){
 static void save_bmp(const char* path,const Uint32 px[N][N]){
     SDL_Surface*s=SDL_CreateRGBSurfaceWithFormat(0,N,N,32,SDL_PIXELFORMAT_RGBA32);
     if(!s)return;
-    for(int y=0;y<N;y++)for(int x=0;x<N;x++)
-        ((Uint32*)((Uint8*)s->pixels+y*s->pitch))[x]=px[y][x];
+    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+        Uint32 c=px[y][x];
+        Uint8 rr=(c>>16)&255,gg=(c>>8)&255,bb=c&255,aa=(c>>24)&255;
+        ((Uint32*)((Uint8*)s->pixels+y*s->pitch))[x]=SDL_MapRGBA(s->format,rr,gg,bb,aa);
+    }
     SDL_SaveBMP(s,path); SDL_FreeSurface(s);
 }
 static void plot(Uint32 px[N][N],int x,int y,Uint32 c){if(x>=0&&x<N&&y>=0&&y<N)px[y][x]=c;}
