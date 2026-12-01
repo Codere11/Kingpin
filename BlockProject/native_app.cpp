@@ -247,9 +247,10 @@ int main(){
     if(!portrait) portrait = bp_make_player_topdown(ren);
     log_hand();
     int selected = 0;
-    bool inventory = true;
-    int inv[8]={1,2,3,4,5,6,7,8};
+    bool inventory = false;
+    int inv[24]={1,2,3,4,5,6,7,8};
     int hotbar[8]={1,0,0,0,0,0,0,0}; // 1=axe, 0=empty hand
+    int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);
@@ -271,6 +272,20 @@ int main(){
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;SDL_SetRelativeMouseMode(inventory?SDL_FALSE:SDL_TRUE);SDL_ShowCursor(inventory?SDL_ENABLE:SDL_DISABLE);if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
+            if(inventory && e.type==SDL_MOUSEMOTION){mouse_x=e.motion.x;mouse_y=e.motion.y;}
+            if(inventory && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
+                int px=W/2-460,py=H/2-270,tx=px+340,ty=py+16;int gx=tx,gy=py+100;int hit=-1,zone=-1;
+                if(e.button.y>=ty+22&&e.button.y<ty+22+54){int i=(e.button.x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
+                else if(e.button.x>=gx&&e.button.y>=gy){int ix=(e.button.x-gx)/60,iy=(e.button.y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<3){hit=iy*8+ix;zone=1;}}
+                if(zone>=0){drag_zone=zone;drag_idx=hit;}
+            }
+            if(inventory && e.type==SDL_MOUSEBUTTONUP && e.button.button==1 && drag_zone>=0){
+                int px=W/2-460,py=H/2-270,tx=px+340,ty=py+16;int gx=tx,gy=py+100;int hit=-1,zone=-1;
+                if(e.button.y>=ty+22&&e.button.y<ty+22+54){int i=(e.button.x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
+                else if(e.button.x>=gx&&e.button.y>=gy){int ix=(e.button.x-gx)/60,iy=(e.button.y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<3){hit=iy*8+ix;zone=1;}}
+                if(zone>=0){int*src=(drag_zone==0?&hotbar[drag_idx]:&inv[drag_idx]);int*dst=(zone==0?&hotbar[hit]:&inv[hit]);int tmp=*src;*src=*dst;*dst=tmp;}
+                drag_zone=-1;drag_idx=-1;
+            }
             if(!FREEZE && e.type==SDL_MOUSEMOTION && capture){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-1.2f,std::min(1.2f,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
@@ -335,30 +350,39 @@ int main(){
             bar.w=170;SDL_SetRenderDrawColor(ren,214,138,60,255);SDL_RenderFillRect(ren,&bar);
         } else {
             SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(ren,10,10,16,150);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
-            SDL_Rect panel{W/2-420,H/2-260,840,520};SDL_SetRenderDrawColor(ren,28,28,36,232);SDL_RenderFillRect(ren,&panel);
+            SDL_SetRenderDrawColor(ren,10,10,16,145);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+            SDL_Rect panel{W/2-460,H/2-270,920,540};SDL_SetRenderDrawColor(ren,28,28,36,232);SDL_RenderFillRect(ren,&panel);
             SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
-            SDL_Rect card{panel.x+24,panel.y+24,260,472};SDL_SetRenderDrawColor(ren,40,38,46,220);SDL_RenderFillRect(ren,&card);
+            SDL_Rect card{panel.x+18,panel.y+18,320,504};SDL_SetRenderDrawColor(ren,40,38,46,220);SDL_RenderFillRect(ren,&card);
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&card);
-            if(portrait){SDL_Rect pr{card.x+70,card.y+30,120,120};SDL_RenderCopy(ren,portrait,nullptr,&pr);}
-            draw5(ren,"PLAYER",card.x+24,card.y+166,3,238,224,190);
-            draw5(ren,"MBTI INTP",card.x+24,card.y+206,2,186,176,158);
-            draw5(ren,"LEVEL 1",card.x+24,card.y+240,2,186,176,158);
+            if(portrait){SDL_Rect pr{card.x+20,card.y+20,280,280};SDL_RenderCopy(ren,portrait,nullptr,&pr);}
+            draw5(ren,"PLAYER",card.x+24,card.y+316,3,238,224,190);
+            draw5(ren,"MBTI INTP",card.x+24,card.y+354,2,186,176,158);
+            draw5(ren,"LEVEL 1",card.x+24,card.y+384,2,186,176,158);
             const char*skills[]={"AXE","SHOOTING","FARMING","MOVEMENT","RESEARCH","SMITHING"};
-            for(int i=0;i<6;i++){
-                char line[32]; std::snprintf(line,sizeof(line),"%s LVL 1",skills[i]);
-                draw5(ren,line,card.x+24,card.y+278+i*27,2,206,198,178);
+            for(int i=0;i<6;i++){char line[32];std::snprintf(line,sizeof(line),"%s LVL 1",skills[i]);draw5(ren,line,card.x+24,card.y+420,2,206,198,178);(void)i;}
+            // Top hotbar inside the inventory.
+            int slot=54,pad=6,tx=panel.x+340,ty=panel.y+16;
+            draw5(ren,"HOTBAR",tx,ty-2,2,238,224,190);
+            for(int i=0;i<8;i++){SDL_Rect r{tx+i*(slot+pad),ty+22,slot,slot};
+                SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,230);SDL_RenderFillRect(ren,&r);
+                SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&r);
+                if(hotbar[i]==1&&axe){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};SDL_RenderCopy(ren,axe,nullptr,&ic);}
             }
-            draw5(ren,"INVENTORY",panel.x+320,panel.y+30,3,238,224,190);
-            int gx=panel.x+320,gy=panel.y+76;
-            for(int i=0;i<24;i++){SDL_Rect s{gx+(i%8)*62,gy+(i/8)*62,54,54};
-                SDL_SetRenderDrawColor(ren,36,36,44,220);SDL_RenderFillRect(ren,&s);
-                SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&s);}
-            SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_Rect selr{gx+((selected%8)*62)-4,gy+((selected/8)*62)-4,62,62};SDL_RenderDrawRect(ren,&selr);
-            draw5(ren,"E TO CLOSE",panel.x+320,panel.y+430,2,160,154,140);
+            // Main inventory grid.
+            int gx=tx,gy=panel.y+100;
+            draw5(ren,"INVENTORY",tx,gy-24,2,238,224,190);
+            for(int i=0;i<24;i++){SDL_Rect r{gx+(i%8)*60,gy+(i/8)*60,54,54};
+                SDL_SetRenderDrawColor(ren,36,36,44,220);SDL_RenderFillRect(ren,&r);
+                SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&r);
+                if(inv[i]==1&&axe){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};SDL_RenderCopy(ren,axe,nullptr,&ic);}
+            }
+            if(drag_zone>=0){int id=(drag_zone==0?hotbar[drag_idx]:inv[drag_idx]);
+                if(id==1&&axe){SDL_Rect ic{mouse_x-22,mouse_y-22,44,44};SDL_RenderCopy(ren,axe,nullptr,&ic);}}
+            draw5(ren,"E TO CLOSE",tx,panel.y+500,2,160,154,140);
         }
-        // Hotbar is always shown, including over the inventory overlay.
-        {
+        // Bottom hotbar is hidden while the inventory is open (it is at the top then).
+        if(!inventory) {
             int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
             SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,235);SDL_RenderFillRect(ren,&panel);
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
