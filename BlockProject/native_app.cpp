@@ -307,7 +307,7 @@ int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
-    TerrainWorld world(20240501, 0.0f, 0.0f, 0.0f);
+    TerrainWorld world(20240501);
     TreeSystem trees(20240501);
     bp_set_spawn(0.0f, 0.0f);
     BlockAtlas atlas;
