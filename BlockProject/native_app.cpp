@@ -160,6 +160,34 @@ static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Textur
 
 static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
     if(id<=0||id==ITEM_AXE)return;
+    if(id==ITEM_BANANAS){
+        float cx=W*0.64f,cy=H*0.70f;
+        for(int b=0;b<3;b++){
+            float bx=cx+(b-1)*28.0f, by=cy+
+                18.0f;
+            for(int j=0;j<3;j++){
+                float x0=bx+j*22.0f,y0=by-j*15.0f,x1=bx+(j+1)*22.0f,y1=by-(j+1)*15.0f;
+                float w=10.0f-j*2.0f;
+                hquad(r,x0-w,y0,x0+w,y0,x1+w*0.7f,y1,x1-w*0.7f,y1,240,202,54);
+                hquad(r,x0-w*0.4f,y0-3,x0+w*0.4f,y0-3,x1+w*0.3f,y1-3,x1-w*0.3f,y1-3,252,224,96);
+            }
+        }
+        SDL_SetRenderDrawColor(r,88,126,58,255);
+        SDL_RenderDrawLine(r,(int)cx-30,(int)cy+58,(int)cx+30,(int)cy+22);
+        return;
+    }
+    if(id==ITEM_COCOA){
+        float cx=W*0.64f,cy=H*0.71f;
+        for(int b=0;b<3;b++){
+            float x=cx+(b-1)*34.0f,y=cy+(b%2)*12.0f;
+            float w=18.0f,h=34.0f;
+            hquad(r,x-w,y-h,x+w,y-h,x+w*0.7f,y+h,x-w*0.7f,y+h,142,82,44);
+            hquad(r,x-w*0.7f,y-h+4,x+w*0.7f,y-h+4,x+w*0.4f,y+h-4,x-w*0.4f,y+h-4,166,102,54);
+        }
+        SDL_SetRenderDrawColor(r,82,52,30,255);
+        SDL_RenderDrawLine(r,(int)cx-40,(int)cy-36,(int)cx+40,(int)cy-36);
+        return;
+    }
     static std::map<int,SDL_Texture*> cache;
     SDL_Texture *tx=nullptr;
     auto it=cache.find(id);
@@ -329,8 +357,24 @@ int main(){
             SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,62,48,30,255);
             SDL_Rect a{r.x,r.y+r.h/3,r.w,2};SDL_RenderFillRect(ren,&a);
             SDL_Rect b{r.x,r.y+2*r.h/3,r.w,2};SDL_RenderFillRect(ren,&b);
-        } else if(id==ITEM_BANANAS){SDL_SetRenderDrawColor(ren,238,196,52,255);SDL_RenderFillRect(ren,&r);}
-        else if(id==ITEM_COCOA){SDL_SetRenderDrawColor(ren,142,82,44,255);SDL_RenderFillRect(ren,&r);}
+        } else if(id==ITEM_BANANAS){
+            SDL_SetRenderDrawColor(ren,238,196,52,255);
+            for(int k=0;k<3;k++){
+                int yy=r.y+10+k*12;
+                SDL_RenderDrawLine(ren,r.x+8,yy+10,r.x+r.w-8,yy-4);
+                SDL_RenderDrawLine(ren,r.x+8,yy+12,r.x+r.w-8,yy-2);
+            }
+            SDL_SetRenderDrawColor(ren,92,122,62,255);
+            SDL_RenderDrawLine(ren,r.x+6,r.y+34,r.x+6,r.y+18);
+        } else if(id==ITEM_COCOA){
+            SDL_SetRenderDrawColor(ren,142,82,44,255);
+            for(int k=0;k<3;k++){
+                SDL_Rect b{r.x+8+k*12,r.y+16+(k%2)*10,13,20};
+                SDL_RenderFillRect(ren,&b);
+            }
+            SDL_SetRenderDrawColor(ren,82,44,28,255);
+            SDL_RenderDrawLine(ren,r.x+10,r.y+12,r.x+r.w-10,r.y+12);
+        }
     };
     log_hand();
     int selected = 0;
