@@ -369,6 +369,9 @@ int main(){
             if(!FREEZE && e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_p){FACE_DEBUG=!FACE_DEBUG;}
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){trees.cycleNearest(p.x,p.y);}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F4){p.x=100000.0f;p.y=-395000.0f;p.z=0.0f;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){p.x=150000.0f;p.y=-445000.0f;p.z=0.0f;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
             if(inventory && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}

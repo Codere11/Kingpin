@@ -3,6 +3,8 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <fstream>
+#include <map>
 
 static uint32_t th(uint32_t x,uint32_t y,uint32_t s){uint32_t h=x*374761393u+y*668265263u+s*1013904223u;h=(h^(h>>13))*1274126177u;return h^(h>>16);}
 static float fr(uint32_t h){return (h&0xFFFFFF)/16777216.0f;}
@@ -141,6 +143,7 @@ void TreeSystem::draw(SDL_Renderer*r,int W,int H,const TreeCamera&cam,float px,f
     int y0=(int)std::floor((py-radius)/cell),y1=(int)std::ceil((py+radius)/cell);
     struct Tri{float x[3],y[3],d;Uint8 r,g,b;};
     std::vector<Tri> tris;
+    static int dbg=0; std::map<int,int> scount;
     float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
     float cy=std::cos(cam.yaw),sy=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cy*cp,fy=sy*cp,fz=sp,rx=-sy,ry=cy,ux=-sp*cy,uy=-sp*sy,uz=cp;
@@ -150,6 +153,7 @@ void TreeSystem::draw(SDL_Renderer*r,int W,int H,const TreeCamera&cam,float px,f
         if(std::hypot(t.x-px,t.y-py)>radius)continue;
         State st=state_[key(gx,gy)];
         if(st.species_override>=0){t.species=(uint8_t)st.species_override;t.variant=st.variant_override;}
+        scount[t.species]++;
         float shake=0.0f;
         if(st.hit_until>now) shake=std::sin(now*72.0f+gx*.7f)*t.r*.12f*(st.hit_until-now)/0.5f;
         std::vector<float> verts;std::vector<uint8_t> cols;
@@ -162,6 +166,13 @@ void TreeSystem::draw(SDL_Renderer*r,int W,int H,const TreeCamera&cam,float px,f
     std::vector<SDL_Vertex> vv;vv.reserve(tris.size()*3);
     for(auto&t:tris)for(int k=0;k<3;k++){SDL_Vertex v;v.position={t.x[k],t.y[k]};v.color={t.r,t.g,t.b,255};v.tex_coord={0,0};vv.push_back(v);}
     if(!vv.empty())SDL_RenderGeometry(r,nullptr,vv.data(),(int)vv.size(),nullptr,0);
+    if(++dbg%60==0){
+        GroundSample c;bp_ground_sample(px,py,seed_,0,0,0,&c);
+        std::ofstream f("/tmp/tree_debug.log");
+        f<<"px="<<px<<" py="<<py<<" biome="<<c.biome<<" trees=";
+        for(auto &kv:scount)f<<kv.first<<":"<<kv.second<<" ";
+        f<<"\n";
+    }
 }
 TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
     TreeHitResult out;int best=-1;int bgx=0,bgy=0;float bestd=120.0f;
