@@ -56,6 +56,8 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
         return;
     }
     uint8_t wr=102,wg=76,wb=48;
+    if(sp==9){wr=154;wg=154;wb=150;}
+    else if(sp==10){wr=30;wg=30;wb=34;}
     if(sp!=8) addBox(v,c,x+shake,y,0,tr*2,h*.72f,tr*2,wr,wg,wb);
     if(sp==8){
         // one continuous tapered palm trunk, then a crown that the fronds
