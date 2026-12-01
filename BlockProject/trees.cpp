@@ -25,7 +25,7 @@ bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     else if(b==8)sp=1;
     else if(b==9)sp=9;
     else if(b==12)sp=10;
-    else if(b==10){float q=fr(hs*5u);sp=8;var=(q<.05f?2:(q<.20f?1:0));}
+    else if(b==10){float q=fr(hs*5u);sp=8;var=(q<.06f?2:(q<.12f?1:0));}
     o={x,y,38.0f+fr(hs*7u)*30.0f,sp,var,gs.weights[2]>.5f};
     return true;
 }
@@ -160,8 +160,10 @@ TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
         TreeSpec t;makeTree(bgx,bgy,t);
         if(best==8)out.drop_id=ITEM_TROPICAL_WOOD; else if(best==9)out.drop_id=ITEM_IRONWOOD; else out.drop_id=ITEM_WOOD;
         out.drop_amount=10+(int)(t.r*0.25f);
-        if(best==8&&t.variant==1){out.extra_id=ITEM_BANANAS;out.extra_amount=2+(bgx&3);}
-        if(best==8&&t.variant==2){out.extra_id=ITEM_COCOA;out.extra_amount=2+(bgy&2);}
+        uint8_t fv=t.variant;
+        if(st.species_override==8) fv=st.variant_override;
+        if(best==8&&fv==1){out.extra_id=ITEM_BANANAS;out.extra_amount=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+9)%6);}
+        if(best==8&&fv==2){out.extra_id=ITEM_COCOA;out.extra_amount=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+19)%6);}
     }
     return out;
 }
