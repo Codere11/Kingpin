@@ -99,7 +99,7 @@ void BlockWorld::collide_player(float &x,float &y,float &z,float &vz,
 void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
                       SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,
                       float px,float py,float now) const {
-    struct Face{float x[4],y[4],d;int type;int shade;};
+    struct Face{float x[4],y[4],u[4],v[4],d;int type;int shade;};
     std::vector<Face> faces;
     float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
     float cy=std::cos(cam.yaw),sy=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
@@ -129,13 +129,32 @@ void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
             {{x1,y0,z0},{x1,y1,z0},{x1,y1,z1},{x1,y0,z1}}  // +x
         };
         for(int fi=0;fi<6;fi++){
-            Face fc;fc.type=type;fc.shade=fi==0?255:(fi==1?145:(fi==2||fi==4?205:225));
-            bool ok=true;float sum=0;
-            for(int j=0;j<4;j++){
-                if(!proj(q[fi][j][0],q[fi][j][1],q[fi][j][2],fc.x[j],fc.y[j],fc.d)){ok=false;break;}
-                sum+=fc.d;
+            const int SUB=8;
+            for(int sy=0;sy<SUB;sy++)for(int sx=0;sx<SUB;sx++){
+                float a0=(float)sx/SUB,a1=(float)(sx+1)/SUB;
+                float b0=(float)sy/SUB,b1=(float)(sy+1)/SUB;
+                auto at=[&](float a,float b,float &X,float &Y,float &Z){
+                    float l[3],r[3];
+                    for(int k=0;k<3;k++){
+                        l[k]=q[fi][0][k]+(q[fi][1][k]-q[fi][0][k])*a;
+                        r[k]=q[fi][3][k]+(q[fi][2][k]-q[fi][3][k])*a;
+                    }
+                    X=l[0]+(r[0]-l[0])*b;Y=l[1]+(r[1]-l[1])*b;Z=l[2]+(r[2]-l[2])*b;
+                };
+                float X[4],Y[4],Z[4];
+                at(a0,b0,X[0],Y[0],Z[0]);at(a1,b0,X[1],Y[1],Z[1]);
+                at(a1,b1,X[2],Y[2],Z[2]);at(a0,b1,X[3],Y[3],Z[3]);
+                Face fc;fc.type=type;fc.shade=fi==0?255:(fi==1?145:(fi==2||fi==4?205:225));
+                bool ok=true;float sum=0;
+                for(int j=0;j<4;j++){
+                    if(!proj(X[j],Y[j],Z[j],fc.x[j],fc.y[j],fc.d)){ok=false;break;}
+                    sum+=fc.d;
+                }
+                if(!ok)continue;
+                fc.u[0]=a0;fc.u[1]=a1;fc.u[2]=a1;fc.u[3]=a0;
+                fc.v[0]=b0;fc.v[1]=b0;fc.v[2]=b1;fc.v[3]=b1;
+                fc.d=sum/4;faces.push_back(fc);
             }
-            if(ok){fc.d=sum/4;faces.push_back(fc);}
         }
     }
     std::sort(faces.begin(),faces.end(),[](const Face&a,const Face&b){return a.d>b.d;});
@@ -144,8 +163,7 @@ void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
         if(!t)continue;
         SDL_SetTextureColorMod(t,fc.shade,fc.shade,fc.shade);
         SDL_Vertex v[6];int tri[6]={0,1,2,0,2,3};
-        float U[4]={0,1,1,0},V[4]={0,0,1,1};
-        for(int i=0;i<6;i++){int j=tri[i];v[i].position={fc.x[j],fc.y[j]};v[i].color={255,255,255,255};v[i].tex_coord={U[j],V[j]};}
+        for(int i=0;i<6;i++){int j=tri[i];v[i].position={fc.x[j],fc.y[j]};v[i].color={255,255,255,255};v[i].tex_coord={fc.u[j],fc.v[j]};}
         SDL_RenderGeometry(r,t,v,6,nullptr,0);
         SDL_SetTextureColorMod(t,255,255,255);
     }
