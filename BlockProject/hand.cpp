@@ -101,3 +101,22 @@ SDL_Texture *bp_make_player_topdown(SDL_Renderer *ren){
     if(t){SDL_UpdateTexture(t,nullptr,px.data(),S*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
     return t;
 }
+SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
+    const int S=64; std::vector<uint8_t> p(S*S*4);
+    for(int y=0;y<S;y++)for(int x=0;x<S;x++){
+        int n=(x*17+y*11+(x*y)%13)%17;
+        int r=122,g=82,b=44;
+        if(id==3){r=88;g=88;b=86;}
+        else if(id==4){r=190;g=174;b=138;}
+        else if(id==5){r=238;g=196;b=52;}
+        else if(id==6){r=142;g=82;b=44;}
+        int shade=(n<3)?-22:(n<6?12:0);
+        int o=(y*S+x)*4;
+        p[o]=std::clamp(r+shade,0,255);p[o+1]=std::clamp(g+shade,0,255);p[o+2]=std::clamp(b+shade,0,255);p[o+3]=255;
+        // grain streaks
+        if((x%16==0)||(y%21==0)){p[o]=std::max(0,p[o]-18);p[o+1]=std::max(0,p[o+1]-14);p[o+2]=std::max(0,p[o+2]-8);}
+    }
+    SDL_Texture*t=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,S,S);
+    if(t){SDL_UpdateTexture(t,nullptr,p.data(),S*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
+    return t;
+}
