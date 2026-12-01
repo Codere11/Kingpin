@@ -14,6 +14,7 @@
 #include "ground_backend.hpp"
 #include "biomes.hpp"
 #include "hand.hpp"
+#include "trees.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
 struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false; };
@@ -236,6 +237,7 @@ int main(){
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
     TerrainWorld world(20240501, 0.0f, 0.0f, 0.0f);
+    TreeSystem trees(20240501);
     bp_set_spawn(0.0f, 0.0f);
     BlockAtlas atlas;
     bp_load_atlas(ren, atlas);
@@ -332,6 +334,7 @@ int main(){
         } else {
             bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
                            p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
+            trees.draw(ren, W, H, TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch}, p.x, p.y);
             if(!inventory){
             if(hotbar[selected]==1) draw_axe_view(ren,W,H,hand,axe,0.0f);
             else draw_hand_view(ren,W,H,hand);

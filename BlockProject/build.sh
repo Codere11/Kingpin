@@ -7,7 +7,7 @@ g++ -O3 -std=c++17 terrain_probe.cpp terrain.cpp -o terrain_probe
 ~/.kingpin-buildenv/bin/python3 atlas.py
 
 # Standalone C++ BlockProject app
-g++ -O3 -std=c++17 native_app.cpp world.cpp game_source.cpp atlas.cpp ground_backend.cpp biomes.cpp hand.cpp -o blockproject_native $(pkg-config --cflags --libs sdl2)
+g++ -O3 -std=c++17 native_app.cpp world.cpp game_source.cpp atlas.cpp ground_backend.cpp biomes.cpp hand.cpp trees.cpp -o blockproject_native $(pkg-config --cflags --libs sdl2)
 
 ~/.kingpin-buildenv/bin/python3 - <<'PY'
 import pygame
