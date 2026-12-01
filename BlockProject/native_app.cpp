@@ -19,9 +19,30 @@
 
 static const int W=1280,H=720,BLOCK=32;
 static const float PITCH_LIMIT=1.5707963f; // +/- 90 degrees: full vertical look
+static const float AXE_CD_LO=2.00f, AXE_CD_HI=0.10f, SWING_ANIM=0.32f;
+static const float SKILL_BAND=0.125f;
+static const float LEVEL_RATES[5]={0.30f,0.25f,0.20f,0.15f,0.10f};
+static float axe_cooldown(float axe){
+    axe=std::clamp(axe,0.0f,1.0f);
+    return AXE_CD_LO+(AXE_CD_HI-AXE_CD_LO)*axe; // Python Skills.axe_cooldown()
+}
+static int skill_level(float value,float lo,float hi,int bands){
+    return std::clamp((int)((value-lo)/(hi-lo)*(float)bands),0,bands);
+}
+
 struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false;
     float health=100.0f, max_health=100.0f, stamina=30.0f, max_stamina=30.0f;
-    float swing_cd=0.0f, swing_anim=0.0f, axe_skill=0.0f; };
+    float swing_cd=0.0f, swing_anim=0.0f;
+    float axe_skill=0.0f, shooting_skill=0.0f, farming_skill=0.0f;
+    float movement_skill=0.0f, research_skill=1.0f, smithing_skill=0.0f; };
+static void gain_axe(Player &p){
+    // Python Skills.gain_axe(): the level under the player's feet sets the
+    // learning rate.  Levels 0..4 are fast; level 5 and above use TAIL_RATE.
+    int lvl=(int)(p.axe_skill/SKILL_BAND);
+    float rate=(lvl<5)?LEVEL_RATES[lvl]:0.01f;
+    p.axe_skill=std::min(1.0f,p.axe_skill+rate);
+}
+
 
 static void project(const Player&p,int vw,int vh,float wx,float wy,float wz,float &sx,float &sy,float &cz){
     float cy=std::cos(p.yaw), syaw=std::sin(p.yaw), cp=std::cos(p.pitch), sp=std::sin(p.pitch);
@@ -564,16 +585,17 @@ int main(){
                 }
             }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
-                p.swing_cd=std::max(0.22f,0.65f-p.axe_skill*0.35f);
-                p.swing_anim=0.32f;
+                // Python: Player.start_swing() sets swing_cd from the current
+                // axe skill; resolve_swing() then grants the axe gain.
+                p.swing_cd=axe_cooldown(p.axe_skill);
+                p.swing_anim=SWING_ANIM;
                 float now=SDL_GetTicks()/1000.0f;
+                gain_axe(p); // exactly one gain per committed swing
                 BlockStrike bs=blocks.axe_hit(BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},now);
                 if(bs.hit){
-                    p.axe_skill=std::min(1.0f,p.axe_skill+0.01f);
                     if(bs.broken)add_drop(bs.type,1);
                 } else {
                     TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,now);
-                    if(hr.hit){p.axe_skill=std::min(1.0f,p.axe_skill+0.01f);}
                     if(hr.hit && hr.felled && hr.drop_id){
                         add_drop(hr.drop_id,hr.drop_amount);
                         if(hr.extra_id)add_drop(hr.extra_id,hr.extra_amount);
@@ -656,7 +678,7 @@ int main(){
             };
             hbar(start,p.health/p.max_health,198,72,64);
             hbar(start+bw+gap,p.stamina/p.max_stamina,86,156,214);
-            float cdmax=std::max(0.22f,0.65f-p.axe_skill*0.35f);
+            float cdmax=axe_cooldown(p.axe_skill);
             hbar(start+2*(bw+gap),1.0f-std::min(1.0f,p.swing_cd/cdmax),214,138,60);
         } else {
             SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
@@ -675,9 +697,15 @@ int main(){
             }
             draw5(ren,"PLAYER",card.x+24,card.y+166,3,238,224,190);
             draw5(ren,"MBTI INTP",card.x+24,card.y+206,2,186,176,158);
-            draw5(ren,"LEVEL 1",card.x+24,card.y+240,2,186,176,158);
+            int total_levels=(int)(p.movement_skill/.125f)+(int)(p.axe_skill/.125f)
+                            +(int)(p.shooting_skill/.125f)+(int)p.farming_skill
+                            +(int)p.research_skill+(int)p.smithing_skill;
+            {char l[32];std::snprintf(l,sizeof(l),"LEVEL %d",total_levels);draw5(ren,l,card.x+24,card.y+240,2,186,176,158);}
             const char*skills[]={"AXE","SHOOTING","FARMING","MOVEMENT","RESEARCH","SMITHING"};
-            for(int i=0;i<6;i++){char line[32];std::snprintf(line,sizeof(line),"%s LVL 1",skills[i]);draw5(ren,line,card.x+24,card.y+278+i*27,2,206,198,178);}
+            int sklv[6]={skill_level(p.axe_skill,0,1,8),skill_level(p.shooting_skill,0,1,8),
+                         skill_level(p.farming_skill,0,8,8),skill_level(p.movement_skill,0,1,8),
+                         skill_level(p.research_skill,1,10,9),skill_level(p.smithing_skill,0,8,8)};
+            for(int i=0;i<6;i++){char line[32];std::snprintf(line,sizeof(line),"%s LVL %d",skills[i],sklv[i]);draw5(ren,line,card.x+24,card.y+278+i*27,2,206,198,178);}
             // Top hotbar inside the inventory.
             int slot=54,pad=6,tx=panel.x+340,ty=panel.y+16;
             for(int i=0;i<8;i++){SDL_Rect r{tx+i*(slot+pad),ty+22,slot,slot};
