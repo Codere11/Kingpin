@@ -92,10 +92,11 @@ SDL_Texture *bp_make_player_topdown(SDL_Renderer *ren){
     for(int y=0;y<S;y++)for(int x=0;x<S;x++){float dx=(x-32)/20.0f,dy=(y-38)/8.0f;if(dx*dx+dy*dy<1)put(x,y,28,34,28,170);}
     int nub[][2]={{32,16},{27,28},{37,28}};
     for(int i=0;i<3;i++)for(int yy=nub[i][1];yy<32;yy++)for(int xx=nub[i][0]-(32-yy)/3;xx<=nub[i][0]+(32-yy)/3;xx++)put(xx,yy,34,30,26);
-    disc(32,34,15,54,74,122,30); // torso
-    disc(32,21,11,222,178,138,150); // head
-    put(27,20,30,24,20);put(28,20,30,24,20);put(36,20,30,24,20);put(37,20,30,24,20);
-    put(31,26,150,90,70);put(32,26,150,90,70);
+    // Exact Player.draw proportions/colors: torso radius 11, head radius 9.
+    disc(32,34,11,54,74,122,30);
+    disc(32,23,9,222,178,138,150);
+    put(28,22,30,24,20);put(29,22,30,24,20);put(35,22,30,24,20);put(36,22,30,24,20);
+    put(31,28,150,90,70);put(32,28,150,90,70);
     SDL_Texture*t=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,S,S);
     if(t){SDL_UpdateTexture(t,nullptr,px.data(),S*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
     return t;
