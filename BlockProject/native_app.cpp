@@ -545,7 +545,7 @@ int main(){
                     int tx=bh.bx,ty=bh.by,tz=bh.bz;
                     if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}
                     else tz=0;
-                    if(tx>=0&&ty>=0&&tz>=0&&!blocks.overlaps_player(tx,ty,tz,p.x,p.y,p.z,12.0f,58.0f)){
+                    if(tz>=0&&!blocks.overlaps_player(tx,ty,tz,p.x,p.y,p.z,12.0f,58.0f)){
                         if(blocks.place(tx,ty,tz,id)){
                             hotbar_count[selected]--;
                             if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
