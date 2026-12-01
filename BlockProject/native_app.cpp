@@ -17,7 +17,9 @@
 #include "trees.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
-struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false; };
+struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false;
+    float health=100.0f, max_health=100.0f, stamina=30.0f, max_stamina=30.0f;
+    float swing_cd=0.0f, swing_anim=0.0f, axe_skill=0.0f; };
 
 static void project(const Player&p,int vw,int vh,float wx,float wy,float wz,float &sx,float &sy,float &cz){
     float cy=std::cos(p.yaw), syaw=std::sin(p.yaw), cp=std::cos(p.pitch), sp=std::sin(p.pitch);
@@ -100,7 +102,7 @@ static void adjust_hand(SDL_Keycode k){
     log_hand();
 }
 static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Texture*axe,float swing){
-    (void)hand;(void)axe;(void)swing;
+    (void)hand;(void)axe;
     // One-stick handle and one connected steel axe head, extruded into 3D.
     float w=W,h=H;
     float focal=std::min(w,h)/(2.0f*std::tan(78.0f*3.14159265f/360.0f));
@@ -110,6 +112,14 @@ static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Textur
         float lx=px/64.0f-0.5f, ly=1.0f-py/48.0f, lz=pz/64.0f;
         float x=basex+lx*ca+lz*sa, z=basez-lx*sa+lz*ca, y=basey+ly;
         d=z; ox=w*0.5f+focal*x/z; oy=h*0.5f-focal*y/z;
+        if(swing>0.001f){
+            // swing pivots around the lower-right grip
+            float pivx=w*0.72f,pivy=h*0.86f;
+            float ang=-0.75f*std::sin(swing*3.14159265f);
+            float ca2=std::cos(ang),sa2=std::sin(ang);
+            float dx2=ox-pivx,dy2=oy-pivy;
+            ox=pivx+dx2*ca2-dy2*sa2;oy=pivy+dx2*sa2+dy2*ca2;
+        }
     };
     auto prism=[&](const float*xy,int n,float depth,Uint8 fr,Uint8 fg,Uint8 fb,
                    Uint8 sr,Uint8 sg,Uint8 sb){
@@ -264,8 +274,10 @@ int main(){
     log_hand();
     int selected = 0;
     bool inventory = false;
-    int inv[24]={1,2,3,4,5,6,7,8};
-    int hotbar[8]={1,0,0,0,0,0,0,0}; // 1=axe, 0=empty hand
+    int inv[24]={0};
+    int inv_count[24]={0};
+    int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
+    int hotbar_count[8]={1,0,0,0,0,0,0,0};
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -306,15 +318,17 @@ int main(){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-1.2f,std::min(1.2f,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
             }
-            if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE){
+            if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
+                p.swing_cd=std::max(0.22f,0.65f-p.axe_skill*0.35f);
+                p.swing_anim=0.32f;
                 TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,SDL_GetTicks()/1000.0f);
-                if(hr.hit){
-                    if(hr.felled && hr.drop_id){
-                        int left=hr.drop_amount;
-                        for(int &slot:inv){if(slot==0){slot=hr.drop_id;break;}}
-                        if(hr.extra_id){for(int &slot:inv){if(slot==0){slot=hr.extra_id;break;}}}
-                        log_hand();
-                    }
+                if(hr.hit){p.axe_skill=std::min(1.0f,p.axe_skill+0.01f);}
+                if(hr.hit && hr.felled && hr.drop_id){
+                    int left=hr.drop_amount;
+                    for(int i=0;i<24&&left>0;i++){if(inv[i]==hr.drop_id){inv_count[i]+=left;left=0;}}
+                    for(int i=0;i<24&&left>0;i++){if(inv[i]==0){inv[i]=hr.drop_id;inv_count[i]=left;left=0;}}
+                    if(hr.extra_id){for(int i=0;i<24;i++){if(inv[i]==0){inv[i]=hr.extra_id;inv_count[i]=hr.extra_amount;break;}}}
+                    log_hand();
                 }
             }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
@@ -335,7 +349,13 @@ int main(){
             if(k[SDL_SCANCODE_SPACE])gc.z+=sp*dt;
             if(k[SDL_SCANCODE_LCTRL])gc.z-=sp*dt;
         } else {
-        float sp=220.0f*(p.crouch?0.45f:1.0f);
+        p.swing_cd=std::max(0.0f,p.swing_cd-dt);
+        p.swing_anim=std::max(0.0f,p.swing_anim-dt);
+        bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&p.stamina>0.1f;
+        float sf=0.55f+0.45f*(p.stamina/p.max_stamina);
+        float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f);
+        if(sprint)p.stamina=std::max(0.0f,p.stamina-14.0f*dt);
+        else p.stamina=std::min(p.max_stamina,p.stamina+8.0f*dt);
         float fx=std::cos(p.yaw),fy=std::sin(p.yaw),rx=-fy,ry=fx;
         if(k[SDL_SCANCODE_W]){p.x+=fx*sp*dt;p.y+=fy*sp*dt;}
         if(k[SDL_SCANCODE_S]){p.x-=fx*sp*dt;p.y-=fy*sp*dt;}
@@ -363,7 +383,7 @@ int main(){
             trees.draw(ren, W, H, TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
                        p.x, p.y, SDL_GetTicks()/1000.0f, 760.0f);
             if(!inventory){
-            if(hotbar[selected]==1) draw_axe_view(ren,W,H,hand,axe,0.0f);
+            if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else draw_hand_view(ren,W,H,hand);
         }
         }
@@ -372,10 +392,14 @@ int main(){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
             SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
             SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
-            SDL_Rect bar{W/2-105,H-64,210,8};SDL_SetRenderDrawColor(ren,22,22,26,255);SDL_RenderFillRect(ren,&bar);
-            bar.w=150;SDL_SetRenderDrawColor(ren,86,156,214,255);SDL_RenderFillRect(ren,&bar);
-            bar={W/2-105,H-52,210,8};SDL_SetRenderDrawColor(ren,22,22,26,255);SDL_RenderFillRect(ren,&bar);
-            bar.w=170;SDL_SetRenderDrawColor(ren,214,138,60,255);SDL_RenderFillRect(ren,&bar);
+            auto hbar=[&](int y,float ratio,Uint8 rr,Uint8 gg,Uint8 bb){
+                SDL_Rect b{W/2-105,y,210,8};SDL_SetRenderDrawColor(ren,22,22,26,255);SDL_RenderFillRect(ren,&b);
+                b.w=(int)(210*std::clamp(ratio,0.0f,1.0f));SDL_SetRenderDrawColor(ren,rr,gg,bb,255);SDL_RenderFillRect(ren,&b);
+            };
+            hbar(H-76,p.health/p.max_health,198,72,64);
+            hbar(H-64,p.stamina/p.max_stamina,86,156,214);
+            float cdmax=std::max(0.22f,0.65f-p.axe_skill*0.35f);
+            hbar(H-52,1.0f-std::min(1.0f,p.swing_cd/cdmax),214,138,60);
         } else {
             SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(ren,10,10,16,145);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
