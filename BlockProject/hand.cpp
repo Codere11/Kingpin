@@ -110,8 +110,8 @@ SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
     uint8_t dark_r=78,dark_g=50,dark_b=28;
     uint8_t lite_r=154,lite_g=108,lite_b=62;
     uint8_t seam_r=48,seam_g=30,seam_b=18;
-    if(id==3){base_r=88;base_g=88;base_b=86;dark_r=54;dark_g=54;dark_b=54;lite_r=122;lite_g=122;lite_b=118;seam_r=34;seam_g=34;seam_b=34;}
-    else if(id==4){base_r=190;base_g=174;base_b=138;dark_r=132;dark_g=116;dark_b=88;lite_r=218;lite_g=204;lite_b=170;seam_r=92;seam_g=78;seam_b=58;}
+    if(id==3){base_r=92;base_g=94;base_b=98;dark_r=48;dark_g=50;dark_b=56;lite_r=132;lite_g=136;lite_b=142;seam_r=26;seam_g=28;seam_b=34;}
+    else if(id==4){base_r=194;base_g=166;base_b=112;dark_r=128;dark_g=98;dark_b=54;lite_r=230;lite_g=206;lite_b=154;seam_r=84;seam_g=58;seam_b=28;}
     for(int y=0;y<S;y++)for(int x=0;x<S;x++){
         int o=(y*S+x)*4;
         int board=y/16, local=y%16, joint=(board*19+11)%48;
