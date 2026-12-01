@@ -58,7 +58,9 @@ PlantTile PlantSystem::at(int tx,int ty,float now) const {
     uint32_t hh=ph((uint32_t)tx,(uint32_t)ty,(uint32_t)seed_);
     GroundSample gs; bp_ground_sample(tx*TS+16,ty*TS+16,seed_,0,0,0,&gs);
     int b=gs.biome;
-    if(b<0||b==6||b==9||b==12)return out;
+    // Tropical bananas/cocoa are TREE fruit, not ground plants.  Do not
+    // spawn the small ground variants here as duplicates.
+    if(b<0||b==6||b==9||b==10||b==12)return out;
     float density=(b==11)?45.0f:4.0f;
     if(hh%1000u>=(uint32_t)density)return out;
     uint32_t r=(hh>>8);
@@ -68,7 +70,6 @@ PlantTile PlantSystem::at(int tx,int ty,float now) const {
         kind=fl[(r%100)%5];
         if((r%100)<5)kind=17;
     } else if(gs.weights[2]>.5f){kind=(hh>>8)&1?3:2;}
-    else if(b==10){kind=(hh>>8)&1?11:10;}
     else if(b==7&&((hh>>4)&3)==0){kind=6;}
     else {kind=((hh>>8)&1)?1:0;if(gs.weights[1]>.55f)kind=((hh>>8)&1)?5:4;}
     if(kind<0)return out;
