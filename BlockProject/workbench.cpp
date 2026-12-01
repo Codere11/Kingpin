@@ -106,7 +106,7 @@ WorkbenchStrike WorkbenchSystem::axe_hit(const WorkbenchCamera&cam,float reach){
     return out;
 }
 void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,float py,
-                              std::vector<SceneTri>&out) const {
+                              SDL_Texture *tobaccoLeaf,std::vector<SceneTri>&out) const {
     for(auto &w:list_){
         float cx=(w.kind==3?(w.bx+0.5f):(w.rot==0?(w.bx+1):(w.bx+0.5f)))*WB;
         float cy=(w.kind==3?(w.by+0.5f):(w.rot==0?(w.by+0.5f):(w.by+1)))*WB;
@@ -124,6 +124,37 @@ void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,flo
             addTri(out,x0,y1,z0,x0,y0,z0,x0,y0,z1,x0,y1,z1,rr*6/10,gg*6/10,bb*6/10,cam,W,H);
             addTri(out,x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,rr*8/10,gg*8/10,bb*8/10,cam,W,H);
         };
+        auto emitTex=[&](float lx0,float ly0,float lx1,float ly1,float z){
+            float t[4][2]={{lx0,ly0},{lx1,ly0},{lx1,ly1},{lx0,ly1}};
+            float q[4][2],zz[4];
+            for(int j=0;j<4;j++){
+                float lx=t[j][0]*hx,ly=t[j][1]*hx;
+                if(w.rot){float u=lx;lx=-ly;ly=u;}
+                q[j][0]=cx+lx;q[j][1]=cy+ly;zz[j]=w.bz*WB+z*WZ+0.5f;
+            }
+            auto pj=[&](int j,float&sx,float&sy,float&d){
+                float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+                float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+                float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+                float dx=q[j][0]-cam.x,dy=q[j][1]-cam.y,dz=zz[j]-cam.z;d=fx*dx+fy*dy+fz*dz;
+                if(d<4)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+                sx=W*.5f+f*xx/d;sy=H*.5f-f*yy/d;return true;
+            };
+            float sx[4],sy[4],dd[4];for(int j=0;j<4;j++)if(!pj(j,sx[j],sy[j],dd[j]))return;
+            auto tri=[&](int a,int b,int c,float u0,float v0,float u1,float v1,float u2,float v2){
+                SceneTri o;o.tex=tobaccoLeaf;o.d=dd[a];o.r=o.g=o.b=255;
+                o.x[0]=sx[a];o.y[0]=sy[a];o.u[0]=u0;o.v[0]=v0;
+                o.x[1]=sx[b];o.y[1]=sy[b];o.u[1]=u1;o.v[1]=v1;
+                o.x[2]=sx[c];o.y[2]=sy[c];o.u[2]=u2;o.v[2]=v2;out.push_back(o);
+            };
+            tri(0,1,2,0,0,1,0,1,1);tri(0,2,3,0,0,1,1,0,1);
+        };
+        if(w.kind==1&&tobaccoLeaf){
+            // EXACT Python tobacco icon as a tabletop decal, not brown cubes.
+            emitTex(-2.4f,-0.8f,-0.4f,0.8f,5.05f);
+            emitTex(-0.5f,-1.0f,1.1f,0.5f,5.06f);
+            emitTex(0.8f,-0.7f,2.4f,0.7f,5.04f);
+        }
         if(w.kind==0){
         for(int i=0;i<WORKBENCH_VOXEL_COUNT;i++){
             auto &v=WORKBENCH_VOXELS[i];
@@ -134,6 +165,9 @@ void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,flo
             for(int i=0;i<STATION_VOXEL_COUNT;i++){
                 auto &v=STATION_VOXELS[i];
                 if((int)v.kind!=w.kind)continue;
+                // Artisan leaves are the exact Python tobacco-icon decals
+                // above, not the brown block placeholders from the asset.
+                if(w.kind==1&&v.z>=5.0f)continue;
                 emit(v.x,v.y,v.z,v.r,v.g,v.b);
             }
         }

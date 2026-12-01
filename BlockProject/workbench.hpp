@@ -13,7 +13,7 @@ public:
     bool overlaps_player(int bx,int by,int bz,int rot,float x,float y,float z,float r,float h,int kind=0) const;
     void collide_player(float &x,float &y,float &z,float &vz,float r,float h) const;
     void collect(int W,int H,const WorkbenchCamera&cam,float px,float py,
-                 std::vector<SceneTri>&out) const;
+                 SDL_Texture *tobaccoLeaf,std::vector<SceneTri>&out) const;
     WorkbenchStrike axe_hit(const WorkbenchCamera&cam,float reach);
 private:
     std::vector<Workbench> list_;
