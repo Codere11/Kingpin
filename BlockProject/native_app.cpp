@@ -19,6 +19,7 @@
 #include "blocks.hpp"
 #include "plants.hpp"
 #include "workbench.hpp"
+#include "held_items_assets.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
 static const float PITCH_LIMIT=1.5707963f; // +/- 90 degrees: full vertical look
@@ -267,7 +268,20 @@ static void draw_cocoa_item(SDL_Renderer*r,int W,int H){
         held_fruit_box(r,W,H,bx,by+16,0,13,28,24,166,102,54);
     }
 }
+static void draw_held_asset_item(SDL_Renderer*r,int W,int H,int id){
+    const float S=4.0f;
+    for(int i=0;i<HELD_ITEM_VOXEL_COUNT;i++){
+        const HeldItemVoxel &v=HELD_ITEM_VOXELS[i];
+        if(v.id!=id)continue;
+        held_fruit_box(r,W,H,v.x*S,v.z*S,v.y*S,S,S,S,v.r,v.g,v.b);
+    }
+}
+static bool has_held_asset(int id){
+    return id==ITEM_TOBACCO||id==ITEM_BREAD||id==ITEM_SEED_BAG||
+           id==ITEM_WHEAT_SEED||id==ITEM_WHEAT;
+}
 static void draw_held_crop_item(SDL_Renderer*r,int W,int H,int id){
+    if(has_held_asset(id)){draw_held_asset_item(r,W,H,id);return;}
     auto B=[&](float x,float y,float z,float sx,float sy,float sz,Uint8 cr,Uint8 cg,Uint8 cb){
         held_fruit_box(r,W,H,x,y,z,sx,sy,sz,cr,cg,cb);
     };
