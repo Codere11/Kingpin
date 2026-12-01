@@ -3,6 +3,7 @@
 #include <vector>
 #include "scene.hpp"
 struct WorkbenchCamera { float x,y,z,yaw,pitch; };
+struct IconMask { int w=64,h=64; std::vector<uint8_t> alpha; };
 struct Workbench { int bx,by,bz,rot,kind; };
 struct WorkbenchStrike { bool hit=false, broken=false; int item=0; };
 class WorkbenchSystem {
@@ -13,7 +14,7 @@ public:
     bool overlaps_player(int bx,int by,int bz,int rot,float x,float y,float z,float r,float h,int kind=0) const;
     void collide_player(float &x,float &y,float &z,float &vz,float r,float h) const;
     void collect(int W,int H,const WorkbenchCamera&cam,float px,float py,
-                 SDL_Texture *tobaccoLeaf,float now,std::vector<SceneTri>&out) const;
+                 SDL_Texture *tobaccoLeaf,const IconMask&tobaccoMask,float now,std::vector<SceneTri>&out) const;
     WorkbenchStrike axe_hit(const WorkbenchCamera&cam,float reach);
 private:
     std::vector<Workbench> list_;

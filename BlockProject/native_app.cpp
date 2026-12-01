@@ -100,6 +100,17 @@ static SDL_Texture* load(SDL_Renderer*r,const char*path){
     if(t)SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
     return t;
 }
+static IconMask load_icon_mask(const char*path){
+    IconMask m;
+    SDL_Surface*raw=SDL_LoadBMP(path);if(!raw)return m;
+    SDL_Surface*s=SDL_ConvertSurfaceFormat(raw,SDL_PIXELFORMAT_RGBA32,0);SDL_FreeSurface(raw);
+    if(!s)return m;m.w=s->w;m.h=s->h;m.alpha.assign(m.w*m.h,0);
+    for(int y=0;y<m.h;y++)for(int x=0;x<m.w;x++){
+        Uint8 r,g,b,a;Uint32 c=((Uint32*)((Uint8*)s->pixels+y*s->pitch))[x];SDL_GetRGBA(c,s->format,&r,&g,&b,&a);
+        m.alpha[y*m.w+x]=a;
+    }
+    SDL_FreeSurface(s);return m;
+}
 static SDL_Texture* item_icon_tex(SDL_Renderer*r,int id){
     static std::map<int,SDL_Texture*> cache;
     auto it=cache.find(id);
@@ -743,6 +754,7 @@ int main(){
     SDL_Texture *woodBlockTex = bp_make_item_texture(ren,ITEM_WOOD);
     SDL_Texture *ironBlockTex = bp_make_item_texture(ren,ITEM_IRONWOOD);
     SDL_Texture *tropicalBlockTex = bp_make_item_texture(ren,ITEM_TROPICAL_WOOD);
+    IconMask tobaccoMask=load_icon_mask("item_icons/7.bmp");
     SDL_Texture *portrait = nullptr;
     SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
     if(psurf){portrait=SDL_CreateTextureFromSurface(ren,psurf);SDL_FreeSurface(psurf);}
@@ -1129,7 +1141,7 @@ int main(){
             trees.collect(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,scene);
             blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
                            woodBlockTex,ironBlockTex,tropicalBlockTex,p.x,p.y,nowr,scene);
-            workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),nowr,scene);
+            workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
             std::sort(scene.begin(),scene.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});
             for(auto &t:scene){
                 SDL_Vertex v[3];

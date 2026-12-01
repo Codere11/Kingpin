@@ -106,7 +106,7 @@ WorkbenchStrike WorkbenchSystem::axe_hit(const WorkbenchCamera&cam,float reach){
     return out;
 }
 void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,float py,
-                              SDL_Texture *tobaccoLeaf,float now,std::vector<SceneTri>&out) const {
+                              SDL_Texture *tobaccoLeaf,const IconMask&tobaccoMask,float now,std::vector<SceneTri>&out) const {
     for(auto &w:list_){
         float cx=(w.kind==3?(w.bx+0.5f):(w.rot==0?(w.bx+1):(w.bx+0.5f)))*WB;
         float cy=(w.kind==3?(w.by+0.5f):(w.rot==0?(w.by+0.5f):(w.by+1)))*WB;
@@ -149,11 +149,67 @@ void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,flo
             };
             tri(0,1,2,0,0,1,0,1,1);tri(0,2,3,0,0,1,1,0,1);
         };
-        if(w.kind==1&&tobaccoLeaf){
-            // EXACT Python tobacco icon as a tabletop decal, not brown cubes.
-            emitTex(-2.4f,-0.8f,-0.4f,0.8f,5.05f);
-            emitTex(-0.5f,-1.0f,1.1f,0.5f,5.06f);
-            emitTex(0.8f,-0.7f,2.4f,0.7f,5.04f);
+        if(w.kind==1&&tobaccoLeaf&&tobaccoMask.w>0){
+            // Extrude the exact Python tobacco sprite into a physical leaf:
+            // alpha-shaped top/bottom, black silhouette walls, random scatter.
+            auto lw=[&](float lx,float ly,float z,float &wx,float &wy,float &wz){
+                if(w.rot){float t=lx;lx=-ly;ly=t;}
+                wx=cx+lx;wy=cy+ly;wz=w.bz*WB+z;
+            };
+            auto addWQuad=[&](float p[4][3],float u0,float v0,float u1,float v1,
+                              SDL_Texture*tex,Uint8 rr,Uint8 gg,Uint8 bb){
+                float sx[4],sy[4],dd[4];float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+                float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+                float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+                for(int j=0;j<4;j++){float dx=p[j][0]-cam.x,dy=p[j][1]-cam.y,dz=p[j][2]-cam.z;dd[j]=fx*dx+fy*dy+fz*dz;
+                    if(dd[j]<4)return;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;sx[j]=W*.5f+f*xx/dd[j];sy[j]=H*.5f-f*yy/dd[j];}
+                auto tri=[&](int a,int b,int c,float uu0,float vv0,float uu1,float vv1,float uu2,float vv2){
+                    SceneTri o;o.tex=tex;o.d=dd[a];o.r=rr;o.g=gg;o.b=bb;
+                    o.x[0]=sx[a];o.y[0]=sy[a];o.u[0]=uu0;o.v[0]=vv0;
+                    o.x[1]=sx[b];o.y[1]=sy[b];o.u[1]=uu1;o.v[1]=vv1;
+                    o.x[2]=sx[c];o.y[2]=sy[c];o.u[2]=uu2;o.v[2]=vv2;out.push_back(o);
+                };
+                tri(0,1,2,u0,v0,u1,v0,u1,v1);tri(0,2,3,u0,v0,u1,v1,u0,v1);
+            };
+            auto leaf=[&](float ox,float oy,float ang,float scale){
+                const int N=16;float size=24.0f*scale,cs=size/N;
+                float z0=5.0f*WZ+0.35f,z1=z0+2.3f;
+                float ca=std::cos(ang),sa=std::sin(ang);
+                auto rot=[&](float lx,float ly,float &rx,float &ry){rx=ox+lx*ca-ly*sa;ry=oy+lx*sa+ly*ca;};
+                auto occupied=[&](int i,int j)->bool{
+                    if(i<0||j<0||i>=N||j>=N)return false;
+                    int px=(int)((i+0.5f)/N*tobaccoMask.w),py=(int)((j+0.5f)/N*tobaccoMask.h);
+                    return tobaccoMask.alpha[py*tobaccoMask.w+px]>30;
+                };
+                for(int j=0;j<N;j++)for(int i=0;i<N;i++){
+                    if(!occupied(i,j))continue;
+                    float u0=(float)i/N,v0=(float)j/N,u1=(float)(i+1)/N,v1=(float)(j+1)/N;
+                    float lx=-size/2+i*cs,ly=-size/2+j*cs;
+                    float c[4][2];rot(lx,ly,c[0][0],c[0][1]);rot(lx+cs,ly,c[1][0],c[1][1]);
+                    rot(lx+cs,ly+cs,c[2][0],c[2][1]);rot(lx,ly+cs,c[3][0],c[3][1]);
+                    float p[4][3];for(int q=0;q<4;q++){lw(c[q][0],c[q][1],z1,p[q][0],p[q][1],p[q][2]);}
+                    addWQuad(p,u0,v0,u1,v1,tobaccoLeaf,255,255,255);
+                    for(int q=0;q<4;q++){lw(c[q][0],c[q][1],z0,p[q][0],p[q][1],p[q][2]);}
+                    addWQuad(p,u0,v0,u1,v1,tobaccoLeaf,255,255,255);
+                    // black silhouette walls where the alpha mask ends
+                    float nb[4][2]={{-1,0},{1,0},{0,-1},{0,1}};
+                    for(int d=0;d<4;d++){
+                        int ni=i+(int)nb[d][0],nj=j+(int)nb[d][1];
+                        if(occupied(ni,nj))continue;
+                        float w0[3],w1[3],w2[3],w3[3];
+                        if(d==0){lw(c[0][0],c[0][1],z0,w0[0],w0[1],w0[2]);lw(c[3][0],c[3][1],z0,w1[0],w1[1],w1[2]);lw(c[3][0],c[3][1],z1,w2[0],w2[1],w2[2]);lw(c[0][0],c[0][1],z1,w3[0],w3[1],w3[2]);}
+                        else if(d==1){lw(c[1][0],c[1][1],z0,w0[0],w0[1],w0[2]);lw(c[2][0],c[2][1],z0,w1[0],w1[1],w1[2]);lw(c[2][0],c[2][1],z1,w2[0],w2[1],w2[2]);lw(c[1][0],c[1][1],z1,w3[0],w3[1],w3[2]);}
+                        else if(d==2){lw(c[0][0],c[0][1],z0,w0[0],w0[1],w0[2]);lw(c[1][0],c[1][1],z0,w1[0],w1[1],w1[2]);lw(c[1][0],c[1][1],z1,w2[0],w2[1],w2[2]);lw(c[0][0],c[0][1],z1,w3[0],w3[1],w3[2]);}
+                        else{lw(c[3][0],c[3][1],z0,w0[0],w0[1],w0[2]);lw(c[2][0],c[2][1],z0,w1[0],w1[1],w1[2]);lw(c[2][0],c[2][1],z1,w2[0],w2[1],w2[2]);lw(c[3][0],c[3][1],z1,w3[0],w3[1],w3[2]);}
+                        float quad[4][3]={{w0[0],w0[1],w0[2]},{w1[0],w1[1],w1[2]},{w2[0],w2[1],w2[2]},{w3[0],w3[1],w3[2]}};
+                        addWQuad(quad,0,0,0,0,nullptr,24,18,12);
+                    }
+                }
+            };
+            leaf(-17,-4,0.35f,0.78f);
+            leaf(3,-7,-0.55f,0.72f);
+            leaf(16,5,0.9f,0.65f);
+            leaf(-5,8,-1.1f,0.58f);
         }
         if(w.kind==0){
         for(int i=0;i<WORKBENCH_VOXEL_COUNT;i++){
