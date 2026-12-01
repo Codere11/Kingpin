@@ -25,7 +25,7 @@ bool BlockWorld::raycast(const BlockCamera &cam,float reach,BlockHit &out) const
     if(groundT>=0.0f&&groundT<=reach&&!out.hit){
         float gx=ox+dx*groundT,gy=oy+dy*groundT;
         int bx=(int)std::floor(gx/BS),by=(int)std::floor(gy/BS),bz=0;
-        if(bx>=0&&by>=0){
+        {
             out.hit=true;out.block=false;out.bx=bx;out.by=by;out.bz=bz;
             out.nx=0;out.ny=0;out.nz=1;out.type=0;out.dist=groundT;
         }
