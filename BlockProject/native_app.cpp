@@ -16,6 +16,7 @@
 #include "hand.hpp"
 #include "trees.hpp"
 #include "blocks.hpp"
+#include "plants.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
 static const float PITCH_LIMIT=1.5707963f; // +/- 90 degrees: full vertical look
@@ -536,6 +537,7 @@ int main(){
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
     TerrainWorld world(20240501);
     TreeSystem trees(20240501);
+    PlantSystem plants(20240501);
     bp_set_spawn(0.0f, 0.0f);
     BlockAtlas atlas;
     bp_load_atlas(ren, atlas);
@@ -794,6 +796,7 @@ int main(){
         } else {
             bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
                            p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
+            plants.draw(ren,W,H,PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,SDL_GetTicks()/1000.0f,680.0f);
             trees.draw(ren, W, H, TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
                        p.x, p.y, SDL_GetTicks()/1000.0f, 760.0f);
             blocks.draw(ren,W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
