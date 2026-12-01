@@ -32,8 +32,8 @@ float bp_coast_at(float y,int seed,float edge,float anchor_y){return coast_at(y,
 void bp_ground_sample(float wx,float wy,int seed,float edge,float ay,float ash,GroundSample*o){
     (void)ash; for(int i=0;i<5;i++)o->weights[i]=0;
     float c=coast_at(wy,seed,edge,ay);
-    if(wx>c){o->weights[4]=1;o->biome=-1;o->rgb[0]=30;o->rgb[1]=88;o->rgb[2]=146;return;}
-    if(wx>c-110.f){o->weights[1]=1;o->biome=-2;o->rgb[0]=202;o->rgb[1]=178;o->rgb[2]=130;return;}
+    if(wx>c){o->weights[4]=1;o->biome=-1;o->rgb[0]=255;o->rgb[1]=255;o->rgb[2]=255;return;}
+    if(wx>c-110.f){o->weights[1]=1;o->biome=-2;o->rgb[0]=255;o->rgb[1]=255;o->rgb[2]=255;return;}
     int b=biome_id(wx,wy,seed); o->biome=b;
     float t=temp_raw(wx,wy,seed), h=hum_raw(wx,wy,seed);
     first_ring(wx,wy,t,h);
