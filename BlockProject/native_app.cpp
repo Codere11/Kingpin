@@ -401,22 +401,50 @@ int main(){
             SDL_Rect a{r.x,r.y+r.h/3,r.w,2};SDL_RenderFillRect(ren,&a);
             SDL_Rect b{r.x,r.y+2*r.h/3,r.w,2};SDL_RenderFillRect(ren,&b);
         } else if(id==ITEM_BANANAS){
-            SDL_SetRenderDrawColor(ren,238,196,52,255);
-            for(int k=0;k<3;k++){
-                int yy=r.y+10+k*12;
-                SDL_RenderDrawLine(ren,r.x+8,yy+10,r.x+r.w-8,yy-4);
-                SDL_RenderDrawLine(ren,r.x+8,yy+12,r.x+r.w-8,yy-2);
+            float u=r.w/16.0f;
+            auto pix=[&](int x,int y,int n,Uint8 cr,Uint8 cg,Uint8 cb){
+                SDL_Rect q{(int)(r.x+x*u),(int)(r.y+y*u),(int)(n*u+0.9f),(int)(n*u+0.9f)};
+                SDL_SetRenderDrawColor(ren,cr,cg,cb,255);SDL_RenderFillRect(ren,&q);
+            };
+            // Three thick curved bananas on a 16x16 pixel grid.
+            const int paths[3][6][2]={{{8,4},{7,6},{6,8},{5,10},{5,12},{6,14}},
+                                      {{8,4},{8,7},{8,9},{7,11},{7,13},{8,14}},
+                                      {{8,4},{9,6},{10,8},{11,10},{11,12},{10,14}}};
+            for(int b=0;b<3;b++){
+                for(int j=0;j<2;j++){
+                    int k=(j==0?0:3);
+                    int x=paths[b][k][0],y=paths[b][k][1];
+                    int x2=paths[b][k+2][0],y2=paths[b][k+2][1];
+                    for(int t=0;t<=8;t++){
+                        float f=t/8.0f;int xx=(int)(x+(x2-x)*f),yy=(int)(y+(y2-y)*f);
+                        pix(xx-1,yy,3,242,202,54);
+                        if(t%2==0)pix(xx,yy,1,255,232,108);
+                    }
+                }
+                int tx=paths[b][5][0],ty=paths[b][5][1];
+                pix(tx-1,ty,3,118,82,22);
             }
-            SDL_SetRenderDrawColor(ren,92,122,62,255);
-            SDL_RenderDrawLine(ren,r.x+6,r.y+34,r.x+6,r.y+18);
+            pix(7,2,3,78,112,48);pix(7,0,2,54,82,36);
+            pix(6,3,2,98,132,58);
         } else if(id==ITEM_COCOA){
-            SDL_SetRenderDrawColor(ren,142,82,44,255);
-            for(int k=0;k<3;k++){
-                SDL_Rect b{r.x+8+k*12,r.y+16+(k%2)*10,13,20};
-                SDL_RenderFillRect(ren,&b);
+            float u=r.w/16.0f;
+            auto pix=[&](int x,int y,int n,Uint8 cr,Uint8 cg,Uint8 cb){
+                SDL_Rect q{(int)(r.x+x*u),(int)(r.y+y*u),(int)(n*u+0.9f),(int)(n*u+0.9f)};
+                SDL_SetRenderDrawColor(ren,cr,cg,cb,255);SDL_RenderFillRect(ren,&q);
+            };
+            // Three cocoa beans with dark shells and pale centres.
+            for(int b=0;b<3;b++){
+                int x=2+b*4, y=5+(b%2);
+                pix(x-1,y-1,4,60,34,22);
+                pix(x,y,3,142,82,44);
+                pix(x+1,y+1,2,174,112,62);
+                pix(x+2,y+2,1,208,150,92);
+                pix(x-1,y-1,3,172,112,66);
+                pix(x,y-1,1,72,112,52);
+                pix(x,y-1,1,72,112,52);
+                pix(x+3,y-1,1,72,112,52);
             }
-            SDL_SetRenderDrawColor(ren,82,44,28,255);
-            SDL_RenderDrawLine(ren,r.x+10,r.y+12,r.x+r.w-10,r.y+12);
+            pix(7,1,2,86,118,54);pix(10,2,1,86,118,54);
         }
     };
     log_hand();
