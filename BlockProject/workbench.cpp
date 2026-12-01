@@ -1,12 +1,15 @@
 #include "workbench.hpp"
 #include "workbench_assets.hpp"
+#include "stations_assets.hpp"
 #include <cmath>
 #include <algorithm>
 
 static const float WB=32.0f, WV=7.5f, WZ=7.0f;
+static float wb_height(int kind){return (kind==0?5.0f:(kind==1?7.0f:(kind==3?5.0f:11.0f)))*WZ;}
 void WorkbenchSystem::footprint(const Workbench&w,int cells[2][2]){
     cells[0][0]=w.bx;cells[0][1]=w.by;
-    if(w.rot==0){cells[1][0]=w.bx+1;cells[1][1]=w.by;}
+    if(w.kind==3){cells[1][0]=w.bx;cells[1][1]=w.by;}
+    else if(w.rot==0){cells[1][0]=w.bx+1;cells[1][1]=w.by;}
     else{cells[1][0]=w.bx;cells[1][1]=w.by+1;}
 }
 bool WorkbenchSystem::occupied(int x,int y,int z) const {
@@ -16,19 +19,28 @@ bool WorkbenchSystem::occupied(int x,int y,int z) const {
     }
     return false;
 }
-bool WorkbenchSystem::place(int bx,int by,int bz,int rot){
-    Workbench w{bx,by,bz,rot&1};
+bool WorkbenchSystem::place(int bx,int by,int bz,int rot,int kind){
+    Workbench w{bx,by,bz,rot&1,kind};
     int c[2][2];footprint(w,c);
     for(int i=0;i<2;i++)if(occupied(c[i][0],c[i][1],bz))return false;
-    for(auto &o:list_)if(o.bx==bx&&o.by==by&&o.bz==bz&&o.rot==(rot&1))return false;
+    for(auto &o:list_)if(o.bx==bx&&o.by==by&&o.bz==bz&&o.rot==(rot&1)&&o.kind==kind)return false;
     list_.push_back(w);return true;
 }
-bool WorkbenchSystem::overlaps_player(int bx,int by,int bz,int rot,float x,float y,float z,float r,float h) const {
-    Workbench w{bx,by,bz,rot};int c[2][2];footprint(w,c);
+bool WorkbenchSystem::near(float x,float y,float distance) const {
+    for(auto &w:list_){
+        if(w.kind==3)continue;
+        float cx=(w.rot==0?(w.bx+1):(w.bx+0.5f))*WB;
+        float cy=(w.rot==0?(w.by+0.5f):(w.by+1))*WB;
+        if(std::hypot(cx-x,cy-y)<=distance)return true;
+    }
+    return false;
+}
+bool WorkbenchSystem::overlaps_player(int bx,int by,int bz,int rot,float x,float y,float z,float r,float h,int kind) const {
+    Workbench w{bx,by,bz,rot,kind};int c[2][2];footprint(w,c);
     float x0=1e30,x1=-1e30,y0=1e30,y1=-1e30;
     for(int i=0;i<2;i++){x0=std::min(x0,c[i][0]*WB);x1=std::max(x1,(c[i][0]+1)*WB);
         y0=std::min(y0,c[i][1]*WB);y1=std::max(y1,(c[i][1]+1)*WB);}
-    float z0=bz*WB,z1=z0+5.0f*WZ;
+    float z0=bz*WB,z1=z0+wb_height(kind);
     return x+r>x0&&x-r<x1&&y+r>y0&&y-r<y1&&z+h>z0&&z<z1;
 }
 void WorkbenchSystem::collide_player(float &x,float &y,float &z,float &vz,float r,float h) const {
@@ -37,7 +49,7 @@ void WorkbenchSystem::collide_player(float &x,float &y,float &z,float &vz,float 
         float x0=1e30,x1=-1e30,y0=1e30,y1=-1e30;
         for(int i=0;i<2;i++){x0=std::min(x0,c[i][0]*WB);x1=std::max(x1,(c[i][0]+1)*WB);
             y0=std::min(y0,c[i][1]*WB);y1=std::max(y1,(c[i][1]+1)*WB);}
-        float z0=w.bz*WB,z1=z0+WB;
+        float z0=w.bz*WB,z1=z0+wb_height(w.kind);
         if(!(x+r>x0&&x-r<x1&&y+r>y0&&y-r<y1&&z+h>z0&&z<z1))continue;
         if(vz<=0.0f&&z>=z1-10.0f){z=z1;vz=0.0f;continue;}
         float overL=(x+r)-x0,overR=x1-(x-r),overT=(y+r)-y0,overB=y1-(y-r);
@@ -75,7 +87,7 @@ WorkbenchStrike WorkbenchSystem::axe_hit(const WorkbenchCamera&cam,float reach){
         float x0=1e30,x1=-1e30,y0=1e30,y1=-1e30;
         for(int i=0;i<2;i++){x0=std::min(x0,c[i][0]*WB);x1=std::max(x1,(c[i][0]+1)*WB);
             y0=std::min(y0,c[i][1]*WB);y1=std::max(y1,(c[i][1]+1)*WB);}
-        float z0=w.bz*WB,z1=z0+5.0f*WZ;
+        float z0=w.bz*WB,z1=z0+wb_height(w.kind);
         // slab ray/AABB test
         float tmin=0.0f,tmax=reach;
         auto slab=[&](float o,float d,float lo,float hi)->bool{
@@ -88,28 +100,42 @@ WorkbenchStrike WorkbenchSystem::axe_hit(const WorkbenchCamera&cam,float reach){
     }
     if(besti<0)return out;
     out.hit=true;out.broken=true;
+    int k=list_[besti].kind;
+    out.item=(k==0?39:(k==1?42:(k==3?41:43)));
     list_.erase(list_.begin()+besti);
     return out;
 }
 void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,float py,
                               std::vector<SceneTri>&out) const {
     for(auto &w:list_){
-        float cx=(w.rot==0?(w.bx+1):(w.bx+0.5f))*WB;
-        float cy=(w.rot==0?(w.by+0.5f):(w.by+1))*WB;
+        float cx=(w.kind==3?(w.bx+0.5f):(w.rot==0?(w.bx+1):(w.bx+0.5f)))*WB;
+        float cy=(w.kind==3?(w.by+0.5f):(w.rot==0?(w.by+0.5f):(w.by+1)))*WB;
         if(std::hypot(cx-px,cy-py)>22*WB)continue;
+        float hx=(w.kind==3?4.0f:WV);
+        auto emit=[&](float vx,float vy,float vz,Uint8 rr,Uint8 gg,Uint8 bb){
+            float lx=vx*hx,ly=vy*hx,lz=vz*WZ;
+            if(w.rot){float t=lx;lx=-ly;ly=t;}
+            float wx=cx+lx,wy=cy+ly,z0=w.bz*WB+lz,z1=z0+WZ;
+            float x0=wx-hx/2,x1=wx+hx/2,y0=wy-hx/2,y1=wy+hx/2;
+            addTri(out,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,rr,gg,bb,cam,W,H);
+            addTri(out,x0,y0,z0,x0,y1,z0,x1,y1,z0,x1,y0,z0,rr/2,gg/2,bb/2,cam,W,H);
+            addTri(out,x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,rr*7/10,gg*7/10,bb*7/10,cam,W,H);
+            addTri(out,x1,y1,z0,x0,y1,z0,x0,y1,z1,x1,y1,z1,rr*7/10,gg*7/10,bb*7/10,cam,W,H);
+            addTri(out,x0,y1,z0,x0,y0,z0,x0,y0,z1,x0,y1,z1,rr*6/10,gg*6/10,bb*6/10,cam,W,H);
+            addTri(out,x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,rr*8/10,gg*8/10,bb*8/10,cam,W,H);
+        };
+        if(w.kind==0){
         for(int i=0;i<WORKBENCH_VOXEL_COUNT;i++){
             auto &v=WORKBENCH_VOXELS[i];
             float lx=v.x*WV,ly=v.y*WV,lz=v.z*WZ;
-            if(w.rot){float t=lx;lx=-ly;ly=t;}
-            float wx=cx+lx,wy=cy+ly,z0=w.bz*WB+lz,z1=z0+WZ;
-            float x0=wx-WV/2,x1=wx+WV/2,y0=wy-WV/2,y1=wy+WV/2;
-            Uint8 r=v.r,g=v.g,b=v.b;
-            addTri(out,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,r,g,b,cam,W,H);
-            addTri(out,x0,y0,z0,x0,y1,z0,x1,y1,z0,x1,y0,z0,r/2,g/2,b/2,cam,W,H);
-            addTri(out,x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,r*7/10,g*7/10,b*7/10,cam,W,H);
-            addTri(out,x1,y1,z0,x0,y1,z0,x0,y1,z1,x1,y1,z1,r*7/10,g*7/10,b*7/10,cam,W,H);
-            addTri(out,x0,y1,z0,x0,y0,z0,x0,y0,z1,x0,y1,z1,r*6/10,g*6/10,b*6/10,cam,W,H);
-            addTri(out,x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,r*8/10,g*8/10,b*8/10,cam,W,H);
+            emit(v.x,v.y,v.z,v.r,v.g,v.b);
+        }
+        } else {
+            for(int i=0;i<STATION_VOXEL_COUNT;i++){
+                auto &v=STATION_VOXELS[i];
+                if((int)v.kind!=w.kind)continue;
+                emit(v.x,v.y,v.z,v.r,v.g,v.b);
+            }
+        }
         }
     }
-}

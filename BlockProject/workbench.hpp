@@ -3,13 +3,14 @@
 #include <vector>
 #include "scene.hpp"
 struct WorkbenchCamera { float x,y,z,yaw,pitch; };
-struct Workbench { int bx,by,bz,rot; };
-struct WorkbenchStrike { bool hit=false, broken=false; };
+struct Workbench { int bx,by,bz,rot,kind; };
+struct WorkbenchStrike { bool hit=false, broken=false, item=0; };
 class WorkbenchSystem {
 public:
-    bool place(int bx,int by,int bz,int rot);
+    bool place(int bx,int by,int bz,int rot,int kind=0);
+    bool near(float x,float y,float distance=100.0f) const;
     bool occupied(int bx,int by,int bz) const;
-    bool overlaps_player(int bx,int by,int bz,int rot,float x,float y,float z,float r,float h) const;
+    bool overlaps_player(int bx,int by,int bz,int rot,float x,float y,float z,float r,float h,int kind=0) const;
     void collide_player(float &x,float &y,float &z,float &vz,float r,float h) const;
     void collect(int W,int H,const WorkbenchCamera&cam,float px,float py,
                  std::vector<SceneTri>&out) const;

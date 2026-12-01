@@ -327,6 +327,20 @@ static void draw_held_crop_item(SDL_Renderer*r,int W,int H,int id){
             B(0,12,0,30,12,24,150,72,192);
             B(0,20,0,12,8,12,214,148,236);
             break;
+        case ITEM_CAMPFIRE:
+            B(0,-14,0,38,7,8,86,54,28);B(0,8,0,38,7,8,120,78,38);
+            B(0,20,0,12,12,12,238,112,38);B(0,28,0,8,12,8,255,198,64);
+            break;
+        case ITEM_ARTISAN_TABLE:
+            B(0,8,0,58,10,30,150,100,52);B(0,18,0,58,5,30,204,146,78);
+            B(-24,-8,0,6,34,26,92,58,32);B(24,-8,0,6,34,26,92,58,32);
+            B(-9,23,0,18,5,16,118,70,32);B(10,23,0,18,5,16,156,94,42);
+            break;
+        case ITEM_BREWER_TABLE:
+            B(0,8,0,58,10,30,150,100,52);B(0,18,0,58,5,30,204,146,78);
+            B(-24,-8,0,6,34,26,92,58,32);B(24,-8,0,6,34,26,92,58,32);
+            B(0,24,0,30,18,22,126,82,44);B(0,36,0,34,4,24,190,198,206);
+            break;
         case ITEM_WORKBENCH:
             B(0,8,0,58,10,30,150,100,52);
             B(0,18,0,58,5,30,204,146,78);
@@ -820,6 +834,7 @@ int main(){
     int level_fx_level=0;
     bool inventory = false;
     bool crafting = false;
+    bool workbench_menu = false;
     int inv[24]={0};
     int inv_count[24]={0};
     int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
@@ -859,6 +874,19 @@ int main(){
         else if(k==9){A(ITEM_PIPELEAF,1+s+(std::rand()%2));A(ITEM_PIPELEAF_SEED,1);}
         else if(k==11){A(ITEM_COCOA,1+s+(std::rand()%2));A(ITEM_COCOA_SEED,1);}
     };
+    auto wood_total=[&](){
+        int total=0;
+        for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD)total+=hotbar_count[i];
+        for(int i=0;i<24;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD)total+=inv_count[i];
+        return total;
+    };
+    auto take_wood=[&](int need){
+        if(wood_total()<need)return false;
+        int left=need;
+        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
+        for(int i=0;i<24&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
+        return true;
+    };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false; bool paused=false;
     SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -874,7 +902,7 @@ int main(){
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) run=false;
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
-                paused=!paused;if(paused){inventory=false;crafting=false;}capture=true;
+                paused=!paused;if(paused){inventory=false;crafting=false;workbench_menu=false;}capture=true;
                 continue;
             }
             if(paused){
@@ -897,10 +925,14 @@ int main(){
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F4){p.x=100000.0f;p.y=-395000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){p.x=150000.0f;p.y=-445000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;if(inventory)crafting=false;if(!inventory)capture=true;}
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){crafting=!crafting;if(crafting){inventory=false;}capture=true;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){
+                if(workbench_menu){workbench_menu=false;}
+                else if(workbenches.near(p.x,p.y,140.0f)){workbench_menu=true;inventory=false;crafting=false;}
+                else {inventory=!inventory;if(inventory)crafting=false;if(!inventory)capture=true;}
+            }
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;crafting=!crafting;if(crafting){inventory=false;}capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
-            if((inventory||crafting) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
+            if((inventory||crafting||workbench_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
             if(crafting && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-330,py=H/2-190;
                 if(mouse_x>=px+40&&mouse_x<=px+430&&mouse_y>=py+210&&mouse_y<=py+270){
@@ -912,6 +944,16 @@ int main(){
                         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
                         for(int i=0;i<24&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
                         add_drop(ITEM_WORKBENCH,1);
+                    }
+                }
+            }
+            if(workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
+                int px=W/2-360,py=H/2-210;
+                int costs[3]={50,100,100};int items[3]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE};
+                for(int i=0;i<3;i++){
+                    int by=py+116+i*84;
+                    if(mouse_x>=px+500&&mouse_x<=px+660&&mouse_y>=by&&mouse_y<=by+48){
+                        if(take_wood(costs[i]))add_drop(items[i],1);
                     }
                 }
             }
@@ -928,7 +970,7 @@ int main(){
                 if(zone>=0){int*src=(drag_zone==0?&hotbar[drag_idx]:&inv[drag_idx]);int*dst=(zone==0?&hotbar[hit]:&inv[hit]);int tmp=*src;*src=*dst;*dst=tmp;}
                 drag_zone=-1;drag_idx=-1;
             }
-            if(!FREEZE && e.type==SDL_MOUSEMOTION && capture && !crafting && !inventory && !paused){
+            if(!FREEZE && e.type==SDL_MOUSEMOTION && capture && !crafting && !inventory && !workbench_menu && !paused){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));}
             }
@@ -951,8 +993,12 @@ int main(){
                 if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
                 foodEaten=true;
             }
-            if(!plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
-               e.button.button==SDL_BUTTON_RIGHT && hotbar[selected]==ITEM_WORKBENCH && hotbar_count[selected]>0){
+            if(!plantPicked && !foodEaten && !workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
+               e.button.button==SDL_BUTTON_RIGHT &&
+               (hotbar[selected]==ITEM_WORKBENCH||hotbar[selected]==ITEM_ARTISAN_TABLE||
+                hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE) && hotbar_count[selected]>0){
+                int item=hotbar[selected];
+                int kind=item==ITEM_WORKBENCH?0:(item==ITEM_ARTISAN_TABLE?1:(item==ITEM_BREWER_TABLE?2:3));
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};
                 BlockHit bh;
                 if(blocks.raycast(bc,6.0f*BLOCK,bh)){
@@ -961,11 +1007,10 @@ int main(){
                     else tz=0;
                     int rot=(std::abs(std::cos(p.yaw))>=std::abs(std::sin(p.yaw)))?0:1;
                     bool free=true;
-                    Workbench w{bh.bx,bh.by,tz,rot};int c[2][2];
-                    c[0][0]=tx;c[0][1]=ty;c[1][0]=rot?tx:tx+1;c[1][1]=rot?ty+1:ty;
+                    int c[2][2];c[0][0]=tx;c[0][1]=ty;c[1][0]=(kind==3?tx:(rot?tx:tx+1));c[1][1]=(kind==3?ty:(rot?ty+1:ty));
                     for(int i=0;i<2;i++)if(blocks.occupied(c[i][0],c[i][1],tz)||workbenches.occupied(c[i][0],c[i][1],tz))free=false;
-                    if(tz>=0&&free&&!workbenches.overlaps_player(tx,ty,tz,rot,p.x,p.y,p.z,12.0f,58.0f)){
-                        if(workbenches.place(tx,ty,tz,rot)){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}}
+                    if(tz>=0&&free&&!workbenches.overlaps_player(tx,ty,tz,rot,p.x,p.y,p.z,12.0f,58.0f,kind)){
+                        if(workbenches.place(tx,ty,tz,rot,kind)){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}}
                     }
                 }
             }
@@ -1008,7 +1053,7 @@ int main(){
                     if(bs.broken)add_drop(bs.type,1);
                 } else {
                     WorkbenchStrike ws=workbenches.axe_hit(WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
-                    if(ws.hit){if(ws.broken)add_drop(ITEM_WORKBENCH,1);}
+                    if(ws.hit){if(ws.broken)add_drop(ws.item?ws.item:ITEM_WORKBENCH,1);}
                     else {
                     TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,now);
                     if(hr.hit && hr.felled && hr.drop_id){
@@ -1091,7 +1136,7 @@ int main(){
                 for(int j=0;j<3;j++){v[j].position={t.x[j],t.y[j]};v[j].color={t.r,t.g,t.b,255};v[j].tex_coord={t.u[j],t.v[j]};}
                 SDL_RenderGeometry(ren,t.tex,v,3,nullptr,0);
             }
-            if(!inventory && !crafting && !paused){
+            if(!inventory && !crafting && !workbench_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);
             else draw_hand_view(ren,W,H,hand);
@@ -1099,7 +1144,7 @@ int main(){
         }
         draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
         // C++ HUD: crosshair, bars, scrollable hotbar.
-        if(!inventory && !crafting && !paused){
+        if(!inventory && !crafting && !workbench_menu && !paused){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
             SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
             SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
@@ -1187,8 +1232,33 @@ int main(){
             draw5(ren,total>=100?"READY":"NEED 100 WOOD",px+40,py+300,2,total>=100?112:196,total>=100?190:64,total>=100?100:52);
             draw5(ren,"C TO CLOSE",px+270,py+340,2,160,154,140);
         }
+        if(workbench_menu){
+            SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(ren,10,10,16,155);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+            int px=W/2-360,py=H/2-210;
+            SDL_SetRenderDrawColor(ren,30,28,34,248);SDL_Rect panel{px,py,720,430};SDL_RenderFillRect(ren,&panel);
+            SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
+            draw5(ren,"WORKBENCH",px+24,py+22,3,238,224,190);
+            draw5(ren,"ONLY WORKBENCH RECIPES",px+24,py+70,1,160,154,140);
+            int items[3]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE};
+            const char*names[3]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE"};
+            const int costs[3]={50,100,100};
+            for(int i=0;i<3;i++){
+                int ry=py+108+i*84;
+                SDL_Rect row{px+24,ry,672,70};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&row);
+                SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&row);
+                SDL_Rect ic{row.x+10,row.y+8,54,54};
+                SDL_SetRenderDrawColor(ren,20,18,16,255);SDL_RenderFillRect(ren,&ic);item_icon(items[i],ic);
+                draw5(ren,names[i],row.x+78,row.y+12,2,226,214,186);
+                char cost[24];std::snprintf(cost,sizeof(cost),"%d WOOD",costs[i]);draw5(ren,cost,row.x+78,row.y+42,1,170,162,142);
+                SDL_Rect btn{px+500,ry,150,48};SDL_SetRenderDrawColor(ren,72,58,38,255);SDL_RenderFillRect(ren,&btn);
+                SDL_SetRenderDrawColor(ren,224,184,92,255);SDL_RenderDrawRect(ren,&btn);
+                draw5(ren,"CRAFT",btn.x+25,btn.y+12,2,255,232,160);
+            }
+            draw5(ren,"E TO CLOSE",px+280,py+390,2,160,154,140);
+        }
         // Bottom hotbar is hidden while the inventory is open (it is at the top then).
-        if(!inventory && !crafting && !paused) {
+        if(!inventory && !crafting && !workbench_menu && !paused) {
             int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
             SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,235);SDL_RenderFillRect(ren,&panel);
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
@@ -1214,7 +1284,7 @@ int main(){
             draw5(ren,"EXIT GAME",exitb.x+100,exitb.y+14,2,248,198,168);
             draw5(ren,"ESC TO RESUME",px+112,py+275,2,160,154,140);
         }
-        if(inventory||crafting||paused){
+        if(inventory||crafting||workbench_menu||paused){
             // In-game mouse cursor.  Drawn by the game, while the real mouse
             // remains in relative mode so the camera can still move.
             SDL_SetRenderDrawColor(ren,245,240,220,255);
