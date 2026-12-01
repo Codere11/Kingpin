@@ -213,6 +213,10 @@ static const std::map<char,std::array<const char*,7>>& font5(){
         {'7',{"11111","00001","00010","00100","01000","01000","01000"}},
         {'G',{"01110","10001","10000","10111","10001","10001","01110"}},
         {'H',{"10001","10001","10001","11111","10001","10001","10001"}},
+        {'C',{"01111","10000","10000","10000","10000","10000","01111"}},
+        {'F',{"11111","10000","10000","11110","10000","10000","10000"}},
+        {'O',{"01110","10001","10001","10001","10001","10001","01110"}},
+        {'U',{"10001","10001","10001","10001","10001","10001","01110"}},
     };
     return F;
 }
@@ -237,10 +241,13 @@ int main(){
     bp_load_atlas(ren, atlas);
     SDL_Texture *hand = bp_make_minecraft_skin(ren);
     SDL_Texture *axe = bp_make_axe_texture(ren);
-    SDL_Texture *portrait = bp_make_player_topdown(ren);
+    SDL_Texture *portrait = nullptr;
+    SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
+    if(psurf){portrait=SDL_CreateTextureFromSurface(ren,psurf);SDL_FreeSurface(psurf);}
+    if(!portrait) portrait = bp_make_player_topdown(ren);
     log_hand();
     int selected = 0;
-    bool inventory = false;
+    bool inventory = true;
     int inv[8]={1,2,3,4,5,6,7,8};
     int hotbar[8]={1,0,0,0,0,0,0,0}; // 1=axe, 0=empty hand
     Player p; bool run=true; bool capture=true; bool jumpLatch=false;
@@ -337,9 +344,11 @@ int main(){
             draw5(ren,"PLAYER",card.x+24,card.y+166,3,238,224,190);
             draw5(ren,"MBTI INTP",card.x+24,card.y+206,2,186,176,158);
             draw5(ren,"LEVEL 1",card.x+24,card.y+240,2,186,176,158);
-            draw5(ren,"STR 5",card.x+24,card.y+290,2,206,198,178);
-            draw5(ren,"DEX 4",card.x+24,card.y+324,2,206,198,178);
-            draw5(ren,"INT 7",card.x+24,card.y+358,2,206,198,178);
+            const char*skills[]={"AXE","SHOOTING","FARMING","MOVEMENT","RESEARCH","SMITHING"};
+            for(int i=0;i<6;i++){
+                char line[32]; std::snprintf(line,sizeof(line),"%s LVL 1",skills[i]);
+                draw5(ren,line,card.x+24,card.y+278+i*27,2,206,198,178);
+            }
             draw5(ren,"INVENTORY",panel.x+320,panel.y+30,3,238,224,190);
             int gx=panel.x+320,gy=panel.y+76;
             for(int i=0;i<24;i++){SDL_Rect s{gx+(i%8)*62,gy+(i/8)*62,54,54};
