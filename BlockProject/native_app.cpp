@@ -97,36 +97,67 @@ static void adjust_hand(SDL_Keycode k){
     log_hand();
 }
 static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Texture*axe,float swing){
-    (void)hand;(void)swing;
-    // The old SettleWest axe viewmodel: a 64x96 pixel axe on a perspective
-    // plane, held lower-right.  No fingers.
-    if(!axe)return;
+    (void)hand;(void)axe;(void)swing;
+    // Bright steel voxel axe.  Texture-pixel coordinates from the old 64x96
+    // axe are mapped onto the same perspective plane and extruded into boxes.
     float w=W,h=H;
     float focal=std::min(w,h)/(2.0f*std::tan(78.0f*3.14159265f/360.0f));
-    float bx=0.90f, by=-0.35f, bz=0.85f, yaw=0.50f;
-    float ca=std::cos(yaw),sa=std::sin(yaw);
-    auto proj=[&](float lx,float ly,float &ox,float &oy){
-        float x=lx*ca, z=-lx*sa; x+=bx; float y=by+ly; z+=bz;
-        ox=w*0.5f+focal*x/z; oy=h*0.5f-focal*y/z;
+    float basex=0.90f, basey=-0.35f, basez=0.85f, yaw=0.50f;
+    float ca=std::cos(yaw), sa=std::sin(yaw);
+    auto P3=[&](float px,float py,float pz,float &ox,float &oy,float &d){
+        float lx=px/64.0f-0.5f, ly=1.0f-py/48.0f, lz=pz/64.0f;
+        float x=basex+lx*ca+lz*sa;
+        float z=basez-lx*sa+lz*ca;
+        float y=basey+ly;
+        d=z; ox=w*0.5f+focal*x/z; oy=h*0.5f-focal*y/z;
     };
-    float tl[2],tr[2],br[2],bl[2];
-    proj(-0.5f,1.0f,tl[0],tl[1]);proj(0.5f,1.0f,tr[0],tr[1]);
-    proj(0.5f,-1.0f,br[0],br[1]);proj(-0.5f,-1.0f,bl[0],bl[1]);
-    hquadtex(r,axe,tl[0],tl[1],tr[0],tr[1],br[0],br[1],bl[0],bl[1]);
+    auto box=[&](float cx,float cy,float cz,float sx,float sy,float sz,
+                 Uint8 r0,Uint8 g0,Uint8 b0){
+        float p[8][2],pd[8];int k=0;
+        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
+            P3(cx+(dx?sx/2:-sx/2),cy+(dy?sy/2:-sy/2),cz+(dz?sz/2:-sz/2),
+               p[k][0],p[k][1],pd[k]),k++;
+        int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+        for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
+            float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
+            float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
+            if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+        }
+        for(int i=0;i<6;i++){int*q=faces[i];
+            Uint8 cr=(i<2)?r0:r0*75/100, cg=(i<2)?g0:g0*75/100, cb=(i<2)?b0:b0*75/100;
+            hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
+                  p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],cr,cg,cb);
+        }
+    };
+    // Wooden handle from texture (47,91) to (27,26), split into voxel blocks.
+    for(int i=0;i<7;i++){
+        float t=i/6.0f;
+        float px=47+(27-47)*t, py=91+(26-91)*t;
+        box(px,py,0,10,13,10,122,82,44);
+    }
+    for(int i=0;i<3;i++){
+        float t=i/3.0f;
+        float px=47+(27-47)*t, py=91+(26-91)*t;
+        box(px,py,0,11,3,11,70,44,26);
+    }
+    // Steel head: eye/poll, broad blade, bright cutting edge.
+    box(28,25,0,20,18,12,78,84,92);      // poll/eye block
+    box(22,24,0,18,20,12,168,176,186);    // main steel cheek
+    box(13,23,0,14,20,12,190,198,208);    // blade body
+    box(7,24,0,8,15,12,236,240,244);      // bright edge
+    box(17,15,0,12,8,12,214,222,232);     // top horn
 }
 
 struct GhostCam { float x,y,z,yaw,pitch; };
 static bool project_cam(const GhostCam&c,float wx,float wy,float wz,int W,int H,float&sx,float&sy){
     float cy=std::cos(c.yaw),syaw=std::sin(c.yaw),cp=std::cos(c.pitch),sp=std::sin(c.pitch);
     float fx=cy*cp,fy=syaw*cp,fz=sp,rx=-syaw,ry=cy,ux=-sp*cy,uy=-sp*syaw,uz=cp;
-    float dx=wx-c.x,dy=wy-c.y,dz=wz-c.z;
-    float cz=fx*dx+fy*dy+fz*dz; if(cz<1.0f)return false;
-    float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
-    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
-    sx=W*.5f+f*xx/cz; sy=H*.5f-f*yy/cz; return true;
+    float dx=wx-c.x,dy=wy-c.y,dz=wz-c.z;float cz=fx*dx+fy*dy+fz*dz;if(cz<1)return false;
+    float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    sx=W*.5f+f*xx/cz;sy=H*.5f-f*yy/cz;return true;
 }
 static void debug_hand_cube(SDL_Renderer*r,const GhostCam&c,int W,int H,float hx,float hy,float hz){
-    float S=80.0f; float p[8][2]; int k=0;
+    float S=80;float p[8][2];int k=0;
     for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
         project_cam(c,hx+(dx?S:-S),hy+(dy?S:-S),hz+(dz?S:-S),W,H,p[k][0],p[k][1]),k++;
     int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
