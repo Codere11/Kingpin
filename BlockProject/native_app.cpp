@@ -1056,7 +1056,7 @@ int main(){
             pybar(by-64,p.stamina/p.max_stamina,p.stamina<=0.1f?196:86,p.stamina<=0.1f?64:156,p.stamina<=0.1f?52:214);
             float cdmax=axe_cooldown(p.axe_skill);
             pybar(by-76,1.0f-std::min(1.0f,p.swing_cd/cdmax),p.swing_cd<=0.001f?112:198,p.swing_cd<=0.001f?190:112,p.swing_cd<=0.001f?100:54,true);
-        } else {
+        } else if(inventory) {
             SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(ren,10,10,16,145);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
             SDL_Rect panel{W/2-460,H/2-270,920,540};SDL_SetRenderDrawColor(ren,28,28,36,232);SDL_RenderFillRect(ren,&panel);

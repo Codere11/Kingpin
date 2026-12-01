@@ -1,5 +1,6 @@
 """Author the 2x1 workbench in Blender and export its voxel asset + icon."""
 import bpy, os, subprocess, math
+from mathutils import Vector
 
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_H=os.path.join(ROOT,"workbench_assets.hpp")
@@ -70,9 +71,13 @@ for (x,y,z),c in V.items():
 
 # ground/studio camera
 bpy.ops.object.light_add(type='AREA',location=(-8,-10,14));key=bpy.context.object;key.data.energy=700;key.data.size=10
-cam_data=bpy.data.cameras.new("Cam");cam_data.type='ORTHO';cam_data.ortho_scale=12
+cam_data=bpy.data.cameras.new("Cam");cam_data.type='ORTHO';cam_data.ortho_scale=9.5
 cam=bpy.data.objects.new("Cam",cam_data);scene.collection.objects.link(cam)
-cam.location=(0,-14,6);cam.rotation_euler=(math.radians(64),0,0);scene.camera=cam
+target=Vector((0,0,2.2))
+cam.location=Vector((9,-15,9))
+cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
+scene.camera=cam
+scene.render.resolution_x=900;scene.render.resolution_y=620
 scene.render.filepath=OUT_PNG;bpy.ops.render.render(write_still=True)
 scene.render.resolution_x=64;scene.render.resolution_y=64;scene.render.filepath=ICON;bpy.ops.render.render(write_still=True)
 subprocess.run(["convert",ICON,"-background","none","-gravity","center","-extent","64x64",BMP],check=False)
