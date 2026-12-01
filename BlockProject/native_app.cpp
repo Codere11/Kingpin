@@ -9,6 +9,7 @@
 #include <string>
 #include <map>
 #include <array>
+#include <cstdlib>
 #include "world.hpp"
 #include "atlas.hpp"
 #include "ground_backend.hpp"
@@ -47,6 +48,29 @@ static void gain_axe(Player &p){
     // top of the axe tree almost immediately.
     p.axe_skill=std::min(1.0f,p.axe_skill+rate*0.20f);
 }
+static const char* item_name(int id){
+    switch(id){
+        case ITEM_AXE:return "AXE"; case ITEM_WOOD:return "WOOD"; case ITEM_IRONWOOD:return "IRON";
+        case ITEM_TROPICAL_WOOD:return "TROPICAL"; case ITEM_BANANAS:return "BANANAS"; case ITEM_COCOA:return "COCOA";
+        case ITEM_TOBACCO:return "TOBACCO"; case ITEM_BREAD:return "BREAD"; case ITEM_SEED_BAG:return "TOBACCO SEEDS";
+        case ITEM_BERRY_SEED:return "BERRY SEEDS"; case ITEM_MUSHROOM_SPORE:return "MUSHROOM SPORES";
+        case ITEM_CACTUS_SEED:return "CACTUS SEEDS"; case ITEM_AGAVE_SEED:return "AGAVE SEEDS";
+        case ITEM_COTTON:return "COTTON"; case ITEM_COTTON_SEED:return "COTTON SEEDS";
+        case ITEM_CHILI:return "CHILI"; case ITEM_CHILI_SEED:return "CHILI SEEDS";
+        case ITEM_HARDBERRIES:return "HARDBERRIES"; case ITEM_HARDBERRY_SEED:return "HARDBERRY SEEDS";
+        case ITEM_PIPELEAF:return "PIPELEAF"; case ITEM_PIPELEAF_SEED:return "PIPELEAF SEEDS";
+        case ITEM_BANANA_SEED:return "BANANA SEEDS"; case ITEM_COCOA_SEED:return "COCOA SEEDS";
+        case ITEM_HONEYFLOWER_SEED:return "HONEYFLOWER SEEDS"; case ITEM_HIGHFLOWER:return "HIGHFLOWER";
+        case ITEM_HIGHFLOWER_SEED:return "HIGHFLOWER SEEDS"; case ITEM_HONEYCOMB:return "HONEYCOMB";
+        case ITEM_RAW_HONEY:return "RAW HONEY"; case ITEM_BERRIES:return "BERRIES";
+        case ITEM_CACTUS_FRUIT:return "CACTUS FRUIT"; case ITEM_RED_MUSHROOM:return "RED MUSHROOM";
+        case ITEM_AGAVE:return "AGAVE"; case ITEM_WHEAT_SEED:return "WHEAT SEEDS";
+        case ITEM_ROSE:return "ROSE"; case ITEM_TULIP:return "TULIP"; case ITEM_VIOLET:return "VIOLET";
+        case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
+        default:return "HAND";
+    }
+}
+
 
 
 static void project(const Player&p,int vw,int vh,float wx,float wy,float wz,float &sx,float &sy,float &cz){
@@ -67,6 +91,13 @@ static SDL_Texture* load(SDL_Renderer*r,const char*path){
     SDL_Texture*t=SDL_CreateTextureFromSurface(r,s); SDL_FreeSurface(s);
     if(t)SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
     return t;
+}
+static SDL_Texture* item_icon_tex(SDL_Renderer*r,int id){
+    static std::map<int,SDL_Texture*> cache;
+    auto it=cache.find(id);
+    if(it!=cache.end())return it->second;
+    char path[96];std::snprintf(path,sizeof(path),"item_icons/%d.bmp",id);
+    SDL_Texture*t=load(r,path);cache[id]=t;return t;
 }
 static void quad(SDL_Renderer*r,SDL_Texture*tx,float ax,float ay,float bx,float by,
                  float cx,float cy,float dx,float dy,float u0,float v0,float u1,float v1,
@@ -248,6 +279,17 @@ static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
         SDL_SetRenderDrawColor(r,88,126,58,255);
         SDL_RenderDrawLine(r,(int)cx-30,(int)cy+58,(int)cx+30,(int)cy+22);
         return;
+    }
+    if(id>=ITEM_TOBACCO){
+        SDL_Texture*t=item_icon_tex(r,id);
+        if(t){
+            float cx=W*0.68f,cy=H*0.70f;
+            SDL_Rect dst{(int)(cx-72),(int)(cy-72),144,144};
+            SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r,20,18,16,120);SDL_Rect sh{dst.x+7,dst.y+9,dst.w,dst.h};SDL_RenderFillRect(r,&sh);
+            SDL_RenderCopy(r,t,nullptr,&dst);
+            return;
+        }
     }
     if(id==ITEM_COCOA){
         float cx=W*0.64f,cy=H*0.71f;
@@ -556,6 +598,10 @@ int main(){
         if(id==0)return;
         SDL_Rect r=rr;
         if(id==ITEM_AXE && axe){SDL_RenderCopy(ren,axe,nullptr,&r);return;}
+        if(id>=ITEM_TOBACCO){
+            SDL_Texture*t=item_icon_tex(ren,id);
+            if(t){SDL_RenderCopy(ren,t,nullptr,&r);return;}
+        }
         if(id==ITEM_WOOD||id==ITEM_TROPICAL_WOOD||id==ITEM_IRONWOOD){
             static std::map<int,SDL_Texture*> woodIcons;
             auto it=woodIcons.find(id);
@@ -648,6 +694,30 @@ int main(){
         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==0){int n=std::min(left,100);hotbar[i]=id;hotbar_count[i]=n;left-=n;}
         for(int i=0;i<24&&left>0;i++)if(inv[i]==0){int n=std::min(left,100);inv[i]=id;inv_count[i]=n;left-=n;}
     };
+    auto add_harvest=[&](const PlantHarvest&ph){
+        auto A=[&](int id,int n){if(id&&n>0)add_drop(id,n);};
+        int k=ph.kind,s=ph.stage;
+        if(k>=12&&k<=17){ // flowers; honeyflower gives honeycomb + raw honey
+            if(k==17){
+                A(ITEM_HONEYCOMB,1+(s>=2?1:0));
+                A(ITEM_RAW_HONEY,2+s+(std::rand()%2));
+            } else {
+                static const int fl[5]={ITEM_ROSE,ITEM_TULIP,ITEM_VIOLET,ITEM_DAISY,ITEM_POPPY};
+                A(fl[k-12],1+s);
+            }
+        } else if(k==6){A(ITEM_COTTON,5+(std::rand()%6));A(ITEM_COTTON_SEED,1+(std::rand()%3));}
+        else if(k==0){A(ITEM_BREAD,1+(std::rand()%3));A(ITEM_WHEAT_SEED,1+(s>=2?1:0));}
+        else if(k==2){A(ITEM_BERRIES,2+(std::rand()%4));A(ITEM_BERRY_SEED,1+(s>=2?1:0));}
+        else if(k==4){A(ITEM_CACTUS_FRUIT,1+(std::rand()%2));A(ITEM_CACTUS_SEED,1+(s>=2?1:0));}
+        else if(k==8){A(ITEM_HARDBERRIES,1+(std::rand()%2));A(ITEM_HARDBERRY_SEED,1+(s>=2?1:0));}
+        else if(k==10){A(ITEM_BANANAS,1+(std::rand()%2));A(ITEM_BANANA_SEED,1+(s>=2?1:0));}
+        else if(k==1){A(ITEM_TOBACCO,1+s+(std::rand()%2));A(ITEM_SEED_BAG,1);}
+        else if(k==3){A(ITEM_RED_MUSHROOM,1+s+(std::rand()%2));A(ITEM_MUSHROOM_SPORE,1);}
+        else if(k==5){A(ITEM_AGAVE,1+s+(std::rand()%2));A(ITEM_AGAVE_SEED,1);}
+        else if(k==7){A(ITEM_CHILI,1+s+(std::rand()%2));A(ITEM_CHILI_SEED,1);}
+        else if(k==9){A(ITEM_PIPELEAF,1+s+(std::rand()%2));A(ITEM_PIPELEAF_SEED,1);}
+        else if(k==11){A(ITEM_COCOA,1+s+(std::rand()%2));A(ITEM_COCOA_SEED,1);}
+    };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -694,7 +764,15 @@ int main(){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));}
             }
+            bool plantPicked=false;
             if(e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+               (e.button.button==SDL_BUTTON_LEFT||e.button.button==SDL_BUTTON_RIGHT)){
+                PlantHarvest ph; float nowp=SDL_GetTicks()/1000.0f;
+                if(plants.harvest(PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},nowp,220.0f,ph)){
+                    add_harvest(ph);plantPicked=true;
+                }
+            }
+            if(!plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_RIGHT ||
                 (e.button.button==SDL_BUTTON_LEFT &&
                  (hotbar[selected]==ITEM_WOOD||hotbar[selected]==ITEM_IRONWOOD||hotbar[selected]==ITEM_TROPICAL_WOOD)))){
@@ -719,7 +797,7 @@ int main(){
                     }
                 }
             }
-            if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
+            if(!plantPicked && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
                 // Python: Player.start_swing() sets swing_cd from the current
                 // axe skill; resolve_swing() then grants the axe gain.
                 p.swing_cd=axe_cooldown(p.axe_skill);
@@ -883,8 +961,7 @@ int main(){
                 if(hotbar[i]>0){SDL_Rect ic{s.x+8,s.y+4,s.w-16,s.h-8};item_icon(hotbar[i],ic);
                     if(hotbar_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",hotbar_count[i]);draw5(ren,b,s.x+s.w-18,s.y+s.h-18,1,245,238,214);}}
             }
-            const char*selname=(hotbar[selected]==ITEM_AXE?"AXE":hotbar[selected]==ITEM_WOOD?"WOOD":hotbar[selected]==ITEM_IRONWOOD?"IRON":hotbar[selected]==ITEM_TROPICAL_WOOD?"TROPICAL":hotbar[selected]==ITEM_BANANAS?"BANANAS":hotbar[selected]==ITEM_COCOA?"COCOA":"HAND");
-            draw5(ren,selname,x0,y0-16,2,238,224,190);
+            draw5(ren,item_name(hotbar[selected]),x0,y0-16,2,238,224,190);
         }
         if(inventory){
             // In-game mouse cursor.  Drawn by the game, while the real mouse

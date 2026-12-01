@@ -48,6 +48,45 @@ static void plant_mesh(std::vector<PF>&out,int kind,float x,float y,float stage,
     }
 }
 
+static uint64_t plant_key(int tx,int ty){
+    return ((uint64_t)(uint32_t)tx<<32)|(uint32_t)ty;
+}
+PlantTile PlantSystem::at(int tx,int ty,float now) const {
+    PlantTile out;
+    auto it=gone_.find(plant_key(tx,ty));
+    if(it!=gone_.end()&&now<it->second)return out;
+    uint32_t hh=ph((uint32_t)tx,(uint32_t)ty,(uint32_t)seed_);
+    GroundSample gs; bp_ground_sample(tx*TS+16,ty*TS+16,seed_,0,0,0,&gs);
+    int b=gs.biome;
+    if(b<0||b==6||b==9||b==12)return out;
+    float density=(b==11)?45.0f:4.0f;
+    if(hh%1000u>=(uint32_t)density)return out;
+    uint32_t r=(hh>>8);
+    int kind=-1;
+    if(b==11){
+        static const int fl[5]={14,12,13,15,16};
+        kind=fl[(r%100)%5];
+        if((r%100)<5)kind=17;
+    } else if(gs.weights[2]>.5f){kind=(hh>>8)&1?3:2;}
+    else if(b==10){kind=(hh>>8)&1?11:10;}
+    else if(b==7&&((hh>>4)&3)==0){kind=6;}
+    else {kind=((hh>>8)&1)?1:0;if(gs.weights[1]>.55f)kind=((hh>>8)&1)?5:4;}
+    if(kind<0)return out;
+    out.kind=kind;out.stage=(int)((hh>>4)&3);return out;
+}
+bool PlantSystem::harvest(const PlantCamera&cam,float now,float reach,PlantHarvest&out){
+    float cp=std::cos(cam.pitch); float dz=std::sin(cam.pitch);
+    if(dz>=-0.0001f)return false;
+    float t=-cam.z/dz; if(t<0.0f||t>reach)return false;
+    float wx=cam.x+std::cos(cam.yaw)*cp*t;
+    float wy=cam.y+std::sin(cam.yaw)*cp*t;
+    int tx=(int)std::floor(wx/TS),ty=(int)std::floor(wy/TS);
+    PlantTile p=at(tx,ty,now);
+    if(p.kind<0)return false;
+    gone_[plant_key(tx,ty)]=now+180.0f; // Python REGEN
+    out.hit=true;out.kind=p.kind;out.stage=p.stage;return true;
+}
+
 void PlantSystem::draw(SDL_Renderer*r,int W,int H,const PlantCamera&cam,float px,float py,
                        float now,float radius) const {
     const int T=32;
@@ -63,32 +102,12 @@ void PlantSystem::draw(SDL_Renderer*r,int W,int H,const PlantCamera&cam,float px
     };
     std::vector<PF> faces;
     for(int ty=ty0;ty<=ty1;ty++)for(int tx=tx0;tx<=tx1;tx++){
-        uint32_t hh=ph((uint32_t)tx,(uint32_t)ty,(uint32_t)seed_);
-        GroundSample gs; bp_ground_sample(tx*TS+16,ty*TS+16,seed_,0,0,0,&gs);
-        int b=gs.biome;
-        // Python wildcrop only grows on grassy tiles; bare rock, black forest,
-        // beach, ocean and dry desert are excluded.
-        if(b<0||b==6||b==9||b==12)continue;
         float wx=tx*TS+16,wy=ty*TS+16;
         if(std::hypot(wx-px,wy-py)>radius)continue;
-        float density=4.0f;
-        int kind=-1;
-        if(b==11){density=45.0f;}
-        if(hh%1000u >= (uint32_t)density)continue;
-        uint32_t r=(hh>>8);
-        if(b==11){
-            static const int fl[6]={14,12,13,15,16,17};
-            kind=fl[(r%100)%5]; if((r%100)<5)kind=17; // honeyflower
-        } else if(gs.weights[2]>.5f){kind=(hh>>8)&1?3:2;}
-        else if(b==10){kind=(hh>>8)&1?11:10;}
-        else if(b==7 && ((hh>>4)&3)==0){kind=6;}
-        else {
-            // food slot or leaf slot: wheat/tobacco default.
-            kind=((hh>>8)&1)?1:0;
-            if(gs.weights[1]>.55f)kind=((hh>>8)&1)?5:4;
-        }
-        if(kind<0)continue;
-        float stage=(float)((hh>>4)&3);
+        PlantTile pt=at(tx,ty,now);
+        if(pt.kind<0)continue;
+        int kind=pt.kind;
+        float stage=(float)pt.stage;
         // Static plants: no side-to-side sway.
         plant_mesh(faces,kind,wx,wy,stage,0.0f);
     }
