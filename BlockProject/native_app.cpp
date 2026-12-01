@@ -280,7 +280,12 @@ int main(){
             SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,255);SDL_RenderFillRect(ren,&panel);
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
                 SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,255);SDL_RenderFillRect(ren,&s);
-                SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&s);}
+                SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&s);
+                if(hotbar[i]==1 && axe){
+                    SDL_Rect ic{s.x+8,s.y+4,s.w-16,s.h-8};
+                    SDL_RenderCopy(ren,axe,nullptr,&ic);
+                }
+            }
         } else {
             SDL_SetRenderDrawColor(ren,15,15,20,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
             SDL_Rect panel{W/2-420,H/2-260,840,520};SDL_SetRenderDrawColor(ren,30,30,38,255);SDL_RenderFillRect(ren,&panel);
