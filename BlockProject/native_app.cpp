@@ -353,17 +353,21 @@ int main(){
             SDL_SetRenderDrawColor(ren,10,10,16,145);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
             SDL_Rect panel{W/2-460,H/2-270,920,540};SDL_SetRenderDrawColor(ren,28,28,36,232);SDL_RenderFillRect(ren,&panel);
             SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
-            SDL_Rect card{panel.x+18,panel.y+18,320,504};SDL_SetRenderDrawColor(ren,40,38,46,220);SDL_RenderFillRect(ren,&card);
+            SDL_Rect card{panel.x+18,panel.y+18,260,472};SDL_SetRenderDrawColor(ren,40,38,46,220);SDL_RenderFillRect(ren,&card);
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&card);
-            if(portrait){SDL_Rect pr{card.x+20,card.y+20,280,280};SDL_RenderCopy(ren,portrait,nullptr,&pr);}
-            draw5(ren,"PLAYER",card.x+24,card.y+316,3,238,224,190);
-            draw5(ren,"MBTI INTP",card.x+24,card.y+354,2,186,176,158);
-            draw5(ren,"LEVEL 1",card.x+24,card.y+384,2,186,176,158);
+            if(portrait){
+                // Same visual footprint as the original 120x120 portrait, but
+                // zoomed 3x by cropping the center of the source texture.
+                SDL_Rect src{30,30,60,60}, pr{card.x+70,card.y+30,120,120};
+                SDL_RenderCopy(ren,portrait,&src,&pr);
+            }
+            draw5(ren,"PLAYER",card.x+24,card.y+166,3,238,224,190);
+            draw5(ren,"MBTI INTP",card.x+24,card.y+206,2,186,176,158);
+            draw5(ren,"LEVEL 1",card.x+24,card.y+240,2,186,176,158);
             const char*skills[]={"AXE","SHOOTING","FARMING","MOVEMENT","RESEARCH","SMITHING"};
-            for(int i=0;i<6;i++){char line[32];std::snprintf(line,sizeof(line),"%s LVL 1",skills[i]);draw5(ren,line,card.x+24,card.y+420,2,206,198,178);(void)i;}
+            for(int i=0;i<6;i++){char line[32];std::snprintf(line,sizeof(line),"%s LVL 1",skills[i]);draw5(ren,line,card.x+24,card.y+278+i*27,2,206,198,178);}
             // Top hotbar inside the inventory.
             int slot=54,pad=6,tx=panel.x+340,ty=panel.y+16;
-            draw5(ren,"HOTBAR",tx,ty-2,2,238,224,190);
             for(int i=0;i<8;i++){SDL_Rect r{tx+i*(slot+pad),ty+22,slot,slot};
                 SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,230);SDL_RenderFillRect(ren,&r);
                 SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&r);
@@ -371,7 +375,6 @@ int main(){
             }
             // Main inventory grid.
             int gx=tx,gy=panel.y+100;
-            draw5(ren,"INVENTORY",tx,gy-24,2,238,224,190);
             for(int i=0;i<24;i++){SDL_Rect r{gx+(i%8)*60,gy+(i/8)*60,54,54};
                 SDL_SetRenderDrawColor(ren,36,36,44,220);SDL_RenderFillRect(ren,&r);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&r);
