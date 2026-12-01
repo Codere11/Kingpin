@@ -43,7 +43,7 @@ void FarmingSystem::collect(int W,int H,const FarmCamera&cam,float px,float py,s
         float stage=std::min(3.0f,p.age/60.0f),s=0.42f+stage*0.19f,V=3.0f*s;
         for(int i=0;i<PLANT_VOXEL_COUNT;i++){
             auto &v=PLANT_VOXELS[i];if((int)v.kind!=p.kind)continue;
-            addBox(out,x+v.x*V,y+v.y*V,0.8f+v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
+            addBox(out,x+v.x*V,y+v.y*V,1.8f+v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
         }
     }
 }

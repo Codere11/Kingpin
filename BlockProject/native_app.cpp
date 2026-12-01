@@ -1105,7 +1105,7 @@ int main(){
             }
             bool farmAction=false;
             if(!workbench_menu && !chest_menu && !inventory && !crafting && !paused &&
-               e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture){
+               e.type==SDL_MOUSEBUTTONDOWN && (e.button.button==1||e.button.button==3) && capture){
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
                 if(blocks.raycast(bc,6.0f*BLOCK,bh)){
                     int tx=bh.bx,ty=bh.by;
@@ -1113,14 +1113,15 @@ int main(){
                     if(sel==ITEM_SHOVEL){
                         if(farms.till(tx,ty))farmAction=true;
                     } else {
-                        int kind=seed_kind(sel);
-                        if(kind>=0&&biome_allows_crop(kind,tx,ty)&&hotbar_count[selected]>0){
-                            bool ok=farms.plant(tx,ty,kind)||settlements.plant_at(tx,ty,kind);
-                            if(ok){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}farmAction=true;}
+                        // Harvest mature crops first, even when a seed is held.
+                        int cropKind=-1;
+                        if(farms.harvest(tx,ty,cropKind)||settlements.harvest_at(tx,ty,cropKind)){
+                            add_farm_yield(cropKind);farmAction=true;
                         } else {
-                            int cropKind=-1;
-                            if(farms.harvest(tx,ty,cropKind)||settlements.harvest_at(tx,ty,cropKind)){
-                                add_farm_yield(cropKind);farmAction=true;
+                            int kind=seed_kind(sel);
+                            if(kind>=0&&biome_allows_crop(kind,tx,ty)&&hotbar_count[selected]>0){
+                                bool ok=farms.plant(tx,ty,kind)||settlements.plant_at(tx,ty,kind);
+                                if(ok){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}farmAction=true;}
                             }
                         }
                     }

@@ -105,7 +105,7 @@ static void crop(std::vector<SceneTri>&out,float x,float y,int kind,float stage,
     for(int i=0;i<PLANT_VOXEL_COUNT;i++){
         const PlantVoxelAsset &v=PLANT_VOXELS[i];
         if((int)v.kind!=kind)continue;
-        addBox(out,x+v.x*V,y+v.y*V,0.8f+v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
+        addBox(out,x+v.x*V,y+v.y*V,1.8f+v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
     }
 }
 
