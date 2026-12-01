@@ -32,6 +32,10 @@ private:
     void addTree(std::vector<float> &verts, std::vector<uint8_t> &cols,
                  float x,float y,uint8_t species,uint8_t variant,
                  float r,bool snowy,bool felled,float shake) const;
+    void addQuad(std::vector<float> &verts, std::vector<uint8_t> &cols,
+                 float ax,float ay,float az,float bx,float by,float bz,
+                 float cx,float cy,float cz,float dx,float dy,float dz,
+                 uint8_t r,uint8_t g,uint8_t b) const;
     void addBox(std::vector<float> &verts, std::vector<uint8_t> &cols,
                 float x,float y,float z,float w,float h,float d,
                 uint8_t cr,uint8_t cg,uint8_t cb) const;
