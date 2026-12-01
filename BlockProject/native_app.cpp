@@ -358,7 +358,9 @@ int main(){
             if(portrait){
                 // Same visual footprint as the original 120x120 portrait, but
                 // zoomed 3x by cropping the center of the source texture.
-                SDL_Rect src{30,30,60,60}, pr{card.x+70,card.y+30,120,120};
+                // Keep the whole top-down player and face visible: crop just
+                // the transparent margins, then scale into the original box.
+                SDL_Rect src{25,15,130,130}, pr{card.x+70,card.y+30,120,120};
                 SDL_RenderCopy(ren,portrait,&src,&pr);
             }
             draw5(ren,"PLAYER",card.x+24,card.y+166,3,238,224,190);
