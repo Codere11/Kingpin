@@ -20,6 +20,8 @@ public:
                  float now,std::vector<SceneTri>&out) const;
     bool blocked(float x,float y) const;
     int nearest(float x,float y) const;
+    bool plant_at(int tx,int ty,int kind);
+    bool harvest_at(int tx,int ty,int&kind);
     const Settlement* get(int i) const;
     int count() const { return (int)list_.size(); }
 private:

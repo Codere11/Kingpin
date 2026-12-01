@@ -82,6 +82,18 @@ void SettlementSystem::update(float dt){for(auto &s:list_)for(auto &f:s.fields)f
 bool SettlementSystem::blocked(float x,float y) const {
     for(auto &s:list_)if(std::hypot(x-s.x,y-s.y)<s.clear_radius)return true;return false;
 }
+bool SettlementSystem::plant_at(int tx,int ty,int kind){
+    for(auto &s:list_)for(auto &f:s.fields)if(f.tx==tx&&f.ty==ty){
+        if(f.kind>=0)return false;f.kind=kind;f.age=0;return true;
+    }
+    return false;
+}
+bool SettlementSystem::harvest_at(int tx,int ty,int&kind){
+    for(auto &s:list_)for(auto &f:s.fields)if(f.tx==tx&&f.ty==ty){
+        if(f.kind<0||f.age<180.0f)return false;kind=f.kind;f.kind=-1;f.age=0;return true;
+    }
+    return false;
+}
 int SettlementSystem::nearest(float x,float y) const {
     int best=-1;float bd=1e30f;for(size_t i=0;i<list_.size();i++){float d=std::hypot(x-list_[i].x,y-list_[i].y);if(d<bd){bd=d;best=(int)i;}}return best;
 }
@@ -105,8 +117,8 @@ void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,f
             float x=f.tx*TS+16,y=f.ty*TS+16;
             addBox(out,x,y,0,30,1.2f,30,64,42,28,cam,W,H);
             addBox(out,x,y,0.8f,26,0.7f,3,42,28,18,cam,W,H);
-            float age=std::min(180.0f,f.age),stage=age/60.0f;
-            crop(out,x,y,f.kind,stage,cam,W,H);
+            if(f.kind>=0){float age=std::min(180.0f,f.age),stage=age/60.0f;
+            crop(out,x,y,f.kind,stage,cam,W,H);}
         }
         // The same Blender-authored campfire used by the placeable campfire.
         for(int i=0;i<STATION_VOXEL_COUNT;i++){

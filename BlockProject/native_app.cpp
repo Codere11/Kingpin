@@ -21,6 +21,7 @@
 #include "workbench.hpp"
 #include "chest.hpp"
 #include "settlements.hpp"
+#include "farming.hpp"
 #include "held_items_assets.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
@@ -73,11 +74,32 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL";
         default:return "HAND";
     }
 }
 
+static int seed_kind(int id){
+    switch(id){
+        case ITEM_SEED_BAG:return 1; case ITEM_WHEAT_SEED:return 0; case ITEM_BERRY_SEED:return 2;
+        case ITEM_MUSHROOM_SPORE:return 3; case ITEM_CACTUS_SEED:return 4; case ITEM_AGAVE_SEED:return 5;
+        case ITEM_COTTON_SEED:return 6; case ITEM_CHILI_SEED:return 7; case ITEM_HARDBERRY_SEED:return 8;
+        case ITEM_PIPELEAF_SEED:return 9; case ITEM_BANANA_SEED:return 10; case ITEM_COCOA_SEED:return 11;
+        case ITEM_HONEYFLOWER_SEED:return 17; case ITEM_HIGHFLOWER_SEED:return 16;
+        default:return -1;
+    }
+}
+static bool biome_allows_crop(int kind,int tx,int ty){
+    GroundSample gs;bp_ground_sample(tx*32+16,ty*32+16,20240501,0,0,0,&gs);int b=gs.biome;
+    if(kind==8||kind==9)return b==9;
+    if(kind==10||kind==11)return b==10;
+    if(kind==4||kind==5)return b==6;
+    if(kind==2||kind==3)return b==0;
+    if(kind==17||kind==16)return b==11;
+    if(kind==6)return b==7;
+    if(kind==7)return b==7||b==4||b==3;
+    return kind==0||kind==1;
+}
 static bool is_food_item(int id){
     // Python economy.FOOD items that exist in this native inventory.
     return id==ITEM_BREAD||id==ITEM_BERRIES||id==ITEM_CACTUS_FRUIT||
@@ -342,6 +364,11 @@ static void draw_held_crop_item(SDL_Renderer*r,int W,int H,int id){
             B(0,-12,0,8,42,8,62,112,48);
             B(0,12,0,30,12,24,150,72,192);
             B(0,20,0,12,8,12,214,148,236);
+            break;
+        case ITEM_SHOVEL:
+            B(0,-20,0,6,78,6,122,82,44);
+            B(0,10,0,30,10,8,120,128,138);
+            B(0,20,0,36,8,10,190,198,206);
             break;
         case ITEM_CHEST:
             B(0,0,0,44,26,28,126,84,46);
@@ -872,6 +899,7 @@ int main(){
     BlockWorld blocks;
     WorkbenchSystem workbenches;
     ChestSystem chests;
+    FarmingSystem farms;
     auto add_drop=[&](int id,int amount){
         int left=amount;
         // Fill existing stacks up to 100, hotbar first.
@@ -904,6 +932,24 @@ int main(){
         else if(k==7){A(ITEM_CHILI,1+s+(std::rand()%2));A(ITEM_CHILI_SEED,1);}
         else if(k==9){A(ITEM_PIPELEAF,1+s+(std::rand()%2));A(ITEM_PIPELEAF_SEED,1);}
         else if(k==11){A(ITEM_COCOA,1+s+(std::rand()%2));A(ITEM_COCOA_SEED,1);}
+    };
+    auto add_farm_yield=[&](int kind){
+        auto A=[&](int id,int n){if(id&&n>0)add_drop(id,n);};
+        int seed=0;static const int seeds[18]={33,9,10,11,12,13,15,17,19,21,22,23,0,0,0,0,26,24};
+        if(kind>=0&&kind<18)seed=seeds[kind];
+        if(kind==6){A(ITEM_COTTON,5+(std::rand()%6));A(ITEM_COTTON_SEED,1+(std::rand()%3));return;}
+        if(kind==1){A(ITEM_TOBACCO,3+(std::rand()%4));A(seed,2+(std::rand()%4));return;}
+        if(kind==3){A(ITEM_RED_MUSHROOM,3+(std::rand()%4));A(seed,2+(std::rand()%4));return;}
+        if(kind==5){A(ITEM_AGAVE,3+(std::rand()%4));A(seed,2+(std::rand()%4));return;}
+        if(kind==7){A(ITEM_CHILI,3+(std::rand()%4));A(seed,2+(std::rand()%4));return;}
+        if(kind==8){A(ITEM_HARDBERRIES,2+(std::rand()%3));A(seed,2+(std::rand()%4));return;}
+        if(kind==9){A(ITEM_PIPELEAF,3+(std::rand()%4));A(seed,2+(std::rand()%4));return;}
+        if(kind==10){A(ITEM_BANANAS,1+(std::rand()%2));A(seed,1+(std::rand()%3));return;}
+        if(kind==11){A(ITEM_COCOA,1+(std::rand()%2));A(seed,1+(std::rand()%3));return;}
+        if(kind==0){A(ITEM_BREAD,1+(std::rand()%3));A(ITEM_WHEAT,1+(std::rand()%3));A(seed,1+(std::rand()%3));return;}
+        if(kind==2){A(ITEM_BERRIES,2+(std::rand()%4));A(seed,1+(std::rand()%3));return;}
+        if(kind==4){A(ITEM_CACTUS_FRUIT,1+(std::rand()%2));A(seed,1+(std::rand()%3));return;}
+        if(kind==16||kind==17){if(seed)A(seed,1+(std::rand()%3));}
     };
     auto wood_total=[&](){
         int total=0;
@@ -1032,9 +1078,9 @@ int main(){
             }
             if(workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-360,py=H/2-210;
-                int costs[4]={50,100,100,50};int items[4]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST};
-                for(int i=0;i<4;i++){
-                    int by=py+116+i*78;
+                int costs[5]={50,100,100,50,25};int items[5]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL};
+                for(int i=0;i<5;i++){
+                    int by=py+108+i*70;
                     if(mouse_x>=px+500&&mouse_x<=px+660&&mouse_y>=by&&mouse_y<=by+48){
                         if(take_wood(costs[i]))add_drop(items[i],1);
                     }
@@ -1057,8 +1103,31 @@ int main(){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));}
             }
+            bool farmAction=false;
+            if(!workbench_menu && !chest_menu && !inventory && !crafting && !paused &&
+               e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture){
+                BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
+                if(blocks.raycast(bc,6.0f*BLOCK,bh)){
+                    int tx=bh.bx,ty=bh.by;
+                    int sel=hotbar[selected];
+                    if(sel==ITEM_SHOVEL){
+                        if(farms.till(tx,ty))farmAction=true;
+                    } else {
+                        int kind=seed_kind(sel);
+                        if(kind>=0&&biome_allows_crop(kind,tx,ty)&&hotbar_count[selected]>0){
+                            bool ok=farms.plant(tx,ty,kind)||settlements.plant_at(tx,ty,kind);
+                            if(ok){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}farmAction=true;}
+                        } else {
+                            int cropKind=-1;
+                            if(farms.harvest(tx,ty,cropKind)||settlements.harvest_at(tx,ty,cropKind)){
+                                add_farm_yield(cropKind);farmAction=true;
+                            }
+                        }
+                    }
+                }
+            }
             bool plantPicked=false;
-            if(!workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+            if(!workbench_menu && !chest_menu && !farmAction && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_LEFT||e.button.button==SDL_BUTTON_RIGHT)){
                 PlantHarvest ph; float nowp=SDL_GetTicks()/1000.0f;
                 if(plants.harvest(PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},nowp,220.0f,ph)){
@@ -1068,7 +1137,7 @@ int main(){
                 }
             }
             bool foodEaten=false;
-            if(!workbench_menu && !chest_menu && !plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+            if(!workbench_menu && !chest_menu && !farmAction && !plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                e.button.button==SDL_BUTTON_LEFT && is_food_item(hotbar[selected]) && hotbar_count[selected]>0){
                 // Python: player.eat(g.eat_restore), where eat_restore is 35.
                 p.hunger=std::min(p.max_hunger,p.hunger+35.0f);
@@ -1076,7 +1145,7 @@ int main(){
                 if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
                 foodEaten=true;
             }
-            if(!plantPicked && !foodEaten && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
+            if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
                e.button.button==SDL_BUTTON_RIGHT && hotbar[selected]==ITEM_CHEST && hotbar_count[selected]>0){
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
                 if(blocks.raycast(bc,6.0f*BLOCK,bh)){
@@ -1087,7 +1156,7 @@ int main(){
                     }
                 }
             }
-            if(!plantPicked && !foodEaten && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
+            if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
                e.button.button==SDL_BUTTON_RIGHT &&
                (hotbar[selected]==ITEM_WORKBENCH||hotbar[selected]==ITEM_ARTISAN_TABLE||
                 hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE) && hotbar_count[selected]>0){
@@ -1108,7 +1177,7 @@ int main(){
                     }
                 }
             }
-            if(!plantPicked && !foodEaten && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+            if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_RIGHT ||
                 (e.button.button==SDL_BUTTON_LEFT &&
                  (hotbar[selected]==ITEM_WOOD||hotbar[selected]==ITEM_IRONWOOD||hotbar[selected]==ITEM_TROPICAL_WOOD)))){
@@ -1133,7 +1202,7 @@ int main(){
                     }
                 }
             }
-            if(!workbench_menu && !chest_menu && !plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
+            if(!workbench_menu && !chest_menu && !farmAction && !plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
                 // Python: Player.start_swing() sets swing_cd from the current
                 // axe skill; resolve_swing() then grants the axe gain.
                 p.swing_cd=axe_cooldown(p.axe_skill);
@@ -1216,6 +1285,7 @@ int main(){
         trees.update(SDL_GetTicks()/1000.0f);
         chests.update(dt);
         settlements.update(dt);
+        farms.update(dt);
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         if(ghost){
             bp_draw_ground(ren, world, atlas, gc.x, gc.y, gc.yaw, gc.pitch,
@@ -1233,6 +1303,7 @@ int main(){
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
             chests.collect(W,H,ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,scene);
+            farms.collect(W,H,FarmCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             std::sort(scene.begin(),scene.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});
             for(auto &t:scene){
                 SDL_Vertex v[3];
@@ -1343,11 +1414,11 @@ int main(){
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
             draw5(ren,"WORKBENCH",px+24,py+22,3,238,224,190);
             draw5(ren,"ONLY WORKBENCH RECIPES",px+24,py+70,1,160,154,140);
-            int items[4]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST};
-            const char*names[4]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST"};
-            const int costs[4]={50,100,100,50};
-            for(int i=0;i<4;i++){
-                int ry=py+108+i*78;
+            int items[5]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL};
+            const char*names[5]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL"};
+            const int costs[5]={50,100,100,50,25};
+            for(int i=0;i<5;i++){
+                int ry=py+108+i*70;
                 SDL_Rect row{px+24,ry,672,70};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&row);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&row);
                 SDL_Rect ic{row.x+10,row.y+8,54,54};
@@ -1358,7 +1429,7 @@ int main(){
                 SDL_SetRenderDrawColor(ren,224,184,92,255);SDL_RenderDrawRect(ren,&btn);
                 draw5(ren,"CRAFT",btn.x+25,btn.y+12,2,255,232,160);
             }
-            draw5(ren,"E TO CLOSE",px+280,py+465,2,160,154,140);
+            draw5(ren,"E TO CLOSE",px+280,py+535,2,160,154,140);
         }
         if(chest_menu){
             ChestEntity* ch=chests.get(open_chest);
