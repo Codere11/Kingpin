@@ -78,6 +78,7 @@ void TreeSystem::draw(SDL_Renderer*r,int W,int H,const TreeCamera&cam,float px,f
         TreeSpec t; if(!makeTree(gx,gy,t))continue;
         if(std::hypot(t.x-px,t.y-py)>radius)continue;
         State st=state_[key(gx,gy)];
+        if(st.species_override>=0){t.species=(uint8_t)st.species_override;t.variant=st.variant_override;}
         float shake=0.0f;
         if(st.hit_until>now) shake=std::sin(now*72.0f+gx*.7f)*t.r*.12f*(st.hit_until-now)/0.5f;
         std::vector<float> verts;std::vector<uint8_t> cols;
@@ -97,6 +98,7 @@ TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
     int gy0=(int)std::floor((py-160)/128),gy1=(int)std::ceil((py+160)/128);
     for(int gy=gy0;gy<=gy1;gy++)for(int gx=gx0;gx<=gx1;gx++){
         TreeSpec t;if(!makeTree(gx,gy,t)||state_[key(gx,gy)].felled)continue;
+        State &tst=state_[key(gx,gy)];if(tst.species_override>=0){t.species=(uint8_t)tst.species_override;t.variant=tst.variant_override;}
         float dx=t.x-px,dy=t.y-py,d=std::hypot(dx,dy);if(d>bestd)continue;
         float fx=std::cos(cam.yaw),fy=std::sin(cam.yaw);
         if((dx*fx+dy*fy)/std::max(1.0f,d)<0.55f)continue;
@@ -115,6 +117,28 @@ TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
     }
     return out;
 }
+void TreeSystem::cycleNearest(float px,float py){
+    struct N{float d;int gx,gy;}near[3];int n=0;
+    int gx0=(int)std::floor((px-900)/128),gx1=(int)std::ceil((px+900)/128);
+    int gy0=(int)std::floor((py-900)/128),gy1=(int)std::ceil((py+900)/128);
+    for(int gy=gy0;gy<=gy1;gy++)for(int gx=gx0;gx<=gx1;gx++){
+        TreeSpec t;if(!makeTree(gx,gy,t))continue;float d=std::hypot(t.x-px,t.y-py);if(d>900)continue;
+        if(n<3){near[n++]={d,gx,gy};}else{int worst=0;for(int i=1;i<3;i++)if(near[i].d>near[worst].d)worst=i;if(d<near[worst].d)near[worst]={d,gx,gy};}
+    }
+    static const char* names[]={"BARE","BROADLEAF","CONIFER","ACACIA","BROADLEAF","CACTUS","JUNGLE","PALM","IRONWOOD","BLACKWOOD"};
+    (void)names;
+    for(int i=0;i<n;i++){
+        State &st=state_[key(near[i].gx,near[i].gy)];
+        if(st.species_override<0){
+            TreeSpec t;makeTree(near[i].gx,near[i].gy,t);st.species_override=t.species;
+        }
+        st.species_override=(st.species_override+1)%10;
+        st.variant_override=0;
+        // palms cycle through plain/banana/cocoa on subsequent F3 presses
+        if(st.species_override==8)st.variant_override=(st.variant_override+1)%3;
+    }
+}
+
 bool TreeSystem::collide(float&px,float&py,float radius) const {
     bool hit=false;int gx0=(int)std::floor((px-120)/128),gx1=(int)std::ceil((px+120)/128);
     int gy0=(int)std::floor((py-120)/128),gy1=(int)std::ceil((py+120)/128);

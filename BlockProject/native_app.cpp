@@ -368,6 +368,7 @@ int main(){
             }
             if(!FREEZE && e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_p){FACE_DEBUG=!FACE_DEBUG;}
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){trees.cycleNearest(p.x,p.y);}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
             if(inventory && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}

@@ -21,9 +21,10 @@ public:
     void draw(SDL_Renderer *r, int W, int H, const TreeCamera &cam,
               float px, float py, float now, float radius=760.0f);
     TreeHitResult hit(const TreeCamera &cam, float px, float py, float now);
+    void cycleNearest(float px, float py);
     bool collide(float &px, float &py, float radius) const;
 private:
-    struct State { int strikes=0; float hit_until=0.0f; bool felled=false; };
+    struct State { int strikes=0; float hit_until=0.0f; bool felled=false; int species_override=-1; uint8_t variant_override=0; };
     int seed_;
     std::unordered_map<uint64_t,State> state_;
     bool makeTree(int gx,int gy,TreeSpec&out) const;
