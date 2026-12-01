@@ -6,6 +6,10 @@ g++ -O3 -std=c++17 -shared -fPIC terrain.cpp -o libblockterrain.so
 g++ -O3 -std=c++17 terrain_probe.cpp terrain.cpp -o terrain_probe
 ~/.kingpin-buildenv/bin/python3 atlas.py
 
+# Standalone pixel-art editors (C++/SDL2/libpng)
+g++ -O2 -std=c++17 banana_editor.cpp -o banana_editor $(pkg-config --cflags --libs sdl2) -lpng
+g++ -O2 -std=c++17 pixel_editor.cpp -o pixel_editor $(pkg-config --cflags --libs sdl2) -lpng
+
 # Standalone C++ BlockProject app
 g++ -O3 -std=c++17 native_app.cpp world.cpp atlas.cpp ground_backend.cpp biomes.cpp hand.cpp trees.cpp -o blockproject_native $(pkg-config --cflags --libs sdl2)
 

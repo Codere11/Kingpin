@@ -36,7 +36,9 @@ static void project(const Player&p,int vw,int vh,float wx,float wy,float wz,floa
 }
 static SDL_Texture* load(SDL_Renderer*r,const char*path){
     SDL_Surface*s=SDL_LoadBMP(path); if(!s) return nullptr;
-    SDL_Texture*t=SDL_CreateTextureFromSurface(r,s); SDL_FreeSurface(s); return t;
+    SDL_Texture*t=SDL_CreateTextureFromSurface(r,s); SDL_FreeSurface(s);
+    if(t)SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
+    return t;
 }
 static void quad(SDL_Renderer*r,SDL_Texture*tx,float ax,float ay,float bx,float by,
                  float cx,float cy,float dx,float dy,float u0,float v0,float u1,float v1,
@@ -377,6 +379,7 @@ static void draw5(SDL_Renderer*r,const std::string&txt,int x,int y,int sc,Uint8 
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"0");
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
     TerrainWorld world(20240501);
     TreeSystem trees(20240501);
@@ -385,6 +388,7 @@ int main(){
     bp_load_atlas(ren, atlas);
     SDL_Texture *hand = bp_make_minecraft_skin(ren);
     SDL_Texture *axe = bp_make_axe_texture(ren);
+    SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
     SDL_Texture *portrait = nullptr;
     SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
     if(psurf){portrait=SDL_CreateTextureFromSurface(ren,psurf);SDL_FreeSurface(psurf);}
@@ -400,6 +404,8 @@ int main(){
             SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,62,48,30,255);
             SDL_Rect a{r.x,r.y+r.h/3,r.w,2};SDL_RenderFillRect(ren,&a);
             SDL_Rect b{r.x,r.y+2*r.h/3,r.w,2};SDL_RenderFillRect(ren,&b);
+        } else if(id==ITEM_BANANAS && bananaIcon){
+            SDL_RenderCopy(ren,bananaIcon,nullptr,&r);
         } else if(id==ITEM_BANANAS){
             static const char* art[16]={
                 "................",
