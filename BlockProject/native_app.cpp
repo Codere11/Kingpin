@@ -545,8 +545,13 @@ int main(){
                     int tx=bh.bx,ty=bh.by,tz=bh.bz;
                     if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}
                     else tz=0;
-                    if(tz>=0&&!blocks.overlaps_player(tx,ty,tz,p.x,p.y,p.z,12.0f,58.0f)){
+                    if(tz>=0){
                         if(blocks.place(tx,ty,tz,id)){
+                            // Allow placing the block wherever the crosshair points;
+                            // if it intersects the player, stand on top of it.
+                            if(blocks.overlaps_player(tx,ty,tz,p.x,p.y,p.z,12.0f,58.0f)){
+                                p.z=(float)(tz+1)*BLOCK; p.vz=0.0f;
+                            }
                             hotbar_count[selected]--;
                             if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
                         }
