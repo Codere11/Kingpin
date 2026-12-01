@@ -78,6 +78,18 @@ bool BlockWorld::overlaps_player(int bx,int by,int bz,float x,float y,float z,
     return x+radius>x0&&x-radius<x1&&y+radius>y0&&y-radius<y1&&
            z+height>z0&&z<z1;
 }
+bool BlockWorld::grounded(float x,float y,float z,float radius) const {
+    if(z<=0.01f)return true;
+    int bx0=(int)std::floor((x-radius)/BS),bx1=(int)std::floor((x+radius)/BS);
+    int by0=(int)std::floor((y-radius)/BS),by1=(int)std::floor((y+radius)/BS);
+    int bz=(int)std::floor((z-1.5f)/BS);
+    for(int by=by0;by<=by1;by++)for(int bx=bx0;bx<=bx1;bx++){
+        if(!occupied(bx,by,bz))continue;
+        float x0=bx*BS,x1=x0+BS,y0=by*BS,y1=y0+BS,z1=(bz+1)*BS;
+        if(x+radius>x0&&x-radius<x1&&y+radius>y0&&y-radius<y1&&std::fabs(z-z1)<=1.5f)return true;
+    }
+    return false;
+}
 void BlockWorld::collide_player(float &x,float &y,float &z,float &vz,
                                 float radius,float height) const {
     int bx0=(int)std::floor((x-radius)/BS),bx1=(int)std::floor((x+radius)/BS);

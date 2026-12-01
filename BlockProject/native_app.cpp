@@ -617,7 +617,8 @@ int main(){
             if (p.x > limit) p.x = limit;
         }
         trees.collide(p.x, p.y, 12.0f);
-        if(k[SDL_SCANCODE_SPACE]&&!jumpLatch&&p.z<=0.01f){p.vz=190.0f;jumpLatch=true;}
+        bool onGround=(p.z<=0.01f)||blocks.grounded(p.x,p.y,p.z,12.0f);
+        if(k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround){p.vz=190.0f;jumpLatch=true;}
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
         p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
         blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);

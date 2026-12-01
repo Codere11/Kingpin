@@ -28,6 +28,7 @@ public:
               float px,float py,float now) const;
     void collide_player(float &x,float &y,float &z,float &vz,
                         float radius,float height) const;
+    bool grounded(float x,float y,float z,float radius) const;
     bool overlaps_player(int bx,int by,int bz,float x,float y,float z,
                          float radius,float height) const;
 private:
