@@ -144,16 +144,9 @@ static void draw_tilted_icon(SDL_Renderer*r,int W,int H,int id){
     float x1=cx+78, y1=cy-112;
     float x2=cx+104,y2=cy+84;
     float x3=cx-60, y3=cy+104;
-    // A restrained soft backing makes the card read as an object in space.
-    SDL_SetTextureColorMod(t,66,56,46);
-    hquadtex(r,t,x0+5,y0+7,x1+5,y1+7,x2+5,y2+7,x3+5,y3+7);
-    SDL_SetTextureColorMod(t,255,255,255);
+    // Exact image only: the tilt supplies the 3D feel.  No backing card,
+    // rectangle, border or hand-drawn outline.
     hquadtex(r,t,x0,y0,x1,y1,x2,y2,x3,y3);
-    // A thin bright edge on the leading top/side, not a surrounding frame.
-    SDL_SetRenderDrawColor(r,244,224,176,180);
-    SDL_RenderDrawLine(r,(int)x0,(int)y0,(int)x1,(int)y1);
-    SDL_SetRenderDrawColor(r,166,138,94,150);
-    SDL_RenderDrawLine(r,(int)x1,(int)y1,(int)x2,(int)y2);
 }
 // First-person hand in true camera-space perspective.  The fingers extend
 // FORWARD along +z, so they foreshorten into the screen instead of standing
