@@ -1152,16 +1152,6 @@ int main(){
             }
             draw5(ren,item_name(hotbar[selected]),x0,y0-16,2,238,224,190);
         }
-        if(inventory||crafting||paused){
-            // In-game mouse cursor.  Drawn by the game, while the real mouse
-            // remains in relative mode so the camera can still move.
-            SDL_SetRenderDrawColor(ren,245,240,220,255);
-            SDL_RenderDrawLine(ren,mouse_x,mouse_y,mouse_x+16,mouse_y+5);
-            SDL_RenderDrawLine(ren,mouse_x+16,mouse_y+5,mouse_x+7,mouse_y+14);
-            SDL_RenderDrawLine(ren,mouse_x+7,mouse_y+14,mouse_x,mouse_y);
-            SDL_SetRenderDrawColor(ren,20,20,24,255);
-            SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
-        }
         if(paused){
             SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(ren,8,8,12,185);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
@@ -1176,6 +1166,16 @@ int main(){
             SDL_SetRenderDrawColor(ren,214,122,92,255);SDL_RenderDrawRect(ren,&exitb);
             draw5(ren,"EXIT GAME",exitb.x+100,exitb.y+14,2,248,198,168);
             draw5(ren,"ESC TO RESUME",px+112,py+275,2,160,154,140);
+        }
+        if(inventory||crafting||paused){
+            // In-game mouse cursor.  Drawn by the game, while the real mouse
+            // remains in relative mode so the camera can still move.
+            SDL_SetRenderDrawColor(ren,245,240,220,255);
+            SDL_RenderDrawLine(ren,mouse_x,mouse_y,mouse_x+16,mouse_y+5);
+            SDL_RenderDrawLine(ren,mouse_x+16,mouse_y+5,mouse_x+7,mouse_y+14);
+            SDL_RenderDrawLine(ren,mouse_x+7,mouse_y+14,mouse_x,mouse_y);
+            SDL_SetRenderDrawColor(ren,20,20,24,255);
+            SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);

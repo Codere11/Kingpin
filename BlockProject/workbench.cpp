@@ -3,7 +3,7 @@
 #include <cmath>
 #include <algorithm>
 
-static const float WB=32.0f, WV=8.0f;
+static const float WB=32.0f, WV=7.5f, WZ=7.0f;
 void WorkbenchSystem::footprint(const Workbench&w,int cells[2][2]){
     cells[0][0]=w.bx;cells[0][1]=w.by;
     if(w.rot==0){cells[1][0]=w.bx+1;cells[1][1]=w.by;}
@@ -28,7 +28,7 @@ bool WorkbenchSystem::overlaps_player(int bx,int by,int bz,int rot,float x,float
     float x0=1e30,x1=-1e30,y0=1e30,y1=-1e30;
     for(int i=0;i<2;i++){x0=std::min(x0,c[i][0]*WB);x1=std::max(x1,(c[i][0]+1)*WB);
         y0=std::min(y0,c[i][1]*WB);y1=std::max(y1,(c[i][1]+1)*WB);}
-    float z0=bz*WB,z1=z0+48.0f;
+    float z0=bz*WB,z1=z0+6.0f*WZ;
     return x+r>x0&&x-r<x1&&y+r>y0&&y-r<y1&&z+h>z0&&z<z1;
 }
 void WorkbenchSystem::collide_player(float &x,float &y,float &z,float &vz,float r,float h) const {
@@ -73,9 +73,9 @@ void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,flo
         if(std::hypot(cx-px,cy-py)>22*WB)continue;
         for(int i=0;i<WORKBENCH_VOXEL_COUNT;i++){
             auto &v=WORKBENCH_VOXELS[i];
-            float lx=v.x*WV,ly=v.y*WV,lz=v.z*WV;
+            float lx=v.x*WV,ly=v.y*WV,lz=v.z*WZ;
             if(w.rot){float t=lx;lx=-ly;ly=t;}
-            float wx=cx+lx,wy=cy+ly,z0=w.bz*WB+lz,z1=z0+WV;
+            float wx=cx+lx,wy=cy+ly,z0=w.bz*WB+lz,z1=z0+WZ;
             float x0=wx-WV/2,x1=wx+WV/2,y0=wy-WV/2,y1=wy+WV/2;
             Uint8 r=v.r,g=v.g,b=v.b;
             addTri(out,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,r,g,b,cam,W,H);
