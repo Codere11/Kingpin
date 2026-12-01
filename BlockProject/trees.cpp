@@ -16,6 +16,8 @@ bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     GroundSample gs; bp_ground_sample(x,y,seed_,0,0,0,&gs);
     if(gs.biome<0)return false; // ocean and beach are not tree ground
     int b=gs.biome; uint8_t sp=4,var=0;
+    // Biome -> species. Barren and Blackwood are mandatory, never random
+    // substitutes.
     if(b==0)sp=0;
     else if(b==1)sp=(fr(hs*3u)>.5f?0:4);
     else if(b==2)sp=3;
@@ -23,8 +25,8 @@ bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     else if(b==6)sp=5;
     else if(b==7)sp=7;
     else if(b==8)sp=1;
-    else if(b==9)sp=9;
-    else if(b==12)sp=10;
+    else if(b==9){sp=9;var=0;}
+    else if(b==12){sp=10;var=0;}
     else if(b==10){float q=fr(hs*5u);sp=8;var=(q<.06f?2:(q<.12f?1:0));}
     o={x,y,38.0f+fr(hs*7u)*30.0f,sp,var,gs.weights[2]>.5f};
     return true;
@@ -107,7 +109,26 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
         }
         return;
     }
-    if(sp==9||sp==10){uint8_t cr=sp==9?88:22,cg=sp==9?88:20,cb=sp==9?84:24;addBox(v,c,x+shake,y,h*.65f,r*.9f,r*.55f,r*.9f,cr,cg,cb);addBox(v,c,x+shake,y,h*.85f,r*.55f,r*.25f,r*.55f,cr*8/10,cg*8/10,cb*8/10);return;}
+    if(sp==9||sp==10){
+        uint8_t cr=sp==9?88:22,cg=sp==9?88:20,cb=sp==9?84:24;
+        if(sp==9){
+            // Ironwood: thick grey trunk, gnarled branches, dense grey canopy.
+            addBox(v,c,x+shake-r*.24f,y,h*.45f,r*.18f,h*.28f,r*.18f,154,154,150);
+            addBox(v,c,x+shake+r*.24f,y,h*.48f,r*.18f,h*.26f,r*.18f,154,154,150);
+            addBox(v,c,x+shake,y,h*.64f,r*1.05f,r*.55f,r*.95f,cr,cg,cb);
+            addBox(v,c,x+shake-r*.38f,y,h*.55f,r*.55f,r*.40f,r*.55f,78,80,78);
+            addBox(v,c,x+shake+r*.38f,y,h*.57f,r*.55f,r*.40f,r*.55f,78,80,78);
+            addBox(v,c,x+shake,y,h*.82f,r*.60f,r*.24f,r*.60f,96,98,94);
+        } else {
+            // Blackwood: near-black trunk and sparse, dark canopy.
+            addBox(v,c,x+shake-r*.22f,y,h*.48f,r*.14f,h*.24f,r*.14f,30,30,34);
+            addBox(v,c,x+shake+r*.22f,y,h*.50f,r*.14f,h*.22f,r*.14f,30,30,34);
+            addBox(v,c,x+shake,y,h*.68f,r*.85f,r*.40f,r*.80f,cr,cg,cb);
+            addBox(v,c,x+shake-r*.32f,y,h*.58f,r*.42f,r*.30f,r*.42f,20,20,24);
+            addBox(v,c,x+shake+r*.32f,y,h*.60f,r*.42f,r*.30f,r*.42f,20,20,24);
+        }
+        return;
+    }
     if(sp==1){addBox(v,c,x+shake,y,h*.65f,r*1.2f,r*.7f,r*1.2f,42,108,48);addBox(v,c,x+shake-r*.35f,y,h*.55f,r*.6f,r*.55f,r*.6f,54,126,56);addBox(v,c,x+shake+r*.35f,y,h*.55f,r*.6f,r*.55f,r*.6f,54,126,56);return;}
     addBox(v,c,x+shake,y,h*.72f,r*.95f,r*.52f,r*.95f,64,124,58);
     addBox(v,c,x+shake-r*.38f,y,h*.62f,r*.52f,r*.42f,r*.52f,58,116,54);
