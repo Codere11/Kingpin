@@ -96,7 +96,7 @@ static void adjust_hand(SDL_Keycode k){
     else return;
     log_hand();
 }
-static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Texture*axe,float swing){
+static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Texture*axe,float swing){
     (void)hand;(void)axe;(void)swing;
     // One-stick handle and one connected steel axe head, extruded into 3D.
     float w=W,h=H;
@@ -161,6 +161,32 @@ static void debug_hand_cube(SDL_Renderer*r,const GhostCam&c,int W,int H,float hx
     for(int i=0;i<6;i++){int*q=faces[i];hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],cols[i][0],cols[i][1],cols[i][2]);}
 }
 
+
+static void draw_hand_view(SDL_Renderer*r,int W,int H,SDL_Texture*skin){
+    float cx=W*HC.x/100.0f, cy=H*HC.y/100.0f;
+    float ry=HC.yaw*3.14159265f/180.0f, rx=HC.pitch*3.14159265f/180.0f, rr=HC.roll*3.14159265f/180.0f;
+    float cyaw=std::cos(ry),syaw=std::sin(ry),cxr=std::cos(rx),sxr=std::sin(rx),cr=std::cos(rr),sr=std::sin(rr);
+    auto P=[&](float x,float y,float z,float&ox,float&oy,float&d){
+        float x1=x*cyaw+z*syaw,z1=-x*syaw+z*cyaw,yy=y*cxr-z1*sxr,zz=y*sxr+z1*cxr;
+        float xr=x1*cr-yy*sr,yr=x1*sr+yy*cr,zp=zz+420.0f+HC.z;d=zz;
+        ox=cx+620.0f*xr/zp;oy=cy+620.0f*yr/zp;
+    };
+    auto segment=[&](float y0,float y1,float w,float d){
+        float p[8][2],pd[8];int k=0;
+        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
+            P(dx?w/2:-w/2,dy?y1:y0,dz?d/2:-d/2,p[k][0],p[k][1],pd[k]),k++;
+        int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+        for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
+            float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
+            float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
+            if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+        }
+        for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,skin,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
+    };
+    segment(-HC.len,-HC.len+HC.palm_len,HC.palm_w,HC.palm_d);
+    segment(-HC.len+HC.palm_len,0.0f,HC.sw,HC.sd);
+}
+
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
@@ -175,6 +201,7 @@ int main(){
     int selected = 0;
     bool inventory = false;
     int inv[8]={1,2,3,4,5,6,7,8};
+    int hotbar[8]={1,0,0,0,0,0,0,0}; // 1=axe, 0=empty hand
     Player p; bool run=true; bool capture=true; bool jumpLatch=false;
     SDL_SetRelativeMouseMode(SDL_TRUE); SDL_ShowCursor(SDL_DISABLE);
     GhostCam gc{p.x,p.y,56.0f,0.0f,-0.18f};
@@ -235,7 +262,10 @@ int main(){
         } else {
             bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
                            p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
-            if(!inventory) draw_hand3d(ren,W,H,hand,axe,0.0f);
+            if(!inventory){
+            if(hotbar[selected]==1) draw_axe_view(ren,W,H,hand,axe,0.0f);
+            else draw_hand_view(ren,W,H,hand);
+        }
         }
         // C++ HUD: crosshair, bars, scrollable hotbar.
         if(!inventory){
