@@ -13,26 +13,26 @@ BROWN_D=(70,40,22); LEAF=(132,82,34); LEAF_L=(178,118,54); LEAF_D=(82,48,24)
 STONE=(92,92,88); STONE_L=(132,132,124); BLACK=(34,28,24)
 FLAME=(238,112,38); FLAME_L=(255,198,64); FLAME_X=(255,240,150)
 
-def table_base():
+def table_base(kind):
     for x in range(8):
         for y in range(4):
             if y in (0,3): c=WOOD_D
             elif x in (3,4): c=WOOD_X if y==1 else WOOD_L
             else: c=WOOD_L if y in (1,2) else WOOD
-            put(0,x,y,4,c); put(0,x,y,3,WOOD_D if y in (0,3) else WOOD)
+            put(kind,x,y,4,c); put(kind,x,y,3,WOOD_D if y in (0,3) else WOOD)
     for x in (0,1,6,7):
         for y in (0,3):
-            for z in range(0,4): put(0,x,y,z,WOOD_D if z%2 else WOOD)
+            for z in range(0,4): put(kind,x,y,z,WOOD_D if z%2 else WOOD)
 
 # 1 artisan: table + a few loose brown tobacco leaves on top
-table_base()
+table_base(1)
 for x,y,c in ((2,1,LEAF),(3,1,LEAF_L),(4,2,LEAF),(5,1,LEAF_D),(3,2,LEAF_L),(2,2,LEAF_D)):
     put(1,x,y,5,c)
     put(1,x,y,6,LEAF_L if (x+y)%2 else LEAF)
 for x in range(2,6): put(1,x,0,5,LEAF_D)
 
 # 2 brewer: table + a small barrel (staves, iron hoops, dark top)
-table_base()
+table_base(2)
 for x in range(2,6):
     for y in range(1,3):
         for z in range(5,9):
@@ -55,6 +55,12 @@ for i in range(-2,3):
 for x,y,z,c in ((-1,0,2,FLAME),(0,-1,2,FLAME_L),(1,0,2,FLAME),(0,1,2,FLAME_L),(0,0,3,FLAME_X),(0,0,4,FLAME_L),(-1,0,3,FLAME)):
     put(3,x,y,z,c)
 put(3,0,0,1,BLACK)
+
+# Build-time asset audit: every station must actually contain its table.
+for _k in (1,2):
+    _zs=[z for (x,y,z) in M.get(_k,{})]
+    assert len(_zs)>=20 and max(_zs)>=4, "station %d is missing its table" % _k
+assert len(M.get(3,{}))>=10, "campfire asset is empty"
 
 # Blender object preview and per-item renders
 for ob in list(bpy.data.objects): bpy.data.objects.remove(ob,do_unlink=True)
