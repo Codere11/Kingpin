@@ -292,6 +292,17 @@ int main(){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-1.2f,std::min(1.2f,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
             }
+            if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE){
+                TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,SDL_GetTicks()/1000.0f);
+                if(hr.hit){
+                    if(hr.felled && hr.drop_id){
+                        int left=hr.drop_amount;
+                        for(int &slot:inv){if(slot==0){slot=hr.drop_id;break;}}
+                        if(hr.extra_id){for(int &slot:inv){if(slot==0){slot=hr.extra_id;break;}}}
+                        log_hand();
+                    }
+                }
+            }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
         }
         SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -323,6 +334,7 @@ int main(){
             float limit = bp_coast_at(p.y, 20240501, 0.0f, 0.0f) - 16.0f;
             if (p.x > limit) p.x = limit;
         }
+        trees.collide(p.x, p.y, 12.0f);
         if(k[SDL_SCANCODE_SPACE]&&!jumpLatch&&p.z<=0.01f){p.vz=190.0f;jumpLatch=true;}
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
         p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
@@ -334,7 +346,8 @@ int main(){
         } else {
             bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
                            p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
-            trees.draw(ren, W, H, TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch}, p.x, p.y);
+            trees.draw(ren, W, H, TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
+                       p.x, p.y, SDL_GetTicks()/1000.0f, 760.0f);
             if(!inventory){
             if(hotbar[selected]==1) draw_axe_view(ren,W,H,hand,axe,0.0f);
             else draw_hand_view(ren,W,H,hand);
