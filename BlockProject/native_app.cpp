@@ -129,6 +129,32 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
     for(int i=0;i<6;i++){v[i].position={X[t[i]],Y[t[i]]};v[i].color={255,255,255,255};v[i].tex_coord={U[t[i]],V[t[i]]};}
     SDL_RenderGeometry(r,tx,v,6,nullptr,0);
 }
+
+static bool is_tilted_held(int id){
+    return id==ITEM_TOBACCO||id==ITEM_BREAD||id==ITEM_SEED_BAG||
+           id==ITEM_WHEAT_SEED||id==ITEM_WHEAT;
+}
+static void draw_tilted_icon(SDL_Renderer*r,int W,int H,int id){
+    SDL_Texture*t=item_icon_tex(r,id);
+    if(!t)return;
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    float cx=W*0.66f,cy=H*0.69f;
+    // A deliberately skewed hand-space card: the exact 2D icon, not a redraw.
+    float x0=cx-86, y0=cy-92;
+    float x1=cx+78, y1=cy-112;
+    float x2=cx+104,y2=cy+84;
+    float x3=cx-60, y3=cy+104;
+    // A restrained soft backing makes the card read as an object in space.
+    SDL_SetTextureColorMod(t,66,56,46);
+    hquadtex(r,t,x0+5,y0+7,x1+5,y1+7,x2+5,y2+7,x3+5,y3+7);
+    SDL_SetTextureColorMod(t,255,255,255);
+    hquadtex(r,t,x0,y0,x1,y1,x2,y2,x3,y3);
+    // A thin bright edge on the leading top/side, not a surrounding frame.
+    SDL_SetRenderDrawColor(r,244,224,176,180);
+    SDL_RenderDrawLine(r,(int)x0,(int)y0,(int)x1,(int)y1);
+    SDL_SetRenderDrawColor(r,166,138,94,150);
+    SDL_RenderDrawLine(r,(int)x1,(int)y1,(int)x2,(int)y2);
+}
 // First-person hand in true camera-space perspective.  The fingers extend
 // FORWARD along +z, so they foreshorten into the screen instead of standing
 // up like a flat screen-space card.
@@ -281,6 +307,7 @@ static bool has_held_asset(int id){
            id==ITEM_WHEAT_SEED||id==ITEM_WHEAT;
 }
 static void draw_held_crop_item(SDL_Renderer*r,int W,int H,int id){
+    if(is_tilted_held(id)){draw_tilted_icon(r,W,H,id);return;}
     if(has_held_asset(id)){draw_held_asset_item(r,W,H,id);return;}
     auto B=[&](float x,float y,float z,float sx,float sy,float sz,Uint8 cr,Uint8 cg,Uint8 cb){
         held_fruit_box(r,W,H,x,y,z,sx,sy,sz,cr,cg,cb);
@@ -827,7 +854,7 @@ int main(){
                 A(fl[k-12],1+s);
             }
         } else if(k==6){A(ITEM_COTTON,5+(std::rand()%6));A(ITEM_COTTON_SEED,1+(std::rand()%3));}
-        else if(k==0){A(ITEM_BREAD,1+(std::rand()%3));A(ITEM_WHEAT_SEED,1+(s>=2?1:0));}
+        else if(k==0){A(ITEM_BREAD,1+(std::rand()%3));A(ITEM_WHEAT,1+(std::rand()%3));A(ITEM_WHEAT_SEED,1+(s>=2?1:0));}
         else if(k==2){A(ITEM_BERRIES,2+(std::rand()%4));A(ITEM_BERRY_SEED,1+(s>=2?1:0));}
         else if(k==4){A(ITEM_CACTUS_FRUIT,1+(std::rand()%2));A(ITEM_CACTUS_SEED,1+(s>=2?1:0));}
         else if(k==8){A(ITEM_HARDBERRIES,1+(std::rand()%2));A(ITEM_HARDBERRY_SEED,1+(s>=2?1:0));}
