@@ -4,7 +4,7 @@
 #include "scene.hpp"
 struct WorkbenchCamera { float x,y,z,yaw,pitch; };
 struct Workbench { int bx,by,bz,rot,kind; };
-struct WorkbenchStrike { bool hit=false, broken=false, item=0; };
+struct WorkbenchStrike { bool hit=false, broken=false; int item=0; };
 class WorkbenchSystem {
 public:
     bool place(int bx,int by,int bz,int rot,int kind=0);
