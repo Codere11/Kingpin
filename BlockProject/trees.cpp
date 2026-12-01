@@ -113,7 +113,9 @@ void TreeSystem::draw(SDL_Renderer*r,int W,int H,const TreeCamera&cam,float px,f
         else if(b==6)species=5; else if(b==7)species=3; else if(b==8)species=1;
         else if(b==9)species=9; else if(b==12)species=10;
         else if(b==10){float q=fr(hs*5u);species=8;var=(q<.05?2:(q<.20?1:0));}
-        float rad=14+fr(hs*7u)*12;
+        // SettleWest trees are large silhouettes; the player eye is 56 units,
+        // so the trunk/canopy must be substantially taller than the player.
+        float rad=38.0f+fr(hs*7u)*30.0f;
         std::vector<float> verts; std::vector<uint8_t> cols;
         addTree(verts,cols,wx,wy,species,var,rad, gs.weights[2]>.5f);
         for(size_t i=0;i+11<verts.size();i+=12){
