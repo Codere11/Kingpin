@@ -270,19 +270,19 @@ int main(){
             }
             if(!FREEZE && e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_p){FACE_DEBUG=!FACE_DEBUG;}
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory) adjust_hand(e.key.keysym.sym);
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;SDL_SetRelativeMouseMode(inventory?SDL_FALSE:SDL_TRUE);SDL_ShowCursor(inventory?SDL_ENABLE:SDL_DISABLE);if(!inventory)capture=true;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;if(!inventory)capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
-            if(inventory && e.type==SDL_MOUSEMOTION){mouse_x=e.motion.x;mouse_y=e.motion.y;}
+            if(inventory && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
             if(inventory && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-460,py=H/2-270,tx=px+340,ty=py+16;int gx=tx,gy=py+100;int hit=-1,zone=-1;
-                if(e.button.y>=ty+22&&e.button.y<ty+22+54){int i=(e.button.x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
-                else if(e.button.x>=gx&&e.button.y>=gy){int ix=(e.button.x-gx)/60,iy=(e.button.y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<3){hit=iy*8+ix;zone=1;}}
+                if(mouse_y>=ty+22&&mouse_y<ty+22+54){int i=(mouse_x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
+                else if(mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<3){hit=iy*8+ix;zone=1;}}
                 if(zone>=0){drag_zone=zone;drag_idx=hit;}
             }
             if(inventory && e.type==SDL_MOUSEBUTTONUP && e.button.button==1 && drag_zone>=0){
                 int px=W/2-460,py=H/2-270,tx=px+340,ty=py+16;int gx=tx,gy=py+100;int hit=-1,zone=-1;
-                if(e.button.y>=ty+22&&e.button.y<ty+22+54){int i=(e.button.x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
-                else if(e.button.x>=gx&&e.button.y>=gy){int ix=(e.button.x-gx)/60,iy=(e.button.y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<3){hit=iy*8+ix;zone=1;}}
+                if(mouse_y>=ty+22&&mouse_y<ty+22+54){int i=(mouse_x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
+                else if(mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<3){hit=iy*8+ix;zone=1;}}
                 if(zone>=0){int*src=(drag_zone==0?&hotbar[drag_idx]:&inv[drag_idx]);int*dst=(zone==0?&hotbar[hit]:&inv[hit]);int tmp=*src;*src=*dst;*dst=tmp;}
                 drag_zone=-1;drag_idx=-1;
             }
@@ -292,12 +292,10 @@ int main(){
             }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
         }
-        if(!inventory){
-            SDL_SetRelativeMouseMode(SDL_TRUE);
-            SDL_CaptureMouse(SDL_TRUE);
-            SDL_SetWindowMouseGrab(win, SDL_TRUE);
-            SDL_ShowCursor(SDL_DISABLE);
-        }
+        SDL_SetRelativeMouseMode(SDL_TRUE);
+        SDL_CaptureMouse(SDL_TRUE);
+        SDL_SetWindowMouseGrab(win, SDL_TRUE);
+        SDL_ShowCursor(SDL_DISABLE);
         const Uint8*k=SDL_GetKeyboardState(nullptr);
         float dt=std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);last=SDL_GetTicks()/1000.0f;
         if(ghost){
@@ -396,6 +394,16 @@ int main(){
                 if(hotbar[i]==1 && axe){SDL_Rect ic{s.x+8,s.y+4,s.w-16,s.h-8};SDL_RenderCopy(ren,axe,nullptr,&ic);}
             }
             draw5(ren,hotbar[selected]==1?"AXE":"HAND",x0,y0-16,2,238,224,190);
+        }
+        if(inventory){
+            // In-game mouse cursor.  Drawn by the game, while the real mouse
+            // remains in relative mode so the camera can still move.
+            SDL_SetRenderDrawColor(ren,245,240,220,255);
+            SDL_RenderDrawLine(ren,mouse_x,mouse_y,mouse_x+16,mouse_y+5);
+            SDL_RenderDrawLine(ren,mouse_x+16,mouse_y+5,mouse_x+7,mouse_y+14);
+            SDL_RenderDrawLine(ren,mouse_x+7,mouse_y+14,mouse_x,mouse_y);
+            SDL_SetRenderDrawColor(ren,20,20,24,255);
+            SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
         SDL_RenderPresent(ren);
         SDL_Delay(1);
