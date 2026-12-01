@@ -51,43 +51,47 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
         return;
     }
     uint8_t wr=102,wg=76,wb=48;
-    if(sp==8){wr=222;wg=216;wb=198;}
-    else if(sp==9){wr=154;wg=154;wb=150;} // ironwood: grey trunk
-    else if(sp==10){wr=30;wg=30;wb=34;}
-    addBox(v,c,x+shake,y,0,tr*2,h*.72f,tr*2,wr,wg,wb);
-    if(sp==0){addBox(v,c,x+shake-r*.12f,y,0,tr*1.3,h*.8f,tr*1.3,wr/2,wg/2,wb/2);addBox(v,c,x+shake+r*.2f,y,0,tr,h*.55f,tr,wr,wg,wb);return;}
-    if(sp==5){addBox(v,c,x+shake,y,0,r*.24f,h*.8f,r*.24f,52,120,62);addBox(v,c,x+shake-r*.32f,y,0,r*.20f,h*.45f,r*.20f,42,102,52);addBox(v,c,x+shake+r*.32f,y,0,r*.20f,h*.45f,r*.20f,42,102,52);return;}
-    if(sp==3){for(int k=0;k<3;k++){float rr=r*(1-k*.22f),zz=h*.55f+k*r*.55f;addBox(v,c,x+shake,y,zz-rr*.5f,rr*1.5f,rr*1.4f,rr*1.5f,48+k*8,96+k*8,50+k*6);}return;}
-    if(sp==7){addBox(v,c,x+shake,y,h*.70f,r*2.0f,r*.22f,r*1.5f,146,136,72);addBox(v,c,x+shake-r*.5f,y,h*.55f,r*.54f,r*.16f,r*.8f,132,124,64);addBox(v,c,x+shake+r*.5f,y,h*.55f,r*.54f,r*.16f,r*.8f,132,124,64);return;}
     if(sp==8){
-        // Pale tapering, slightly curved palm trunk made from stacked voxels.
-        for(int i=0;i<6;i++){
-            float t=i/5.0f;
-            addBox(v,c,x+shake+std::sin(t*2.2f+var)*r*.08f,y,
-                   h*.12f*t,r*(.20f-.075f*t),h*.14f,r*(.20f-.075f*t),222,216,198);
-        }
+        // one continuous tapered palm trunk, then a crown that the fronds
+        // physically intersect.
+        addBox(v,c,x+shake,y,0,r*.22f,h*.72f,r*.22f,222,216,198);
+        addBox(v,c,x+shake+r*.03f,y,0,r*.10f,h*.72f,r*.10f,246,242,226);
         float top=h*.72f;
-        addBox(v,c,x+shake,y,top-r*.10f,r*.70f,r*.20f,r*.70f,54,126,58);
-        // Broad, drooping fronds: three tapered segments each, two crossed planes.
+        addBox(v,c,x+shake,y,top-r*.16f,r*.78f,r*.34f,r*.78f,54,126,58);
         for(int k=0;k<8;k++){
-            float a=k*2*3.14159265f/8.0f;float dx=std::cos(a),dy=std::sin(a);
-            for(int j=0;j<3;j++){
-                float t0=j/3.0f,t1=(j+1)/3.0f;
-                float w0=r*(.32f-.08f*j),w1=r*(.24f-.07f*j);
-                float z0=top-r*.06f*t0,z1=top-r*.18f*t1;
-                float x0=x+shake+dx*r*1.35f*t0,y0=y+dy*r*1.35f*t0;
-                float x1=x+shake+dx*r*1.35f*t1,y1=y+dy*r*1.35f*t1;
-                float px=-dy,py=dx;
-                addQuad(v,c,x0+px*w0,y0+py*w0,z0,x0-px*w0,y0-py*w0,z0,x1-px*w1,y1-py*w1,z1,x1+px*w1,y1+py*w1,z1,62,146,66);
-                addQuad(v,c,x0,y0+py*w0*.35f,z0+2,x0,y0-py*w0*.35f,z0+2,x1,y1-py*w1*.35f,z1+2,x1,y1+py*w1*.35f,z1+2,76,166,78);
+            float a=k*2*3.14159265f/8.0f,dx=std::cos(a),dy=std::sin(a),px=-dy,py=dx;
+            for(int j=0;j<4;j++){
+                float t0=j/4.0f,t1=(j+1)/4.0f;
+                float w0=r*(.38f-.075f*j),w1=r*(.30f-.070f*j);
+                float x0=x+shake+dx*r*1.30f*t0,y0=y+dy*r*1.30f*t0;
+                float x1=x+shake+dx*r*1.30f*t1,y1=y+dy*r*1.30f*t1;
+                float z0=top-r*.04f-r*.18f*t0,z1=top-r*.04f-r*.20f*t1;
+                addQuad(v,c,x0+px*w0,y0+py*w0,z0,x0-px*w0,y0-py*w0,z0,
+                         x1-px*w1,y1-py*w1,z1,x1+px*w1,y1+py*w1,z1,62,146,66);
+                addQuad(v,c,x0,y0-py*w0*.22f,z0+2,x0,y0+py*w0*.22f,z0+2,
+                         x1,y1+py*w1*.22f,z1+2,x1,y1-py*w1*.22f,z1+2,78,166,80);
             }
         }
         if(var==1){
-            for(int i=0;i<4;i++){float a=i*.8f;float bx=x+shake+std::cos(a)*r*.22f,by=y+std::sin(a)*r*.22f;
-                addBox(v,c,bx,by,top-r*.46f,r*.09f,r*.30f,r*.09f,240,202,54);}
+            // curved banana bunches: segmented yellow strips, not cubes
+            for(int b=0;b<3;b++){
+                float bx=x+shake+(b-1)*r*.15f, by=y+r*.12f;
+                for(int j=0;j<3;j++){
+                    float z0=top-r*.32f-j*r*.11f,z1=z0-r*.11f;
+                    float bend=(b-1)*r*.035f;
+                    float w=r*.035f;
+                    addQuad(v,c,bx-w,by,z0,bx+w,by,z0,bx+w+bend,by,z1,bx-w+bend,by,z1,240,202,54);
+                }
+            }
         } else if(var==2){
-            for(int i=0;i<3;i++){float a=i*1.1f;float bx=x+shake+std::cos(a)*r*.22f,by=y+std::sin(a)*r*.22f;
-                addBox(v,c,bx,by,top-r*.48f,r*.12f,r*.32f,r*.12f,142,82,44);}
+            for(int b=0;b<3;b++){
+                float bx=x+shake+(b-1)*r*.16f, by=y+r*.10f;
+                for(int j=0;j<3;j++){
+                    float z0=top-r*.30f-j*r*.12f,z1=z0-r*.12f;
+                    float w=r*.055f;
+                    addQuad(v,c,bx-w,by,z0,bx+w,by,z0,bx+((b-1)*r*.03f),by,z1,bx-w+((b-1)*r*.03f),by,z1,142,82,44);
+                }
+            }
         }
         return;
     }
