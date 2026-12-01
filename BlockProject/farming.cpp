@@ -37,13 +37,13 @@ void FarmingSystem::update(float dt){for(auto &p:plots_)if(p.kind>=0)p.age+=dt;}
 void FarmingSystem::collect(int W,int H,const FarmCamera&cam,float px,float py,std::vector<SceneTri>&out) const {
     for(auto &p:plots_){
         float x=p.tx*TS+16,y=p.ty*TS+16;if(std::hypot(x-px,y-py)>9000.0f)continue;
-        addBox(out,x,y,0,30,0.35f,30,64,42,28,cam,W,H);
-        addBox(out,x,y,0.20f,26,0.15f,3,42,28,18,cam,W,H);
+        addBox(out,x,y,0,30,0.08f,30,64,42,28,cam,W,H);
+        addBox(out,x,y,0.04f,26,0.03f,3,42,28,18,cam,W,H);
         if(p.kind<0)continue;
         float stage=std::min(3.0f,p.age/60.0f),s=0.42f+stage*0.19f,V=3.0f*s;
         for(int i=0;i<PLANT_VOXEL_COUNT;i++){
             auto &v=PLANT_VOXELS[i];if((int)v.kind!=p.kind)continue;
-            addBox(out,x+v.x*V,y+v.y*V,1.8f+v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
+            addBox(out,x+v.x*V,y+v.y*V,v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
         }
     }
 }
