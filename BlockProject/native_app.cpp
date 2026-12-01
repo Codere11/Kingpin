@@ -389,6 +389,7 @@ int main(){
     SDL_Texture *hand = bp_make_minecraft_skin(ren);
     SDL_Texture *axe = bp_make_axe_texture(ren);
     SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
+    SDL_Texture *cocoaIcon = load(ren,"cocoa32.bmp");
     SDL_Texture *portrait = nullptr;
     SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
     if(psurf){portrait=SDL_CreateTextureFromSurface(ren,psurf);SDL_FreeSurface(psurf);}
@@ -436,6 +437,8 @@ int main(){
             // A single bright edge along the inside of the curve.
             SDL_SetRenderDrawColor(ren,255,238,128,255);
             for(int i=0;i<6;i++){SDL_Rect q{(int)(r.x+(7+i*0.45f)*u),(int)(r.y+(5+i)*u),(int)(1.6f*u),(int)(u)};SDL_RenderFillRect(ren,&q);}
+        } else if(id==ITEM_COCOA && cocoaIcon){
+            SDL_RenderCopy(ren,cocoaIcon,nullptr,&r);
         } else if(id==ITEM_COCOA){
             static const char* art[16]={
                 "................",
