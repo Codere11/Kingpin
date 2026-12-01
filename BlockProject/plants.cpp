@@ -89,8 +89,8 @@ void PlantSystem::draw(SDL_Renderer*r,int W,int H,const PlantCamera&cam,float px
         }
         if(kind<0)continue;
         float stage=(float)((hh>>4)&3);
-        float sway=std::sin(now*1.3f+tx*.7f+ty*.3f)*1.2f;
-        plant_mesh(faces,kind,wx,wy,stage,sway);
+        // Static plants: no side-to-side sway.
+        plant_mesh(faces,kind,wx,wy,stage,0.0f);
     }
     for(auto &p:faces){
         float sum=0; bool ok=true;
