@@ -30,20 +30,7 @@ for x in range(8):
 for x in (0,1,6,7):
     for y in (0,3):
         for z in range(0,4): put(x,y,z,WOOD_D if z%2 else WOOD)
-# lower shelf boards
-for x in range(2,6):
-    for y in range(1,3): put(x,y,1,WOOD_X if (x+y)%2 else WOOD_L)
-# tools: saw, hammer, vice, red cloth, paper plans and a bottle
-for x in range(1,5):
-    put(x,1,5,METAL if x%2 else METAL_L)
-put(1,2,5,BLACK); put(4,1,5,BLACK)
-for x,y in ((5,1),(5,2)): put(x,y,5,WOOD_D)
-put(6,1,5,METAL); put(6,2,5,METAL_L)
-for x in (2,3):
-    put(x,2,5,METAL_L); put(x,2,6,METAL)
-put(2,3,6,RED); put(3,3,6,RED)
-put(4,1,2,PAPER); put(5,1,2,PAPER); put(4,2,2,PAPER)
-put(1,2,5,BLACK); put(1,2,6,GREEN)
+# nothing on top: a clean table only.
 
 # Blender render
 for ob in list(bpy.data.objects): bpy.data.objects.remove(ob,do_unlink=True)

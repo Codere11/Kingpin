@@ -273,7 +273,16 @@ static void draw_held_crop_item(SDL_Renderer*r,int W,int H,int id){
     };
     // Small, deliberately three-dimensional hand models for harvested items.
     switch(id){
-        case ITEM_TOBACCO: case ITEM_PIPELEAF:
+        case ITEM_TOBACCO:
+            // Cured tobacco bundle: brown leaves tied with a dark cord.
+            B(0,-14,0,34,12,24,112,68,34);
+            B(-15,6,0,20,58,18,148,94,46);
+            B(15,5,0,20,58,18,172,112,58);
+            B(0,12,0,30,8,22,84,50,28);
+            B(0,24,0,12,6,12,224,166,92);
+            B(0,-26,0,34,5,20,64,38,22);
+            break;
+        case ITEM_PIPELEAF:
             B(0,0,0,34,6,22,56,140,58);
             B(-14,10,0,20,85,16,92,184,76);
             B(14,10,0,20,85,16,44,120,52);

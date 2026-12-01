@@ -71,11 +71,16 @@ def clear():
 
 def build(kind):
     if kind=="tobacco":
-        cube((0,0,-0.42),(0.10,0.10,0.7),BROWN)
-        for i,(y,z) in enumerate(((-0.45,0.0),(0.45,0.2),(-0.48,0.35),(0.48,0.5))):
-            leaf(0,y,z,0.62,0.34,0.12,GREEN_L if i%2 else GREEN)
-        sphere((0,0,0.48),(0.26,0.24,0.20),PINK)
-        sphere((0,0,0.57),(0.12,0.12,0.12),PINK_L)
+        # Cured tobacco: a tied bundle of brown, dry leaves -- no green.
+        cube((0,0,-0.15),(0.34,0.52,0.20),BROWN)
+        for i in range(4):
+            z=-0.34+i*0.22
+            cube((0,0,z),(0.72,0.42,0.10),BROWN_L if i%2 else BROWN,rot=(0,0,0.10))
+            cube((0,0,z+0.055),(0.58,0.28,0.035),DARK,rot=(0,0,0.10))
+        for i in range(3):
+            cube((-0.2+i*0.2,0,-0.08),(0.06,0.46,0.34),BROWN if i%2 else BROWN_L,rot=(0,0.15,0.05))
+        cube((0,0,-0.55),(0.82,0.52,0.10),DARK)
+        cube((0,0,-0.48),(0.12,0.55,0.08),(214,152,82))
     elif kind=="bread":
         cube((0,0,-0.02),(0.72,0.34,0.42),BROWN_L)
         cube((0,0,0.20),(0.58,0.30,0.10),GOLD)

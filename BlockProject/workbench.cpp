@@ -28,7 +28,7 @@ bool WorkbenchSystem::overlaps_player(int bx,int by,int bz,int rot,float x,float
     float x0=1e30,x1=-1e30,y0=1e30,y1=-1e30;
     for(int i=0;i<2;i++){x0=std::min(x0,c[i][0]*WB);x1=std::max(x1,(c[i][0]+1)*WB);
         y0=std::min(y0,c[i][1]*WB);y1=std::max(y1,(c[i][1]+1)*WB);}
-    float z0=bz*WB,z1=z0+6.0f*WZ;
+    float z0=bz*WB,z1=z0+5.0f*WZ;
     return x+r>x0&&x-r<x1&&y+r>y0&&y-r<y1&&z+h>z0&&z<z1;
 }
 void WorkbenchSystem::collide_player(float &x,float &y,float &z,float &vz,float r,float h) const {
