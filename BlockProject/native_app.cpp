@@ -15,6 +15,7 @@
 #include "biomes.hpp"
 #include "hand.hpp"
 #include "trees.hpp"
+#include "blocks.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
 struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false;
@@ -390,6 +391,9 @@ int main(){
     SDL_Texture *axe = bp_make_axe_texture(ren);
     SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
     SDL_Texture *cocoaIcon = load(ren,"cocoa32.bmp");
+    SDL_Texture *woodBlockTex = bp_make_item_texture(ren,ITEM_WOOD);
+    SDL_Texture *ironBlockTex = bp_make_item_texture(ren,ITEM_IRONWOOD);
+    SDL_Texture *tropicalBlockTex = bp_make_item_texture(ren,ITEM_TROPICAL_WOOD);
     SDL_Texture *portrait = nullptr;
     SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
     if(psurf){portrait=SDL_CreateTextureFromSurface(ren,psurf);SDL_FreeSurface(psurf);}
@@ -479,6 +483,7 @@ int main(){
     int inv_count[24]={0};
     int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
     int hotbar_count[8]={1,0,0,0,0,0,0,0};
+    BlockWorld blocks;
     auto add_drop=[&](int id,int amount){
         int left=amount;
         // Fill existing stacks up to 100, hotbar first.
@@ -532,15 +537,38 @@ int main(){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-1.2f,std::min(1.2f,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
             }
+            if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==3 && capture && !inventory){
+                BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};
+                BlockHit bh; int id=hotbar[selected];
+                bool wood=(id==ITEM_WOOD||id==ITEM_IRONWOOD||id==ITEM_TROPICAL_WOOD);
+                if(wood&&hotbar_count[selected]>0&&blocks.raycast(bc,6.0f*BLOCK,bh)){
+                    int tx=bh.bx,ty=bh.by,tz=bh.bz;
+                    if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}
+                    else tz=0;
+                    if(tx>=0&&ty>=0&&tz>=0&&!blocks.overlaps_player(tx,ty,tz,p.x,p.y,p.z,12.0f,58.0f)){
+                        if(blocks.place(tx,ty,tz,id)){
+                            hotbar_count[selected]--;
+                            if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
+                        }
+                    }
+                }
+            }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
                 p.swing_cd=std::max(0.22f,0.65f-p.axe_skill*0.35f);
                 p.swing_anim=0.32f;
-                TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,SDL_GetTicks()/1000.0f);
-                if(hr.hit){p.axe_skill=std::min(1.0f,p.axe_skill+0.01f);}
-                if(hr.hit && hr.felled && hr.drop_id){
-                    add_drop(hr.drop_id,hr.drop_amount);
-                    if(hr.extra_id)add_drop(hr.extra_id,hr.extra_amount);
-                    log_hand();
+                float now=SDL_GetTicks()/1000.0f;
+                BlockStrike bs=blocks.axe_hit(BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},now);
+                if(bs.hit){
+                    p.axe_skill=std::min(1.0f,p.axe_skill+0.01f);
+                    if(bs.broken)add_drop(bs.type,1);
+                } else {
+                    TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,now);
+                    if(hr.hit){p.axe_skill=std::min(1.0f,p.axe_skill+0.01f);}
+                    if(hr.hit && hr.felled && hr.drop_id){
+                        add_drop(hr.drop_id,hr.drop_amount);
+                        if(hr.extra_id)add_drop(hr.extra_id,hr.extra_amount);
+                        log_hand();
+                    }
                 }
             }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
@@ -584,6 +612,7 @@ int main(){
         if(k[SDL_SCANCODE_SPACE]&&!jumpLatch&&p.z<=0.01f){p.vz=190.0f;jumpLatch=true;}
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
         p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
+        blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         if(ghost){
             bp_draw_ground(ren, world, atlas, gc.x, gc.y, gc.yaw, gc.pitch,
@@ -594,6 +623,8 @@ int main(){
                            p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
             trees.draw(ren, W, H, TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
                        p.x, p.y, SDL_GetTicks()/1000.0f, 760.0f);
+            blocks.draw(ren,W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
+                        woodBlockTex,ironBlockTex,tropicalBlockTex,p.x,p.y,SDL_GetTicks()/1000.0f);
             if(!inventory){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);

@@ -1,0 +1,42 @@
+#pragma once
+#include <SDL2/SDL.h>
+#include <cstdint>
+#include <unordered_map>
+#include <vector>
+struct BlockCamera { float x,y,z,yaw,pitch; };
+struct BlockHit {
+    bool hit=false;
+    bool block=false;       // true: existing block; false: ground plane
+    int bx=0,by=0,bz=0;
+    int nx=0,ny=0,nz=0;     // face normal of the hit block
+    int type=0;
+    float dist=0.0f;
+};
+struct BlockStrike {
+    bool hit=false, broken=false;
+    int type=0;
+    int bx=0,by=0,bz=0;
+};
+class BlockWorld {
+public:
+    bool raycast(const BlockCamera &cam,float reach,BlockHit &out) const;
+    BlockStrike axe_hit(const BlockCamera &cam,float now);
+    bool place(int bx,int by,int bz,int type);
+    bool occupied(int bx,int by,int bz) const;
+    void draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
+              SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,
+              float px,float py,float now) const;
+    void collide_player(float &x,float &y,float &z,float &vz,
+                        float radius,float height) const;
+    bool overlaps_player(int bx,int by,int bz,float x,float y,float z,
+                         float radius,float height) const;
+private:
+    struct Cell { uint8_t type=0; };
+    struct StrikeState { int strikes=0; float hit_until=0.0f; };
+    std::unordered_map<uint64_t,Cell> cells_;
+    std::unordered_map<uint64_t,StrikeState> strikes_;
+    static uint64_t key(int x,int y,int z){
+        return ((uint64_t)(uint32_t)x<<42)^((uint64_t)(uint32_t)y<<21)^(uint32_t)z;
+    }
+    static bool blockType(int id){return id==2||id==3||id==4;}
+};

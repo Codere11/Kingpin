@@ -1,0 +1,152 @@
+#include "blocks.hpp"
+#include <cmath>
+#include <algorithm>
+#include <array>
+
+static const float BS=32.0f;
+
+bool BlockWorld::occupied(int x,int y,int z) const {
+    auto it=cells_.find(key(x,y,z)); return it!=cells_.end()&&it->second.type;
+}
+bool BlockWorld::place(int x,int y,int z,int type){
+    if(!blockType(type)||z<0||z>64)return false;
+    uint64_t k=key(x,y,z); if(cells_.find(k)!=cells_.end())return false;
+    cells_[k]={ (uint8_t)type }; strikes_.erase(k); return true;
+}
+bool BlockWorld::raycast(const BlockCamera &cam,float reach,BlockHit &out) const {
+    float cy=std::cos(cam.yaw), sy=std::sin(cam.yaw);
+    float cp=std::cos(cam.pitch), sp=std::sin(cam.pitch);
+    float dx=cy*cp,dy=sy*cp,dz=sp;
+    float ox=cam.x,oy=cam.y,oz=cam.z;
+    // Ground-plane intersection.  This is the placement surface when no block
+    // is hit.
+    float groundT=-1.0f;
+    if(dz<-0.0001f)groundT=-oz/dz;
+    if(groundT>=0.0f&&groundT<=reach&&!out.hit){
+        float gx=ox+dx*groundT,gy=oy+dy*groundT;
+        int bx=(int)std::floor(gx/BS),by=(int)std::floor(gy/BS),bz=0;
+        if(bx>=0&&by>=0){
+            out.hit=true;out.block=false;out.bx=bx;out.by=by;out.bz=bz;
+            out.nx=0;out.ny=0;out.nz=1;out.type=0;out.dist=groundT;
+        }
+    }
+    // DDA through the block grid.
+    int bx=(int)std::floor(ox/BS),by=(int)std::floor(oy/BS),bz=(int)std::floor(oz/BS);
+    int stepX=dx>0?1:-1,stepY=dy>0?1:-1,stepZ=dz>0?1:-1;
+    float tDeltaX=dx==0?1e30f:std::abs(BS/dx);
+    float tDeltaY=dy==0?1e30f:std::abs(BS/dy);
+    float tDeltaZ=dz==0?1e30f:std::abs(BS/dz);
+    auto frac=[&](float v){float f=v-std::floor(v);return f;};
+    float tMaxX=dx==0?1e30f:((dx>0?(bx+1)*BS-ox:ox-bx*BS)/std::abs(dx));
+    float tMaxY=dy==0?1e30f:((dy>0?(by+1)*BS-oy:oy-by*BS)/std::abs(dy));
+    float tMaxZ=dz==0?1e30f:((dz>0?(bz+1)*BS-oz:oz-bz*BS)/std::abs(dz));
+    (void)frac;
+    float t=0.0f; int nx=0,ny=0,nz=0;
+    for(int step=0;step<256&&t<=reach;step++){
+        if(occupied(bx,by,bz)){
+            if(!out.hit||t<out.dist){
+                out.hit=true;out.block=true;out.bx=bx;out.by=by;out.bz=bz;
+                out.nx=nx;out.ny=ny;out.nz=nz;out.dist=t;
+                out.type=cells_.find(key(bx,by,bz))->second.type;
+            }
+            return true;
+        }
+        if(tMaxX<tMaxY&&tMaxX<tMaxZ){
+            bx+=stepX;t=tMaxX;tMaxX+=tDeltaX;nx=-stepX;ny=0;nz=0;
+        }else if(tMaxY<tMaxZ){
+            by+=stepY;t=tMaxY;tMaxY+=tDeltaY;nx=0;ny=-stepY;nz=0;
+        }else{
+            bz+=stepZ;t=tMaxZ;tMaxZ+=tDeltaZ;nx=0;ny=0;nz=-stepZ;
+        }
+    }
+    return out.hit;
+}
+BlockStrike BlockWorld::axe_hit(const BlockCamera &cam,float now){
+    BlockStrike out; BlockHit h;
+    if(!raycast(cam,6.0f*BS,h)||!h.block)return out;
+    uint64_t k=key(h.bx,h.by,h.bz); auto it=cells_.find(k);
+    if(it==cells_.end())return out;
+    StrikeState &st=strikes_[k]; st.strikes++; st.hit_until=now+0.35f;
+    out.hit=true;out.type=it->second.type;out.bx=h.bx;out.by=h.by;out.bz=h.bz;
+    int need=(out.type==3?6:3);
+    if(st.strikes>=need){out.broken=true;cells_.erase(k);strikes_.erase(k);}
+    return out;
+}
+bool BlockWorld::overlaps_player(int bx,int by,int bz,float x,float y,float z,
+                                 float radius,float height) const {
+    float x0=bx*BS,x1=x0+BS,y0=by*BS,y1=y0+BS,z0=bz*BS,z1=z0+BS;
+    return x+radius>x0&&x-radius<x1&&y+radius>y0&&y-radius<y1&&
+           z+height>z0&&z<z1;
+}
+void BlockWorld::collide_player(float &x,float &y,float &z,float &vz,
+                                float radius,float height) const {
+    int bx0=(int)std::floor((x-radius)/BS),bx1=(int)std::floor((x+radius)/BS);
+    int by0=(int)std::floor((y-radius)/BS),by1=(int)std::floor((y+radius)/BS);
+    int bz0=(int)std::floor(z/BS),bz1=(int)std::floor((z+height)/BS);
+    for(int bz=bz0;bz<=bz1;bz++)for(int by=by0;by<=by1;by++)for(int bx=bx0;bx<=bx1;bx++){
+        if(!occupied(bx,by,bz))continue;
+        float x0=bx*BS,x1=x0+BS,y0=by*BS,y1=y0+BS,z0=bz*BS,z1=z0+BS;
+        if(!(x+radius>x0&&x-radius<x1&&y+radius>y0&&y-radius<y1&&z+height>z0&&z<z1))continue;
+        // Land on top when the feet are near the top of the block.
+        if(vz<=0.0f&&z>=z1-10.0f){z=z1;vz=0.0f;continue;}
+        float overL=(x+radius)-x0,overR=x1-(x-radius);
+        float overT=(y+radius)-y0,overB=y1-(y-radius);
+        float mx=std::min(overL,overR),my=std::min(overT,overB);
+        if(mx<my){if(overL<overR)x=x0-radius;else x=x1+radius;}
+        else{if(overT<overB)y=y0-radius;else y=y1+radius;}
+    }
+}
+void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
+                      SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,
+                      float px,float py,float now) const {
+    struct Face{float x[4],y[4],d;int type;int shade;};
+    std::vector<Face> faces;
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float cy=std::cos(cam.yaw),sy=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cy*cp,fy=sy*cp,fz=sp,rx=-sy,ry=cy,ux=-sp*cy,uy=-sp*sy,uz=cp;
+    auto proj=[&](float wx,float wy,float wz,float&sx,float&syout,float&d){
+        float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;d=fx*dx+fy*dy+fz*dz;
+        if(d<4)return false;
+        float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+        sx=W*.5f+f*xx/d;syout=H*.5f-f*yy/d;return true;
+    };
+    for(auto &kv:cells_){
+        int bx=(int)((kv.first>>42)&0x1FFFFF);
+        int by=(int)((kv.first>>21)&0x1FFFFF);
+        int bz=(int)(kv.first&0x1FFFFF);
+        // Sign extension for negative coordinates.
+        if(bx&0x100000)bx|=~0x1FFFFF; if(by&0x100000)by|=~0x1FFFFF; if(bz&0x100000)bz|=~0x1FFFFF;
+        float wx=(bx+.5f)*BS,wy=(by+.5f)*BS;
+        if(std::hypot(wx-px,wy-py)>22*BS)continue;
+        int type=kv.second.type;
+        float x0=bx*BS,x1=x0+BS,y0=by*BS,y1=y0+BS,z0=bz*BS,z1=z0+BS;
+        float q[6][4][3]={
+            {{x0,y0,z1},{x1,y0,z1},{x1,y1,z1},{x0,y1,z1}}, // top
+            {{x0,y0,z0},{x0,y1,z0},{x1,y1,z0},{x1,y0,z0}}, // bottom
+            {{x0,y0,z0},{x1,y0,z0},{x1,y0,z1},{x0,y0,z1}}, // -y
+            {{x1,y1,z0},{x0,y1,z0},{x0,y1,z1},{x1,y1,z1}}, // +y
+            {{x0,y1,z0},{x0,y0,z0},{x0,y0,z1},{x0,y1,z1}}, // -x
+            {{x1,y0,z0},{x1,y1,z0},{x1,y1,z1},{x1,y0,z1}}  // +x
+        };
+        for(int fi=0;fi<6;fi++){
+            Face fc;fc.type=type;fc.shade=fi==0?255:(fi==1?145:(fi==2||fi==4?205:225));
+            bool ok=true;float sum=0;
+            for(int j=0;j<4;j++){
+                if(!proj(q[fi][j][0],q[fi][j][1],q[fi][j][2],fc.x[j],fc.y[j],fc.d)){ok=false;break;}
+                sum+=fc.d;
+            }
+            if(ok){fc.d=sum/4;faces.push_back(fc);}
+        }
+    }
+    std::sort(faces.begin(),faces.end(),[](const Face&a,const Face&b){return a.d>b.d;});
+    for(auto &fc:faces){
+        SDL_Texture*t=fc.type==3?ironwood:(fc.type==4?tropical:wood);
+        if(!t)continue;
+        SDL_SetTextureColorMod(t,fc.shade,fc.shade,fc.shade);
+        SDL_Vertex v[6];int tri[6]={0,1,2,0,2,3};
+        float U[4]={0,1,1,0},V[4]={0,0,1,1};
+        for(int i=0;i<6;i++){int j=tri[i];v[i].position={fc.x[j],fc.y[j]};v[i].color={255,255,255,255};v[i].tex_coord={U[j],V[j]};}
+        SDL_RenderGeometry(r,t,v,6,nullptr,0);
+        SDL_SetTextureColorMod(t,255,255,255);
+    }
+}
