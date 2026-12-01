@@ -963,6 +963,7 @@ int main(){
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
         p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
         blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+        trees.update(SDL_GetTicks()/1000.0f);
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         if(ghost){
             bp_draw_ground(ren, world, atlas, gc.x, gc.y, gc.yaw, gc.pitch,

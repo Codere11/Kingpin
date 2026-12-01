@@ -38,8 +38,9 @@ public:
     void cycleNearest(float px, float py);
     bool collide(float &px, float &py, float radius) const;
     bool remove_stump_at(float wx, float wy);
+    void update(float now);
 private:
-    struct State { int strikes=0; float hit_until=0.0f; bool felled=false; bool stump_removed=false; int species_override=-1; uint8_t variant_override=0; };
+    struct State { int strikes=0; float hit_until=0.0f; float felled_at=0.0f; bool felled=false; bool stump_removed=false; int species_override=-1; uint8_t variant_override=0; };
     int seed_;
     std::unordered_map<uint64_t,State> state_;
     bool makeTree(int gx,int gy,TreeSpec&out) const;

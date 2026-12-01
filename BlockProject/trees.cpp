@@ -226,7 +226,7 @@ TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
     State &st=state_[key(bgx,bgy)];st.strikes++;st.hit_until=now+0.5f;out.hit=true;
     int need=(best==9?6:3);
     if(st.strikes>=need){
-        st.felled=true;out.felled=true;
+        st.felled=true;st.felled_at=now;out.felled=true;
         TreeSpec t;makeTree(bgx,bgy,t);
         if(best==8)out.drop_id=ITEM_TROPICAL_WOOD; else if(best==9)out.drop_id=ITEM_IRONWOOD; else out.drop_id=ITEM_WOOD;
         out.drop_amount=10+(int)(t.r*0.25f);
@@ -256,6 +256,18 @@ void TreeSystem::cycleNearest(float px,float py){
         st.variant_override=0;
         // palms cycle through plain/banana/cocoa on subsequent F3 presses
         if(st.species_override==8)st.variant_override=(st.variant_override+1)%3;
+    }
+}
+
+void TreeSystem::update(float now){
+    // Python TreeSystem.update(): a stump sprouts again after REGROW_SECONDS.
+    // A stump removed by a placed block is permanent (stump_removed).
+    for(auto &kv:state_){
+        State &st=kv.second;
+        if(st.felled&&!st.stump_removed&&now-st.felled_at>=180.0f){
+            st.felled=false;
+            st.strikes=0;
+        }
     }
 }
 

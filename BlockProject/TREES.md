@@ -32,7 +32,8 @@ Python is not allowed to construct tree geometry. Trees never spawn in ocean.
 - [x] whole-tree hit shake
 - [x] stump
 - [x] placing a block on a stump removes the stump and suppresses regrowth
-- [ ] natural stump regrowth timer
+- [x] natural 180-second stump regrowth timer
+- [x] placing a block on a stump permanently prevents regrowth
 
 ## Step 4 — drops
 
