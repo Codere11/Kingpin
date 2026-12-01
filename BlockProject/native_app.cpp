@@ -299,10 +299,13 @@ int main(){
     int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
     int hotbar_count[8]={1,0,0,0,0,0,0,0};
     auto add_drop=[&](int id,int amount){
-        for(int i=0;i<8;i++)if(hotbar[i]==id){hotbar_count[i]+=amount;return;}
-        for(int i=0;i<8;i++)if(hotbar[i]==0){hotbar[i]=id;hotbar_count[i]=amount;return;}
-        for(int i=0;i<24;i++)if(inv[i]==id){inv_count[i]+=amount;return;}
-        for(int i=0;i<24;i++)if(inv[i]==0){inv[i]=id;inv_count[i]=amount;return;}
+        int left=amount;
+        // Fill existing stacks up to 100, hotbar first.
+        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==id&&hotbar_count[i]<100){int n=std::min(left,100-hotbar_count[i]);hotbar_count[i]+=n;left-=n;}
+        for(int i=0;i<24&&left>0;i++)if(inv[i]==id&&inv_count[i]<100){int n=std::min(left,100-inv_count[i]);inv_count[i]+=n;left-=n;}
+        // Then empty hotbar slots, then inventory slots, one 100-cap stack each.
+        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==0){int n=std::min(left,100);hotbar[i]=id;hotbar_count[i]=n;left-=n;}
+        for(int i=0;i<24&&left>0;i++)if(inv[i]==0){int n=std::min(left,100);inv[i]=id;inv_count[i]=n;left-=n;}
     };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false;
