@@ -769,7 +769,9 @@ int main(){
                (e.button.button==SDL_BUTTON_LEFT||e.button.button==SDL_BUTTON_RIGHT)){
                 PlantHarvest ph; float nowp=SDL_GetTicks()/1000.0f;
                 if(plants.harvest(PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},nowp,220.0f,ph)){
-                    add_harvest(ph);plantPicked=true;
+                    add_harvest(ph);
+                    p.farming_skill=std::min(8.0f,p.farming_skill+0.02f); // Python gain_farming(0.02)
+                    plantPicked=true;
                 }
             }
             if(!plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
