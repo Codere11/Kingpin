@@ -129,6 +129,14 @@ void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
             {{x1,y0,z0},{x1,y1,z0},{x1,y1,z1},{x1,y0,z1}}  // +x
         };
         for(int fi=0;fi<6;fi++){
+            // Only rasterize the outward-facing side of the cube.  Without
+            // this the hidden back faces can cover the visible face after
+            // the per-cell depth sort.
+            static const float fn[6][3]={{0,0,1},{0,0,-1},{0,-1,0},{0,1,0},{-1,0,0},{1,0,0}};
+            float ccx=0,ccy=0,ccz=0;
+            for(int j=0;j<4;j++){ccx+=q[fi][j][0];ccy+=q[fi][j][1];ccz+=q[fi][j][2];}
+            ccx/=4;ccy/=4;ccz/=4;
+            if(fn[fi][0]*(cam.x-ccx)+fn[fi][1]*(cam.y-ccy)+fn[fi][2]*(cam.z-ccz)<=0)continue;
             const int SUB=8;
             for(int sy=0;sy<SUB;sy++)for(int sx=0;sx<SUB;sx++){
                 float a0=(float)sx/SUB,a1=(float)(sx+1)/SUB;

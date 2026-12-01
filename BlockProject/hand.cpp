@@ -118,8 +118,9 @@ SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
         int grain=((x*13+board*37)^(y*7+board*11))&7;
         int vr=base_r+(grain-3)*2, vg=base_g+(grain-3)*2, vb=base_b+(grain-3);
         // dark seam at the bottom of each board and a lighter top edge
-        if(local==15){vr=seam_r;vg=seam_g;vb=seam_b;}
+        if(local>=14){vr=seam_r;vg=seam_g;vb=seam_b;}
         else if(local==0){vr=lite_r;vg=lite_g;vb=lite_b;}
+        else if(local==1){vr=std::min(255,(int)lite_r+8);vg=std::min(255,(int)lite_g+8);vb=std::min(255,(int)lite_b+8);}
         // staggered vertical joint, two pixels wide
         if(x==joint||x==joint+1){vr=dark_r;vg=dark_g;vb=dark_b;}
         // long grain flecks
