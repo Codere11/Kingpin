@@ -103,18 +103,20 @@ SDL_Texture *bp_make_player_topdown(SDL_Renderer *ren){
 }
 SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
     const int S=64; std::vector<uint8_t> p(S*S*4);
+    int r=122,g=82,b=44;
+    if(id==3){r=88;g=88;b=86;}
+    else if(id==4){r=190;g=174;b=138;}
+    else if(id==5){r=238;g=196;b=52;}
+    else if(id==6){r=142;g=82;b=44;}
     for(int y=0;y<S;y++)for(int x=0;x<S;x++){
-        int n=(x*17+y*11+(x*y)%13)%17;
-        int r=122,g=82,b=44;
-        if(id==3){r=88;g=88;b=86;}
-        else if(id==4){r=190;g=174;b=138;}
-        else if(id==5){r=238;g=196;b=52;}
-        else if(id==6){r=142;g=82;b=44;}
-        int shade=(n<3)?-22:(n<6?12:0);
         int o=(y*S+x)*4;
-        p[o]=std::clamp(r+shade,0,255);p[o+1]=std::clamp(g+shade,0,255);p[o+2]=std::clamp(b+shade,0,255);p[o+3]=255;
-        // grain streaks
-        if((x%16==0)||(y%21==0)){p[o]=std::max(0,p[o]-18);p[o+1]=std::max(0,p[o+1]-14);p[o+2]=std::max(0,p[o+2]-8);}
+        p[o]=r;p[o+1]=g;p[o+2]=b;p[o+3]=255;
+    }
+    // Match the hotbar wood icon exactly: two dark horizontal bands.
+    if(id==2||id==3||id==4){
+        for(int x=0;x<S;x++)for(int y: {S/3,2*S/3}){
+            for(int k=0;k<2;k++){int o=((y+k)*S+x)*4;p[o]=62;p[o+1]=48;p[o+2]=30;}
+        }
     }
     SDL_Texture*t=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,S,S);
     if(t){SDL_UpdateTexture(t,nullptr,p.data(),S*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
