@@ -56,7 +56,9 @@ PlantTile PlantSystem::at(int tx,int ty,float now) const {
     auto it=gone_.find(plant_key(tx,ty));
     if(it!=gone_.end()&&now<it->second)return out;
     uint32_t hh=ph((uint32_t)tx,(uint32_t)ty,(uint32_t)seed_);
-    GroundSample gs; bp_ground_sample(tx*TS+16,ty*TS+16,seed_,0,0,0,&gs);
+    float wx=tx*TS+16,wy=ty*TS+16;
+    if(blocked_&&blocked_(wx,wy))return out;
+    GroundSample gs; bp_ground_sample(wx,wy,seed_,0,0,0,&gs);
     int b=gs.biome;
     // Tropical bananas/cocoa are TREE fruit, not ground plants.  Do not
     // spawn the small ground variants here as duplicates.  Barren rock gets

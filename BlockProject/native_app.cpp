@@ -20,6 +20,7 @@
 #include "plants.hpp"
 #include "workbench.hpp"
 #include "chest.hpp"
+#include "settlements.hpp"
 #include "held_items_assets.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
@@ -755,6 +756,9 @@ int main(){
     TerrainWorld world(20240501);
     TreeSystem trees(20240501);
     PlantSystem plants(20240501);
+    SettlementSystem settlements(20240501);
+    trees.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
+    plants.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
     bp_set_spawn(0.0f, 0.0f);
     BlockAtlas atlas;
     bp_load_atlas(ren, atlas);
@@ -952,6 +956,7 @@ int main(){
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F4){p.x=100000.0f;p.y=-395000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){p.x=150000.0f;p.y=-445000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F7){int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);if(st){p.x=st->x;p.y=st->y;p.z=0.0f;}}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){
                 if(chest_menu){
                     chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;
@@ -1207,6 +1212,7 @@ int main(){
         chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
         trees.update(SDL_GetTicks()/1000.0f);
         chests.update(dt);
+        settlements.update(dt);
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         if(ghost){
             bp_draw_ground(ren, world, atlas, gc.x, gc.y, gc.yaw, gc.pitch,
@@ -1223,6 +1229,7 @@ int main(){
                            woodBlockTex,ironBlockTex,tropicalBlockTex,p.x,p.y,nowr,scene);
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
             chests.collect(W,H,ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
+            settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,scene);
             std::sort(scene.begin(),scene.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});
             for(auto &t:scene){
                 SDL_Vertex v[3];

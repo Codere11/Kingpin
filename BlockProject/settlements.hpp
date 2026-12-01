@@ -1,0 +1,29 @@
+#pragma once
+#include <SDL2/SDL.h>
+#include <vector>
+#include <functional>
+#include "scene.hpp"
+struct SettlementCamera { float x,y,z,yaw,pitch; };
+struct SettlementField { int tx,ty,kind,span; float age; };
+struct SettlementBed { float x,y; bool occupied=false; };
+struct Settlement {
+    float x=0,y=0,clear_radius=0,ring=0;
+    int people=0, teepees=0, food_kind=0, leaf_kind=1;
+    std::vector<SettlementBed> beds;
+    std::vector<SettlementField> fields;
+};
+class SettlementSystem {
+public:
+    explicit SettlementSystem(int seed=20240501);
+    void update(float dt);
+    void collect(int W,int H,const SettlementCamera&cam,float px,float py,
+                 float now,std::vector<SceneTri>&out) const;
+    bool blocked(float x,float y) const;
+    int nearest(float x,float y) const;
+    const Settlement* get(int i) const;
+    int count() const { return (int)list_.size(); }
+private:
+    int seed_;
+    std::vector<Settlement> list_;
+    Settlement make_starter(int index,float ax,float ay) const;
+};

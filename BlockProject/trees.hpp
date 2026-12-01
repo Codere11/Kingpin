@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
+#include <functional>
 #include "scene.hpp"
 
 struct TreeCamera { float x,y,z,yaw,pitch; };
@@ -41,9 +42,11 @@ public:
     bool collide(float &px, float &py, float radius) const;
     bool remove_stump_at(float wx, float wy);
     void update(float now);
+    void set_blocked(std::function<bool(float,float)> f){ blocked_=std::move(f); }
 private:
     struct State { int strikes=0; float hit_until=0.0f; float felled_at=0.0f; bool felled=false; bool stump_removed=false; int species_override=-1; uint8_t variant_override=0; };
     int seed_;
+    std::function<bool(float,float)> blocked_;
     std::unordered_map<uint64_t,State> state_;
     bool makeTree(int gx,int gy,TreeSpec&out) const;
     uint64_t key(int gx,int gy) const { return ((uint64_t)(uint32_t)gx<<32)|(uint32_t)gy; }
