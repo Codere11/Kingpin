@@ -37,7 +37,14 @@ private:
     std::unordered_map<uint64_t,Cell> cells_;
     std::unordered_map<uint64_t,StrikeState> strikes_;
     static uint64_t key(int x,int y,int z){
-        return ((uint64_t)(uint32_t)x<<42)^((uint64_t)(uint32_t)y<<21)^(uint32_t)z;
+        // 21 bits per signed coordinate.  Shifting a full uint32_t y into
+        // bit 21 overlapped x's field for negative values, so the cell was
+        // stored under one key but decoded at a different position (physical
+        // but invisible blocks).
+        const uint64_t m=0x1FFFFFULL;
+        return (((uint64_t)((uint32_t)x)&m)<<42)|
+               (((uint64_t)((uint32_t)y)&m)<<21)|
+               ((uint64_t)((uint32_t)z)&m);
     }
     static bool blockType(int id){return id==2||id==3||id==4;}
 };
