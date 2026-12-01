@@ -188,6 +188,10 @@ static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
         if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
     }
     for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,tx,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
+    // Thin black cube edges make every angle legible.
+    int edges[12][2]={{0,1},{1,3},{3,2},{2,0},{4,5},{5,7},{7,6},{6,4},{0,4},{1,5},{2,6},{3,7}};
+    SDL_SetRenderDrawColor(r,18,14,10,255);
+    for(int i=0;i<12;i++)SDL_RenderDrawLine(r,(int)p[edges[i][0]][0],(int)p[edges[i][0]][1],(int)p[edges[i][1]][0],(int)p[edges[i][1]][1]);
 }
 struct GhostCam { float x,y,z,yaw,pitch; };
 static bool project_cam(const GhostCam&c,float wx,float wy,float wz,int W,int H,float&sx,float&sy){
