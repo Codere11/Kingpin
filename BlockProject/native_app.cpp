@@ -41,7 +41,10 @@ static void gain_axe(Player &p){
     // learning rate.  Levels 0..4 are fast; level 5 and above use TAIL_RATE.
     int lvl=(int)(p.axe_skill/SKILL_BAND);
     float rate=(lvl<5)?LEVEL_RATES[lvl]:0.01f;
-    p.axe_skill=std::min(1.0f,p.axe_skill+rate);
+    // Python's per-level curve, slowed deliberately: the native shell has
+    // far fewer actions than a full Python day, so 0.30 per swing reached the
+    // top of the axe tree almost immediately.
+    p.axe_skill=std::min(1.0f,p.axe_skill+rate*0.20f);
 }
 
 
