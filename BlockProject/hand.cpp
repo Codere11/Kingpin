@@ -81,3 +81,22 @@ SDL_Texture *bp_make_axe_texture(SDL_Renderer *ren){
     if(t){SDL_UpdateTexture(t,nullptr,p.data(),64*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
     return t;
 }
+SDL_Texture *bp_make_player_topdown(SDL_Renderer *ren){
+    const int S=64; std::vector<uint8_t> px(S*S*4,0);
+    auto put=[&](int x,int y,int r,int g,int b,int a=255){if(x<0||y<0||x>=S||y>=S)return;int o=(y*S+x)*4;px[o]=r;px[o+1]=g;px[o+2]=b;px[o+3]=a;};
+    auto disc=[&](float cx,float cy,float rad,int r,int g,int b,int outline=0){
+        for(int y=0;y<S;y++)for(int x=0;x<S;x++){float dx=x+0.5f-cx,dy=y+0.5f-cy,d=std::sqrt(dx*dx+dy*dy);
+            if(d<=rad){if(outline&&d>rad-2)put(x,y,outline,outline,outline);else put(x,y,r,g,b);}}
+    };
+    // top-down player: shadow, direction nub, blue torso, skin head, face
+    for(int y=0;y<S;y++)for(int x=0;x<S;x++){float dx=(x-32)/20.0f,dy=(y-38)/8.0f;if(dx*dx+dy*dy<1)put(x,y,28,34,28,170);}
+    int nub[][2]={{32,16},{27,28},{37,28}};
+    for(int i=0;i<3;i++)for(int yy=nub[i][1];yy<32;yy++)for(int xx=nub[i][0]-(32-yy)/3;xx<=nub[i][0]+(32-yy)/3;xx++)put(xx,yy,34,30,26);
+    disc(32,34,15,54,74,122,30); // torso
+    disc(32,21,11,222,178,138,150); // head
+    put(27,20,30,24,20);put(28,20,30,24,20);put(36,20,30,24,20);put(37,20,30,24,20);
+    put(31,26,150,90,70);put(32,26,150,90,70);
+    SDL_Texture*t=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,S,S);
+    if(t){SDL_UpdateTexture(t,nullptr,px.data(),S*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
+    return t;
+}

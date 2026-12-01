@@ -7,6 +7,8 @@
 #include <vector>
 #include <fstream>
 #include <string>
+#include <map>
+#include <array>
 #include "world.hpp"
 #include "atlas.hpp"
 #include "ground_backend.hpp"
@@ -187,6 +189,44 @@ static void draw_hand_view(SDL_Renderer*r,int W,int H,SDL_Texture*skin){
     segment(-HC.len+HC.palm_len,0.0f,HC.sw,HC.sd);
 }
 
+
+static const std::map<char,std::array<const char*,7>>& font5(){
+    static const std::map<char,std::array<const char*,7>> F={
+        {'P',{"11110","10001","10001","11110","10000","10000","10000"}},
+        {'L',{"10000","10000","10000","10000","10000","10000","11111"}},
+        {'A',{"01110","10001","10001","11111","10001","10001","10001"}},
+        {'Y',{"10001","10001","01010","00100","00100","00100","00100"}},
+        {'E',{"11111","10000","10000","11110","10000","10000","11111"}},
+        {'R',{"11110","10001","10001","11110","10100","10010","10001"}},
+        {'M',{"10001","11011","10101","10101","10001","10001","10001"}},
+        {'B',{"11110","10001","10001","11110","10001","10001","11110"}},
+        {'T',{"11111","00100","00100","00100","00100","00100","00100"}},
+        {'I',{"11111","00100","00100","00100","00100","00100","11111"}},
+        {'N',{"10001","11001","10101","10011","10001","10001","10001"}},
+        {'V',{"10001","10001","10001","10001","10001","01010","00100"}},
+        {'S',{"01111","10000","10000","01110","00001","00001","11110"}},
+        {'D',{"11110","10001","10001","10001","10001","10001","11110"}},
+        {'X',{"10001","10001","01010","00100","01010","10001","10001"}},
+        {'1',{"00100","01100","00100","00100","00100","00100","11111"}},
+        {'4',{"00010","00110","01010","10010","11111","00010","00010"}},
+        {'5',{"11111","10000","11110","00001","00001","10001","01110"}},
+        {'7',{"11111","00001","00010","00100","01000","01000","01000"}},
+        {'G',{"01110","10001","10000","10111","10001","10001","01110"}},
+        {'H',{"10001","10001","10001","11111","10001","10001","10001"}},
+    };
+    return F;
+}
+static void draw5(SDL_Renderer*r,const std::string&txt,int x,int y,int sc,Uint8 cr,Uint8 cg,Uint8 cb){
+    auto &F=font5(); int cx=x;
+    for(char ch:txt){
+        auto it=F.find(ch);
+        if(it==F.end()){cx+=4*sc;continue;}
+        for(int row=0;row<7;row++)for(int col=0;col<5;col++)
+            if(it->second[row][col]=='1'){SDL_Rect p{cx+col*sc,y+row*sc,sc,sc};SDL_SetRenderDrawColor(r,cr,cg,cb,255);SDL_RenderFillRect(r,&p);}
+        cx+=6*sc;
+    }
+}
+
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
@@ -197,6 +237,7 @@ int main(){
     bp_load_atlas(ren, atlas);
     SDL_Texture *hand = bp_make_minecraft_skin(ren);
     SDL_Texture *axe = bp_make_axe_texture(ren);
+    SDL_Texture *portrait = bp_make_player_topdown(ren);
     log_hand();
     int selected = 0;
     bool inventory = false;
@@ -296,23 +337,31 @@ int main(){
                 }
             }
         } else {
-            SDL_SetRenderDrawColor(ren,15,15,20,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
-            SDL_Rect panel{W/2-420,H/2-260,840,520};SDL_SetRenderDrawColor(ren,30,30,38,255);SDL_RenderFillRect(ren,&panel);
+            SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(ren,10,10,16,150);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+            SDL_Rect panel{W/2-420,H/2-260,840,520};SDL_SetRenderDrawColor(ren,28,28,36,232);SDL_RenderFillRect(ren,&panel);
             SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
-            SDL_Rect card{panel.x+24,panel.y+24,260,472};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&card);
+            SDL_Rect card{panel.x+24,panel.y+24,260,472};SDL_SetRenderDrawColor(ren,40,38,46,220);SDL_RenderFillRect(ren,&card);
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&card);
-            SDL_Rect face{card.x+70,card.y+36,120,120};SDL_SetRenderDrawColor(ren,196,144,104,255);SDL_RenderFillRect(ren,&face);
-            SDL_Rect eyes1{face.x+28,face.y+38,16,8},eyes2{face.x+76,face.y+38,16,8};SDL_SetRenderDrawColor(ren,30,24,20,255);SDL_RenderFillRect(ren,&eyes1);SDL_RenderFillRect(ren,&eyes2);
-            SDL_Rect mouth{face.x+36,face.y+78,48,6};SDL_SetRenderDrawColor(ren,120,60,52,255);SDL_RenderFillRect(ren,&mouth);
-            for(int i=0;i<4;i++){SDL_Rect st{card.x+28,card.y+190+i*58,204,36};SDL_SetRenderDrawColor(ren,56,52,62,255);SDL_RenderFillRect(ren,&st);SDL_SetRenderDrawColor(ren,120,170,220,255);SDL_Rect fill=st;fill.w=80+i*24;SDL_RenderFillRect(ren,&fill);}
-            int gx=panel.x+320,gy=panel.y+40;for(int i=0;i<24;i++){SDL_Rect s{gx+(i%8)*62,gy+(i/8)*62,54,54};SDL_SetRenderDrawColor(ren,56,54,62,255);SDL_RenderFillRect(ren,&s);SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&s);}
-            SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_Rect sel{gx+((selected%8)*62)-4,gy+((selected/8)*62)-4,62,62};SDL_RenderDrawRect(ren,&sel);
-            for(int i=0;i<24;i++){int v=inv[i%8];SDL_Rect ic{gx+(i%8)*62+12,gy+(i/8)*62+12,30,30};SDL_SetRenderDrawColor(ren,80+v*18,110+v*10,60+v*14,255);SDL_RenderFillRect(ren,&ic);}
-            SDL_Rect hint{panel.x+320,panel.y+430,430,30};SDL_SetRenderDrawColor(ren,20,20,25,255);SDL_RenderFillRect(ren,&hint);
+            if(portrait){SDL_Rect pr{card.x+70,card.y+30,120,120};SDL_RenderCopy(ren,portrait,nullptr,&pr);}
+            draw5(ren,"PLAYER",card.x+24,card.y+166,3,238,224,190);
+            draw5(ren,"MBTI INTP",card.x+24,card.y+206,2,186,176,158);
+            draw5(ren,"LEVEL 1",card.x+24,card.y+240,2,186,176,158);
+            draw5(ren,"STR 5",card.x+24,card.y+290,2,206,198,178);
+            draw5(ren,"DEX 4",card.x+24,card.y+324,2,206,198,178);
+            draw5(ren,"INT 7",card.x+24,card.y+358,2,206,198,178);
+            draw5(ren,"INVENTORY",panel.x+320,panel.y+30,3,238,224,190);
+            int gx=panel.x+320,gy=panel.y+76;
+            for(int i=0;i<24;i++){SDL_Rect s{gx+(i%8)*62,gy+(i/8)*62,54,54};
+                SDL_SetRenderDrawColor(ren,36,36,44,220);SDL_RenderFillRect(ren,&s);
+                SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&s);}
+            SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_Rect selr{gx+((selected%8)*62)-4,gy+((selected/8)*62)-4,62,62};SDL_RenderDrawRect(ren,&selr);
+            draw5(ren,"E TO CLOSE",panel.x+320,panel.y+430,2,160,154,140);
         }
         SDL_RenderPresent(ren);
         SDL_Delay(1);
     }
     if(hand)SDL_DestroyTexture(hand);
+    if(portrait)SDL_DestroyTexture(portrait);
     SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;
 }
