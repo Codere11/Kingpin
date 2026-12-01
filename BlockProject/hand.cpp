@@ -103,22 +103,38 @@ SDL_Texture *bp_make_player_topdown(SDL_Renderer *ren){
 }
 SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
     const int S=64; std::vector<uint8_t> p(S*S*4);
-    int r=122,g=82,b=44;
-    if(id==3){r=88;g=88;b=86;}
-    else if(id==4){r=190;g=174;b=138;}
-    else if(id==5){r=238;g=196;b=52;}
-    else if(id==6){r=142;g=82;b=44;}
+    // Detailed, pixel-art plank texture.  Board seams run horizontally in
+    // texture space, so the side faces of a placed block show the same grain
+    // direction as the held cube.
+    uint8_t base_r=122,base_g=82,base_b=44;
+    uint8_t dark_r=78,dark_g=50,dark_b=28;
+    uint8_t lite_r=154,lite_g=108,lite_b=62;
+    uint8_t seam_r=48,seam_g=30,seam_b=18;
+    if(id==3){base_r=88;base_g=88;base_b=86;dark_r=54;dark_g=54;dark_b=54;lite_r=122;lite_g=122;lite_b=118;seam_r=34;seam_g=34;seam_b=34;}
+    else if(id==4){base_r=190;base_g=174;base_b=138;dark_r=132;dark_g=116;dark_b=88;lite_r=218;lite_g=204;lite_b=170;seam_r=92;seam_g=78;seam_b=58;}
     for(int y=0;y<S;y++)for(int x=0;x<S;x++){
         int o=(y*S+x)*4;
-        p[o]=r;p[o+1]=g;p[o+2]=b;p[o+3]=255;
-    }
-    // Match the hotbar wood icon exactly: two dark horizontal bands.
-    if(id==2||id==3||id==4){
-        for(int x=0;x<S;x++)for(int y: {S/3,2*S/3}){
-            for(int k=0;k<2;k++){int o=((y+k)*S+x)*4;p[o]=62;p[o+1]=48;p[o+2]=30;}
+        int board=y/16, local=y%16, joint=(board*19+11)%48;
+        int grain=((x*13+board*37)^(y*7+board*11))&7;
+        int vr=base_r+(grain-3)*2, vg=base_g+(grain-3)*2, vb=base_b+(grain-3);
+        // dark seam at the bottom of each board and a lighter top edge
+        if(local==15){vr=seam_r;vg=seam_g;vb=seam_b;}
+        else if(local==0){vr=lite_r;vg=lite_g;vb=lite_b;}
+        // staggered vertical joint, two pixels wide
+        if(x==joint||x==joint+1){vr=dark_r;vg=dark_g;vb=dark_b;}
+        // long grain flecks
+        if((x+board*7)%23<7 && local>=3 && local<=11 && ((x+board*5)%9<4)){
+            vr=std::min(255,vr+18);vg=std::min(255,vg+14);vb=std::min(255,vb+8);
         }
+        // occasional knots
+        if(((x*joint+board*17)%97)==0 && local>=4 && local<=12){
+            vr=dark_r;vg=dark_g;vb=dark_b;
+            if(x+1<S){int q=(y*S+x+1)*4;p[q]=base_r;p[q+1]=base_g;p[q+2]=base_b;p[q+3]=255;}
+        }
+        p[o]=std::clamp(vr,0,255);p[o+1]=std::clamp(vg,0,255);p[o+2]=std::clamp(vb,0,255);p[o+3]=255;
     }
     SDL_Texture*t=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,S,S);
     if(t){SDL_UpdateTexture(t,nullptr,p.data(),S*4);SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);}
     return t;
 }
+

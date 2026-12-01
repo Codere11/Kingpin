@@ -403,12 +403,10 @@ int main(){
         SDL_Rect r=rr;
         if(id==ITEM_AXE && axe){SDL_RenderCopy(ren,axe,nullptr,&r);return;}
         if(id==ITEM_WOOD||id==ITEM_TROPICAL_WOOD||id==ITEM_IRONWOOD){
-            if(id==ITEM_WOOD){SDL_SetRenderDrawColor(ren,122,82,44,255);}
-            else if(id==ITEM_TROPICAL_WOOD){SDL_SetRenderDrawColor(ren,190,174,138,255);}
-            else{SDL_SetRenderDrawColor(ren,88,88,86,255);}
-            SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,62,48,30,255);
-            SDL_Rect a{r.x,r.y+r.h/3,r.w,2};SDL_RenderFillRect(ren,&a);
-            SDL_Rect b{r.x,r.y+2*r.h/3,r.w,2};SDL_RenderFillRect(ren,&b);
+            static std::map<int,SDL_Texture*> woodIcons;
+            auto it=woodIcons.find(id);
+            if(it==woodIcons.end()){SDL_Texture*t=bp_make_item_texture(ren,id);woodIcons[id]=t;it=woodIcons.find(id);}
+            if(it!=woodIcons.end()){SDL_RenderCopy(ren,it->second,nullptr,&r);return;}
         } else if(id==ITEM_BANANAS && bananaIcon){
             SDL_RenderCopy(ren,bananaIcon,nullptr,&r);
         } else if(id==ITEM_BANANAS){

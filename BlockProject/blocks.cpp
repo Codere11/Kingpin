@@ -68,7 +68,7 @@ BlockStrike BlockWorld::axe_hit(const BlockCamera &cam,float now){
     if(it==cells_.end())return out;
     StrikeState &st=strikes_[k]; st.strikes++; st.hit_until=now+0.35f;
     out.hit=true;out.type=it->second.type;out.bx=h.bx;out.by=h.by;out.bz=h.bz;
-    int need=(out.type==3?6:3);
+    int need=1; // placed blocks are deliberately one axe strike
     if(st.strikes>=need){out.broken=true;cells_.erase(k);strikes_.erase(k);}
     return out;
 }
