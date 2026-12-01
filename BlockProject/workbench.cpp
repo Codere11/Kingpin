@@ -65,6 +65,32 @@ static void addTri(std::vector<SceneTri>&out,float ax,float ay,float az,float bx
     SceneTri u;u.d=d;u.r=r;u.g=g;u.b=b;
     u.x[0]=p0x;u.y[0]=p0y;u.x[1]=p2x;u.y[1]=p2y;u.x[2]=p3x;u.y[2]=p3y;out.push_back(u);
 }
+WorkbenchStrike WorkbenchSystem::axe_hit(const WorkbenchCamera&cam,float reach){
+    WorkbenchStrike out;
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float dx=cyw*cp,dy=syw*cp,dz=sp;
+    float best=reach+1.0f;int besti=-1;
+    for(size_t idx=0;idx<list_.size();idx++){
+        Workbench &w=list_[idx];int c[2][2];footprint(w,c);
+        float x0=1e30,x1=-1e30,y0=1e30,y1=-1e30;
+        for(int i=0;i<2;i++){x0=std::min(x0,c[i][0]*WB);x1=std::max(x1,(c[i][0]+1)*WB);
+            y0=std::min(y0,c[i][1]*WB);y1=std::max(y1,(c[i][1]+1)*WB);}
+        float z0=w.bz*WB,z1=z0+5.0f*WZ;
+        // slab ray/AABB test
+        float tmin=0.0f,tmax=reach;
+        auto slab=[&](float o,float d,float lo,float hi)->bool{
+            if(std::fabs(d)<1e-6f)return o>=lo&&o<=hi;
+            float a=(lo-o)/d,b=(hi-o)/d;if(a>b)std::swap(a,b);
+            tmin=std::max(tmin,a);tmax=std::min(tmax,b);return tmin<=tmax;
+        };
+        if(!slab(cam.x,dx,x0,x1)||!slab(cam.y,dy,y0,y1)||!slab(cam.z,dz,z0,z1))continue;
+        if(tmin<best){best=tmin;besti=(int)idx;}
+    }
+    if(besti<0)return out;
+    out.hit=true;out.broken=true;
+    list_.erase(list_.begin()+besti);
+    return out;
+}
 void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,float py,
                               std::vector<SceneTri>&out) const {
     for(auto &w:list_){
