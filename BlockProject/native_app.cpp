@@ -952,7 +952,10 @@ int main(){
             if(!FREEZE && e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_p){FACE_DEBUG=!FACE_DEBUG;}
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory && !crafting &&
                !(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8) && e.key.keysym.sym!=SDLK_c) adjust_hand(e.key.keysym.sym);
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){trees.cycleNearest(p.x,p.y);}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
+                int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);
+                if(st){p.x=st->x+96.0f;p.y=st->y;p.z=0.0f;p.yaw=3.14159265f;p.pitch=-0.18f;}
+            }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F4){p.x=100000.0f;p.y=-395000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){p.x=150000.0f;p.y=-445000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
