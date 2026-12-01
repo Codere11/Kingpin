@@ -203,7 +203,10 @@ int main(){
     int inv[8]={1,2,3,4,5,6,7,8};
     int hotbar[8]={1,0,0,0,0,0,0,0}; // 1=axe, 0=empty hand
     Player p; bool run=true; bool capture=true; bool jumpLatch=false;
-    SDL_SetRelativeMouseMode(SDL_TRUE); SDL_ShowCursor(SDL_DISABLE);
+    SDL_SetRelativeMouseMode(SDL_TRUE);
+    SDL_CaptureMouse(SDL_TRUE);
+    SDL_SetWindowMouseGrab(win, SDL_TRUE);
+    SDL_ShowCursor(SDL_DISABLE);
     GhostCam gc{p.x,p.y,56.0f,0.0f,-0.18f};
     bool ghost=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
@@ -225,6 +228,12 @@ int main(){
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-1.2f,std::min(1.2f,p.pitch-e.motion.yrel*0.0028f));}
             }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+        }
+        if(!inventory){
+            SDL_SetRelativeMouseMode(SDL_TRUE);
+            SDL_CaptureMouse(SDL_TRUE);
+            SDL_SetWindowMouseGrab(win, SDL_TRUE);
+            SDL_ShowCursor(SDL_DISABLE);
         }
         const Uint8*k=SDL_GetKeyboardState(nullptr);
         float dt=std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);last=SDL_GetTicks()/1000.0f;
