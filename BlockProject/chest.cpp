@@ -1,5 +1,7 @@
 #include "chest.hpp"
 #include "chest_assets.hpp"
+#include "biomes.hpp"
+#include "trees.hpp"
 #include <cmath>
 #include <algorithm>
 static const float CB=32.0f, CS=4.0f, CH=24.0f;
@@ -17,7 +19,21 @@ static void addTri(std::vector<SceneTri>&out,float ax,float ay,float az,float bx
 }
 bool ChestSystem::place(int bx,int by){
     if(occupied(bx,by))return false;
-    ChestEntity c;c.bx=bx;c.by=by;list_.push_back(c);return true;
+    ChestEntity c;c.bx=bx;c.by=by;
+    GroundSample gs;bp_ground_sample(bx*CB+16,by*CB+16,20240501,0,0,0,&gs);
+    int b=gs.biome;
+    // Python chest_filter_items: the biome's food, leaf, products and wood.
+    c.filter_items={0};
+    auto add=[&](int id){if(std::find(c.filter_items.begin(),c.filter_items.end(),id)==c.filter_items.end())c.filter_items.push_back(id);};
+    if(b==0){add(29);add(31);} // snow: berries / red mushroom
+    else if(b==6){add(30);add(32);} // desert: cactus fruit / agave
+    else if(b==9){add(18);add(20);} // barren: hardberries / pipeleaf
+    else if(b==10){add(5);add(6);} // tropics: bananas / cocoa
+    else if(b==11){add(27);add(28);} // flowers: honeycomb / honey
+    else if(b==7){add(8);add(7);add(14);add(16);} // savanna
+    else {add(8);add(7);} // temperate: bread / tobacco
+    add(2); // wood
+    list_.push_back(c);return true;
 }
 bool ChestSystem::occupied(int bx,int by) const {
     for(auto &c:list_)if(c.bx==bx&&c.by==by)return true;return false;
@@ -44,6 +60,11 @@ int ChestSystem::nearest(float x,float y,float distance) const {
 void ChestSystem::set_open(int index,bool open){if(index>=0&&index<(int)list_.size())list_[index].want_open=open;}
 void ChestSystem::update(float dt){
     for(auto &c:list_){float target=c.want_open?1.0f:0.0f;c.open+=(target-c.open)*std::min(1.0f,dt*7.0f);if(std::fabs(target-c.open)<.01f)c.open=target;}
+}
+void ChestSystem::cycle_filter(int index,int dir){
+    ChestEntity*c=get(index);if(!c||c->filter_items.empty())return;
+    int pos=0;for(size_t i=0;i<c->filter_items.size();i++)if(c->filter_items[i]==c->filter)pos=(int)i;
+    pos=(pos+dir+(int)c->filter_items.size())%(int)c->filter_items.size();c->filter=c->filter_items[pos];
 }
 ChestEntity* ChestSystem::get(int index){if(index<0||index>=(int)list_.size())return nullptr;return &list_[index];}
 void ChestSystem::collect(int W,int H,const ChestCamera&cam,float px,float py,std::vector<SceneTri>&out) const {

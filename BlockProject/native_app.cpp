@@ -984,33 +984,41 @@ int main(){
             if(chest_menu && e.type==SDL_MOUSEBUTTONDOWN && (e.button.button==1||e.button.button==3)){
                 ChestEntity* ch=chests.get(open_chest);if(!ch){chest_menu=false;open_chest=-1;}
                 else{
-                    const int slot=40,pad=5;
+                    const int slot=40,pad=5,filterH=28;
                     int pw=8*slot+9*pad;
-                    int chestH=8*slot+9*pad, playerH=4*slot+5*pad;
-                    int totalH=22+chestH+12+22+playerH+14;
+                    int chestH=8*slot+9*pad, playerH=5*slot+6*pad;
+                    int totalH=22+filterH+chestH+12+22+playerH+14;
                     int x0=W/2-pw/2,y0=H/2-totalH/2;
+                    int ax=x0+pw/2-70,ay=y0+26;
+                    if(mouse_y>=ay-10&&mouse_y<=ay+18&&mouse_x>=ax&&mouse_x<=ax+140){
+                        if(mouse_x<ax+28)chests.cycle_filter(open_chest,-1);
+                        else if(mouse_x>ax+112)chests.cycle_filter(open_chest,1);
+                        continue;
+                    }
                     int zone=-1,idx=-1;
-                    int cy0=y0+22+pad, py0=y0+22+chestH+12+22+pad;
+                    int cy0=y0+22+filterH+pad, py0=y0+22+filterH+chestH+12+22+pad;
                     if(mouse_x>=x0+pad&&mouse_x<x0+pad+8*slot&&mouse_y>=cy0&&mouse_y<cy0+8*slot){
                         int ix=(mouse_x-(x0+pad))/(slot+pad),iy=(mouse_y-cy0)/(slot+pad);
                         if(ix>=0&&ix<8&&iy>=0&&iy<8){zone=0;idx=iy*8+ix;}
-                    } else if(mouse_x>=x0+pad&&mouse_x<x0+pad+8*slot&&mouse_y>=py0&&mouse_y<py0+4*slot){
+                    } else if(mouse_x>=x0+pad&&mouse_x<x0+pad+8*slot&&mouse_y>=py0&&mouse_y<py0+5*slot){
                         int ix=(mouse_x-(x0+pad))/(slot+pad),iy=(mouse_y-py0)/(slot+pad);
-                        if(ix>=0&&ix<8&&iy>=0&&iy<4){zone=1;idx=iy*8+ix;}
+                        if(ix>=0&&ix<8&&iy>=0&&iy<5){zone=1;idx=iy*8+ix;}
                     }
-                    int* id=(zone==0?&ch->ids[idx]:&inv[idx]);
-                    int* ct=(zone==0?&ch->counts[idx]:&inv_count[idx]);
-                    if(zone>=0){
-                        if(e.button.button==3){
-                            if(chest_held_count<=0&&*ct>0){int n=(*ct+1)/2;chest_held_id=*id;chest_held_count=n;*ct-=n;if(*ct<=0){*id=0;*ct=0;}}
-                            else if(chest_held_count>0&&*ct==0){*id=chest_held_id;*ct=1;chest_held_count--;if(chest_held_count<=0){chest_held_id=0;}}
-                        } else if(chest_held_count<=0){
-                            if(*ct>0){chest_held_id=*id;chest_held_count=*ct;*id=0;*ct=0;}
-                        } else {
-                            if(*ct==0){*id=chest_held_id;*ct=chest_held_count;chest_held_id=0;chest_held_count=0;}
-                            else if(*id==chest_held_id){int n=std::min(100-*ct,chest_held_count);*ct+=n;chest_held_count-=n;if(chest_held_count<=0){chest_held_id=0;}}
-                            else {std::swap(*id,chest_held_id);std::swap(*ct,chest_held_count);}
-                        }
+                    if(zone<0)continue;
+                    int* id;int* ct;
+                    if(zone==0){id=&ch->ids[idx];ct=&ch->counts[idx];}
+                    else if(idx<8){id=&hotbar[idx];ct=&hotbar_count[idx];}
+                    else{id=&inv[idx-8];ct=&inv_count[idx-8];}
+                    if(zone==0&&chest_held_count>0&&ch->filter!=0&&chest_held_id!=ch->filter)continue;
+                    if(e.button.button==3){
+                        if(chest_held_count<=0&&*ct>0){int n=(*ct+1)/2;chest_held_id=*id;chest_held_count=n;*ct-=n;if(*ct<=0){*id=0;*ct=0;}}
+                        else if(chest_held_count>0&&*ct==0){*id=chest_held_id;*ct=1;chest_held_count--;if(chest_held_count<=0){chest_held_id=0;}}
+                    } else if(chest_held_count<=0){
+                        if(*ct>0){chest_held_id=*id;chest_held_count=*ct;*id=0;*ct=0;}
+                    } else {
+                        if(*ct==0){*id=chest_held_id;*ct=chest_held_count;chest_held_id=0;chest_held_count=0;}
+                        else if(*id==chest_held_id){int n=std::min(100-*ct,chest_held_count);*ct+=n;chest_held_count-=n;if(chest_held_count<=0){chest_held_id=0;}}
+                        else {std::swap(*id,chest_held_id);std::swap(*ct,chest_held_count);}
                     }
                 }
             }
@@ -1343,15 +1351,21 @@ int main(){
             if(ch){
                 SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
                 SDL_SetRenderDrawColor(ren,8,8,12,175);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
-                const int slot=40,pad=5;
+                const int slot=40,pad=5,filterH=28;
                 int pw=8*slot+9*pad;
-                int chestH=8*slot+9*pad,playerH=4*slot+5*pad;
-                int totalH=22+chestH+12+22+playerH+14;
+                int chestH=8*slot+9*pad,playerH=5*slot+6*pad;
+                int totalH=22+filterH+chestH+12+22+playerH+14;
                 int x0=W/2-pw/2,y0=H/2-totalH/2;
                 SDL_Rect panel{x0,y0,pw,totalH};SDL_SetRenderDrawColor(ren,30,28,34,248);SDL_RenderFillRect(ren,&panel);
                 SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
                 draw5(ren,"CHEST",x0+12,y0+4,2,238,224,190);
-                int cy0=y0+22+pad;
+                int ax=x0+pw/2-70,ay=y0+26;
+                SDL_Rect left{ax,ay-10,28,28},right{ax+112,ay-10,28,28},mid{ax+32,ay-10,76,28};
+                SDL_SetRenderDrawColor(ren,70,60,44,255);SDL_RenderFillRect(ren,&left);SDL_RenderFillRect(ren,&right);
+                SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&left);SDL_RenderDrawRect(ren,&right);SDL_RenderDrawRect(ren,&mid);
+                draw5(ren,"<",left.x+8,left.y+4,2,238,224,190);draw5(ren,">",right.x+8,right.y+4,2,238,224,190);
+                draw5(ren,ch->filter?item_name(ch->filter):"ANY",mid.x+8,mid.y+4,1,238,224,190);
+                int cy0=y0+22+filterH+pad;
                 for(int i=0;i<64;i++){
                     SDL_Rect r{x0+pad+(i%8)*(slot+pad),cy0+(i/8)*(slot+pad),slot,slot};
                     SDL_SetRenderDrawColor(ren,38,36,42,245);SDL_RenderFillRect(ren,&r);
@@ -1359,15 +1373,16 @@ int main(){
                     if(ch->ids[i]>0){SDL_Rect ic{r.x+4,r.y+3,r.w-8,r.h-6};item_icon(ch->ids[i],ic);
                         if(ch->counts[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",ch->counts[i]);draw5(ren,b,r.x+r.w-16,r.y+r.h-16,1,245,238,214);}}
                 }
-                int py=y0+22+chestH+12+22;
+                int py=y0+22+filterH+chestH+12+22;
                 draw5(ren,"INVENTORY",x0+12,py-20,2,238,224,190);
                 int py0=py+pad;
-                for(int i=0;i<32;i++){
+                for(int i=0;i<40;i++){
                     SDL_Rect r{x0+pad+(i%8)*(slot+pad),py0+(i/8)*(slot+pad),slot,slot};
                     SDL_SetRenderDrawColor(ren,36,36,44,245);SDL_RenderFillRect(ren,&r);
                     SDL_SetRenderDrawColor(ren,104,92,70,255);SDL_RenderDrawRect(ren,&r);
-                    if(inv[i]>0){SDL_Rect ic{r.x+4,r.y+3,r.w-8,r.h-6};item_icon(inv[i],ic);
-                        if(inv_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",inv_count[i]);draw5(ren,b,r.x+r.w-16,r.y+r.h-16,1,245,238,214);}}
+                    int id=(i<8?hotbar[i]:inv[i-8]),cnt=(i<8?hotbar_count[i]:inv_count[i-8]);
+                    if(id>0){SDL_Rect ic{r.x+4,r.y+3,r.w-8,r.h-6};item_icon(id,ic);
+                        if(cnt>1){char b[12];std::snprintf(b,sizeof(b),"%d",cnt);draw5(ren,b,r.x+r.w-16,r.y+r.h-16,1,245,238,214);}}
                 }
                 if(chest_held_count>0){SDL_Rect ic{mouse_x-18,mouse_y-18,36,36};item_icon(chest_held_id,ic);draw5(ren,std::to_string(chest_held_count),mouse_x+4,mouse_y+4,1,245,238,214);}
                 draw5(ren,"E TO CLOSE",x0+100,y0+totalH-18,2,160,154,140);

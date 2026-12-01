@@ -9,6 +9,8 @@ struct ChestEntity {
     float open=0.0f;
     int ids[64]{};
     int counts[64]{};
+    int filter=0; // 0 = ANY; otherwise exact item id
+    std::vector<int> filter_items;
 };
 class ChestSystem {
 public:
@@ -22,6 +24,7 @@ public:
     void collect(int W,int H,const ChestCamera&cam,float px,float py,
                  std::vector<SceneTri>&out) const;
     ChestEntity* get(int index);
+    void cycle_filter(int index,int dir);
 private:
     std::vector<ChestEntity> list_;
 };
