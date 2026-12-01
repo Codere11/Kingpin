@@ -831,11 +831,6 @@ int main(){
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){p.x=150000.0f;p.y=-445000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){inventory=!inventory;if(!inventory)capture=true;}
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_f && !inventory && is_food_item(hotbar[selected]) && hotbar_count[selected]>0){
-                p.hunger=std::min(p.max_hunger,p.hunger+35.0f);
-                hotbar_count[selected]--;
-                if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
-            }
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
             if(inventory && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
             if(inventory && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
@@ -867,8 +862,7 @@ int main(){
             }
             bool foodEaten=false;
             if(!plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
-               (e.button.button==SDL_BUTTON_LEFT||e.button.button==SDL_BUTTON_RIGHT) &&
-               is_food_item(hotbar[selected]) && hotbar_count[selected]>0){
+               e.button.button==SDL_BUTTON_LEFT && is_food_item(hotbar[selected]) && hotbar_count[selected]>0){
                 // Python: player.eat(g.eat_restore), where eat_restore is 35.
                 p.hunger=std::min(p.max_hunger,p.hunger+35.0f);
                 hotbar_count[selected]--;
