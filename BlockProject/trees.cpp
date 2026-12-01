@@ -152,6 +152,7 @@ void TreeSystem::draw(SDL_Renderer*r,int W,int H,const TreeCamera&cam,float px,f
         TreeSpec t; if(!makeTree(gx,gy,t))continue;
         if(std::hypot(t.x-px,t.y-py)>radius)continue;
         State st=state_[key(gx,gy)];
+        if(st.stump_removed)continue;
         if(st.species_override>=0){t.species=(uint8_t)st.species_override;t.variant=st.variant_override;}
         scount[t.species]++;
         float shake=0.0f;
@@ -221,6 +222,22 @@ void TreeSystem::cycleNearest(float px,float py){
         // palms cycle through plain/banana/cocoa on subsequent F3 presses
         if(st.species_override==8)st.variant_override=(st.variant_override+1)%3;
     }
+}
+
+bool TreeSystem::remove_stump_at(float wx,float wy){
+    // A placed block on the stump footprint removes the stump permanently.
+    // The state also suppresses any future regrowth from that lattice cell.
+    int gx0=(int)std::floor((wx-160.0f)/128.0f),gx1=(int)std::ceil((wx+160.0f)/128.0f);
+    int gy0=(int)std::floor((wy-160.0f)/128.0f),gy1=(int)std::ceil((wy+160.0f)/128.0f);
+    for(int gy=gy0;gy<=gy1;gy++)for(int gx=gx0;gx<=gx1;gx++){
+        TreeSpec t; if(!makeTree(gx,gy,t))continue;
+        auto it=state_.find(key(gx,gy)); if(it==state_.end()||!it->second.felled)continue;
+        if(std::fabs(wx-t.x)<=32.0f&&std::fabs(wy-t.y)<=32.0f){
+            it->second.stump_removed=true;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool TreeSystem::collide(float&px,float&py,float radius) const {

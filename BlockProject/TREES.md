@@ -30,14 +30,17 @@ Python is not allowed to construct tree geometry. Trees never spawn in ocean.
 - [x] player axe hit test against native tree
 - [x] three-hit felling (six for ironwood)
 - [x] whole-tree hit shake
-- [x] stump (regrowth still pending)
+- [x] stump
+- [x] placing a block on a stump removes the stump and suppresses regrowth
+- [ ] natural stump regrowth timer
 
 ## Step 4 — drops
 
 - [x] wood / tropical_wood / ironwood
 - [x] banana palm -> bananas
 - [x] cocoa palm -> cocoa
-- [x] add drops to inventory IDs (icons pending)
+- [x] add drops to inventory IDs
+- [x] wood / tropical / ironwood / banana / cocoa icons
 
 ## Step 5 — validation
 

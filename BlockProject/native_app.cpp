@@ -550,6 +550,7 @@ int main(){
                     else tz=0;
                     if(tz>=0){
                         if(blocks.place(tx,ty,tz,id)){
+                            trees.remove_stump_at((tx+0.5f)*BLOCK,(ty+0.5f)*BLOCK);
                             // Allow placing the block wherever the crosshair points;
                             // if it intersects the player, stand on top of it.
                             if(blocks.overlaps_player(tx,ty,tz,p.x,p.y,p.z,12.0f,58.0f)){
