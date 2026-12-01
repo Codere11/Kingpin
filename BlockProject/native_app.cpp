@@ -489,13 +489,8 @@ int main(){
         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==id&&hotbar_count[i]<100){int n=std::min(left,100-hotbar_count[i]);hotbar_count[i]+=n;left-=n;}
         for(int i=0;i<24&&left>0;i++)if(inv[i]==id&&inv_count[i]<100){int n=std::min(left,100-inv_count[i]);inv_count[i]+=n;left-=n;}
         // Then empty hotbar slots, then inventory slots, one 100-cap stack each.
-        int woodSlot=-1;
-        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==0){int n=std::min(left,100);hotbar[i]=id;hotbar_count[i]=n;left-=n;if(id==ITEM_WOOD||id==ITEM_IRONWOOD||id==ITEM_TROPICAL_WOOD)woodSlot=i;}
+        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==0){int n=std::min(left,100);hotbar[i]=id;hotbar_count[i]=n;left-=n;}
         for(int i=0;i<24&&left>0;i++)if(inv[i]==0){int n=std::min(left,100);inv[i]=id;inv_count[i]=n;left-=n;}
-        if(id==ITEM_WOOD||id==ITEM_IRONWOOD||id==ITEM_TROPICAL_WOOD){
-            bool selWood=(hotbar[selected]==ITEM_WOOD||hotbar[selected]==ITEM_IRONWOOD||hotbar[selected]==ITEM_TROPICAL_WOOD);
-            if(!selWood){for(int i=0;i<8;i++)if(hotbar[i]==id&&hotbar_count[i]>0){selected=i;break;}}
-        }
     };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false;
