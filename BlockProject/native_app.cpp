@@ -260,6 +260,93 @@ static void draw_cocoa_item(SDL_Renderer*r,int W,int H){
         held_fruit_box(r,W,H,bx,by+16,0,13,28,24,166,102,54);
     }
 }
+static void draw_held_crop_item(SDL_Renderer*r,int W,int H,int id){
+    auto B=[&](float x,float y,float z,float sx,float sy,float sz,Uint8 cr,Uint8 cg,Uint8 cb){
+        held_fruit_box(r,W,H,x,y,z,sx,sy,sz,cr,cg,cb);
+    };
+    // Small, deliberately three-dimensional hand models for harvested items.
+    switch(id){
+        case ITEM_TOBACCO: case ITEM_PIPELEAF:
+            B(0,0,0,34,6,22,56,140,58);
+            B(-14,10,0,20,85,16,92,184,76);
+            B(14,10,0,20,85,16,44,120,52);
+            B(0,14,0,16,6,20,176,238,132);
+            break;
+        case ITEM_HIGHFLOWER:
+            B(0,-12,0,8,42,8,62,112,48);
+            B(0,12,0,30,12,24,150,72,192);
+            B(0,20,0,12,8,12,214,148,236);
+            break;
+        case ITEM_BREAD:
+            B(0,0,0,44,24,26,176,116,62);
+            B(0,14,0,34,6,22,224,172,82);
+            B(-10,18,0,5,4,22,84,48,22);B(10,18,0,5,4,22,84,48,22);
+            break;
+        case ITEM_SEED_BAG:
+            B(0,0,0,30,36,24,224,208,172);
+            B(0,20,0,18,8,18,112,68,34);
+            B(0,28,0,8,12,8,64,112,48);
+            break;
+        case ITEM_COTTON:
+            B(0,-14,0,14,34,14,64,112,52);
+            B(-14,8,0,24,24,22,242,238,220);
+            B(14,8,0,24,24,22,236,232,214);
+            B(0,18,0,22,22,22,250,248,232);
+            break;
+        case ITEM_CHILI:
+            B(0,-8,0,12,46,12,58,112,48);
+            B(-14,10,0,18,30,16,204,42,34);
+            B(14,10,0,18,30,16,228,64,44);
+            break;
+        case ITEM_HARDBERRIES: case ITEM_BERRIES:
+            B(0,-14,0,10,38,10,64,116,52);
+            B(-15,8,0,24,22,22,176,42,54);
+            B(15,4,0,24,22,22,214,62,74);
+            B(0,22,0,20,20,20,240,96,106);
+            break;
+        case ITEM_CACTUS_FRUIT:
+            B(0,0,0,30,34,24,58,138,70);
+            B(0,20,0,18,16,16,228,106,138);
+            B(-10,10,0,4,4,4,242,238,220);B(10,6,0,4,4,4,242,238,220);
+            break;
+        case ITEM_RED_MUSHROOM:
+            B(0,-10,0,14,30,14,224,208,172);
+            B(0,14,0,38,14,28,174,42,42);
+            B(-12,20,0,5,5,5,242,238,220);B(12,18,0,5,5,5,242,238,220);
+            break;
+        case ITEM_AGAVE:
+            B(-16,0,0,34,8,20,66,138,72);
+            B(16,0,0,34,8,20,92,168,86);
+            B(0,10,0,24,8,18,132,204,96);
+            break;
+        case ITEM_HONEYCOMB:
+            for(int i=0;i<3;i++)B((i-1)*14,(i%2)*10,0,18,18,20,238,184,48);
+            break;
+        case ITEM_RAW_HONEY:
+            B(0,-2,0,34,34,26,232,170,42);
+            B(0,18,0,38,7,28,255,222,112);
+            B(0,-18,0,36,6,28,112,68,34);
+            break;
+        case ITEM_WHEAT_SEED:
+            B(-14,0,0,12,12,12,224,176,54);B(14,0,0,12,12,12,204,152,42);B(0,10,0,12,12,12,248,212,92);
+            break;
+        case ITEM_BERRY_SEED: case ITEM_MUSHROOM_SPORE: case ITEM_CACTUS_SEED:
+        case ITEM_AGAVE_SEED: case ITEM_COTTON_SEED: case ITEM_CHILI_SEED:
+        case ITEM_HARDBERRY_SEED: case ITEM_PIPELEAF_SEED: case ITEM_BANANA_SEED:
+        case ITEM_COCOA_SEED: case ITEM_HONEYFLOWER_SEED: case ITEM_HIGHFLOWER_SEED:
+            for(int i=0;i<5;i++)B((i%3-1)*13,((i/3)*12-6),0,11,11,11,
+                (i%2)?176:132,(i%2)?112:154,(i%2)?54:58);
+            break;
+        default: { // flowers
+            B(0,-14,0,8,46,8,70,128,56);
+            Uint8 cr=210,cg=70,cb=98;
+            if(id==ITEM_TULIP){cr=228;cg=104;cb=140;} else if(id==ITEM_VIOLET){cr=142;cg=82;cb=190;}
+            else if(id==ITEM_DAISY){cr=246;cg=238;cb=206;} else if(id==ITEM_POPPY){cr=218;cg=42;cb=38;}
+            for(int i=0;i<4;i++)B((i-1.5f)*10,18,0,14,14,14,cr,cg,cb);
+            B(0,18,0,10,10,10,250,238,160);
+        }
+    }
+}
 static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
     if(id<=0||id==ITEM_AXE)return;
     if(id==ITEM_BANANAS){draw_banana_item(r,W,H);return;}
@@ -281,15 +368,8 @@ static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
         return;
     }
     if(id>=ITEM_TOBACCO){
-        SDL_Texture*t=item_icon_tex(r,id);
-        if(t){
-            float cx=W*0.68f,cy=H*0.70f;
-            SDL_Rect dst{(int)(cx-72),(int)(cy-72),144,144};
-            SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(r,20,18,16,120);SDL_Rect sh{dst.x+7,dst.y+9,dst.w,dst.h};SDL_RenderFillRect(r,&sh);
-            SDL_RenderCopy(r,t,nullptr,&dst);
-            return;
-        }
+        draw_held_crop_item(r,W,H,id);
+        return;
     }
     if(id==ITEM_COCOA){
         float cx=W*0.64f,cy=H*0.71f;
@@ -877,10 +957,17 @@ int main(){
             bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
                            p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
             plants.draw(ren,W,H,PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,SDL_GetTicks()/1000.0f,680.0f);
-            trees.draw(ren, W, H, TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
-                       p.x, p.y, SDL_GetTicks()/1000.0f, 760.0f);
-            blocks.draw(ren,W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
-                        woodBlockTex,ironBlockTex,tropicalBlockTex,p.x,p.y,SDL_GetTicks()/1000.0f);
+            std::vector<SceneTri> scene;
+            float nowr=SDL_GetTicks()/1000.0f;
+            trees.collect(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,scene);
+            blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
+                           woodBlockTex,ironBlockTex,tropicalBlockTex,p.x,p.y,nowr,scene);
+            std::sort(scene.begin(),scene.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});
+            for(auto &t:scene){
+                SDL_Vertex v[3];
+                for(int j=0;j<3;j++){v[j].position={t.x[j],t.y[j]};v[j].color={t.r,t.g,t.b,255};v[j].tex_coord={t.u[j],t.v[j]};}
+                SDL_RenderGeometry(ren,t.tex,v,3,nullptr,0);
+            }
             if(!inventory){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);

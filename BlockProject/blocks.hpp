@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
+#include "scene.hpp"
 struct BlockCamera { float x,y,z,yaw,pitch; };
 struct BlockHit {
     bool hit=false;
@@ -26,6 +27,9 @@ public:
     void draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
               SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,
               float px,float py,float now) const;
+    void collect(int W,int H,const BlockCamera &cam,
+                 SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,
+                 float px,float py,float now,std::vector<SceneTri>&out) const;
     void collide_player(float &x,float &y,float &z,float &vz,
                         float radius,float height) const;
     bool grounded(float x,float y,float z,float radius) const;

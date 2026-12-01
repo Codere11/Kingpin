@@ -175,6 +175,41 @@ void TreeSystem::draw(SDL_Renderer*r,int W,int H,const TreeCamera&cam,float px,f
         f<<"\n";
     }
 }
+void TreeSystem::collect(int W,int H,const TreeCamera&cam,float px,float py,float now,
+                         float radius,std::vector<SceneTri>&out){
+    const int cell=128;
+    int x0=(int)std::floor((px-radius)/cell),x1=(int)std::ceil((px+radius)/cell);
+    int y0=(int)std::floor((py-radius)/cell),y1=(int)std::ceil((py+radius)/cell);
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float cy=std::cos(cam.yaw),sy=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cy*cp,fy=sy*cp,fz=sp,rx=-sy,ry=cy,ux=-sp*cy,uy=-sp*sy,uz=cp;
+    auto proj=[&](float wx,float wy,float wz,float&sx,float&syout,float&d){
+        float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;d=fx*dx+fy*dy+fz*dz;
+        if(d<8)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+        sx=W*.5f+f*xx/d;syout=H*.5f-f*yy/d;return true;
+    };
+    for(int gy=y0;gy<=y1;gy++)for(int gx=x0;gx<=x1;gx++){
+        TreeSpec t;if(!makeTree(gx,gy,t))continue;
+        if(std::hypot(t.x-px,t.y-py)>radius)continue;
+        State st=state_[key(gx,gy)];
+        if(st.stump_removed)continue;
+        if(st.species_override>=0){t.species=(uint8_t)st.species_override;t.variant=st.variant_override;}
+        float shake=0.0f;
+        if(st.hit_until>now)shake=std::sin(now*72.0f+gx*.7f)*t.r*.12f*(st.hit_until-now)/0.5f;
+        std::vector<float> verts;std::vector<uint8_t> cols;
+        addTree(verts,cols,t.x,t.y,t.species,t.variant,t.r,t.snowy,st.felled,shake);
+        for(size_t i=0;i+11<verts.size();i+=12){
+            float ax=verts[i],ay=verts[i+1],az=verts[i+2],bx=verts[i+3],by=verts[i+4],bz=verts[i+5];
+            float cx=verts[i+6],cyv=verts[i+7],cz=verts[i+8],dx=verts[i+9],dy=verts[i+10],dz=verts[i+11];
+            float p0x,p0y,p1x,p1y,p2x,p2y,p3x,p3y,d;
+            if(!proj(ax,ay,az,p0x,p0y,d)||!proj(bx,by,bz,p1x,p1y,d)||
+               !proj(cx,cyv,cz,p2x,p2y,d)||!proj(dx,dy,dz,p3x,p3y,d))continue;
+            size_t ci=(i/12)*3;Uint8 rr=cols[ci],gg=cols[ci+1],bb=cols[ci+2];
+            SceneTri a; a.x[0]=p0x;a.y[0]=p0y;a.x[1]=p1x;a.y[1]=p1y;a.x[2]=p2x;a.y[2]=p2y;a.d=d;a.r=rr;a.g=gg;a.b=bb;out.push_back(a);
+            SceneTri b; b.x[0]=p0x;b.y[0]=p0y;b.x[1]=p2x;b.y[1]=p2y;b.x[2]=p3x;b.y[2]=p3y;b.d=d;b.r=rr;b.g=gg;b.b=bb;out.push_back(b);
+        }
+    }
+}
 TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
     TreeHitResult out;int best=-1;int bgx=0,bgy=0;float bestd=120.0f;
     int gx0=(int)std::floor((px-160)/128),gx1=(int)std::ceil((px+160)/128);

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
+#include "scene.hpp"
 
 struct TreeCamera { float x,y,z,yaw,pitch; };
 struct TreeSpec { float x,y,r; uint8_t species, variant; bool snowy; };
@@ -31,6 +32,8 @@ public:
     explicit TreeSystem(int seed=20240501);
     void draw(SDL_Renderer *r, int W, int H, const TreeCamera &cam,
               float px, float py, float now, float radius=760.0f);
+    void collect(int W,int H,const TreeCamera &cam,float px,float py,float now,
+                 float radius,std::vector<SceneTri>&out);
     TreeHitResult hit(const TreeCamera &cam, float px, float py, float now);
     void cycleNearest(float px, float py);
     bool collide(float &px, float &py, float radius) const;

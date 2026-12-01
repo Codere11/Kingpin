@@ -188,3 +188,85 @@ void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
         SDL_SetTextureColorMod(t,255,255,255);
     }
 }
+
+void BlockWorld::collect(int W,int H,const BlockCamera &cam,
+                         SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,
+                         float px,float py,float now,std::vector<SceneTri>&out) const {
+    struct Face{float x[4],y[4],u[4],v[4],d;int type;int shade;};
+    std::vector<Face> faces;
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float cy=std::cos(cam.yaw),sy=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cy*cp,fy=sy*cp,fz=sp,rx=-sy,ry=cy,ux=-sp*cy,uy=-sp*sy,uz=cp;
+    auto proj=[&](float wx,float wy,float wz,float&sx,float&syout,float&d){
+        float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;d=fx*dx+fy*dy+fz*dz;
+        if(d<4)return false;
+        float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+        sx=W*.5f+f*xx/d;syout=H*.5f-f*yy/d;return true;
+    };
+    for(auto &kv:cells_){
+        int bx=(int)((kv.first>>42)&0x1FFFFF);
+        int by=(int)((kv.first>>21)&0x1FFFFF);
+        int bz=(int)(kv.first&0x1FFFFF);
+        if(bx&0x100000)bx|=~0x1FFFFF; if(by&0x100000)by|=~0x1FFFFF; if(bz&0x100000)bz|=~0x1FFFFF;
+        float wx=(bx+.5f)*BS,wy=(by+.5f)*BS;
+        if(std::hypot(wx-px,wy-py)>22*BS)continue;
+        int type=kv.second.type;
+        float x0=bx*BS,x1=x0+BS,y0=by*BS,y1=y0+BS,z0=bz*BS,z1=z0+BS;
+        float q[6][4][3]={
+            {{x0,y0,z1},{x1,y0,z1},{x1,y1,z1},{x0,y1,z1}},
+            {{x0,y0,z0},{x0,y1,z0},{x1,y1,z0},{x1,y0,z0}},
+            {{x0,y0,z0},{x1,y0,z0},{x1,y0,z1},{x0,y0,z1}},
+            {{x1,y1,z0},{x0,y1,z0},{x0,y1,z1},{x1,y1,z1}},
+            {{x0,y1,z0},{x0,y0,z0},{x0,y0,z1},{x0,y1,z1}},
+            {{x1,y0,z0},{x1,y1,z0},{x1,y1,z1},{x1,y0,z1}}
+        };
+        for(int fi=0;fi<6;fi++){
+            static const float fn[6][3]={{0,0,1},{0,0,-1},{0,-1,0},{0,1,0},{-1,0,0},{1,0,0}};
+            float ccx=0,ccy=0,ccz=0;
+            for(int j=0;j<4;j++){ccx+=q[fi][j][0];ccy+=q[fi][j][1];ccz+=q[fi][j][2];}
+            ccx/=4;ccy/=4;ccz/=4;
+            if(fn[fi][0]*(cam.x-ccx)+fn[fi][1]*(cam.y-ccy)+fn[fi][2]*(cam.z-ccz)<=0)continue;
+            const int SUB=8;
+            for(int syi=0;syi<SUB;syi++)for(int sxi=0;sxi<SUB;sxi++){
+                float a0=(float)sxi/SUB,a1=(float)(sxi+1)/SUB;
+                float b0=(float)syi/SUB,b1=(float)(syi+1)/SUB;
+                auto at=[&](float a,float b,float &X,float &Y,float &Z){
+                    float l[3],r[3];
+                    for(int k=0;k<3;k++){
+                        l[k]=q[fi][0][k]+(q[fi][1][k]-q[fi][0][k])*a;
+                        r[k]=q[fi][3][k]+(q[fi][2][k]-q[fi][3][k])*a;
+                    }
+                    X=l[0]+(r[0]-l[0])*b;Y=l[1]+(r[1]-l[1])*b;Z=l[2]+(r[2]-l[2])*b;
+                };
+                float X[4],Y[4],Z[4];
+                at(a0,b0,X[0],Y[0],Z[0]);at(a1,b0,X[1],Y[1],Z[1]);
+                at(a1,b1,X[2],Y[2],Z[2]);at(a0,b1,X[3],Y[3],Z[3]);
+                Face fc;fc.type=type;fc.shade=fi==0?255:(fi==1?145:(fi==2||fi==4?205:225));
+                bool ok=true;float sum=0;
+                for(int j=0;j<4;j++){
+                    if(!proj(X[j],Y[j],Z[j],fc.x[j],fc.y[j],fc.d)){ok=false;break;}
+                    sum+=fc.d;
+                }
+                if(!ok)continue;
+                fc.u[0]=a0;fc.u[1]=a1;fc.u[2]=a1;fc.u[3]=a0;
+                fc.v[0]=b0;fc.v[1]=b0;fc.v[2]=b1;fc.v[3]=b1;
+                fc.d=sum/4;faces.push_back(fc);
+            }
+        }
+    }
+    for(auto &fc:faces){
+        SDL_Texture*t=fc.type==3?ironwood:(fc.type==4?tropical:wood);
+        if(!t)continue;
+        Uint8 sh=fc.shade;
+        SceneTri a; a.tex=t;a.d=fc.d;a.r=sh;a.g=sh;a.b=sh;
+        a.x[0]=fc.x[0];a.y[0]=fc.y[0];a.u[0]=fc.u[0];a.v[0]=fc.v[0];
+        a.x[1]=fc.x[1];a.y[1]=fc.y[1];a.u[1]=fc.u[1];a.v[1]=fc.v[1];
+        a.x[2]=fc.x[2];a.y[2]=fc.y[2];a.u[2]=fc.u[2];a.v[2]=fc.v[2];
+        out.push_back(a);
+        SceneTri b; b.tex=t;b.d=fc.d;b.r=sh;b.g=sh;b.b=sh;
+        b.x[0]=fc.x[0];b.y[0]=fc.y[0];b.u[0]=fc.u[0];b.v[0]=fc.v[0];
+        b.x[1]=fc.x[2];b.y[1]=fc.y[2];b.u[1]=fc.u[2];b.v[1]=fc.v[2];
+        b.x[2]=fc.x[3];b.y[2]=fc.y[3];b.u[2]=fc.u[3];b.v[2]=fc.v[3];
+        out.push_back(b);
+    }
+}
