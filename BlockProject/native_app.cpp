@@ -401,50 +401,66 @@ int main(){
             SDL_Rect a{r.x,r.y+r.h/3,r.w,2};SDL_RenderFillRect(ren,&a);
             SDL_Rect b{r.x,r.y+2*r.h/3,r.w,2};SDL_RenderFillRect(ren,&b);
         } else if(id==ITEM_BANANAS){
+            static const char* art[16]={
+                "................",
+                "................",
+                "..........Y.....",
+                ".........YYY....",
+                "........YYYYY...",
+                ".......YYYYY....",
+                "......YYYYY.....",
+                ".....YYYYY......",
+                "....YYYYY.......",
+                "...YYYYY........",
+                "...YYYY.........",
+                "...YYY..........",
+                "...YYY..........",
+                "....YYY.........",
+                ".....DD.........",
+                "................"};
             float u=r.w/16.0f;
-            auto pix=[&](int x,int y,int n,Uint8 cr,Uint8 cg,Uint8 cb){
-                SDL_Rect q{(int)(r.x+x*u),(int)(r.y+y*u),(int)(n*u+0.9f),(int)(n*u+0.9f)};
+            for(int y=0;y<16;y++)for(int x=0;x<16;x++){
+                char c=art[y][x];if(c=='.')continue;
+                Uint8 cr=242,cg=202,cb=54;
+                if(c=='D'){cr=104;cg=70;cb=20;}
+                if(c=='H'){cr=255;cg=236;cb=112;}
+                SDL_Rect q{(int)(r.x+x*u),(int)(r.y+y*u),(int)(u+0.9f),(int)(u+0.9f)};
                 SDL_SetRenderDrawColor(ren,cr,cg,cb,255);SDL_RenderFillRect(ren,&q);
-            };
-            // Three thick curved bananas on a 16x16 pixel grid.
-            const int paths[3][6][2]={{{8,4},{7,6},{6,8},{5,10},{5,12},{6,14}},
-                                      {{8,4},{8,7},{8,9},{7,11},{7,13},{8,14}},
-                                      {{8,4},{9,6},{10,8},{11,10},{11,12},{10,14}}};
-            for(int b=0;b<3;b++){
-                for(int j=0;j<2;j++){
-                    int k=(j==0?0:3);
-                    int x=paths[b][k][0],y=paths[b][k][1];
-                    int x2=paths[b][k+2][0],y2=paths[b][k+2][1];
-                    for(int t=0;t<=8;t++){
-                        float f=t/8.0f;int xx=(int)(x+(x2-x)*f),yy=(int)(y+(y2-y)*f);
-                        pix(xx-1,yy,3,242,202,54);
-                        if(t%2==0)pix(xx,yy,1,255,232,108);
-                    }
-                }
-                int tx=paths[b][5][0],ty=paths[b][5][1];
-                pix(tx-1,ty,3,118,82,22);
             }
-            pix(7,2,3,78,112,48);pix(7,0,2,54,82,36);
-            pix(6,3,2,98,132,58);
+            // A single bright edge along the inside of the curve.
+            SDL_SetRenderDrawColor(ren,255,238,128,255);
+            for(int i=0;i<6;i++){SDL_Rect q{(int)(r.x+(7+i*0.45f)*u),(int)(r.y+(5+i)*u),(int)(1.6f*u),(int)(u)};SDL_RenderFillRect(ren,&q);}
         } else if(id==ITEM_COCOA){
+            static const char* art[16]={
+                "................",
+                "................",
+                "...WW...WW...WW.",
+                "..WWWW.WWWW.WWWW",
+                "..WWWW.WWWW.WWWW",
+                "..WWWW.WWWW.WWWW",
+                "..WWWW.WWWW.WWWW",
+                "...WW...WW...WW.",
+                "................",
+                "................",
+                "................",
+                "................",
+                "................",
+                "................",
+                "................",
+                "................"};
             float u=r.w/16.0f;
-            auto pix=[&](int x,int y,int n,Uint8 cr,Uint8 cg,Uint8 cb){
-                SDL_Rect q{(int)(r.x+x*u),(int)(r.y+y*u),(int)(n*u+0.9f),(int)(n*u+0.9f)};
+            for(int y=0;y<16;y++)for(int x=0;x<16;x++){
+                char c=art[y][x];if(c=='.')continue;
+                Uint8 cr=246,cg=242,cb=226;
+                if(c=='G'){cr=190;cg=184;cb=166;}
+                SDL_Rect q{(int)(r.x+x*u),(int)(r.y+y*u),(int)(u+0.9f),(int)(u+0.9f)};
                 SDL_SetRenderDrawColor(ren,cr,cg,cb,255);SDL_RenderFillRect(ren,&q);
-            };
-            // Three cocoa beans with dark shells and pale centres.
-            for(int b=0;b<3;b++){
-                int x=2+b*4, y=5+(b%2);
-                pix(x-1,y-1,4,60,34,22);
-                pix(x,y,3,142,82,44);
-                pix(x+1,y+1,2,174,112,62);
-                pix(x+2,y+2,1,208,150,92);
-                pix(x-1,y-1,3,172,112,66);
-                pix(x,y-1,1,72,112,52);
-                pix(x,y-1,1,72,112,52);
-                pix(x+3,y-1,1,72,112,52);
             }
-            pix(7,1,2,86,118,54);pix(10,2,1,86,118,54);
+            // Soft grey shading on the lower half of each bean.
+            SDL_SetRenderDrawColor(ren,206,200,184,255);
+            for(int b=0;b<3;b++){
+                SDL_Rect q{(int)(r.x+(2+b*4)*u),(int)(r.y+6*u),(int)(4*u),(int)(u)};SDL_RenderFillRect(ren,&q);
+            }
         }
     };
     log_hand();
