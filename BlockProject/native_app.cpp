@@ -31,7 +31,8 @@ static int skill_level(float value,float lo,float hi,int bands){
 }
 
 struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=false;
-    float health=100.0f, max_health=100.0f, stamina=30.0f, max_stamina=30.0f;
+    float health=100.0f, max_health=100.0f, hunger=100.0f, max_hunger=100.0f;
+    float hurt_flash=0.0f, stamina=30.0f, max_stamina=30.0f;
     float swing_cd=0.0f, swing_anim=0.0f;
     float axe_skill=0.0f, shooting_skill=0.0f, farming_skill=0.0f;
     float movement_skill=0.0f, research_skill=1.0f, smithing_skill=0.0f; };
@@ -399,6 +400,132 @@ static void draw5(SDL_Renderer*r,const std::string&txt,int x,int y,int sc,Uint8 
     }
 }
 
+static void alpha_quad(SDL_Renderer*r,float ax,float ay,float bx,float by,
+                       float cx,float cy,float dx,float dy,
+                       Uint8 cr,Uint8 cg,Uint8 cb,Uint8 a){
+    SDL_Vertex v[6]; int t[6]={0,1,2,0,2,3};
+    float X[4]={ax,bx,cx,dx},Y[4]={ay,by,cy,dy};
+    for(int i=0;i<6;i++){v[i].position={X[t[i]],Y[t[i]]};v[i].color={cr,cg,cb,a};v[i].tex_coord={0,0};}
+    SDL_RenderGeometry(r,nullptr,v,6,nullptr,0);
+}
+static void alpha_line(SDL_Renderer*r,float x0,float y0,float x1,float y1,
+                       float width,Uint8 cr,Uint8 cg,Uint8 cb,Uint8 a){
+    float dx=x1-x0,dy=y1-y0,len=std::sqrt(dx*dx+dy*dy);
+    if(len<0.01f)return;
+    float nx=-dy/len*width*0.5f,ny=dx/len*width*0.5f;
+    alpha_quad(r,x0+nx,y0+ny,x1+nx,y1+ny,x1-nx,y1-ny,x0-nx,y0-ny,cr,cg,cb,a);
+}
+struct Vein { std::vector<SDL_FPoint> pts; std::vector<float> cum; float start; };
+static std::vector<Vein> make_veins(int W,int H){
+    std::vector<Vein> out; uint32_t h=9173u;
+    auto rnd=[&](){h^=h<<13;h^=h>>17;h^=h<<5;return (h&0xFFFFFF)/16777216.0f;};
+    float cx=W*0.5f,cy=H*0.5f,diag=std::sqrt((float)W*W+(float)H*H);
+    for(int k=0;k<13;k++){
+        int edge=(int)(rnd()*4); float x,y;
+        if(edge==0){x=rnd()*W;y=-12;}else if(edge==1){x=W+12;y=rnd()*H;}
+        else if(edge==2){x=rnd()*W;y=H+12;}else{x=-12;y=rnd()*H;}
+        float ang=std::atan2(cy-y,cx-x)+(rnd()-.5f)*1.1f;
+        Vein v; v.start=rnd()*.74f; v.pts.push_back({x,y});
+        float target=(.34f+.28f*rnd())*diag,trav=0;
+        while(trav<target){
+            ang+=(rnd()-.5f); float nx=x+std::cos(ang)*18,ny=y+std::sin(ang)*18;
+            v.pts.push_back({nx,ny}); trav+=std::hypot(nx-x,ny-y); x=nx;y=ny;
+        }
+        v.cum.push_back(0); for(size_t i=1;i<v.pts.size();i++)
+            v.cum.push_back(v.cum.back()+std::hypot(v.pts[i].x-v.pts[i-1].x,v.pts[i].y-v.pts[i-1].y));
+        out.push_back(std::move(v));
+    }
+    return out;
+}
+static void draw_damage_veins(SDL_Renderer*r,int W,int H,float damage,float hit_flash,float now){
+    static std::vector<Vein> veins; static int vw=0,vh=0;
+    if(vw!=W||vh!=H){veins=make_veins(W,H);vw=W;vh=H;}
+    damage=std::clamp(damage,0.0f,1.0f);
+    float low=std::max(0.0f,damage-.08f);
+    float strength=std::min(1.0f,std::max(damage,low*1.8f)+0.5f*hit_flash);
+    if(strength<=0.002f)return;
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    // Layered edge stain, stronger at the corners.
+    for(int i=0;i<7;i++){
+        float t=i/7.0f; int inset=(int)(std::min(W,H)*0.20f*(1.0f-t));
+        Uint8 a=(Uint8)(strength*(25.0f-3.0f*i));
+        if(inset<=0)continue;
+        SDL_SetRenderDrawColor(r,110,0,0,a);
+        SDL_Rect top{0,0,W,inset/2},bot{0,H-inset/2,W,inset/2};
+        SDL_Rect left{0,0,inset/2,H},right{W-inset/2,0,inset/2,H};
+        SDL_RenderFillRect(r,&top);SDL_RenderFillRect(r,&bot);
+        SDL_RenderFillRect(r,&left);SDL_RenderFillRect(r,&right);
+    }
+    float pulse=0.5f+0.5f*std::sin(now*(3.0f+11.0f*damage));
+    float intensity=std::min(1.0f,std::max(damage,low*1.8f)+0.5f*hit_flash);
+    if(intensity<=.02f)return;
+    float phase=now*(4.0f+13.0f*intensity);
+    for(auto &v:veins){
+        if(intensity<=v.start)continue;
+        float span=1.0f-v.start,reach=(intensity-v.start)/span;
+        reach=std::min(1.0f,reach+0.05f*std::sin(phase*.7f+v.start*9.0f));
+        if(reach<=0)continue;
+        float total=v.cum.back(),maxd=reach*total;
+        for(size_t j=0;j+1<v.pts.size();j++){
+            if(v.cum[j]>=maxd)break;
+            float x0=v.pts[j].x,y0=v.pts[j].y,x1=v.pts[j+1].x,y1=v.pts[j+1].y;
+            if(v.cum[j+1]>maxd){float t=(maxd-v.cum[j])/(v.cum[j+1]-v.cum[j]);x1=x0+(x1-x0)*t;y1=y0+(y1-y0)*t;}
+            float s=v.cum[j]/total,wave=std::max(0.0f,std::sin(phase-s*7.0f));wave*=wave;
+            float thick=1.0f+3.0f*intensity+(1.5f+4.0f*intensity)*wave;
+            float hot=.3f+.7f*wave;
+            alpha_line(r,x0,y0,x1,y1,thick*1.8f,(Uint8)(20+70*hot),(Uint8)(4*hot),(Uint8)(2+8*hot),(Uint8)(60*strength));
+            alpha_line(r,x0,y0,x1,y1,std::max(1.0f,thick*.55f),(Uint8)(40*intensity+150*hot),(Uint8)(14*hot),(Uint8)(18*hot),(Uint8)(120*strength));
+        }
+    }
+    (void)pulse;
+}
+static void draw_level_fx(SDL_Renderer*r,int W,int H,float timer,float life,int level){
+    if(timer<=0.0f)return;
+    float t=std::clamp(1.0f-timer/life,0.0f,1.0f),fade=1.0f-t;
+    float cx=W*.5f,cy=H*.5f;
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    // soft gold body glow
+    for(int i=8;i>=1;i--){
+        int rad=(int)((18+i*11)*(0.7f+0.5f*t));
+        Uint8 a=(Uint8)(14*fade);
+        SDL_SetRenderDrawColor(r,250,216,128,a);
+        SDL_Rect q{(int)(cx-rad),(int)(cy-rad),rad*2,rad*2};
+        SDL_RenderDrawRect(r,&q);
+    }
+    // three expanding rings
+    for(int k=0;k<3;k++){
+        float p=t-k*.10f; if(p<0||p>1)continue;
+        float rad=18+p*(100+k*45);
+        int seg=64; Uint8 a=(Uint8)(210*(1-p)*fade);
+        for(int i=0;i<seg;i++){
+            float a0=i*2*3.14159265f/seg,a1=(i+1)*2*3.14159265f/seg;
+            alpha_line(r,cx+std::cos(a0)*rad,cy+std::sin(a0)*rad,
+                       cx+std::cos(a1)*rad,cy+std::sin(a1)*rad,2.2f,255,220,112,a);
+        }
+    }
+    // rising sparks
+    for(int i=0;i<14;i++){
+        float ang=i*2*3.14159265f/14+.3f;
+        float out=25+t*(85+(i%4)*18);
+        float rise=t*(55+(i%3)*20);
+        float sx=cx+std::cos(ang)*out,sy=cy+std::sin(ang)*out-rise;
+        float sz=2.5f+(i%3);
+        Uint8 a=(Uint8)(230*fade);
+        alpha_quad(r,sx-sz,sy-sz,sx+sz,sy-sz,sx+sz,sy+sz,sx-sz,sy+sz,255,238,150,a);
+        alpha_line(r,sx,sy+sz*1.6f,sx,sy-sz*1.6f,1.0f,255,246,204,(Uint8)(120*fade));
+    }
+    // golden rays across the centre
+    for(int i=0;i<10;i++){
+        float ang=i*2*3.14159265f/10;
+        float rad=40+t*90;
+        alpha_line(r,cx+std::cos(ang)*18,cy+std::sin(ang)*18,
+                   cx+std::cos(ang)*rad,cy+std::sin(ang)*rad,1.5f,255,226,128,(Uint8)(90*fade));
+    }
+    std::string txt="AXE LVL "+std::to_string(level);
+    int tw=(int)txt.size()*6*3-3;
+    draw5(r,txt,(int)cx-tw/2,(int)(cy+72),3,255,234,154);
+}
+
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
@@ -498,6 +625,9 @@ int main(){
     };
     log_hand();
     int selected = 0;
+    int last_axe_level=0;
+    float level_fx=0.0f, level_fx_life=1.4f;
+    int level_fx_level=0;
     bool inventory = false;
     int inv[24]={0};
     int inv_count[24]={0};
@@ -591,6 +721,8 @@ int main(){
                 p.swing_anim=SWING_ANIM;
                 float now=SDL_GetTicks()/1000.0f;
                 gain_axe(p); // exactly one gain per committed swing
+                int axeLvlNow=skill_level(p.axe_skill,0.0f,1.0f,8);
+                if(axeLvlNow>last_axe_level){last_axe_level=axeLvlNow;level_fx=level_fx_life;level_fx_level=axeLvlNow;}
                 BlockStrike bs=blocks.axe_hit(BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},now);
                 if(bs.hit){
                     if(bs.broken)add_drop(bs.type,1);
@@ -623,6 +755,11 @@ int main(){
         } else {
         p.swing_cd=std::max(0.0f,p.swing_cd-dt);
         p.swing_anim=std::max(0.0f,p.swing_anim-dt);
+        level_fx=std::max(0.0f,level_fx-dt);
+        p.hurt_flash=std::max(0.0f,p.hurt_flash-dt);
+        p.hunger=std::max(0.0f,p.hunger-dt*(100.0f/600.0f));
+        if(p.hunger<=0.0f)p.health=std::max(0.0f,p.health-dt*2.0f);
+        else if(p.hunger>=80.0f)p.health=std::min(p.max_health,p.health+dt*1.5f);
         bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&p.stamina>0.1f;
         float sf=0.55f+0.45f*(p.stamina/p.max_stamina);
         float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f);
@@ -664,22 +801,25 @@ int main(){
             else draw_hand_view(ren,W,H,hand);
         }
         }
+        draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
         // C++ HUD: crosshair, bars, scrollable hotbar.
         if(!inventory){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
             SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
             SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
-            int bw=150,bh=12,gap=12,start=W/2-(3*bw+2*gap)/2,by=H-108;
-            auto hbar=[&](int x,float ratio,Uint8 rr,Uint8 gg,Uint8 bb){
-                SDL_Rect back{x-1,by-1,bw+2,bh+2};SDL_SetRenderDrawColor(ren,20,20,24,255);SDL_RenderFillRect(ren,&back);
-                SDL_Rect b{x,by,bw,bh};SDL_SetRenderDrawColor(ren,52,48,44,255);SDL_RenderFillRect(ren,&b);
-                b.w=(int)(bw*std::clamp(ratio,0.0f,1.0f));SDL_SetRenderDrawColor(ren,rr,gg,bb,255);SDL_RenderFillRect(ren,&b);
-                SDL_SetRenderDrawColor(ren,225,215,190,255);SDL_RenderDrawRect(ren,&b);
+            // Python HUD: hunger, stamina, and swing, stacked above hotbar.
+            int bw=210,bh=8,bx=W/2-bw/2,by=H-58-16;
+            auto pybar=[&](int y,float ratio,Uint8 rr,Uint8 gg,Uint8 bb,bool highlight=false){
+                SDL_Rect back{bx-1,y-1,bw+2,bh+2};SDL_SetRenderDrawColor(ren,22,22,26,255);SDL_RenderFillRect(ren,&back);
+                SDL_Rect b{bx,y,(int)(bw*std::clamp(ratio,0.0f,1.0f)),bh};SDL_SetRenderDrawColor(ren,rr,gg,bb,255);SDL_RenderFillRect(ren,&b);
+                if(highlight&&b.w>0){SDL_Rect hi{bx,y,b.w,2};SDL_SetRenderDrawColor(ren,250,214,138,255);SDL_RenderFillRect(ren,&hi);}
+                SDL_Rect border{bx,y,bw,bh};SDL_SetRenderDrawColor(ren,70,70,78,255);SDL_RenderDrawRect(ren,&border);
             };
-            hbar(start,p.health/p.max_health,198,72,64);
-            hbar(start+bw+gap,p.stamina/p.max_stamina,86,156,214);
+            float hungerRatio=p.hunger/p.max_hunger;
+            pybar(by-52,hungerRatio,hungerRatio>0.25f?214:196,hungerRatio>0.25f?138:64,hungerRatio>0.25f?60:52);
+            pybar(by-64,p.stamina/p.max_stamina,p.stamina<=0.1f?196:86,p.stamina<=0.1f?64:156,p.stamina<=0.1f?52:214);
             float cdmax=axe_cooldown(p.axe_skill);
-            hbar(start+2*(bw+gap),1.0f-std::min(1.0f,p.swing_cd/cdmax),214,138,60);
+            pybar(by-76,1.0f-std::min(1.0f,p.swing_cd/cdmax),p.swing_cd<=0.001f?112:198,p.swing_cd<=0.001f?190:112,p.swing_cd<=0.001f?100:54,true);
         } else {
             SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(ren,10,10,16,145);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
@@ -687,6 +827,7 @@ int main(){
             SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
             SDL_Rect card{panel.x+18,panel.y+18,260,472};SDL_SetRenderDrawColor(ren,40,38,46,220);SDL_RenderFillRect(ren,&card);
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&card);
+            if(level_fx>0.0f){Uint8 a=(Uint8)(180*(level_fx/level_fx_life));SDL_SetRenderDrawColor(ren,255,226,128,a);SDL_Rect glow{card.x-3,card.y-3,card.w+6,card.h+6};SDL_RenderDrawRect(ren,&glow);}
             if(portrait){
                 // Same visual footprint as the original 120x120 portrait, but
                 // zoomed 3x by cropping the center of the source texture.
@@ -749,6 +890,7 @@ int main(){
             SDL_SetRenderDrawColor(ren,20,20,24,255);
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
+        draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);
         SDL_Delay(1);
     }
