@@ -69,6 +69,9 @@ static const char* item_name(int id){
         case ITEM_AGAVE:return "AGAVE"; case ITEM_WHEAT_SEED:return "WHEAT SEEDS";
         case ITEM_ROSE:return "ROSE"; case ITEM_TULIP:return "TULIP"; case ITEM_VIOLET:return "VIOLET";
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
+        case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
+        case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE";
         default:return "HAND";
     }
 }
