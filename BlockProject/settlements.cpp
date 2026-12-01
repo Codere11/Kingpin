@@ -105,7 +105,7 @@ static void crop(std::vector<SceneTri>&out,float x,float y,int kind,float stage,
     for(int i=0;i<PLANT_VOXEL_COUNT;i++){
         const PlantVoxelAsset &v=PLANT_VOXELS[i];
         if((int)v.kind!=kind)continue;
-        addBox(out,x+v.x*V,y+v.y*V,v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
+        addBox(out,x+v.x*V,y+v.y*V,0.8f+v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
     }
 }
 
@@ -115,8 +115,8 @@ void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,f
         // tilled field ground + crop stages
         for(auto &f:s.fields){
             float x=f.tx*TS+16,y=f.ty*TS+16;
-            addBox(out,x,y,0,30,1.2f,30,64,42,28,cam,W,H);
-            addBox(out,x,y,0.8f,26,0.7f,3,42,28,18,cam,W,H);
+            addBox(out,x,y,0,30,0.35f,30,64,42,28,cam,W,H);
+            addBox(out,x,y,0.20f,26,0.15f,3,42,28,18,cam,W,H);
             if(f.kind>=0){float age=std::min(180.0f,f.age),stage=age/60.0f;
             crop(out,x,y,f.kind,stage,cam,W,H);}
         }
