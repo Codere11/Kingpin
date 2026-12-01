@@ -1,5 +1,7 @@
 #include "settlements.hpp"
 #include "biomes.hpp"
+#include "plants_assets.hpp"
+#include "stations_assets.hpp"
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
@@ -85,15 +87,16 @@ int SettlementSystem::nearest(float x,float y) const {
 }
 const Settlement* SettlementSystem::get(int i) const {if(i<0||i>=(int)list_.size())return nullptr;return &list_[i];}
 static void crop(std::vector<SceneTri>&out,float x,float y,int kind,float stage,const SettlementCamera&cam,int W,int H){
-    float s=.35f+stage*.22f;
-    Uint8 r=66,g=126,b=50;
-    if(kind==0){r=232;g=184;b=54;} else if(kind==1){r=70;g=142;b=58;}
-    else if(kind==2){r=52;g=132;b=48;} else if(kind==3){r=146;g=52;b=44;}
-    else if(kind==4){r=54;g=138;b=70;} else if(kind==5){r=82;g=138;b=76;}
-    else if(kind==8){r=58;g=96;b=52;} else if(kind==9){r=58;g=124;b=58;}
-    addBox(out,x,y,0,2*s,28*s,2*s,66,126,50,cam,W,H);
-    addBox(out,x,y,25*s,10*s,5*s,10*s,r,g,b,cam,W,H);
+    // Use the same Blender-authored wild-plant voxels as the wilderness.
+    float s=0.42f+stage*0.19f;
+    const float V=3.0f*s;
+    for(int i=0;i<PLANT_VOXEL_COUNT;i++){
+        const PlantVoxelAsset &v=PLANT_VOXELS[i];
+        if((int)v.kind!=kind)continue;
+        addBox(out,x+v.x*V,y+v.y*V,v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
+    }
 }
+
 void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,float py,float now,std::vector<SceneTri>&out) const {
     for(auto &s:list_){
         if(std::hypot(s.x-px,s.y-py)>9000.0f)continue;
@@ -105,12 +108,17 @@ void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,f
             float age=std::min(180.0f,f.age),stage=age/60.0f;
             crop(out,x,y,f.kind,stage,cam,W,H);
         }
-        // fireplace: stones, logs, animated flame
-        addBox(out,s.x,s.y,0,34,5,34,86,82,74,cam,W,H);
-        for(int i=-2;i<=2;i++)addBox(out,s.x+i*7.0f,s.y,5,8,5,8,96,62,32,cam,W,H);
-        float flick=.5f+.5f*std::sin(now*10.0f+s.x*.01f);
-        addBox(out,s.x,s.y,6.0f,12,15+flick*8,12,(Uint8)238,(Uint8)(100+flick*80),(Uint8)34,cam,W,H);
-        addBox(out,s.x,s.y,10.0f,5,12+flick*10,5,(Uint8)255,(Uint8)(190+flick*50),(Uint8)72,cam,W,H);
+        // The same Blender-authored campfire used by the placeable campfire.
+        for(int i=0;i<STATION_VOXEL_COUNT;i++){
+            const StationVoxel &v=STATION_VOXELS[i];
+            if(v.kind!=3)continue;
+            float zz=v.z*7.0f;Uint8 rr=v.r,gg=v.g,bb=v.b;
+            if(v.r>200&&v.g>55&&v.b<180){
+                float flick=.5f+.5f*std::sin(now*10.0f+s.x*.01f+v.x*.7f+v.y*.5f);
+                zz+=(flick-.5f)*2.2f;gg=(Uint8)std::min(255,(int)(gg+flick*25));
+            }
+            addBox(out,s.x+v.x*4.0f,s.y+v.y*4.0f,zz,4,7,4,rr,gg,bb,cam,W,H);
+        }
         // bedrolls: white blanket, dark mat, pillow
         for(auto &bed:s.beds){
             addBox(out,bed.x,bed.y,0,26,2.0f,52,206,202,190,cam,W,H);
