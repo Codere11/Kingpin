@@ -58,40 +58,22 @@ def leaf(kind, x, y, z, dx, dy, col):
 def build():
     reset()
 
-    # 0 wheat: compact yellow clump.  Only yellow/amber/gold, no green.
-    WY_D=(156,108,24); WY=(202,150,42); WY_M=(230,184,62)
-    WY_L=(250,212,92); WY_X=(255,238,154); WY_B=(120,82,18)
-    for sx, height in ((-1, 10), (0, 12), (1, 8)):
+    # 0 wheat: exactly three separate yellow stalks with tiny top awns.
+    WY_D=(154,104,22); WY=(206,150,38); WY_M=(234,184,58)
+    WY_L=(252,212,88); WY_X=(255,238,150)
+    for sx, height in ((-2, 10), (0, 13), (2, 8)):
+        # One voxel-wide separate stem.  Nothing joins the three stems.
         for z in range(0, height + 1):
             add(0, sx, 0, z, WY if z % 4 else WY_D)
-        # blades grow straight out of the stalk and touch it
-        for z, direction in ((3, -1), (5, 1), (7, -1)):
-            if z >= height:
-                continue
-            for d in (1, 2):
-                add(0, sx + direction * d, 0, z, WY_L if d == 1 else WY_M)
-                if d == 1:
-                    add(0, sx + direction * d, 1, z, WY_D)
-            add(0, sx + direction * 2, 0, z + 1, WY_L)
-        # a compact tapered ear on every stalk
-        top = height - 3
-        for z in range(top, top + 4):
-            width = 1 if z >= top + 3 else 0
-            for x in range(-width, width + 1):
-                add(0, sx + x, 0, z, WY_X if (x + z) % 2 else WY_M)
-            if z < top + 2:
-                add(0, sx, 1, z, WY_L)
-                add(0, sx, -1, z, WY_D)
-        for z in range(top + 4, top + 7):
-            add(0, sx, 0, z, WY_X)
-        add(0, sx - 1, 0, top + 4, WY_L)
-        add(0, sx + 1, 0, top + 4, WY_L)
-    # A few loose grains and awns make the ear feel alive.
-    for x, z in ((-2, 12), (2, 10), (-1, 13), (1, 14)):
-        add(0, x, 0, z, WY_L)
-    for z in (14, 15):
-        add(0, -2, 0, z, WY_X)
-        add(0, 2, 0, z, WY_X)
+        # Tiny sticks/branches sticking out of the top.
+        add(0, sx - 1, 0, height + 1, WY_L)
+        add(0, sx + 1, 0, height + 1, WY_L)
+        add(0, sx, 0, height + 1, WY_X)
+        add(0, sx, 1, height + 1, WY_M)
+        add(0, sx, -1, height + 1, WY_M)
+        add(0, sx, 0, height + 2, WY_X)
+        add(0, sx - 1, 0, height + 2, WY_M)
+        add(0, sx + 1, 0, height + 2, WY_M)
 
     # 1 tobacco: one strong stalk and unmistakable wide, veined leaves.
     TB_D=(26,82,38); TB=(46,128,52); TB_L=(86,178,70); TB_X=(126,214,96)
