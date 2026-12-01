@@ -49,14 +49,30 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
     }
     uint8_t wr=102,wg=76,wb=48;
     if(sp==8){wr=222;wg=216;wb=198;}
-    else if(sp==9){wr=74;wg=62;wb=48;}
+    else if(sp==9){wr=154;wg=154;wb=150;} // ironwood: grey trunk
     else if(sp==10){wr=30;wg=30;wb=34;}
     addBox(v,c,x+shake,y,0,tr*2,h*.72f,tr*2,wr,wg,wb);
     if(sp==0){addBox(v,c,x+shake-r*.12f,y,0,tr*1.3,h*.8f,tr*1.3,wr/2,wg/2,wb/2);addBox(v,c,x+shake+r*.2f,y,0,tr,h*.55f,tr,wr,wg,wb);return;}
     if(sp==5){addBox(v,c,x+shake,y,0,r*.24f,h*.8f,r*.24f,52,120,62);addBox(v,c,x+shake-r*.32f,y,0,r*.20f,h*.45f,r*.20f,42,102,52);addBox(v,c,x+shake+r*.32f,y,0,r*.20f,h*.45f,r*.20f,42,102,52);return;}
     if(sp==3){for(int k=0;k<3;k++){float rr=r*(1-k*.22f),zz=h*.55f+k*r*.55f;addBox(v,c,x+shake,y,zz-rr*.5f,rr*1.5f,rr*1.4f,rr*1.5f,48+k*8,96+k*8,50+k*6);}return;}
     if(sp==7){addBox(v,c,x+shake,y,h*.70f,r*2.0f,r*.22f,r*1.5f,146,136,72);addBox(v,c,x+shake-r*.5f,y,h*.55f,r*.54f,r*.16f,r*.8f,132,124,64);addBox(v,c,x+shake+r*.5f,y,h*.55f,r*.54f,r*.16f,r*.8f,132,124,64);return;}
-    if(sp==8){for(int k=0;k<7;k++){float a=k*2*3.14159265f/7;addBox(v,c,x+shake+std::cos(a)*r*.45f,y+std::sin(a)*r*.45f,h*.78f,r*.34f,r*.16f,r*.20f,62,142,64);}if(var==1)addBox(v,c,x+shake,y,h*.72f,r*.18f,r*.28f,r*.18f,238,196,52);if(var==2)addBox(v,c,x+shake,y,h*.70f,r*.18f,r*.30f,r*.18f,142,82,44);return;}
+    if(sp==8){
+        // crown hub joins every frond to the trunk
+        addBox(v,c,x+shake,y,h*.70f,r*.62f,r*.20f,r*.62f,54,126,58);
+        for(int k=0;k<7;k++){
+            float a=k*2*3.14159265f/7;
+            float dx=std::cos(a),dy=std::sin(a);
+            // two connected, broad frond sections
+            addBox(v,c,x+shake+dx*r*.34f,y+dy*r*.34f,h*.76f,r*.68f,r*.12f,r*.30f,62,146,66);
+            addBox(v,c,x+shake+dx*r*.76f,y+dy*r*.76f,h*.70f,r*.52f,r*.10f,r*.24f,72,156,72);
+        }
+        if(var==1){
+            for(int i=-1;i<=1;i+=2)addBox(v,c,x+shake+i*r*.20f,y+shake*.0f,h*.58f,r*.17f,r*.36f,r*.13f,240,202,54);
+        } else if(var==2){
+            for(int i=-1;i<=1;i+=2)addBox(v,c,x+shake+i*r*.20f,y,h*.57f,r*.17f,r*.34f,r*.15f,142,82,44);
+        }
+        return;
+    }
     if(sp==9||sp==10){uint8_t cr=sp==9?88:22,cg=sp==9?88:20,cb=sp==9?84:24;addBox(v,c,x+shake,y,h*.65f,r*.9f,r*.55f,r*.9f,cr,cg,cb);addBox(v,c,x+shake,y,h*.85f,r*.55f,r*.25f,r*.55f,cr*8/10,cg*8/10,cb*8/10);return;}
     if(sp==1){addBox(v,c,x+shake,y,h*.65f,r*1.2f,r*.7f,r*1.2f,42,108,48);addBox(v,c,x+shake-r*.35f,y,h*.55f,r*.6f,r*.55f,r*.6f,54,126,56);addBox(v,c,x+shake+r*.35f,y,h*.55f,r*.6f,r*.55f,r*.6f,54,126,56);return;}
     addBox(v,c,x+shake,y,h*.72f,r*.95f,r*.52f,r*.95f,64,124,58);
