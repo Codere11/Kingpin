@@ -247,6 +247,20 @@ int main(){
     SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
     if(psurf){portrait=SDL_CreateTextureFromSurface(ren,psurf);SDL_FreeSurface(psurf);}
     if(!portrait) portrait = bp_make_player_topdown(ren);
+    auto item_icon=[&](int id,const SDL_Rect&rr){
+        if(id==0)return;
+        SDL_Rect r=rr;
+        if(id==ITEM_AXE && axe){SDL_RenderCopy(ren,axe,nullptr,&r);return;}
+        if(id==ITEM_WOOD||id==ITEM_TROPICAL_WOOD||id==ITEM_IRONWOOD){
+            if(id==ITEM_WOOD){SDL_SetRenderDrawColor(ren,122,82,44,255);}
+            else if(id==ITEM_TROPICAL_WOOD){SDL_SetRenderDrawColor(ren,190,174,138,255);}
+            else{SDL_SetRenderDrawColor(ren,88,88,86,255);}
+            SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,62,48,30,255);
+            SDL_Rect a{r.x,r.y+r.h/3,r.w,2};SDL_RenderFillRect(ren,&a);
+            SDL_Rect b{r.x,r.y+2*r.h/3,r.w,2};SDL_RenderFillRect(ren,&b);
+        } else if(id==ITEM_BANANAS){SDL_SetRenderDrawColor(ren,238,196,52,255);SDL_RenderFillRect(ren,&r);}
+        else if(id==ITEM_COCOA){SDL_SetRenderDrawColor(ren,142,82,44,255);SDL_RenderFillRect(ren,&r);}
+    };
     log_hand();
     int selected = 0;
     bool inventory = false;
@@ -387,17 +401,17 @@ int main(){
             for(int i=0;i<8;i++){SDL_Rect r{tx+i*(slot+pad),ty+22,slot,slot};
                 SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,230);SDL_RenderFillRect(ren,&r);
                 SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&r);
-                if(hotbar[i]==1&&axe){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};SDL_RenderCopy(ren,axe,nullptr,&ic);}
+                if(hotbar[i]>0){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};item_icon(hotbar[i],ic);}
             }
             // Main inventory grid.
             int gx=tx,gy=panel.y+100;
             for(int i=0;i<24;i++){SDL_Rect r{gx+(i%8)*60,gy+(i/8)*60,54,54};
                 SDL_SetRenderDrawColor(ren,36,36,44,220);SDL_RenderFillRect(ren,&r);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&r);
-                if(inv[i]==1&&axe){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};SDL_RenderCopy(ren,axe,nullptr,&ic);}
+                if(inv[i]>0){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};item_icon(inv[i],ic);}
             }
             if(drag_zone>=0){int id=(drag_zone==0?hotbar[drag_idx]:inv[drag_idx]);
-                if(id==1&&axe){SDL_Rect ic{mouse_x-22,mouse_y-22,44,44};SDL_RenderCopy(ren,axe,nullptr,&ic);}}
+                SDL_Rect ic{mouse_x-22,mouse_y-22,44,44};item_icon(id,ic);}
             draw5(ren,"E TO CLOSE",tx,panel.y+500,2,160,154,140);
         }
         // Bottom hotbar is hidden while the inventory is open (it is at the top then).
@@ -407,9 +421,10 @@ int main(){
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
                 SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,230);SDL_RenderFillRect(ren,&s);
                 SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&s);
-                if(hotbar[i]==1 && axe){SDL_Rect ic{s.x+8,s.y+4,s.w-16,s.h-8};SDL_RenderCopy(ren,axe,nullptr,&ic);}
+                if(hotbar[i]>0){SDL_Rect ic{s.x+8,s.y+4,s.w-16,s.h-8};item_icon(hotbar[i],ic);}
             }
-            draw5(ren,hotbar[selected]==1?"AXE":"HAND",x0,y0-16,2,238,224,190);
+            const char*selname=(hotbar[selected]==ITEM_AXE?"AXE":hotbar[selected]==ITEM_WOOD?"WOOD":hotbar[selected]==ITEM_IRONWOOD?"IRON":hotbar[selected]==ITEM_TROPICAL_WOOD?"TROPICAL":hotbar[selected]==ITEM_BANANAS?"BANANAS":hotbar[selected]==ITEM_COCOA?"COCOA":"HAND");
+            draw5(ren,selname,x0,y0-16,2,238,224,190);
         }
         if(inventory){
             // In-game mouse cursor.  Drawn by the game, while the real mouse
