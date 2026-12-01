@@ -1,0 +1,74 @@
+#include "chest.hpp"
+#include "chest_assets.hpp"
+#include <cmath>
+#include <algorithm>
+static const float CB=32.0f, CS=4.0f, CH=24.0f;
+static void addTri(std::vector<SceneTri>&out,float ax,float ay,float az,float bx,float by,float bz,
+                   float cx,float cy,float cz,float dx,float dy,float dz,
+                   Uint8 r,Uint8 g,Uint8 b,const ChestCamera&cam,int W,int H){
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    auto proj=[&](float wx,float wy,float wz,float&sx,float&sy,float&d){float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;d=fx*dx+fy*dy+fz*dz;if(d<4)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;sx=W*.5f+f*xx/d;sy=H*.5f-f*yy/d;return true;};
+    float p0x,p0y,p1x,p1y,p2x,p2y,p3x,p3y,d;
+    if(!proj(ax,ay,az,p0x,p0y,d)||!proj(bx,by,bz,p1x,p1y,d)||!proj(cx,cy,cz,p2x,p2y,d)||!proj(dx,dy,dz,p3x,p3y,d))return;
+    SceneTri t;t.d=d;t.r=r;t.g=g;t.b=b;t.x[0]=p0x;t.y[0]=p0y;t.x[1]=p1x;t.y[1]=p1y;t.x[2]=p2x;t.y[2]=p2y;out.push_back(t);
+    SceneTri u;u.d=d;u.r=r;u.g=g;u.b=b;u.x[0]=p0x;u.y[0]=p0y;u.x[1]=p2x;u.y[1]=p2y;u.x[2]=p3x;u.y[2]=p3y;out.push_back(u);
+}
+bool ChestSystem::place(int bx,int by){
+    if(occupied(bx,by))return false;
+    ChestEntity c;c.bx=bx;c.by=by;list_.push_back(c);return true;
+}
+bool ChestSystem::occupied(int bx,int by) const {
+    for(auto &c:list_)if(c.bx==bx&&c.by==by)return true;return false;
+}
+bool ChestSystem::overlaps_player(int bx,int by,float x,float y,float z,float r,float h) const {
+    float x0=bx*CB,x1=x0+CB,y0=by*CB,y1=y0+CB,z0=0,z1=CH;
+    return x+r>x0&&x-r<x1&&y+r>y0&&y-r<y1&&z+h>z0&&z<z1;
+}
+void ChestSystem::collide_player(float &x,float &y,float &z,float &vz,float r,float h) const {
+    for(auto &c:list_){
+        float x0=c.bx*CB,x1=x0+CB,y0=c.by*CB,y1=y0+CB,z1=CH;
+        if(!(x+r>x0&&x-r<x1&&y+r>y0&&y-r<y1&&z+h>0&&z<z1))continue;
+        if(vz<=0&&z>=z1-10){z=z1;vz=0;continue;}
+        float oL=(x+r)-x0,oR=x1-(x-r),oT=(y+r)-y0,oB=y1-(y-r);
+        float mx=std::min(oL,oR),my=std::min(oT,oB);
+        if(mx<my){if(oL<oR)x=x0-r;else x=x1+r;}else{if(oT<oB)y=y0-r;else y=y1+r;}
+    }
+}
+int ChestSystem::nearest(float x,float y,float distance) const {
+    int best=-1;float bd=distance;
+    for(size_t i=0;i<list_.size();i++){float d=std::hypot((list_[i].bx+.5f)*CB-x,(list_[i].by+.5f)*CB-y);if(d<=bd){bd=d;best=(int)i;}}
+    return best;
+}
+void ChestSystem::set_open(int index,bool open){if(index>=0&&index<(int)list_.size())list_[index].want_open=open;}
+void ChestSystem::update(float dt){
+    for(auto &c:list_){float target=c.want_open?1.0f:0.0f;c.open+=(target-c.open)*std::min(1.0f,dt*7.0f);if(std::fabs(target-c.open)<.01f)c.open=target;}
+}
+ChestEntity* ChestSystem::get(int index){if(index<0||index>=(int)list_.size())return nullptr;return &list_[index];}
+void ChestSystem::collect(int W,int H,const ChestCamera&cam,float px,float py,std::vector<SceneTri>&out) const {
+    for(auto &c:list_){
+        float cx=(c.bx+.5f)*CB,cy=(c.by+.5f)*CB;
+        if(std::hypot(cx-px,cy-py)>22*CB)continue;
+        for(int i=0;i<CHEST_VOXEL_COUNT;i++){
+            auto &v=CHEST_VOXELS[i];
+            float lx=v.x*CS,ly=v.y*CS,lz=v.z*CS;
+            if(v.part==1){
+                // Lift the complete lid straight up and slightly back.  A
+                // hinge rotation was making the lid vanish into the base and
+                // exposing only the latch.
+                lz += c.open*14.0f;
+                ly -= c.open*2.0f;
+            }
+            float wx=cx+lx,wy=cy+ly,z0=lz,z1=z0+CS;
+            float x0=wx-CS/2,x1=wx+CS/2,y0=wy-CS/2,y1=wy+CS/2;
+            Uint8 r=v.r,g=v.g,b=v.b;
+            addTri(out,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,r,g,b,cam,W,H);
+            addTri(out,x0,y0,z0,x0,y1,z0,x1,y1,z0,x1,y0,z0,r/2,g/2,b/2,cam,W,H);
+            addTri(out,x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,r*7/10,g*7/10,b*7/10,cam,W,H);
+            addTri(out,x1,y1,z0,x0,y1,z0,x0,y1,z1,x1,y1,z1,r*7/10,g*7/10,b*7/10,cam,W,H);
+            addTri(out,x0,y1,z0,x0,y0,z0,x0,y0,z1,x0,y1,z1,r*6/10,g*6/10,b*6/10,cam,W,H);
+            addTri(out,x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,r*8/10,g*8/10,b*8/10,cam,W,H);
+        }
+    }
+}

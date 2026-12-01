@@ -19,6 +19,7 @@
 #include "blocks.hpp"
 #include "plants.hpp"
 #include "workbench.hpp"
+#include "chest.hpp"
 #include "held_items_assets.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
@@ -71,7 +72,7 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST";
         default:return "HAND";
     }
 }
@@ -340,6 +341,13 @@ static void draw_held_crop_item(SDL_Renderer*r,int W,int H,int id){
             B(0,-12,0,8,42,8,62,112,48);
             B(0,12,0,30,12,24,150,72,192);
             B(0,20,0,12,8,12,214,148,236);
+            break;
+        case ITEM_CHEST:
+            B(0,0,0,44,26,28,126,84,46);
+            B(0,18,0,44,5,28,190,132,72);
+            B(0,0,0,6,30,30,92,58,32);
+            B(-12,10,0,8,8,6,176,176,168);B(12,10,0,8,8,6,176,176,168);
+            B(0,10,0,10,8,8,210,160,86);
             break;
         case ITEM_CAMPFIRE:
             B(0,-14,0,38,7,8,86,54,28);B(0,8,0,38,7,8,120,78,38);
@@ -850,20 +858,24 @@ int main(){
     bool inventory = false;
     bool crafting = false;
     bool workbench_menu = false;
-    int inv[24]={0};
-    int inv_count[24]={0};
+    bool chest_menu=false;
+    int open_chest=-1;
+    int chest_held_id=0,chest_held_count=0,chest_from_zone=-1,chest_from_idx=-1;
+    int inv[32]={0};
+    int inv_count[32]={0};
     int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
     int hotbar_count[8]={1,0,0,0,0,0,0,0};
     BlockWorld blocks;
     WorkbenchSystem workbenches;
+    ChestSystem chests;
     auto add_drop=[&](int id,int amount){
         int left=amount;
         // Fill existing stacks up to 100, hotbar first.
         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==id&&hotbar_count[i]<100){int n=std::min(left,100-hotbar_count[i]);hotbar_count[i]+=n;left-=n;}
-        for(int i=0;i<24&&left>0;i++)if(inv[i]==id&&inv_count[i]<100){int n=std::min(left,100-inv_count[i]);inv_count[i]+=n;left-=n;}
+        for(int i=0;i<32&&left>0;i++)if(inv[i]==id&&inv_count[i]<100){int n=std::min(left,100-inv_count[i]);inv_count[i]+=n;left-=n;}
         // Then empty hotbar slots, then inventory slots, one 100-cap stack each.
         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==0){int n=std::min(left,100);hotbar[i]=id;hotbar_count[i]=n;left-=n;}
-        for(int i=0;i<24&&left>0;i++)if(inv[i]==0){int n=std::min(left,100);inv[i]=id;inv_count[i]=n;left-=n;}
+        for(int i=0;i<32&&left>0;i++)if(inv[i]==0){int n=std::min(left,100);inv[i]=id;inv_count[i]=n;left-=n;}
     };
     auto add_harvest=[&](const PlantHarvest&ph){
         auto A=[&](int id,int n){if(id&&n>0)add_drop(id,n);};
@@ -892,14 +904,14 @@ int main(){
     auto wood_total=[&](){
         int total=0;
         for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD)total+=hotbar_count[i];
-        for(int i=0;i<24;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD)total+=inv_count[i];
+        for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD)total+=inv_count[i];
         return total;
     };
     auto take_wood=[&](int need){
         if(wood_total()<need)return false;
         int left=need;
         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
-        for(int i=0;i<24&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
+        for(int i=0;i<32&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
         return true;
     };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
@@ -917,7 +929,7 @@ int main(){
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) run=false;
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
-                paused=!paused;if(paused){inventory=false;crafting=false;workbench_menu=false;}capture=true;
+                paused=!paused;if(paused){inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}}}capture=true;
                 continue;
             }
             if(paused){
@@ -941,32 +953,72 @@ int main(){
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){p.x=150000.0f;p.y=-445000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){
-                if(workbench_menu){workbench_menu=false;}
-                else if(workbenches.near(p.x,p.y,140.0f)){workbench_menu=true;inventory=false;crafting=false;}
-                else {inventory=!inventory;if(inventory)crafting=false;if(!inventory)capture=true;}
+                if(chest_menu){
+                    chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;
+                    if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}
+                } else {
+                    int ci=chests.nearest(p.x,p.y,110.0f);
+                    if(ci>=0){chest_menu=true;open_chest=ci;chests.set_open(ci,true);inventory=false;crafting=false;workbench_menu=false;}
+                    else if(workbench_menu){workbench_menu=false;}
+                    else if(workbenches.near(p.x,p.y,140.0f)){workbench_menu=true;inventory=false;crafting=false;}
+                    else {inventory=!inventory;if(inventory)crafting=false;if(!inventory)capture=true;}
+                }
             }
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;crafting=!crafting;if(crafting){inventory=false;}capture=true;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}}crafting=!crafting;if(crafting){inventory=false;}capture=true;}
             if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
-            if((inventory||crafting||workbench_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
+            if((inventory||crafting||workbench_menu||chest_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
             if(crafting && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-330,py=H/2-190;
                 if(mouse_x>=px+40&&mouse_x<=px+430&&mouse_y>=py+210&&mouse_y<=py+270){
                     int total=0;
                     for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD)total+=hotbar_count[i];
-                    for(int i=0;i<24;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD)total+=inv_count[i];
+                    for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD)total+=inv_count[i];
                     if(total>=100){
                         int left=100;
                         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
-                        for(int i=0;i<24&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
+                        for(int i=0;i<32&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
                         add_drop(ITEM_WORKBENCH,1);
+                    }
+                }
+            }
+            if(chest_menu && e.type==SDL_MOUSEBUTTONDOWN && (e.button.button==1||e.button.button==3)){
+                ChestEntity* ch=chests.get(open_chest);if(!ch){chest_menu=false;open_chest=-1;}
+                else{
+                    const int slot=40,pad=5;
+                    int pw=8*slot+9*pad;
+                    int chestH=8*slot+9*pad, playerH=4*slot+5*pad;
+                    int totalH=22+chestH+12+22+playerH+14;
+                    int x0=W/2-pw/2,y0=H/2-totalH/2;
+                    int zone=-1,idx=-1;
+                    int cy0=y0+22+pad, py0=y0+22+chestH+12+22+pad;
+                    if(mouse_x>=x0+pad&&mouse_x<x0+pad+8*slot&&mouse_y>=cy0&&mouse_y<cy0+8*slot){
+                        int ix=(mouse_x-(x0+pad))/(slot+pad),iy=(mouse_y-cy0)/(slot+pad);
+                        if(ix>=0&&ix<8&&iy>=0&&iy<8){zone=0;idx=iy*8+ix;}
+                    } else if(mouse_x>=x0+pad&&mouse_x<x0+pad+8*slot&&mouse_y>=py0&&mouse_y<py0+4*slot){
+                        int ix=(mouse_x-(x0+pad))/(slot+pad),iy=(mouse_y-py0)/(slot+pad);
+                        if(ix>=0&&ix<8&&iy>=0&&iy<4){zone=1;idx=iy*8+ix;}
+                    }
+                    int* id=(zone==0?&ch->ids[idx]:&inv[idx]);
+                    int* ct=(zone==0?&ch->counts[idx]:&inv_count[idx]);
+                    if(zone>=0){
+                        if(e.button.button==3){
+                            if(chest_held_count<=0&&*ct>0){int n=(*ct+1)/2;chest_held_id=*id;chest_held_count=n;*ct-=n;if(*ct<=0){*id=0;*ct=0;}}
+                            else if(chest_held_count>0&&*ct==0){*id=chest_held_id;*ct=1;chest_held_count--;if(chest_held_count<=0){chest_held_id=0;}}
+                        } else if(chest_held_count<=0){
+                            if(*ct>0){chest_held_id=*id;chest_held_count=*ct;*id=0;*ct=0;}
+                        } else {
+                            if(*ct==0){*id=chest_held_id;*ct=chest_held_count;chest_held_id=0;chest_held_count=0;}
+                            else if(*id==chest_held_id){int n=std::min(100-*ct,chest_held_count);*ct+=n;chest_held_count-=n;if(chest_held_count<=0){chest_held_id=0;}}
+                            else {std::swap(*id,chest_held_id);std::swap(*ct,chest_held_count);}
+                        }
                     }
                 }
             }
             if(workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-360,py=H/2-210;
-                int costs[3]={50,100,100};int items[3]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE};
-                for(int i=0;i<3;i++){
-                    int by=py+116+i*84;
+                int costs[4]={50,100,100,50};int items[4]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST};
+                for(int i=0;i<4;i++){
+                    int by=py+116+i*78;
                     if(mouse_x>=px+500&&mouse_x<=px+660&&mouse_y>=by&&mouse_y<=by+48){
                         if(take_wood(costs[i]))add_drop(items[i],1);
                     }
@@ -975,22 +1027,22 @@ int main(){
             if(inventory && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-460,py=H/2-270,tx=px+340,ty=py+16;int gx=tx,gy=py+100;int hit=-1,zone=-1;
                 if(mouse_y>=ty+22&&mouse_y<ty+22+54){int i=(mouse_x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
-                else if(mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<3){hit=iy*8+ix;zone=1;}}
+                else if(mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<4){hit=iy*8+ix;zone=1;}}
                 if(zone>=0){drag_zone=zone;drag_idx=hit;}
             }
             if(inventory && e.type==SDL_MOUSEBUTTONUP && e.button.button==1 && drag_zone>=0){
                 int px=W/2-460,py=H/2-270,tx=px+340,ty=py+16;int gx=tx,gy=py+100;int hit=-1,zone=-1;
                 if(mouse_y>=ty+22&&mouse_y<ty+22+54){int i=(mouse_x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
-                else if(mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<3){hit=iy*8+ix;zone=1;}}
+                else if(mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<4){hit=iy*8+ix;zone=1;}}
                 if(zone>=0){int*src=(drag_zone==0?&hotbar[drag_idx]:&inv[drag_idx]);int*dst=(zone==0?&hotbar[hit]:&inv[hit]);int tmp=*src;*src=*dst;*dst=tmp;}
                 drag_zone=-1;drag_idx=-1;
             }
-            if(!FREEZE && e.type==SDL_MOUSEMOTION && capture && !crafting && !inventory && !workbench_menu && !paused){
+            if(!FREEZE && e.type==SDL_MOUSEMOTION && capture && !crafting && !inventory && !workbench_menu && !chest_menu && !paused){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));}
             }
             bool plantPicked=false;
-            if(!workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+            if(!workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_LEFT||e.button.button==SDL_BUTTON_RIGHT)){
                 PlantHarvest ph; float nowp=SDL_GetTicks()/1000.0f;
                 if(plants.harvest(PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},nowp,220.0f,ph)){
@@ -1000,7 +1052,7 @@ int main(){
                 }
             }
             bool foodEaten=false;
-            if(!workbench_menu && !plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+            if(!workbench_menu && !chest_menu && !plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                e.button.button==SDL_BUTTON_LEFT && is_food_item(hotbar[selected]) && hotbar_count[selected]>0){
                 // Python: player.eat(g.eat_restore), where eat_restore is 35.
                 p.hunger=std::min(p.max_hunger,p.hunger+35.0f);
@@ -1008,7 +1060,18 @@ int main(){
                 if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
                 foodEaten=true;
             }
-            if(!plantPicked && !foodEaten && !workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
+            if(!plantPicked && !foodEaten && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
+               e.button.button==SDL_BUTTON_RIGHT && hotbar[selected]==ITEM_CHEST && hotbar_count[selected]>0){
+                BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
+                if(blocks.raycast(bc,6.0f*BLOCK,bh)){
+                    int tx=bh.bx,ty=bh.by,tz=bh.bz;if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}else tz=0;
+                    if(tz==0&&!blocks.occupied(tx,ty,0)&&!workbenches.occupied(tx,ty,0)&&!chests.occupied(tx,ty)&&
+                       !chests.overlaps_player(tx,ty,p.x,p.y,p.z,12.0f,58.0f)){
+                        if(chests.place(tx,ty)){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}}
+                    }
+                }
+            }
+            if(!plantPicked && !foodEaten && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
                e.button.button==SDL_BUTTON_RIGHT &&
                (hotbar[selected]==ITEM_WORKBENCH||hotbar[selected]==ITEM_ARTISAN_TABLE||
                 hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE) && hotbar_count[selected]>0){
@@ -1029,7 +1092,7 @@ int main(){
                     }
                 }
             }
-            if(!plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+            if(!plantPicked && !foodEaten && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_RIGHT ||
                 (e.button.button==SDL_BUTTON_LEFT &&
                  (hotbar[selected]==ITEM_WOOD||hotbar[selected]==ITEM_IRONWOOD||hotbar[selected]==ITEM_TROPICAL_WOOD)))){
@@ -1054,7 +1117,7 @@ int main(){
                     }
                 }
             }
-            if(!workbench_menu && !plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
+            if(!workbench_menu && !chest_menu && !plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
                 // Python: Player.start_swing() sets swing_cd from the current
                 // axe skill; resolve_swing() then grants the axe gain.
                 p.swing_cd=axe_cooldown(p.axe_skill);
@@ -1129,7 +1192,9 @@ int main(){
         p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
         blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
         workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+        chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
         trees.update(SDL_GetTicks()/1000.0f);
+        chests.update(dt);
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         if(ghost){
             bp_draw_ground(ren, world, atlas, gc.x, gc.y, gc.yaw, gc.pitch,
@@ -1145,13 +1210,14 @@ int main(){
             blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
                            woodBlockTex,ironBlockTex,tropicalBlockTex,p.x,p.y,nowr,scene);
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
+            chests.collect(W,H,ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             std::sort(scene.begin(),scene.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});
             for(auto &t:scene){
                 SDL_Vertex v[3];
                 for(int j=0;j<3;j++){v[j].position={t.x[j],t.y[j]};v[j].color={t.r,t.g,t.b,255};v[j].tex_coord={t.u[j],t.v[j]};}
                 SDL_RenderGeometry(ren,t.tex,v,3,nullptr,0);
             }
-            if(!inventory && !crafting && !workbench_menu && !paused){
+            if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);
             else draw_hand_view(ren,W,H,hand);
@@ -1159,7 +1225,7 @@ int main(){
         }
         draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
         // C++ HUD: crosshair, bars, scrollable hotbar.
-        if(!inventory && !crafting && !workbench_menu && !paused){
+        if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
             SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
             SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
@@ -1213,7 +1279,7 @@ int main(){
             }
             // Main inventory grid.
             int gx=tx,gy=panel.y+100;
-            for(int i=0;i<24;i++){SDL_Rect r{gx+(i%8)*60,gy+(i/8)*60,54,54};
+            for(int i=0;i<32;i++){SDL_Rect r{gx+(i%8)*60,gy+(i/8)*60,54,54};
                 SDL_SetRenderDrawColor(ren,36,36,44,220);SDL_RenderFillRect(ren,&r);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&r);
                 if(inv[i]>0){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};item_icon(inv[i],ic);
@@ -1243,7 +1309,7 @@ int main(){
             SDL_SetRenderDrawColor(ren,224,184,92,255);SDL_RenderDrawRect(ren,&btn);
             draw5(ren,"CRAFT",btn.x+116,btn.y+14,3,255,232,160);
             int total=0;for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD)total+=hotbar_count[i];
-            for(int i=0;i<24;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD)total+=inv_count[i];
+            for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD)total+=inv_count[i];
             draw5(ren,total>=100?"READY":"NEED 100 WOOD",px+40,py+300,2,total>=100?112:196,total>=100?190:64,total>=100?100:52);
             draw5(ren,"C TO CLOSE",px+270,py+340,2,160,154,140);
         }
@@ -1255,11 +1321,11 @@ int main(){
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
             draw5(ren,"WORKBENCH",px+24,py+22,3,238,224,190);
             draw5(ren,"ONLY WORKBENCH RECIPES",px+24,py+70,1,160,154,140);
-            int items[3]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE};
-            const char*names[3]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE"};
-            const int costs[3]={50,100,100};
-            for(int i=0;i<3;i++){
-                int ry=py+108+i*84;
+            int items[4]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST};
+            const char*names[4]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST"};
+            const int costs[4]={50,100,100,50};
+            for(int i=0;i<4;i++){
+                int ry=py+108+i*78;
                 SDL_Rect row{px+24,ry,672,70};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&row);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&row);
                 SDL_Rect ic{row.x+10,row.y+8,54,54};
@@ -1270,10 +1336,45 @@ int main(){
                 SDL_SetRenderDrawColor(ren,224,184,92,255);SDL_RenderDrawRect(ren,&btn);
                 draw5(ren,"CRAFT",btn.x+25,btn.y+12,2,255,232,160);
             }
-            draw5(ren,"E TO CLOSE",px+280,py+390,2,160,154,140);
+            draw5(ren,"E TO CLOSE",px+280,py+465,2,160,154,140);
+        }
+        if(chest_menu){
+            ChestEntity* ch=chests.get(open_chest);
+            if(ch){
+                SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(ren,8,8,12,175);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+                const int slot=40,pad=5;
+                int pw=8*slot+9*pad;
+                int chestH=8*slot+9*pad,playerH=4*slot+5*pad;
+                int totalH=22+chestH+12+22+playerH+14;
+                int x0=W/2-pw/2,y0=H/2-totalH/2;
+                SDL_Rect panel{x0,y0,pw,totalH};SDL_SetRenderDrawColor(ren,30,28,34,248);SDL_RenderFillRect(ren,&panel);
+                SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
+                draw5(ren,"CHEST",x0+12,y0+4,2,238,224,190);
+                int cy0=y0+22+pad;
+                for(int i=0;i<64;i++){
+                    SDL_Rect r{x0+pad+(i%8)*(slot+pad),cy0+(i/8)*(slot+pad),slot,slot};
+                    SDL_SetRenderDrawColor(ren,38,36,42,245);SDL_RenderFillRect(ren,&r);
+                    SDL_SetRenderDrawColor(ren,104,92,70,255);SDL_RenderDrawRect(ren,&r);
+                    if(ch->ids[i]>0){SDL_Rect ic{r.x+4,r.y+3,r.w-8,r.h-6};item_icon(ch->ids[i],ic);
+                        if(ch->counts[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",ch->counts[i]);draw5(ren,b,r.x+r.w-16,r.y+r.h-16,1,245,238,214);}}
+                }
+                int py=y0+22+chestH+12+22;
+                draw5(ren,"INVENTORY",x0+12,py-20,2,238,224,190);
+                int py0=py+pad;
+                for(int i=0;i<32;i++){
+                    SDL_Rect r{x0+pad+(i%8)*(slot+pad),py0+(i/8)*(slot+pad),slot,slot};
+                    SDL_SetRenderDrawColor(ren,36,36,44,245);SDL_RenderFillRect(ren,&r);
+                    SDL_SetRenderDrawColor(ren,104,92,70,255);SDL_RenderDrawRect(ren,&r);
+                    if(inv[i]>0){SDL_Rect ic{r.x+4,r.y+3,r.w-8,r.h-6};item_icon(inv[i],ic);
+                        if(inv_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",inv_count[i]);draw5(ren,b,r.x+r.w-16,r.y+r.h-16,1,245,238,214);}}
+                }
+                if(chest_held_count>0){SDL_Rect ic{mouse_x-18,mouse_y-18,36,36};item_icon(chest_held_id,ic);draw5(ren,std::to_string(chest_held_count),mouse_x+4,mouse_y+4,1,245,238,214);}
+                draw5(ren,"E TO CLOSE",x0+100,y0+totalH-18,2,160,154,140);
+            }
         }
         // Bottom hotbar is hidden while the inventory is open (it is at the top then).
-        if(!inventory && !crafting && !workbench_menu && !paused) {
+        if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused) {
             int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
             SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,235);SDL_RenderFillRect(ren,&panel);
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
@@ -1299,7 +1400,7 @@ int main(){
             draw5(ren,"EXIT GAME",exitb.x+100,exitb.y+14,2,248,198,168);
             draw5(ren,"ESC TO RESUME",px+112,py+275,2,160,154,140);
         }
-        if(inventory||crafting||workbench_menu||paused){
+        if(inventory||crafting||workbench_menu||chest_menu||paused){
             // In-game mouse cursor.  Drawn by the game, while the real mouse
             // remains in relative mode so the camera can still move.
             SDL_SetRenderDrawColor(ren,245,240,220,255);

@@ -1,0 +1,27 @@
+#pragma once
+#include <SDL2/SDL.h>
+#include <vector>
+#include "scene.hpp"
+struct ChestCamera { float x,y,z,yaw,pitch; };
+struct ChestEntity {
+    int bx,by;
+    bool want_open=false;
+    float open=0.0f;
+    int ids[64]{};
+    int counts[64]{};
+};
+class ChestSystem {
+public:
+    bool place(int bx,int by);
+    bool occupied(int bx,int by) const;
+    bool overlaps_player(int bx,int by,float x,float y,float z,float r,float h) const;
+    void collide_player(float &x,float &y,float &z,float &vz,float r,float h) const;
+    int nearest(float x,float y,float distance) const;
+    void set_open(int index,bool open);
+    void update(float dt);
+    void collect(int W,int H,const ChestCamera&cam,float px,float py,
+                 std::vector<SceneTri>&out) const;
+    ChestEntity* get(int index);
+private:
+    std::vector<ChestEntity> list_;
+};
