@@ -98,54 +98,50 @@ static void adjust_hand(SDL_Keycode k){
 }
 static void draw_hand3d(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Texture*axe,float swing){
     (void)hand;(void)axe;(void)swing;
-    // Bright steel voxel axe.  Texture-pixel coordinates from the old 64x96
-    // axe are mapped onto the same perspective plane and extruded into boxes.
+    // One-stick handle and one connected steel axe head, extruded into 3D.
     float w=W,h=H;
     float focal=std::min(w,h)/(2.0f*std::tan(78.0f*3.14159265f/360.0f));
     float basex=0.90f, basey=-0.35f, basez=0.85f, yaw=0.50f;
     float ca=std::cos(yaw), sa=std::sin(yaw);
     auto P3=[&](float px,float py,float pz,float &ox,float &oy,float &d){
         float lx=px/64.0f-0.5f, ly=1.0f-py/48.0f, lz=pz/64.0f;
-        float x=basex+lx*ca+lz*sa;
-        float z=basez-lx*sa+lz*ca;
-        float y=basey+ly;
+        float x=basex+lx*ca+lz*sa, z=basez-lx*sa+lz*ca, y=basey+ly;
         d=z; ox=w*0.5f+focal*x/z; oy=h*0.5f-focal*y/z;
     };
-    auto box=[&](float cx,float cy,float cz,float sx,float sy,float sz,
-                 Uint8 r0,Uint8 g0,Uint8 b0){
-        float p[8][2],pd[8];int k=0;
-        for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-            P3(cx+(dx?sx/2:-sx/2),cy+(dy?sy/2:-sy/2),cz+(dz?sz/2:-sz/2),
-               p[k][0],p[k][1],pd[k]),k++;
-        int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
-        for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
-            float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
-            float dj=(pd[faces[j][0]]+pd[faces[j][1]]+pd[faces[j][2]]+pd[faces[j][3]])*.25f;
-            if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
+    auto prism=[&](const float*xy,int n,float depth,Uint8 fr,Uint8 fg,Uint8 fb,
+                   Uint8 sr,Uint8 sg,Uint8 sb){
+        // front/back faces
+        for(int side=0;side<2;side++){
+            float z=side?depth:-depth; Uint8 cr=side?fr:fr*75/100,cg=side?fg:fg*75/100,cb=side?fb:fb*75/100;
+            for(int i=1;i<n-1;i++){
+                float p0[2],p1[2],p2[2],d;
+                P3(xy[0],xy[1],z,p0[0],p0[1],d);P3(xy[2*i],xy[2*i+1],z,p1[0],p1[1],d);P3(xy[2*i+2],xy[2*i+3],z,p2[0],p2[1],d);
+                hquad(r,p0[0],p0[1],p1[0],p1[1],p2[0],p2[1],p2[0],p2[1],cr,cg,cb);
+            }
         }
-        for(int i=0;i<6;i++){int*q=faces[i];
-            Uint8 cr=(i<2)?r0:r0*75/100, cg=(i<2)?g0:g0*75/100, cb=(i<2)?b0:b0*75/100;
-            hquad(r,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],
-                  p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1],cr,cg,cb);
+        // sides
+        for(int i=0;i<n;i++){
+            int j=(i+1)%n;
+            float a[2],b[2],c[2],d[2],dd;
+            P3(xy[2*i],xy[2*i+1],-depth,a[0],a[1],dd);P3(xy[2*j],xy[2*j+1],-depth,b[0],b[1],dd);
+            P3(xy[2*j],xy[2*j+1],depth,c[0],c[1],dd);P3(xy[2*i],xy[2*i+1],depth,d[0],d[1],dd);
+            hquad(r,a[0],a[1],b[0],b[1],c[0],c[1],d[0],d[1],sr,sg,sb);
         }
     };
-    // Wooden handle from texture (47,91) to (27,26), split into voxel blocks.
-    for(int i=0;i<7;i++){
-        float t=i/6.0f;
-        float px=47+(27-47)*t, py=91+(26-91)*t;
-        box(px,py,0,10,13,10,122,82,44);
-    }
-    for(int i=0;i<3;i++){
-        float t=i/3.0f;
-        float px=47+(27-47)*t, py=91+(26-91)*t;
-        box(px,py,0,11,3,11,70,44,26);
-    }
-    // Steel head: eye/poll, broad blade, bright cutting edge.
-    box(28,25,0,20,18,12,78,84,92);      // poll/eye block
-    box(22,24,0,18,20,12,168,176,186);    // main steel cheek
-    box(13,23,0,14,20,12,190,198,208);    // blade body
-    box(7,24,0,8,15,12,236,240,244);      // bright edge
-    box(17,15,0,12,8,12,214,222,232);     // top horn
+    // Handle: one extruded stick from texture (47,91) to (27,26).
+    float ax=47,ay=91,bx=27,by=26,dx=bx-ax,dy=by-ay,len=std::sqrt(dx*dx+dy*dy);
+    float nx=-dy/len*5.0f, ny=dx/len*5.0f;
+    float stick[]={ax+nx,ay+ny,bx+nx,by+ny,bx-nx,by-ny,ax-nx,ay-ny};
+    prism(stick,4,5.0f,122,82,44,62,40,24);
+    // Steel head: one connected silhouette with eye, blade and cutting edge.
+    float steel[]={
+        23,10, 13,13, 5,22, 7,33, 17,35, 27,31,
+        35,27, 35,18, 29,16, 25,20, 20,18
+    };
+    prism(steel,11,7.0f,236,240,244,120,128,138);
+    // Bright cutting edge, still part of the same head silhouette.
+    float edge[]={17,14, 8,22, 10,31, 17,32};
+    prism(edge,4,7.5f,255,255,255,190,198,208);
 }
 
 struct GhostCam { float x,y,z,yaw,pitch; };
