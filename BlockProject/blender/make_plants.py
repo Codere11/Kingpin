@@ -58,34 +58,77 @@ def leaf(kind, x, y, z, dx, dy, col):
 def build():
     reset()
 
-    # 0 wheat: stem, long leaves, a heavy three-row ear.
-    for z in range(0, 10):
-        add(0, 0, 0, z, GREEN if z % 3 else GREEN_D)
-    for z, dx in ((3, -1), (5, 1), (7, -1)):
-        add(0, dx, 0, z, GREEN_L)
-        add(0, dx * 2, 0, z, GREEN)
-    for z in range(9, 13):
-        for x in (-1, 0, 1):
-            add(0, x, 0, z, GOLD if z > 10 else GOLD_D)
-    for z in (10, 12):
-        add(0, -2, 0, z, GOLD)
-        add(0, 2, 0, z, GOLD)
-    for z in (13, 14):
-        add(0, 0, 0, z, GOLD_L)
-    for x in (-2, 2):
-        add(0, x, 0, 13, GOLD_D)
+    # 0 wheat: compact yellow clump.  Only yellow/amber/gold, no green.
+    WY_D=(156,108,24); WY=(202,150,42); WY_M=(230,184,62)
+    WY_L=(250,212,92); WY_X=(255,238,154); WY_B=(120,82,18)
+    for sx, height in ((-1, 10), (0, 12), (1, 8)):
+        for z in range(0, height + 1):
+            add(0, sx, 0, z, WY if z % 4 else WY_D)
+        # blades grow straight out of the stalk and touch it
+        for z, direction in ((3, -1), (5, 1), (7, -1)):
+            if z >= height:
+                continue
+            for d in (1, 2):
+                add(0, sx + direction * d, 0, z, WY_L if d == 1 else WY_M)
+                if d == 1:
+                    add(0, sx + direction * d, 1, z, WY_D)
+            add(0, sx + direction * 2, 0, z + 1, WY_L)
+        # a compact tapered ear on every stalk
+        top = height - 3
+        for z in range(top, top + 4):
+            width = 1 if z >= top + 3 else 0
+            for x in range(-width, width + 1):
+                add(0, sx + x, 0, z, WY_X if (x + z) % 2 else WY_M)
+            if z < top + 2:
+                add(0, sx, 1, z, WY_L)
+                add(0, sx, -1, z, WY_D)
+        for z in range(top + 4, top + 7):
+            add(0, sx, 0, z, WY_X)
+        add(0, sx - 1, 0, top + 4, WY_L)
+        add(0, sx + 1, 0, top + 4, WY_L)
+    # A few loose grains and awns make the ear feel alive.
+    for x, z in ((-2, 12), (2, 10), (-1, 13), (1, 14)):
+        add(0, x, 0, z, WY_L)
+    for z in (14, 15):
+        add(0, -2, 0, z, WY_X)
+        add(0, 2, 0, z, WY_X)
 
-    # 1 tobacco: broad alternating leaves and a pink crown.
-    column(1, 0, 0, 0, 10, GREEN)
-    for z, side in ((3, -1), (5, 1), (7, -1), (9, 1)):
+    # 1 tobacco: one strong stalk and unmistakable wide, veined leaves.
+    TB_D=(26,82,38); TB=(46,128,52); TB_L=(86,178,70); TB_X=(126,214,96)
+    TB_V=(176,238,132); TP_D=(156,44,98); TP=(220,88,138); TP_L=(255,154,190)
+    for z in range(0, 12):
+        add(1, 0, 0, z, TB_D if z % 4 == 0 else TB)
+        if z % 3 == 0:
+            add(1, 0, 1, z, TB_L)
+    # broad paired leaves; each row is a solid leaf slab, not floating dots
+    for z, side in ((2, -1), (5, 1), (8, -1), (10, 1)):
+        for d in (1, 2, 3, 4):
+            for y in (-1, 0, 1):
+                if d == 4 and y != 0:
+                    continue
+                add(1, side * d, y, z, TB_L if y else TB)
+            add(1, side * d, 0, z, TB_V)
+            add(1, side * d, 0, z + 1, TB_X)
+            if d <= 3:
+                add(1, side * d, 0, z - 1, TB_D)
+        # leaf tip curls up and outward, still attached
+        add(1, side * 4, 0, z + 1, TB_X)
+        add(1, side * 5, 0, z + 1, TB_L)
+        add(1, side * 5, 0, z, TB)
+    # second axis creates the full broad tobacco silhouette
+    for z, side in ((4, -1), (7, 1)):
         for d in (1, 2, 3):
-            add(1, side * d, 0, z, GREEN_L if d < 3 else GREEN)
-            add(1, side * d, 1, z, GREEN if d < 3 else GREEN_D)
-        add(1, side * 2, 0, z + 1, GREEN_L)
+            for x in (-1, 0, 1):
+                add(1, x, side * d, z, TB_L if x else TB)
+            add(1, 0, side * d, z, TB_V)
+            add(1, 0, side * d, z + 1, TB_X)
+    # crown of tobacco flowers
     for x, y in ((-1, 0), (1, 0), (0, -1), (0, 1), (0, 0)):
-        add(1, x, y, 11, PINK)
-    add(1, 0, 0, 12, PINK_L)
-    add(1, 0, 0, 13, PINK)
+        add(1, x, y, 12, TP)
+    for x, y in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        add(1, x, y, 12, TP_D)
+    add(1, 0, 0, 13, TP_L)
+    add(1, 0, 0, 14, TP)
 
     # 2 red berry bush: dense low green mass with hanging red fruit.
     for x in range(-2, 3):
@@ -297,6 +340,17 @@ key.data.size = 30
 
 scene.render.filepath = OUT_PNG
 bpy.ops.render.render(write_still=True)
+
+# Focused close-up: the two hero plants the art pass is prioritising.
+focus_target = Vector((start + 0 * spacing, 0, 7))
+cam.location = Vector((focus_target.x, -70, 20))
+cam.rotation_euler = (focus_target - cam.location).to_track_quat('-Z', 'Y').to_euler()
+cam_data.ortho_scale = 44
+scene.render.resolution_x = 1000
+scene.render.resolution_y = 800
+scene.render.filepath = os.path.join(ROOT, "blender", "wheat_tobacco_focus.png")
+bpy.ops.render.render(write_still=True)
+
 bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
 # ----------------------------- export header -----------------------------
