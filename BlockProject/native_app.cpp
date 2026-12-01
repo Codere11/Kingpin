@@ -170,17 +170,18 @@ static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
     float cx=W*0.68f, cy=H*0.73f, focal=620.0f;
     float yaw=-0.52f, pitch=-0.26f, roll=0.08f;
     float cyw=std::cos(yaw),syw=std::sin(yaw),cpt=std::cos(pitch),spt=std::sin(pitch),crl=std::cos(roll),srl=std::sin(roll);
-    auto P=[&](float x,float y,float z,float&ox,float&oy,float&d){
+    auto P=[&](float x,float y,float z,float&ox,float&oy,float&d,float*cam){
         float x1=x*cyw+z*syw, z1=-x*syw+z*cyw;
         float y1=y*cpt-z1*spt, z2=y*spt+z1*cpt;
         float xr=x1*crl-y1*srl, yr=x1*srl+y1*crl;
         float zp=z2+480.0f; d=z2;
+        cam[0]=xr;cam[1]=yr;cam[2]=z2;
         ox=cx+focal*xr/zp; oy=cy+focal*yr/zp;
     };
     float S=96.0f;
-    float p[8][2],pd[8]; int k=0;
+    float p[8][2],pd[8],C[8][3]; int k=0;
     for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-        P(dx?S/2:-S/2,dy?S/2:-S/2,dz?S/2:-S/2,p[k][0],p[k][1],pd[k]),k++;
+        P(dx?S/2:-S/2,dy?S/2:-S/2,dz?S/2:-S/2,p[k][0],p[k][1],pd[k],C[k]),k++;
     int faces[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
     for(int i=0;i<5;i++)for(int j=i+1;j<6;j++){
         float di=(pd[faces[i][0]]+pd[faces[i][1]]+pd[faces[i][2]]+pd[faces[i][3]])*.25f;
@@ -188,10 +189,26 @@ static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
         if(dj>di)for(int q=0;q<4;q++)std::swap(faces[i][q],faces[j][q]);
     }
     for(int i=0;i<6;i++){int*q=faces[i];hquadtex(r,tx,p[q[0]][0],p[q[0]][1],p[q[1]][0],p[q[1]][1],p[q[2]][0],p[q[2]][1],p[q[3]][0],p[q[3]][1]);}
-    // Thin black cube edges make every angle legible.
+    // Outline only edges belonging to a camera-facing face; back-facing
+    // edges are hidden by the cube and must not show through.
+    int base[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+    bool vis[6]={};
+    for(int i=0;i<6;i++){
+        float* a=C[base[i][0]],*b=C[base[i][1]],*c=C[base[i][2]];
+        float ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+        float vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+        float nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+        float mx=(a[0]+b[0]+c[0])/3,my=(a[1]+b[1]+c[1])/3,mz=(a[2]+b[2]+c[2])/3;
+        vis[i]=(nx*mx+ny*my+nz*mz)<0.0f;
+    }
     int edges[12][2]={{0,1},{1,3},{3,2},{2,0},{4,5},{5,7},{7,6},{6,4},{0,4},{1,5},{2,6},{3,7}};
     SDL_SetRenderDrawColor(r,18,14,10,255);
-    for(int i=0;i<12;i++)SDL_RenderDrawLine(r,(int)p[edges[i][0]][0],(int)p[edges[i][0]][1],(int)p[edges[i][1]][0],(int)p[edges[i][1]][1]);
+    for(int e=0;e<12;e++){
+        bool draw=false;
+        for(int f=0;f<6&&!draw;f++)if(vis[f])
+            for(int q=0;q<4;q++)if((base[f][q]==edges[e][0]&&base[f][(q+1)%4]==edges[e][1])||(base[f][q]==edges[e][1]&&base[f][(q+1)%4]==edges[e][0]))draw=true;
+        if(draw)SDL_RenderDrawLine(r,(int)p[edges[e][0]][0],(int)p[edges[e][0]][1],(int)p[edges[e][1]][0],(int)p[edges[e][1]][1]);
+    }
 }
 struct GhostCam { float x,y,z,yaw,pitch; };
 static bool project_cam(const GhostCam&c,float wx,float wy,float wz,int W,int H,float&sx,float&sy){
