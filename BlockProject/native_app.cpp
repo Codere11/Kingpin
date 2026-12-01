@@ -975,7 +975,7 @@ int main(){
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));}
             }
             bool plantPicked=false;
-            if(e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+            if(!workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_LEFT||e.button.button==SDL_BUTTON_RIGHT)){
                 PlantHarvest ph; float nowp=SDL_GetTicks()/1000.0f;
                 if(plants.harvest(PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},nowp,220.0f,ph)){
@@ -985,7 +985,7 @@ int main(){
                 }
             }
             bool foodEaten=false;
-            if(!plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+            if(!workbench_menu && !plantPicked && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                e.button.button==SDL_BUTTON_LEFT && is_food_item(hotbar[selected]) && hotbar_count[selected]>0){
                 // Python: player.eat(g.eat_restore), where eat_restore is 35.
                 p.hunger=std::min(p.max_hunger,p.hunger+35.0f);
@@ -1039,7 +1039,7 @@ int main(){
                     }
                 }
             }
-            if(!plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
+            if(!workbench_menu && !plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
                 // Python: Player.start_swing() sets swing_cd from the current
                 // axe skill; resolve_swing() then grants the axe gain.
                 p.swing_cd=axe_cooldown(p.axe_skill);
@@ -1129,7 +1129,7 @@ int main(){
             trees.collect(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,scene);
             blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
                            woodBlockTex,ironBlockTex,tropicalBlockTex,p.x,p.y,nowr,scene);
-            workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),scene);
+            workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),nowr,scene);
             std::sort(scene.begin(),scene.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});
             for(auto &t:scene){
                 SDL_Vertex v[3];

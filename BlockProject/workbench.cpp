@@ -106,7 +106,7 @@ WorkbenchStrike WorkbenchSystem::axe_hit(const WorkbenchCamera&cam,float reach){
     return out;
 }
 void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,float py,
-                              SDL_Texture *tobaccoLeaf,std::vector<SceneTri>&out) const {
+                              SDL_Texture *tobaccoLeaf,float now,std::vector<SceneTri>&out) const {
     for(auto &w:list_){
         float cx=(w.kind==3?(w.bx+0.5f):(w.rot==0?(w.bx+1):(w.bx+0.5f)))*WB;
         float cy=(w.kind==3?(w.by+0.5f):(w.rot==0?(w.by+0.5f):(w.by+1)))*WB;
@@ -168,7 +168,15 @@ void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,flo
                 // Artisan leaves are the exact Python tobacco-icon decals
                 // above, not the brown block placeholders from the asset.
                 if(w.kind==1&&v.z>=5.0f)continue;
-                emit(v.x,v.y,v.z,v.r,v.g,v.b);
+                float zz=v.z;Uint8 rr=v.r,gg=v.g,bb=v.b;
+                if(w.kind==3 && v.r>200 && v.g>55 && v.b<180){
+                    float flick=0.5f+0.5f*std::sin(now*9.0f+v.x*.9f+v.y*.7f+v.z*1.7f);
+                    zz += 0.12f+flick*0.34f;
+                    rr=(Uint8)std::min(255,(int)(v.r+flick*10));
+                    gg=(Uint8)std::min(255,(int)(v.g+flick*60));
+                    bb=(Uint8)std::min(255,(int)(v.b+flick*30));
+                }
+                emit(v.x,v.y,zz,rr,gg,bb);
             }
         }
         }
