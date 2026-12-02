@@ -51,6 +51,20 @@ static void screen_icon(SDL_Renderer*r,const MapIcon&ic,int x,int y,int sc){
         SDL_SetRenderDrawColor(r,q[0],q[1],q[2],255);SDL_RenderFillRect(r,&p);
     }
 }
+static void screen_icon_outlined(SDL_Renderer*r,const MapIcon&ic,int x,int y,int sc){
+    // Black silhouette first, then the exact icon pixels on top.
+    SDL_SetRenderDrawColor(r,8,7,7,255);
+    for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
+        if(ic.px[(j*ic.w+i)*4+3]<24)continue;
+        SDL_Rect p{x+(i-ic.w/2)*sc-2,y+(j-ic.h/2)*sc-2,sc+4,sc+4};
+        SDL_RenderFillRect(r,&p);
+    }
+    for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
+        const Uint8*q=&ic.px[(j*ic.w+i)*4];if(q[3]<24)continue;
+        SDL_Rect p{x+(i-ic.w/2)*sc,y+(j-ic.h/2)*sc,sc,sc};
+        SDL_SetRenderDrawColor(r,q[0],q[1],q[2],255);SDL_RenderFillRect(r,&p);
+    }
+}
 static void tree_icon(std::vector<Uint8>&p,int x,int y,bool snow){put(p,x,y+1,TRUNK);put(p,x+1,y+1,TRUNK);line(p,x-3,y+1,x+4,y+1,snow?SNOW:TREE);line(p,x-2,y,x+3,y,snow?SNOW:TREE);put(p,x,y-1,snow?SNOW:TREE);put(p,x+1,y-1,snow?SNOW:TREE);}
 static void black_tree(std::vector<Uint8>&p,int x,int y){const Uint8 t[3]={42,38,44},c[3]={34,30,38};put(p,x,y+1,t);put(p,x+1,y+1,t);line(p,x-3,y+1,x+4,y+1,c);line(p,x-2,y,x+3,y,c);put(p,x,y-1,c);}
 static void cactus(std::vector<Uint8>&p,int x,int y){put(p,x,y-3,CACTUS);put(p,x+1,y-3,CACTUS);put(p,x,y-2,CACTUS);put(p,x+1,y-2,CACTUS);put(p,x,y-1,CACTUS);put(p,x+1,y-1,CACTUS);put(p,x,y,CACTUS);put(p,x+1,y,CACTUS);put(p,x-2,y-1,CACTUS);put(p,x+2,y-1,CACTUS);}
@@ -134,7 +148,7 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
         float dx=s->x-px,dy=s->y-py;if(std::fabs(dx)>half||std::fabs(dy)>half)continue;
         int sx=cx+(int)(dx/(2*half)*size),sy=cy+(int)(dy/(2*half)*size);
         float ddx=sx-cx,ddy=sy-cy;if(ddx*ddx+ddy*ddy>(size*.5f-12)*(size*.5f-12))continue;
-        screen_icon(r,minicamp,sx,sy,2);
+        screen_icon_outlined(r,minicamp,sx,sy,1);
     }
 }
 
@@ -188,6 +202,6 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     static MapIcon camp=load_map_icon("campfire");
     for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;mapxy(s->x,s->y,mx,my);
         if(mx<x0+12||mx>x0+size-12||my<y0+12||my>y0+size-12)continue;
-        screen_icon(r,camp,mx,my,3);
+        screen_icon_outlined(r,camp,mx,my,2);
     }
 }
