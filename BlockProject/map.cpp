@@ -51,6 +51,17 @@ static void acacia(std::vector<Uint8>&p,int x,int y){put(p,x,y+1,TRUNK);put(p,x+
 static void banana_icon(std::vector<Uint8>&p,int x,int y){put(p,x-3,y,BANANA);put(p,x-2,y-1,BANANA);put(p,x-1,y-2,BANANA);put(p,x,y-2,BANANA);put(p,x+1,y-1,BANANA);put(p,x+2,y,BANANA);}
 static void flower_icon(std::vector<Uint8>&p,int x,int y){put(p,x,y,FLOWER_P);put(p,x-2,y-1,FLOWER_P);put(p,x+2,y-1,FLOWER_P);put(p,x-1,y+1,FLOWER_P);put(p,x+1,y+1,FLOWER_P);put(p,x,y-2,FLOWER_L);}
 static void rock_icon(std::vector<Uint8>&p,int x,int y){const Uint8 d[3]={66,66,64},m[3]={116,116,112},l[3]={174,174,168};line(p,x-4,y+2,x-2,y-1,m);line(p,x-2,y-1,x+2,y-3,m);line(p,x+2,y-3,x+4,y,m);line(p,x+4,y,x+4,y+2,m);line(p,x-4,y+2,x+4,y+2,d);line(p,x-3,y-1,x-1,y-3,l);}
+static void player_marker(SDL_Renderer*r,int x,int y,float yaw,int scale){
+    float fx=std::cos(yaw),fy=std::sin(yaw),px=-fy,py=fx;
+    int tx=x+(int)(fx*scale*1.5f),ty=y+(int)(fy*scale*1.5f);
+    int ax=x-(int)(fx*scale*.7f)+(int)(px*scale*.8f),ay=y-(int)(fy*scale*.7f)+(int)(py*scale*.8f);
+    int bx=x-(int)(fx*scale*.7f)-(int)(px*scale*.8f),by=y-(int)(fy*scale*.7f)-(int)(py*scale*.8f);
+    SDL_Vertex v[3];v[0].position={(float)tx,(float)ty};v[1].position={(float)ax,(float)ay};v[2].position={(float)bx,(float)by};
+    for(int i=0;i<3;i++){v[i].color={250,248,238,255};v[i].tex_coord={0,0};}
+    SDL_RenderGeometry(r,nullptr,v,3,nullptr,0);
+    SDL_SetRenderDrawColor(r,16,14,12,255);
+    SDL_RenderDrawLine(r,tx,ty,ax,ay);SDL_RenderDrawLine(r,ax,ay,bx,by);SDL_RenderDrawLine(r,bx,by,tx,ty);
+}
 void MapSystem::toggle(float px,float py){open_=!open_;if(open_){cx_=px;cy_=py;half_=120000.0f;}}
 void MapSystem::zoom(float factor){
     if(!open_)return;
@@ -69,7 +80,32 @@ void MapSystem::update(float px,float py,float dt){
     half_=std::clamp(half_,MIN_HALF,MAX_HALF);
     float lim=std::max(0.0f,2400000.0f-half_);cx_=std::clamp(cx_,-lim,lim);cy_=std::clamp(cy_,-lim,lim);
 }
-void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const SettlementSystem&settlements){
+void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements){
+    const int MN=64;const float half=10000.0f;
+    if(!mini_tex_||std::hypot(px-mini_px_,py-mini_py_)>220.0f){
+        mini_px_=px;mini_py_=py;
+        std::vector<Uint8> p(MN*MN*4,0);
+        for(int j=0;j<MN;j++)for(int i=0;i<MN;i++){
+            float wx=px-half+(i+.5f)*2*half/MN,wy=py-half+(j+.5f)*2*half/MN;
+            GroundSample g;bp_ground_sample(wx,wy,20240501,0,0,0,&g);Uint8 c[3];biome_col(g.biome,c);
+            int o=(j*MN+i)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;
+        }
+        if(!mini_tex_)mini_tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,MN,MN);
+        SDL_UpdateTexture(mini_tex_,nullptr,p.data(),MN*4);SDL_SetTextureBlendMode(mini_tex_,SDL_BLENDMODE_BLEND);
+    }
+    int size=176,x0=18,y0=18;SDL_Rect back{x0-4,y0-4,size+8,size+8};
+    SDL_SetRenderDrawColor(r,18,16,14,215);SDL_RenderFillRect(r,&back);
+    SDL_SetRenderDrawColor(r,214,176,92,255);SDL_RenderDrawRect(r,&back);
+    SDL_Rect dst{x0,y0,size,size};SDL_RenderCopy(r,mini_tex_,nullptr,&dst);
+    SDL_SetRenderDrawColor(r,8,8,10,255);SDL_RenderDrawRect(r,&dst);
+    player_marker(r,x0+size/2,y0+size/2,yaw,9);
+    for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;
+        float dx=s->x-px,dy=s->y-py;if(std::fabs(dx)>half||std::fabs(dy)>half)continue;
+        int sx=x0+size/2+(int)(dx/(2*half)*size),sy=y0+size/2+(int)(dy/(2*half)*size);
+        SDL_SetRenderDrawColor(r,250,150,50,255);SDL_Rect q{sx-2,sy-2,5,5};SDL_RenderFillRect(r,&q);
+    }
+}
+void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements){
     if(!open_)return;
     if(!tex_||cache_cx_!=cx_||cache_cy_!=cy_||cache_half_!=half_){
         cache_cx_=cx_;cache_cy_=cy_;cache_half_=half_;
@@ -114,7 +150,6 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
     SDL_Rect src{0,0,N,N},dst{x0,y0,size,size};SDL_RenderCopy(r,tex_,&src,&dst);
     SDL_SetRenderDrawColor(r,150,116,70,255);SDL_RenderDrawRect(r,&dst);
     auto mapxy=[&](float wx,float wy,int&mx,int&my){mx=x0+(int)((wx-(cx_-half_))/(2*half_)*size);my=y0+(int)((wy-(cy_-half_))/(2*half_)*size);};
-    int mx,my;mapxy(px,py,mx,my);SDL_SetRenderDrawColor(r,246,246,240,255);
-    SDL_RenderDrawLine(r,mx-7,my,mx+7,my);SDL_RenderDrawLine(r,mx,my-7,mx,my+7);
+    int mx,my;mapxy(px,py,mx,my);player_marker(r,mx,my,yaw,10);
     for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;mapxy(s->x,s->y,mx,my);SDL_SetRenderDrawColor(r,250,150,50,255);SDL_Rect q{mx-3,my-3,7,7};SDL_RenderFillRect(r,&q);}
 }

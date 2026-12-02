@@ -8,10 +8,13 @@ public:
     void close(){open_=false;}
     void update(float px,float py,float dt);
     void zoom(float factor);
-    void draw(SDL_Renderer*r,int W,int H,float px,float py,const SettlementSystem&settlements);
+    void draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements);
+    void draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements);
 private:
     bool open_=false;
     float cx_=0,cy_=0,half_=120000.0f;
     SDL_Texture*tex_=nullptr;
+    SDL_Texture*mini_tex_=nullptr;
     float cache_cx_=1e30f,cache_cy_=1e30f,cache_half_=-1;
+    float mini_px_=1e30f,mini_py_=1e30f;
 };

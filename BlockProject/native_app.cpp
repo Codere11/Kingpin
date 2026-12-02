@@ -1529,11 +1529,13 @@ int main(){
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
         if(worldmap.is_open()){
-            worldmap.draw(ren,W,H,p.x,p.y,settlements);
+            worldmap.draw(ren,W,H,p.x,p.y,p.yaw,settlements);
             draw5(ren,"MAP",W/2-30,H/2-320,3,238,224,190);
             draw5(ren,"M CLOSE",30,H-40,2,238,224,190);
             draw5(ren,"WASD PAN  Q/E ZOOM  C CENTER",30,H-70,1,190,182,164);
         }
+        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !paused)
+            worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);
         SDL_Delay(1);
