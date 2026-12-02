@@ -19,6 +19,7 @@ static float coast_shape(float y,int seed){return (F(0,y*.008f,seed+77,3)-.5f)*3
 static float coast_at(float y,int seed,float edge,float ay){return edge+(coast_shape(y,seed)-coast_shape(ay,seed));}
 static float temp_raw(float x,float y,int s){float t=F(x*.0000031f,y*.0000031f,s+71,3);return std::clamp((t-.5f)*2.15f+.5f,0.f,1.f);}
 static float hum_raw(float x,float y,int s){float h=F(x*.0000037f+1731.f,y*.0000037f-921.f,s+29,2);return std::clamp((h-.5f)*1.9f+.5f,0.f,1.f);}
+static void first_ring(float x,float y,float &t,float &h);
 // Biome regions are intentionally large: a biome persists for at least
 // 300 x 100 world tiles before the climate is resampled.
 static const float BX=300.0f*32.0f, BY=100.0f*32.0f;
