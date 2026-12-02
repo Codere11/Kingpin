@@ -6,7 +6,7 @@
 #include <vector>
 #include <cstdint>
 static const int N=280;
-static const float MIN_HALF=1200.0f,MAX_HALF=1200000.0f;
+static const float MIN_HALF=1200.0f,MAX_HALF=2400000.0f;
 static const Uint8 PAPER[3]={47,45,41},OCEAN[3]={16,38,74},BORDER[3]={8,8,10};
 static const Uint8 SNOW[3]={238,242,248},DESERT[3]={222,196,120},FOREST[3]={110,168,92},SAVANNA[3]={176,158,92};
 static const Uint8 BARREN[3]={112,112,110},TROPICS[3]={58,132,70},FLOWER[3]={116,90,154},BLACK[3]={24,22,28};
@@ -63,7 +63,7 @@ void MapSystem::update(float px,float py,float dt){
     if(k[SDL_SCANCODE_E])half_=std::max(MIN_HALF,half_/1.03f);
     if(k[SDL_SCANCODE_C]){cx_=px;cy_=py;}
     half_=std::clamp(half_,MIN_HALF,MAX_HALF);
-    float lim=std::max(0.0f,1200000.0f-half_);cx_=std::clamp(cx_,-lim,lim);cy_=std::clamp(cy_,-lim,lim);
+    float lim=std::max(0.0f,2400000.0f-half_);cx_=std::clamp(cx_,-lim,lim);cy_=std::clamp(cy_,-lim,lim);
 }
 void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const SettlementSystem&settlements){
     if(!open_)return;

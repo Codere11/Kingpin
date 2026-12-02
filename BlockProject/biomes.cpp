@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 static float SPAWN_X=0,SPAWN_Y=0;
-static const float R1=165000.f,R2=495000.f,R3=990000.f,OUT=90000.f;
+static const float R1=165000.f,R2=495000.f,R3=990000.f,OUT=180000.f;
 enum {TUNDRA,STEPPE,TAIGA,PRAIRIE,WOODLAND,MARSH,DESERT,SAVANNA,JUNGLE,BARREN,TROPICS,FLOWER,BLACK};
 static const int P[13][2][3]={
 {{198,208,218},{236,242,249}},{{112,132,76},{170,184,112}},{{186,198,210},{224,232,242}},
@@ -22,7 +22,7 @@ static float hum_raw(float x,float y,int s){float h=F(x*.0000037f+1731.f,y*.0000
 static void first_ring(float x,float y,float &t,float &h);
 // Biome regions are intentionally large: a biome persists for at least
 // 300 x 100 world tiles before the climate is resampled.
-static const float BX=300.0f*32.0f, BY=100.0f*32.0f;
+static const float BX=600.0f*32.0f, BY=200.0f*32.0f;
 static void biome_climate(float x,float y,int s,float&t,float&h,float&qx,float&qy){
     // Wavy, low-frequency cell edges.  The cells are still large, but their
     // borders are not ruler-straight.
