@@ -336,11 +336,11 @@ static void draw_shovel_view(SDL_Renderer*r,int W,int H,float swing){
 }
 static void draw_shovel_sprite(SDL_Renderer*r,int W,int H,SDL_Texture*tex,float swing){
     if(!tex)return;
-    float sz=std::min(W,H)*0.68f;
-    SDL_Rect dst{(int)(W*0.53f),(int)(H*0.30f),(int)sz,(int)sz};
-    double angle=-13.0 - swing*34.0;
+    float sz=std::min(W,H)*0.58f;
+    SDL_Rect dst{(int)(W*0.56f),(int)(H*0.34f),(int)sz,(int)sz};
+    double angle=-16.0 - swing*34.0;
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
-    SDL_RenderCopyEx(r,tex,nullptr,&dst,angle,nullptr,SDL_FLIP_NONE);
+    SDL_RenderCopyEx(r,tex,nullptr,&dst,angle,nullptr,SDL_FLIP_VERTICAL);
 }
 static void held_fruit_box(SDL_Renderer*r,int W,int H,float bx,float by,float bz,
                            float sx,float sy,float sz,Uint8 cr,Uint8 cg,Uint8 cb){
