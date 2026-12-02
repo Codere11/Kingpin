@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "map.hpp"
 #include "biomes.hpp"
 #include <cmath>
@@ -19,6 +20,25 @@ static int cls(const GroundSample&g){
     if(g.biome==0)return 0;if(g.biome==6)return 1;if(g.biome==7)return 3;return 2;
 }
 static const Uint8* col(int c){if(c==4)return OCEAN;if(c==5)return BARREN;if(c==6)return TROPICS;if(c==7)return FLOWER;if(c==8)return BLACK;if(c==3)return SAVANNA;return PAPER;}
+struct MapIcon { int w=0,h=0; std::vector<uint8_t> px; };
+static MapIcon load_map_icon(const char*name){
+    MapIcon o;char path[128];std::snprintf(path,sizeof(path),"map_icons/%s.bmp",name);
+    SDL_Surface*raw=SDL_LoadBMP(path);if(!raw)return o;
+    SDL_Surface*s=SDL_ConvertSurfaceFormat(raw,SDL_PIXELFORMAT_RGBA32,0);SDL_FreeSurface(raw);
+    if(!s)return o;o.w=s->w;o.h=s->h;o.px.resize(o.w*o.h*4);
+    for(int y=0;y<o.h;y++)for(int x=0;x<o.w;x++){
+        Uint8 r,g,b,a;Uint32 c=((Uint32*)((Uint8*)s->pixels+y*s->pitch))[x];SDL_GetRGBA(c,s->format,&r,&g,&b,&a);
+        int q=(y*o.w+x)*4;o.px[q]=r;o.px[q+1]=g;o.px[q+2]=b;o.px[q+3]=a;
+    }
+    SDL_FreeSurface(s);return o;
+}
+static void blit_icon(std::vector<Uint8>&p,const MapIcon&ic,int x,int y){
+    for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
+        const Uint8*c=&ic.px[(j*ic.w+i)*4];if(c[3]<16)continue;
+        int xx=x+i-ic.w/2,yy=y+j-ic.h/2;if(xx<0||yy<0||xx>=N||yy>=N)continue;
+        int o=(yy*N+xx)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;
+    }
+}
 static void tree_icon(std::vector<Uint8>&p,int x,int y,bool snow){put(p,x,y+1,TRUNK);put(p,x+1,y+1,TRUNK);line(p,x-3,y+1,x+4,y+1,snow?SNOW:TREE);line(p,x-2,y,x+3,y,snow?SNOW:TREE);put(p,x,y-1,snow?SNOW:TREE);put(p,x+1,y-1,snow?SNOW:TREE);}
 static void black_tree(std::vector<Uint8>&p,int x,int y){const Uint8 t[3]={42,38,44},c[3]={34,30,38};put(p,x,y+1,t);put(p,x+1,y+1,t);line(p,x-3,y+1,x+4,y+1,c);line(p,x-2,y,x+3,y,c);put(p,x,y-1,c);}
 static void cactus(std::vector<Uint8>&p,int x,int y){put(p,x,y-3,CACTUS);put(p,x+1,y-3,CACTUS);put(p,x,y-2,CACTUS);put(p,x+1,y-2,CACTUS);put(p,x,y-1,CACTUS);put(p,x+1,y-1,CACTUS);put(p,x,y,CACTUS);put(p,x+1,y,CACTUS);put(p,x-2,y-1,CACTUS);put(p,x+2,y-1,CACTUS);}
@@ -45,10 +65,17 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
     if(!tex_||cache_cx_!=cx_||cache_cy_!=cy_||cache_half_!=half_){
         cache_cx_=cx_;cache_cy_=cy_;cache_half_=half_;
         std::vector<Uint8>p(N*N*4,0);std::vector<int>c(N*N);
+        // Sample a coarser biome lattice, then fill its blocks.  This keeps
+        // biomes clumped on the chart instead of showing per-cell noise.
+        const int CH=4; const int CN=N/CH;
+        std::vector<int> coarse(CN*CN);
         float step=2*half_/N,x0=cx_-half_,y0=cy_-half_;
+        for(int cj=0;cj<CN;cj++)for(int ci=0;ci<CN;ci++){
+            float wx=x0+(ci*CH+CH*.5f)*step,wy=y0+(cj*CH+CH*.5f)*step;
+            GroundSample g;bp_ground_sample(wx,wy,20240501,0,0,0,&g);coarse[cj*CN+ci]=cls(g);
+        }
         for(int j=0;j<N;j++)for(int i=0;i<N;i++){
-            float wx=x0+(i+.5f)*step,wy=y0+(j+.5f)*step;GroundSample g;bp_ground_sample(wx,wy,20240501,0,0,0,&g);
-            int cc=cls(g);c[j*N+i]=cc;put(p,i,j,col(cc));
+            int ci=(i/CH),cj=(j/CH);int cc=coarse[cj*CN+ci];c[j*N+i]=cc;put(p,i,j,col(cc));
         }
         for(int j=0;j<N;j++)for(int i=0;i<N;i++){
             int k=c[j*N+i];if(i+1<N&&c[j*N+i+1]!=k){put(p,i,j,BORDER);put(p,i+1,j,BORDER);}
@@ -60,12 +87,12 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
             if(k==0)cc=SNOW;else if(k==1)cc=DESERT;else if(k==2)cc=FOREST;else if(k==3)cc=SAVANNA;else if(k==5)cc=BARREN;else if(k==6)cc=TROPICS;else if(k==7)cc=FLOWER;else if(k==8)cc=BLACK;
             if(cc)line(p,i,j,i+2,j,cc);
         }
-        // sparse icons
+        // exact Python map icons
+        static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ibanana=load_map_icon("banana"),iflower=load_map_icon("flower"),irock=load_map_icon("rock");
         for(int j=4;j<N;j+=9)for(int i=4;i<N;i+=9){
-            int k=c[j*N+i];
-            if(k==0)tree_icon(p,i,j,true);else if(k==1)cactus(p,i,j);else if(k==2)tree_icon(p,i,j,false);
-            else if(k==3)acacia(p,i,j);else if(k==5)rock_icon(p,i,j);else if(k==6)banana_icon(p,i,j);
-            else if(k==7)flower_icon(p,i,j);else if(k==8)black_tree(p,i,j);
+            int k=c[j*N+i];const MapIcon*ic=nullptr;
+            if(k==0)ic=&isnow;else if(k==1)ic=&icactus;else if(k==2)ic=&iforest;else if(k==3)ic=&iacacia;else if(k==5)ic=&irock;else if(k==6)ic=&ibanana;else if(k==7)ic=&iflower;else if(k==8)ic=&iblack;
+            if(ic)blit_icon(p,*ic,i,j);
         }
         if(!tex_)tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,N,N);
         SDL_UpdateTexture(tex_,nullptr,p.data(),N*4);SDL_SetTextureBlendMode(tex_,SDL_BLENDMODE_BLEND);
