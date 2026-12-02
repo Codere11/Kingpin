@@ -65,7 +65,7 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
     uint8_t wr=102,wg=76,wb=48;
     if(sp==9){wr=154;wg=154;wb=150;}
     else if(sp==10){wr=30;wg=30;wb=34;}
-    if(sp!=8) addBox(v,c,x+shake,y,0,tr*2,h*.72f,tr*2,wr,wg,wb);
+    if(sp!=8&&sp!=5) addBox(v,c,x+shake,y,0,tr*2,h*.72f,tr*2,wr,wg,wb);
     if(sp==8){
         // one continuous tapered palm trunk, then a crown that the fronds
         // physically intersect.
@@ -111,6 +111,24 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
                 addBox(v,c,bx,by,top-r*.38f,r*.13f,r*.30f,r*.13f,142,82,44);
                 addBox(v,c,bx,by,top-r*.44f,r*.16f,r*.18f,r*.16f,166,102,54);
             }
+        }
+        return;
+    }
+    if(sp==5){
+        // Desert saguaro: a tall ribbed column with two chunky arms.
+        uint8_t gr=54,gc=142,gb=70, dr=38,dc=108,db=54;
+        addBox(v,c,x+shake,y,0,r*.30f,h*.78f,r*.30f,gr,gc,gb);
+        addBox(v,c,x+shake-r*.24f,y,0,r*.16f,h*.74f,r*.16f,dr,dc,db);
+        addBox(v,c,x+shake+r*.24f,y,0,r*.16f,h*.74f,r*.16f,dr,dc,db);
+        float armz=h*.38f;
+        addBox(v,c,x+shake-r*.44f,y,armz,r*.42f,h*.12f,r*.16f,gr,gc,gb);
+        addBox(v,c,x+shake-r*.64f,y,armz,r*.18f,h*.30f,r*.18f,gr,gc,gb);
+        addBox(v,c,x+shake+r*.44f,y,h*.52f,r*.42f,h*.12f,r*.16f,gr,gc,gb);
+        addBox(v,c,x+shake+r*.64f,y,h*.52f,r*.18f,h*.28f,r*.18f,gr,gc,gb);
+        addBox(v,c,x+shake,y,h*.76f,r*.40f,h*.12f,r*.40f,gc,174,92);
+        for(int k=0;k<5;k++){
+            float z=h*(.14f+k*.14f);
+            addBox(v,c,x+shake,y,z,r*.34f,1.5f,r*.34f,220,204,122);
         }
         return;
     }

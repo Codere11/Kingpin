@@ -171,7 +171,7 @@ static void hquadtex(SDL_Renderer*r, SDL_Texture*tx, float ax,float ay,float bx,
 
 static bool is_tilted_held(int id){
     return id==ITEM_TOBACCO||id==ITEM_BREAD||id==ITEM_SEED_BAG||
-           id==ITEM_WHEAT_SEED||id==ITEM_WHEAT;
+           id==ITEM_WHEAT_SEED||id==ITEM_WHEAT||id==ITEM_AGAVE||id==ITEM_CACTUS_FRUIT;
 }
 static void draw_tilted_icon(SDL_Renderer*r,int W,int H,int id){
     SDL_Texture*t=item_icon_tex(r,id);
