@@ -99,7 +99,7 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
             }
         };
         for(int j=8;j<MN;j+=14)for(int i=8;i<MN;i+=14){
-            int b=c[j*MN+i];const MapIcon*ic=&fr;
+            int b=c[j*MN+i];if(b<0)continue;const MapIcon*ic=&fr;
             if(b==0||b==2)ic=&sn;else if(b==6)ic=&ca;else if(b==7)ic=&ac;else if(b==9)ic=&ro;else if(b==10)ic=&pa;else if(b==11)ic=&fl;else if(b==12)ic=&bt;
             blitMini(*ic,i,j);
         }
@@ -158,7 +158,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         // exact Python map icons
         static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ipalm=load_map_icon("palm"),iflower=load_map_icon("flower"),irock=load_map_icon("rock");
         for(int j=8;j<N;j+=24)for(int i=8;i<N;i+=24){
-            int k=c[j*N+i];const MapIcon*ic=nullptr;
+            int k=c[j*N+i];if(k<0)continue;const MapIcon*ic=nullptr;
             if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ipalm;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else ic=&iforest;
             if(ic)blit_icon(p,*ic,i,j);
         }
