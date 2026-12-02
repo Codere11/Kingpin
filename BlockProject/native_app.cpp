@@ -192,7 +192,8 @@ static bool is_tilted_held(int id){
            id==ITEM_BERRY_SEED||id==ITEM_MUSHROOM_SPORE||id==ITEM_CACTUS_SEED||
            id==ITEM_AGAVE_SEED||id==ITEM_COTTON_SEED||id==ITEM_CHILI_SEED||
            id==ITEM_HARDBERRY_SEED||id==ITEM_PIPELEAF_SEED||id==ITEM_BANANA_SEED||
-           id==ITEM_COCOA_SEED||id==ITEM_HONEYFLOWER_SEED||id==ITEM_HIGHFLOWER_SEED;
+           id==ITEM_COCOA_SEED||id==ITEM_HONEYFLOWER_SEED||id==ITEM_HIGHFLOWER_SEED||
+           id==ITEM_AMMO||id==ITEM_ARROW;
 }
 static void draw_tilted_icon(SDL_Renderer*r,int W,int H,int id){
     SDL_Texture*t=item_icon_tex(r,id);
