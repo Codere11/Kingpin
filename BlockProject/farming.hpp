@@ -12,7 +12,7 @@ public:
     bool has(int tx,int ty) const;
     int kind_at(int tx,int ty) const;
     void update(float dt);
-    void collect(int W,int H,const FarmCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
+    void collect(int W,int H,const FarmCamera&cam,float px,float py,SDL_Texture*soilTex,std::vector<SceneTri>&out) const;
 private:
     struct Plot { int tx,ty,kind=-1; float age=0; };
     std::vector<Plot> plots_;

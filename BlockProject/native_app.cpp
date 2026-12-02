@@ -125,7 +125,11 @@ static void project(const Player&p,int vw,int vh,float wx,float wy,float wz,floa
 static SDL_Texture* load(SDL_Renderer*r,const char*path){
     SDL_Surface*s=SDL_LoadBMP(path); if(!s) return nullptr;
     SDL_Texture*t=SDL_CreateTextureFromSurface(r,s); SDL_FreeSurface(s);
-    if(t)SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
+    if(t){SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
+#if SDL_VERSION_ATLEAST(2,0,12)
+        SDL_SetTextureScaleMode(t,SDL_ScaleModeNearest);
+#endif
+    }
     return t;
 }
 static IconMask load_icon_mask(const char*path){
@@ -850,6 +854,7 @@ int main(){
     SDL_Texture *hand = bp_make_minecraft_skin(ren);
     SDL_Texture *axe = bp_make_axe_texture(ren);
     SDL_Texture *shovelHeld = load(ren,"shovel_held.bmp");
+    SDL_Texture *soilTex = load(ren,"tilled_soil.bmp");
     SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
     SDL_Texture *cocoaIcon = load(ren,"cocoa32.bmp");
     SDL_Texture *woodBlockTex = bp_make_item_texture(ren,ITEM_WOOD);
@@ -1378,8 +1383,8 @@ int main(){
                            woodBlockTex,ironBlockTex,tropicalBlockTex,p.x,p.y,nowr,scene);
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
             chests.collect(W,H,ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
-            settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,scene);
-            farms.collect(W,H,FarmCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
+            settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,soilTex,scene);
+            farms.collect(W,H,FarmCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,soilTex,scene);
             std::sort(scene.begin(),scene.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});
             for(auto &t:scene){
                 SDL_Vertex v[3];

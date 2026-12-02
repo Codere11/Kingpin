@@ -17,7 +17,7 @@ public:
     explicit SettlementSystem(int seed=20240501);
     void update(float dt);
     void collect(int W,int H,const SettlementCamera&cam,float px,float py,
-                 float now,std::vector<SceneTri>&out) const;
+                 float now,SDL_Texture*soilTex,std::vector<SceneTri>&out) const;
     bool blocked(float x,float y) const;
     int nearest(float x,float y) const;
     bool plant_at(int tx,int ty,int kind);

@@ -101,39 +101,43 @@ void PlantSystem::draw(SDL_Renderer*r,int W,int H,const PlantCamera&cam,float px
     float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
     float cy=std::cos(cam.yaw),sy=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cy*cp,fy=sy*cp,fz=sp,rx=-sy,ry=cy,ux=-sp*cy,uy=-sp*sy,uz=cp;
-    auto proj=[&](float wx,float wy,float wz,float&sx,float&syout,float&d){
-        float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;d=fx*dx+fy*dy+fz*dz;
-        if(d<0.25f)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
-        sx=W*.5f+f*xx/d;syout=H*.5f-f*yy/d;return true;
-    };
+    struct CV{float x,y,z;};
+    struct Poly{float X[6],Y[6],d;Uint8 r,g,b;int n;};
     std::vector<PF> faces;
     for(int ty=ty0;ty<=ty1;ty++)for(int tx=tx0;tx<=tx1;tx++){
         float wx=tx*TS+16,wy=ty*TS+16;
         if(std::hypot(wx-px,wy-py)>radius)continue;
         PlantTile pt=at(tx,ty,now);
         if(pt.kind<0)continue;
-        int kind=pt.kind;
-        float stage=(float)pt.stage;
-        // Static plants: no side-to-side sway.
-        plant_mesh(faces,kind,wx,wy,stage,0.0f);
+        plant_mesh(faces,pt.kind,wx,wy,(float)pt.stage,0.0f);
     }
+    std::vector<Poly> polys;polys.reserve(faces.size());
     for(auto &p:faces){
-        float sum=0; bool ok=true;
+        CV v[4];
         for(int j=0;j<4;j++){
-            float sx,sy,d;if(!proj(p.X[j],p.Y[j],p.Z[j],sx,sy,d)){ok=false;break;}
-            sum+=d;p.X[j]=sx;p.Y[j]=sy;
+            float dx=p.X[j]-cam.x,dy=p.Y[j]-cam.y,dz=p.Z[j]-cam.z;
+            v[j]={rx*dx+ry*dy,ux*dx+uy*dy+uz*dz,fx*dx+fy*dy+fz*dz};
         }
-        if(ok)p.d=sum/4; else p.d=-1;
+        CV q[6];int n=0;
+        for(int j=0;j<4;j++){
+            CV a=v[j],b=v[(j+1)%4];bool ai=a.z>=.15f,bi=b.z>=.15f;
+            if(ai)q[n++]=a;
+            if(ai!=bi){float t=(.15f-a.z)/(b.z-a.z);q[n++]={a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,.15f};}
+        }
+        if(n<3)continue;
+        Poly o;o.n=n;o.r=p.r;o.g=p.g;o.b=p.b;float sum=0;
+        for(int j=0;j<n;j++){o.X[j]=W*.5f+f*q[j].x/q[j].z;o.Y[j]=H*.5f-f*q[j].y/q[j].z;sum+=q[j].z;}
+        o.d=sum/n;polys.push_back(o);
     }
-    std::sort(faces.begin(),faces.end(),[](const PF&a,const PF&b){return a.d>b.d;});
-    std::vector<SDL_Vertex> vv; vv.reserve(faces.size()*6);
-    for(auto &p:faces){
-        if(p.d<0)continue;
-        int tri[6]={0,1,2,0,2,3};
-        for(int i=0;i<6;i++){
-            int j=tri[i];
-            SDL_Vertex v;v.position={p.X[j],p.Y[j]};
-            v.color={p.r,p.g,p.b,255};v.tex_coord={0,0};vv.push_back(v);
+    std::sort(polys.begin(),polys.end(),[](const Poly&a,const Poly&b){return a.d>b.d;});
+    std::vector<SDL_Vertex> vv;vv.reserve(polys.size()*9);
+    for(auto &p:polys){
+        for(int i=1;i<p.n-1;i++){
+            int tri[3]={0,i,i+1};
+            for(int k=0;k<3;k++){
+                int j=tri[k];SDL_Vertex v;v.position={p.X[j],p.Y[j]};
+                v.color={p.r,p.g,p.b,255};v.tex_coord={0,0};vv.push_back(v);
+            }
         }
     }
     if(!vv.empty())SDL_RenderGeometry(r,nullptr,vv.data(),(int)vv.size(),nullptr,0);
