@@ -6,9 +6,12 @@ class SettlementSystem;
 struct NpcCamera { float x,y,z,yaw,pitch; };
 class NpcSystem {
 public:
-    explicit NpcSystem(const SettlementSystem& settlements,int seed=20240501);
+    explicit NpcSystem(SettlementSystem& settlements,int seed=20240501);
     void update(float dt);
+    float combat(float px,float py,float pz,float dt,SettlementSystem& settlements);
+    int poll_capture(float px,float py,SettlementSystem& settlements);
     bool axe_hit(const NpcCamera& cam,float reach);
+    bool damage_at(float x,float y,float z,float damage);
     void collide_player(float &x,float &y,float r) const;
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
@@ -25,10 +28,14 @@ private:
         float phase=0.0f;
         int variant=0;
         int home_settlement=0;
+        int role=0;             // 0 villager, 1 melee warrior, 2 archer
+        int warrior_idx=0;
+        float attack_cd=0.0f;
         float home_x=0,home_y=0,home_r=100;
     };
     std::vector<Npc> list_;
     unsigned int rng_=20240501u;
+    int war_alarms_=0, captures_=0;
     float frand();
     void retarget(Npc&n,float cx,float cy,float radius);
 };

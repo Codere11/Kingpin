@@ -94,7 +94,10 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     s.clear_radius=maxr+CLEAR;
     return s;
 }
-void SettlementSystem::update(float dt){for(auto &s:list_)for(auto &f:s.fields)f.age+=dt;}
+void SettlementSystem::update(float dt){for(auto &s:list_){for(auto &f:s.fields)f.age+=dt;s.smoke=std::max(0.0f,s.smoke-dt);}}
+void SettlementSystem::trigger_conflict(int i){if(i>=0&&i<(int)list_.size()){list_[i].conflict=true;list_[i].smoke=14.0f;}}
+void SettlementSystem::mark_conquered(int i){if(i>=0&&i<(int)list_.size())list_[i].conquered=true;}
+void SettlementSystem::set_name(int i,const std::string&name){if(i>=0&&i<(int)list_.size())list_[i].name=name;}
 bool SettlementSystem::blocked(float x,float y) const {
     for(auto &s:list_){
         float dx=x-s.x,dy=y-s.y;if(std::fabs(dx)>s.clear_radius||std::fabs(dy)>s.clear_radius)continue;
@@ -223,6 +226,14 @@ void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,f
                 zz+=(flick-.5f)*2.2f;gg=(Uint8)std::min(255,(int)(gg+flick*25));
             }
             addBox(out,s.x+v.x*4.0f,s.y+v.y*4.0f,zz,4,7,4,rr,gg,bb,cam,W,H);
+        }
+        if(s.smoke>0.0f){
+            for(int i=0;i<8;i++){
+                float t=std::fmod(now*10.0f+i*1.7f,8.0f);
+                float zz=42.0f+t*13.0f;
+                float off=std::sin(now*1.3f+i)*7.0f;
+                addBox(out,s.x+off,s.y+4.0f+(i%3-1)*5.0f,zz,10.0f+i*1.4f,10.0f+i*1.4f,10.0f+i*1.4f,(Uint8)(110+i*7),(Uint8)(110+i*7),(Uint8)(116+i*7),cam,W,H);
+            }
         }
         // bedrolls: white blanket, dark mat, pillow
         auto draw_bed=[&](const SettlementBed &bed){

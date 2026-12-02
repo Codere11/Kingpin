@@ -2,6 +2,7 @@
 #include <SDL2/SDL.h>
 #include <vector>
 #include <functional>
+#include <string>
 #include "scene.hpp"
 struct SettlementCamera { float x,y,z,yaw,pitch; };
 struct SettlementField { int tx,ty,kind,span; float age; };
@@ -11,6 +12,9 @@ struct Settlement {
     float x=0,y=0,clear_radius=0,ring=0;
     int people=0, teepees=0, food_kind=0, leaf_kind=1;
     bool campfire=true;
+    bool conflict=false, conquered=false;
+    float smoke=0.0f;
+    std::string name;
     std::vector<SettlementBed> beds;
     std::vector<SettlementField> fields;
 };
@@ -25,6 +29,9 @@ public:
     bool plant_at(int tx,int ty,int kind);
     bool place_bedroll(float x,float y);
     void collide_player(float &x,float &y,float r) const;
+    void trigger_conflict(int i);
+    void mark_conquered(int i);
+    void set_name(int i,const std::string&name);
     bool harvest_at(int tx,int ty,int&kind);
     BedrollStrike axe_hit_bedroll(const SettlementCamera& cam,float reach);
     BedrollStrike axe_hit_campfire(const SettlementCamera& cam,float reach);

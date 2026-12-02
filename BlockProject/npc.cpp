@@ -65,7 +65,7 @@ void NpcSystem::retarget(Npc&n,float cx,float cy,float radius){
     n.tx=cx+std::cos(a)*r;n.ty=cy+std::sin(a)*r;
 }
 
-NpcSystem::NpcSystem(const SettlementSystem& settlements,int seed):rng_((unsigned)seed){
+NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed){
     for(int si=0;si<settlements.count();si++){
         const Settlement*s=settlements.get(si);if(!s)continue;
         int count=std::max(3,std::min(12,s->people));
@@ -80,7 +80,60 @@ NpcSystem::NpcSystem(const SettlementSystem& settlements,int seed):rng_((unsigne
             retarget(n,s->x,s->y,camp_r);n.wait=frand()*1.4f;
             list_.push_back(n);
         }
+        // Two defenders per camp.  They begin as axe warriors; the smoke
+        // alarm arms the second man of every OTHER camp as an archer.
+        for(int w=0;w<2;w++){
+            Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
+            n.role=1;n.warrior_idx=w;n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
+            n.speed=65.0f;n.phase=frand()*6.2831853f;n.dfx=n.fx;n.dfy=n.fy;
+            float a=frand()*6.2831853f,r=80.0f+frand()*100.0f;
+            n.x=s->x+std::cos(a)*r;n.y=s->y+std::sin(a)*r;n.tx=n.x;n.ty=n.y;
+            list_.push_back(n);
+        }
     }
+}
+static float npc_dist2(float ax,float ay,float bx,float by){float x=ax-bx,y=ay-by;return x*x+y*y;}
+float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& settlements){
+    float damage=0.0f;
+    for(int si=0;si<settlements.count();si++){
+        const Settlement*s=settlements.get(si);if(!s||s->conquered)continue;
+        if(!s->conflict&&npc_dist2(px,py,s->x,s->y)<850.0f*850.0f){
+            settlements.trigger_conflict(si);war_alarms_++;
+            for(auto &n:list_){
+                if(n.role>0){
+                    if(n.home_settlement!=si&&n.warrior_idx==1)n.role=2;
+                    if(captures_>=2)n.role=2;
+                }
+            }
+        }
+    }
+    for(auto &n:list_){
+        if(n.role<=0)continue;
+        const Settlement*s=settlements.get(n.home_settlement);if(!s||s->conquered)continue;
+        float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
+        if(d<0.001f)continue;
+        if(d<650.0f){
+            n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
+            float stop=n.role==2?280.0f:55.0f;
+            if(d>stop){float step=std::min(d-stop,(n.role==2?55.0f:95.0f)*dt);n.x+=dx/d*step;n.y+=dy/d*step;}
+            if(n.attack_cd<=0.0f&&((n.role==2&&d<620.0f)||(n.role==1&&d<75.0f))){
+                damage+=n.role==2?12.0f:8.0f;n.attack_cd=n.role==2?1.35f:0.9f;
+            }
+        }
+    }
+    return damage;
+}
+int NpcSystem::poll_capture(float px,float py,SettlementSystem& settlements){
+    for(int si=0;si<settlements.count();si++){
+        const Settlement*s=settlements.get(si);if(!s||!s->conflict||s->conquered)continue;
+        bool any=false;for(auto &n:list_)if(n.home_settlement==si&&n.role>0)any=true;
+        if(any)continue;
+        if(npc_dist2(px,py,s->x,s->y)>1600.0f*1600.0f)continue;
+        settlements.mark_conquered(si);captures_++;
+        if(captures_>=2)for(auto &n:list_)if(n.role>0)n.role=2;
+        return si;
+    }
+    return -1;
 }
 bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     float cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
@@ -101,10 +154,24 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     if(n.health<=0.0f)list_.erase(list_.begin()+hit);
     return true;
 }
+bool NpcSystem::damage_at(float x,float y,float z,float damage){
+    for(size_t i=0;i<list_.size();i++){
+        auto &n=list_[i];
+        if(z<-8.0f||z>78.0f)continue;
+        float dx=x-n.x,dy=y-n.y;
+        if(dx*dx+dy*dy>26.0f*26.0f)continue;
+        n.health-=damage;n.hurt=1.2f;
+        if(n.health<=0.0f)list_.erase(list_.begin()+i);
+        return true;
+    }
+    return false;
+}
 void NpcSystem::update(float dt){
     for(auto &n:list_){
         n.phase+=dt*5.0f;
         n.hurt=std::max(0.0f,n.hurt-dt);
+        n.attack_cd=std::max(0.0f,n.attack_cd-dt);
+        if(n.role>0)continue;
         if(n.wait>0.0f){
             n.wait-=dt;
             if(n.wait<=0.0f)retarget(n,n.home_x,n.home_y,n.home_r);

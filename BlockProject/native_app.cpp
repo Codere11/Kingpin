@@ -10,6 +10,7 @@
 #include <map>
 #include <array>
 #include <cstdlib>
+#include <unistd.h>
 #include "world.hpp"
 #include "atlas.hpp"
 #include "ground_backend.hpp"
@@ -872,6 +873,37 @@ static void draw_level_fx(SDL_Renderer*r,int W,int H,float timer,float life,int 
     draw5(r,txt,(int)cx-tw/2,(int)(cy+72),3,255,234,154);
 }
 
+static void draw_naming_overlay(SDL_Renderer*r,int W,int H,const std::string&text,const std::string&placeholder){
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r,8,8,12,225);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
+    int px=W/2-330,py=H/2-150;
+    SDL_Rect panel{px,py,660,300};SDL_SetRenderDrawColor(r,30,28,34,250);SDL_RenderFillRect(r,&panel);
+    SDL_SetRenderDrawColor(r,214,176,92,255);SDL_RenderDrawRect(r,&panel);
+    draw5(r,"SETTLEMENT TAKEN",px+118,py+32,3,238,224,190);
+    draw5(r,"NAME THIS SETTLEMENT",px+180,py+82,2,190,182,164);
+    SDL_Rect box{px+80,py+120,500,52};SDL_SetRenderDrawColor(r,18,18,22,255);SDL_RenderFillRect(r,&box);
+    SDL_SetRenderDrawColor(r,140,120,76,255);SDL_RenderDrawRect(r,&box);
+    const std::string shown=text.empty()?placeholder:text;
+    draw5(r,shown.c_str(),box.x+18,box.y+17,2,text.empty()?150:238,text.empty()?144:224,text.empty()?128:190);
+    draw5(r,"ENTER CONFIRM    ESC USE DEFAULT",px+118,py+220,2,178,170,154);
+}
+static void draw_game_over(SDL_Renderer*r,int W,int H,int mx,int my){
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r,7,6,9,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
+    draw5(r,"GAME OVER",W/2-150,H/2-130,6,238,92,72);
+    int rx=W/2-170,ry=H/2+20,rw=340,rh=54;
+    bool rhot=mx>=rx&&mx<=rx+rw&&my>=ry&&my<=ry+rh;
+    SDL_Rect rb{rx,ry,rw,rh};
+    SDL_SetRenderDrawColor(r,rhot?84:52,rhot?70:44,rhot?48:34,255);SDL_RenderFillRect(r,&rb);
+    SDL_SetRenderDrawColor(r,214,176,92,255);SDL_RenderDrawRect(r,&rb);
+    draw5(r,"RESTART",rx+118,ry+14,2,255,232,160);
+    int qy=ry+84;
+    bool qhot=mx>=rx&&mx<=rx+rw&&my>=qy&&my<=qy+rh;
+    SDL_Rect qb{rx,qy,rw,rh};
+    SDL_SetRenderDrawColor(r,qhot?78:52,qhot?46:40,qhot?40:34,255);SDL_RenderFillRect(r,&qb);
+    SDL_SetRenderDrawColor(r,190,110,92,255);SDL_RenderDrawRect(r,&qb);
+    draw5(r,"QUIT GAME",rx+118,qy+14,2,248,198,168);
+}
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
@@ -999,8 +1031,8 @@ int main(){
     int chest_held_id=0,chest_held_count=0,chest_from_zone=-1,chest_from_idx=-1;
     int inv[32]={0};
     int inv_count[32]={0};
-    int hotbar[8]={ITEM_AXE,ITEM_MUSKET,ITEM_BOW,ITEM_DOUBLE_SHOT,ITEM_RIFLE,ITEM_AMMO,ITEM_ARROW,0};
-    int hotbar_count[8]={1,1,1,1,1,50,50,0};
+    int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
+    int hotbar_count[8]={1,0,0,0,0,0,0,0};
     RangedSystem ranged;WeaponState wstate;
     BlockWorld blocks;
     WorkbenchSystem workbenches;
@@ -1081,6 +1113,8 @@ int main(){
     };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false; bool paused=false;
+    bool game_over=false,restart_game=false;
+    bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);
     SDL_SetWindowMouseGrab(win, SDL_TRUE);
@@ -1101,6 +1135,28 @@ int main(){
         SDL_Event e;
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) run=false;
+            if(game_over){
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    int rx=W/2-170,ry=H/2+20,rw=340,rh=54;
+                    if(e.button.x>=rx&&e.button.x<=rx+rw&&e.button.y>=ry&&e.button.y<=ry+rh){restart_game=true;run=false;}
+                    else if(e.button.x>=rx&&e.button.x<=rx+rw&&e.button.y>=ry+84&&e.button.y<=ry+84+rh)run=false;
+                }
+                if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_r||e.key.keysym.sym==SDLK_RETURN)){restart_game=true;run=false;}
+                if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_q||e.key.keysym.sym==SDLK_ESCAPE))run=false;
+                continue;
+            }
+            if(naming_open){
+                if(e.type==SDL_TEXTINPUT)naming_text+=e.text.text;
+                if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_BACKSPACE&&!naming_text.empty())naming_text.pop_back();
+                if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_RETURN||e.key.keysym.sym==SDLK_KP_ENTER)){
+                    std::string nm=naming_text.empty()?naming_placeholder:naming_text;
+                    settlements.set_name(naming_si,nm);naming_open=false;SDL_StopTextInput();
+                }
+                if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE){
+                    settlements.set_name(naming_si,naming_placeholder);naming_open=false;SDL_StopTextInput();
+                }
+                continue;
+            }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
                 paused=!paused;if(paused){worldmap.close();inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}}}capture=true;
                 continue;
@@ -1417,6 +1473,13 @@ int main(){
             }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
         }
+        if(game_over){
+            int mx,my;SDL_GetMouseState(&mx,&my);
+            draw_game_over(ren,W,H,mx,my);SDL_RenderPresent(ren);SDL_Delay(16);continue;
+        }
+        if(naming_open){
+            draw_naming_overlay(ren,W,H,naming_text,naming_placeholder);SDL_RenderPresent(ren);SDL_Delay(16);continue;
+        }
         SDL_SetRelativeMouseMode(SDL_TRUE);
         SDL_CaptureMouse(SDL_TRUE);
         SDL_SetWindowMouseGrab(win, SDL_TRUE);
@@ -1478,6 +1541,17 @@ int main(){
             int ammo_tmp=count_item(ITEM_AMMO);int before=ammo_tmp;
             ranged.update(dt,wstate,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},npcs,ammo_tmp);
             if(before>ammo_tmp)consume_item(ITEM_AMMO,before-ammo_tmp);
+        }
+        {
+            float hit=npcs.combat(p.x,p.y,p.z,dt,settlements);
+            if(hit>0.0f){p.health=std::max(0.0f,p.health-hit);p.hurt_flash=0.16f;}
+            if(p.health<=0.0f&&!game_over){
+                game_over=true;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_ENABLE);SDL_SetWindowMouseGrab(win,SDL_FALSE);
+            }
+            if(!game_over&&!naming_open){
+                int cap=npcs.poll_capture(p.x,p.y,settlements);
+                if(cap>=0){naming_si=cap;captured_count++;naming_placeholder="Settlement "+std::to_string(captured_count);naming_text.clear();naming_open=true;SDL_StartTextInput();}
+            }
         }
         farms.update(dt);
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
@@ -1765,6 +1839,10 @@ int main(){
         pmark(11,pframe_start);
         if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<12;i++){pacc[i]=0;pmax[i]=0;}pframe=0;pscene=0;}}
         SDL_Delay(1);
+    }
+    if(restart_game){
+        char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
+        if(n>0){path[n]=0;SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();execl(path,path,(char*)nullptr);}
     }
     if(hand)SDL_DestroyTexture(hand);
     if(portrait)SDL_DestroyTexture(portrait);
