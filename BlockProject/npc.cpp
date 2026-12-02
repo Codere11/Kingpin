@@ -190,16 +190,36 @@ void NpcSystem::update(float dt){
         n.hunger=std::min(130.0f,n.hunger+dt*0.35f);
         Settlement* sm=settlements_?settlements_->get_mut(n.food_si):nullptr;
         if(sm){
-            // Every plot has one owner.  A ripe plot is harvested into the
-            // camp store and immediately replanted; a player-harvested plot
-            // is also replanted by that same owner.
-            for(int fi:n.fields){
-                if(fi<0||fi>=(int)sm->fields.size())continue;
-                auto &f=sm->fields[fi];
-                if(f.kind<0){f.kind=(f.span==2?sm->food_kind:sm->leaf_kind);f.age=0.0f;}
-                else if(f.age>=180.0f){sm->food+=2;f.age=0.0f;}
+            n.work_timer=std::max(0.0f,n.work_timer-dt);
+            // Farmers tend one tile at a time.  Pick a real task, walk to the
+            // tile, then perform exactly one action; there is no remote
+            // harvesting or replanting.
+            int task_fi=-1,task_action=0;
+            if(n.task_fi>=0)task_fi=n.task_fi;
+            else if(!n.fields.empty()){
+                for(size_t k=0;k<n.fields.size();k++){
+                    int fi=n.fields[(n.next_field+(int)k)%n.fields.size()];
+                    if(fi<0||fi>=(int)sm->fields.size())continue;
+                    auto &f=sm->fields[fi];
+                    if(f.kind<0){task_fi=fi;task_action=2;break;}
+                    if(f.age>=180.0f){task_fi=fi;task_action=1;break;}
+                }
             }
-            // Food is redistributed from the camp store to anyone hungry.
+            if(task_fi>=0){
+                auto &f=sm->fields[task_fi];
+                float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
+                float dx=tx-n.x,dy=ty-n.y,d=std::sqrt(dx*dx+dy*dy);
+                if(d>18.0f){
+                    float step=std::min(d-8.0f,55.0f*dt);
+                    if(step>0.0f){n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+                } else if(n.work_timer<=0.0f){
+                    if(task_action==1){sm->food+=2;f.kind=-1;f.age=0.0f;}
+                    else {f.kind=(f.span==2?sm->food_kind:sm->leaf_kind);f.age=0.0f;}
+                    n.task_fi=-1;n.work_timer=0.45f;
+                    for(size_t k=0;k<n.fields.size();k++)if(n.fields[k]==task_fi){n.next_field=(int)((k+1)%n.fields.size());break;}
+                    continue;
+                } else n.task_fi=task_fi;
+            }
             if(n.hunger>=50.0f&&sm->food>0){sm->food--;n.hunger=std::max(0.0f,n.hunger-50.0f);}
             if(n.hunger>=100.0f)n.health=0.0f;
         }

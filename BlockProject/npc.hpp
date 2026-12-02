@@ -29,6 +29,9 @@ private:
         float axe_skill=0.0f;
         int food_si=-1;
         std::vector<int> fields;
+        int next_field=0;
+        int task_fi=-1;
+        float work_timer=0.0f;
         float phase=0.0f;
         int variant=0;
         int home_settlement=0;
