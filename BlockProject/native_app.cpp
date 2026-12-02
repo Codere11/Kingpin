@@ -290,6 +290,50 @@ static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Textur
 
 
 
+static void draw_shovel_view(SDL_Renderer*r,int W,int H,float swing){
+    // Same 3D hand-space footprint and swing pivot as the axe, with a long
+    // wooden handle and a broad steel spade blade.
+    float w=W,h=H;
+    float focal=std::min(w,h)/(2.0f*std::tan(78.0f*3.14159265f/360.0f));
+    float basex=0.90f,basey=-0.35f,basez=0.85f,yaw=0.50f;
+    float ca=std::cos(yaw),sa=std::sin(yaw);
+    auto P3=[&](float px,float py,float pz,float &ox,float &oy,float &d){
+        float lx=px/64.0f-0.5f, ly=1.0f-py/48.0f, lz=pz/64.0f;
+        float x=basex+lx*ca+lz*sa,z=basez-lx*sa+lz*ca,y=basey+ly;d=z;
+        ox=w*.5f+focal*x/z;oy=h*.5f-focal*y/z;
+        if(swing>0.001f){
+            float pivx=w*.72f,pivy=h*.86f;
+            float ang=-1.45f*std::sin(swing*3.14159265f);
+            float c2=std::cos(ang),s2=std::sin(ang);
+            float dx=ox-pivx,dy=oy-pivy;
+            ox=pivx+dx*c2-dy*s2;oy=pivy+dx*s2+dy*c2;
+        }
+    };
+    auto prism=[&](const float*xy,int n,float depth,Uint8 fr,Uint8 fg,Uint8 fb,Uint8 sr,Uint8 sg,Uint8 sb){
+        for(int side=0;side<2;side++){
+            float z=side?depth:-depth;Uint8 cr=side?fr:fr*75/100,cg=side?fg:fg*75/100,cb=side?fb:fb*75/100;
+            for(int i=1;i<n-1;i++){
+                float a[2],b[2],c[2],d;P3(xy[0],xy[1],z,a[0],a[1],d);P3(xy[2*i],xy[2*i+1],z,b[0],b[1],d);P3(xy[2*i+2],xy[2*i+3],z,c[0],c[1],d);
+                hquad(r,a[0],a[1],b[0],b[1],c[0],c[1],c[0],c[1],cr,cg,cb);
+            }
+        }
+        for(int i=0;i<n;i++){int j=(i+1)%n;float a[2],b[2],c[2],d[2],dd;
+            P3(xy[2*i],xy[2*i+1],-depth,a[0],a[1],dd);P3(xy[2*j],xy[2*j+1],-depth,b[0],b[1],dd);
+            P3(xy[2*j],xy[2*j+1],depth,c[0],c[1],dd);P3(xy[2*i],xy[2*i+1],depth,d[0],d[1],dd);
+            hquad(r,a[0],a[1],b[0],b[1],c[0],c[1],d[0],d[1],sr,sg,sb);}
+    };
+    float ax=48,ay=96,bx=27,by=17,dx=bx-ax,dy=by-ay,len=std::sqrt(dx*dx+dy*dy);
+    float nx=-dy/len*5.5f,ny=dx/len*5.5f;
+    float stick[]={ax+nx,ay+ny,bx+nx,by+ny,bx-nx,by-ny,ax-nx,ay-ny};
+    prism(stick,4,5.5f,128,86,46,64,42,24);
+    // Broad spade head with a socket and a bright cutting edge.
+    float blade[]={ 24,7, 13,10, 5,18, 4,29, 9,36, 19,37, 29,32, 34,23, 34,15, 29,11 };
+    prism(blade,10,7.0f,182,192,202,104,114,126);
+    float edge[]={ 8,27, 9,34, 18,35, 27,31, 31,25 };
+    prism(edge,5,7.4f,236,244,250,154,168,182);
+    float socket[]={ 23,9, 19,13, 22,18, 27,17, 28,12 };
+    prism(socket,5,7.8f,120,82,42,68,46,26);
+}
 static void held_fruit_box(SDL_Renderer*r,int W,int H,float bx,float by,float bz,
                            float sx,float sy,float sz,Uint8 cr,Uint8 cg,Uint8 cb){
     float focal=620.0f,cx=W*0.64f,cy=H*0.70f;
@@ -895,6 +939,7 @@ int main(){
     bool inventory = false;
     bool crafting = false;
     bool workbench_menu = false;
+    int wb_scroll=0;
     bool chest_menu=false;
     int open_chest=-1;
     int chest_held_id=0,chest_held_count=0,chest_from_zone=-1,chest_from_idx=-1;
@@ -1030,12 +1075,15 @@ int main(){
                     int ci=chests.nearest(p.x,p.y,110.0f);
                     if(ci>=0){chest_menu=true;open_chest=ci;chests.set_open(ci,true);inventory=false;crafting=false;workbench_menu=false;}
                     else if(workbench_menu){workbench_menu=false;}
-                    else if(workbenches.near(p.x,p.y,140.0f)){workbench_menu=true;inventory=false;crafting=false;}
+                    else if(workbenches.near(p.x,p.y,140.0f)){workbench_menu=true;inventory=false;crafting=false;wb_scroll=0;}
                     else {inventory=!inventory;if(inventory)crafting=false;if(!inventory)capture=true;}
                 }
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}}crafting=!crafting;if(crafting){inventory=false;}capture=true;}
-            if(e.type==SDL_MOUSEWHEEL){selected=(selected-e.wheel.y+8)%8;}
+            if(e.type==SDL_MOUSEWHEEL){
+                if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,1);
+                else selected=(selected-e.wheel.y+8)%8;
+            }
             if((inventory||crafting||workbench_menu||chest_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
             if(crafting && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-330,py=H/2-190;
@@ -1095,8 +1143,9 @@ int main(){
             if(workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-360,py=H/2-210;
                 int costs[5]={50,100,100,50,25};int items[5]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL};
-                for(int i=0;i<5;i++){
-                    int by=py+108+i*70;
+                for(int r=0;r<4;r++){
+                    int i=wb_scroll+r;if(i>=5)break;
+                    int by=py+108+r*70;
                     if(mouse_x>=px+500&&mouse_x<=px+660&&mouse_y>=by&&mouse_y<=by+48){
                         if(take_wood(costs[i]))add_drop(items[i],1);
                     }
@@ -1127,7 +1176,7 @@ int main(){
                     int tx=bh.bx,ty=bh.by;
                     int sel=hotbar[selected];
                     if(sel==ITEM_SHOVEL){
-                        if(farms.till(tx,ty))farmAction=true;
+                        if(farms.till(tx,ty)){p.swing_anim=SWING_ANIM;farmAction=true;}
                     } else {
                         // Harvest mature crops first, even when a seed is held.
                         int cropKind=-1;
@@ -1330,6 +1379,7 @@ int main(){
             }
             if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
+            else if(hotbar[selected]==ITEM_SHOVEL) draw_shovel_view(ren,W,H,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);
             else draw_hand_view(ren,W,H,hand);
         }
@@ -1435,8 +1485,9 @@ int main(){
             int items[5]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL};
             const char*names[5]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL"};
             const int costs[5]={50,100,100,50,25};
-            for(int i=0;i<5;i++){
-                int ry=py+108+i*70;
+            for(int r=0;r<4;r++){
+                int i=wb_scroll+r;if(i>=5)break;
+                int ry=py+108+r*70;
                 SDL_Rect row{px+24,ry,672,70};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&row);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&row);
                 SDL_Rect ic{row.x+10,row.y+8,54,54};
@@ -1448,6 +1499,8 @@ int main(){
                 draw5(ren,"CRAFT",btn.x+25,btn.y+12,2,255,232,160);
             }
             draw5(ren,"E TO CLOSE",px+280,py+535,2,160,154,140);
+            if(wb_scroll>0)draw5(ren,"^",px+680,py+90,2,238,224,190);
+            if(wb_scroll<1)draw5(ren,"V",px+680,py+415,2,238,224,190);
         }
         if(chest_menu){
             ChestEntity* ch=chests.get(open_chest);
