@@ -7,18 +7,22 @@
 #include <cstdint>
 static const int N=280;
 static const float MIN_HALF=1200.0f,MAX_HALF=2400000.0f;
-static const Uint8 PAPER[3]={47,45,41},OCEAN[3]={16,38,74},BORDER[3]={8,8,10};
-static const Uint8 SNOW[3]={238,242,248},DESERT[3]={222,196,120},FOREST[3]={110,168,92},SAVANNA[3]={176,158,92};
-static const Uint8 BARREN[3]={112,112,110},TROPICS[3]={58,132,70},FLOWER[3]={116,90,154},BLACK[3]={24,22,28};
-static const Uint8 TREE[3]={58,118,66},TRUNK[3]={96,76,58},CACTUS[3]={72,148,84},BANANA[3]={246,210,62},ACACIA[3]={146,142,64};
+static const Uint8 PAPER[3]={72,66,54},OCEAN[3]={30,92,150},BORDER[3]={18,16,20};
+static const Uint8 SNOW[3]={236,246,255},DESERT[3]={246,214,132},FOREST[3]={104,184,96},SAVANNA[3]={232,198,92};
+static const Uint8 BARREN[3]={158,158,150},TROPICS[3]={42,178,96},FLOWER[3]={190,120,214},BLACK[3]={52,44,66};
+static const Uint8 TREE[3]={58,156,78},TRUNK[3]={126,88,50},CACTUS[3]={64,178,94},BANANA[3]={255,218,64},ACACIA[3]={190,174,78};
 static const Uint8 FLOWER_P[3]={142,74,196},FLOWER_L[3]={204,142,240};
 static void put(std::vector<Uint8>&p,int x,int y,const Uint8 c[3]){if(x<0||y<0||x>=N||y>=N)return;int o=(y*N+x)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;}
 static void line(std::vector<Uint8>&p,int x0,int y0,int x1,int y1,const Uint8 c[3]){int dx=std::abs(x1-x0),sx=x0<x1?1:-1,dy=-std::abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;for(;;){put(p,x0,y0,c);if(x0==x1&&y0==y1)break;int e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}}
 static int cls(const GroundSample&g){return g.biome;}
 static void biome_col(int b,Uint8*c){
-    if(b==-1){c[0]=16;c[1]=38;c[2]=74;return;}
-    if(b==-2){c[0]=202;c[1]=178;c[2]=130;return;}
-    bp_biome_rgb(b,c);
+    if(b==-1){c[0]=30;c[1]=92;c[2]=150;return;}
+    if(b==-2){c[0]=236;c[1]=210;c[2]=158;return;}
+    static const Uint8 p[13][3]={
+        {228,240,252},{150,174,104},{192,220,240},{128,198,82},{84,174,74},
+        {66,144,84},{246,212,132},{232,198,92},{42,170,82},{158,158,150},
+        {34,184,104},{196,128,222},{52,44,66}};
+    c[0]=p[b][0];c[1]=p[b][1];c[2]=p[b][2];
 }
 static const Uint8* stroke(int b){if(b==0||b==2)return SNOW;if(b==6)return DESERT;if(b==7)return SAVANNA;if(b==9)return BARREN;if(b==10)return TROPICS;if(b==11)return FLOWER;if(b==12)return BLACK;return FOREST;}
 struct MapIcon { int w=0,h=0; std::vector<uint8_t> px; };
@@ -92,10 +96,10 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
             if(k>=0)line(p,i,j,i+2,j,cc);
         }
         // exact Python map icons
-        static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ibanana=load_map_icon("banana"),iflower=load_map_icon("flower"),irock=load_map_icon("rock");
+        static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ipalm=load_map_icon("palm"),iflower=load_map_icon("flower"),irock=load_map_icon("rock");
         for(int j=8;j<N;j+=24)for(int i=8;i<N;i+=24){
             int k=c[j*N+i];const MapIcon*ic=nullptr;
-            if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ibanana;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else ic=&iforest;
+            if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ipalm;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else ic=&iforest;
             if(ic)blit_icon(p,*ic,i,j);
         }
         if(!tex_)tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,N,N);
@@ -103,9 +107,9 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"0");
     }
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(r,8,7,6,225);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
+    SDL_SetRenderDrawColor(r,20,19,18,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
     int size=std::min(W-120,H-120),x0=W/2-size/2,y0=H/2-size/2;
-    SDL_Rect panel{x0-10,y0-10,size+20,size+20};SDL_SetRenderDrawColor(r,26,23,20,255);SDL_RenderFillRect(r,&panel);
+    SDL_Rect panel{x0-10,y0-10,size+20,size+20};SDL_SetRenderDrawColor(r,58,50,38,255);SDL_RenderFillRect(r,&panel);
     SDL_SetRenderDrawColor(r,150,116,70,255);SDL_RenderDrawRect(r,&panel);
     SDL_Rect src{0,0,N,N},dst{x0,y0,size,size};SDL_RenderCopy(r,tex_,&src,&dst);
     SDL_SetRenderDrawColor(r,150,116,70,255);SDL_RenderDrawRect(r,&dst);
