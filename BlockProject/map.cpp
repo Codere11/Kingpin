@@ -81,30 +81,54 @@ void MapSystem::update(float px,float py,float dt){
     float lim=std::max(0.0f,2400000.0f-half_);cx_=std::clamp(cx_,-lim,lim);cy_=std::clamp(cy_,-lim,lim);
 }
 void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements){
-    const int MN=64;const float half=10000.0f;
-    if(!mini_tex_||std::hypot(px-mini_px_,py-mini_py_)>220.0f){
+    const int MN=96;const float half=10000.0f;
+    if(!mini_tex_||std::hypot(px-mini_px_,py-mini_py_)>180.0f){
         mini_px_=px;mini_py_=py;
-        std::vector<Uint8> p(MN*MN*4,0);
+        std::vector<Uint8> p(MN*MN*4,0);std::vector<int> c(MN*MN);
         for(int j=0;j<MN;j++)for(int i=0;i<MN;i++){
             float wx=px-half+(i+.5f)*2*half/MN,wy=py-half+(j+.5f)*2*half/MN;
-            GroundSample g;bp_ground_sample(wx,wy,20240501,0,0,0,&g);Uint8 c[3];biome_col(g.biome,c);
-            int o=(j*MN+i)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;
+            GroundSample g;bp_ground_sample(wx,wy,20240501,0,0,0,&g);Uint8 rgb[3];biome_col(g.biome,rgb);
+            c[j*MN+i]=g.biome;int o=(j*MN+i)*4;p[o]=rgb[0];p[o+1]=rgb[1];p[o+2]=rgb[2];p[o+3]=255;
+        }
+        static MapIcon sn=load_map_icon("snowtree"),fr=load_map_icon("forest"),bt=load_map_icon("blacktree"),ca=load_map_icon("cactus"),ac=load_map_icon("acacia"),pa=load_map_icon("palm"),fl=load_map_icon("flower"),ro=load_map_icon("rock");
+        auto blitMini=[&](const MapIcon&ic,int x,int y){
+            for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
+                const Uint8*q=&ic.px[(j*ic.w+i)*4];if(q[3]<24)continue;
+                int xx=x+i-ic.w/2,yy=y+j-ic.h/2;if(xx<0||yy<0||xx>=MN||yy>=MN)continue;
+                int o=(yy*MN+xx)*4;p[o]=q[0];p[o+1]=q[1];p[o+2]=q[2];p[o+3]=255;
+            }
+        };
+        for(int j=8;j<MN;j+=14)for(int i=8;i<MN;i+=14){
+            int b=c[j*MN+i];const MapIcon*ic=&fr;
+            if(b==0||b==2)ic=&sn;else if(b==6)ic=&ca;else if(b==7)ic=&ac;else if(b==9)ic=&ro;else if(b==10)ic=&pa;else if(b==11)ic=&fl;else if(b==12)ic=&bt;
+            blitMini(*ic,i,j);
+        }
+        // round alpha mask
+        for(int j=0;j<MN;j++)for(int i=0;i<MN;i++){
+            float dx=(i+.5f)-MN*.5f,dy=(j+.5f)-MN*.5f;
+            if(dx*dx+dy*dy>MN*.5f*MN*.5f)p[(j*MN+i)*4+3]=0;
         }
         if(!mini_tex_)mini_tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,MN,MN);
         SDL_UpdateTexture(mini_tex_,nullptr,p.data(),MN*4);SDL_SetTextureBlendMode(mini_tex_,SDL_BLENDMODE_BLEND);
     }
-    int size=176,x0=18,y0=18;SDL_Rect back{x0-4,y0-4,size+8,size+8};
-    SDL_SetRenderDrawColor(r,18,16,14,215);SDL_RenderFillRect(r,&back);
-    SDL_SetRenderDrawColor(r,214,176,92,255);SDL_RenderDrawRect(r,&back);
+    int size=176,x0=18,y0=18,cx=x0+size/2,cy=y0+size/2;
+    // circular dark backing
+    for(int y=0;y<size;y++){
+        float dy=(y-size/2.0f)/(size/2.0f);float span=std::sqrt(std::max(0.0f,1.0f-dy*dy))*size/2.0f;
+        SDL_RenderDrawLine(r,cx-(int)span,cy-size/2+y,cx+(int)span,cy-size/2+y);
+    }
+    SDL_SetRenderDrawColor(r,214,176,92,255);
     SDL_Rect dst{x0,y0,size,size};SDL_RenderCopy(r,mini_tex_,nullptr,&dst);
-    SDL_SetRenderDrawColor(r,8,8,10,255);SDL_RenderDrawRect(r,&dst);
-    player_marker(r,x0+size/2,y0+size/2,yaw,9);
+    // gold circular border
+    for(int i=0;i<72;i++){float a0=i*6.2831853f/72,a1=(i+1)*6.2831853f/72;SDL_RenderDrawLine(r,cx+(int)(std::cos(a0)*size/2),cy+(int)(std::sin(a0)*size/2),cx+(int)(std::cos(a1)*size/2),cy+(int)(std::sin(a1)*size/2));}
+    player_marker(r,cx,cy,yaw,9);
     for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;
         float dx=s->x-px,dy=s->y-py;if(std::fabs(dx)>half||std::fabs(dy)>half)continue;
-        int sx=x0+size/2+(int)(dx/(2*half)*size),sy=y0+size/2+(int)(dy/(2*half)*size);
+        int sx=cx+(int)(dx/(2*half)*size),sy=cy+(int)(dy/(2*half)*size);
         SDL_SetRenderDrawColor(r,250,150,50,255);SDL_Rect q{sx-2,sy-2,5,5};SDL_RenderFillRect(r,&q);
     }
 }
+
 void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements){
     if(!open_)return;
     if(!tex_||cache_cx_!=cx_||cache_cy_!=cy_||cache_half_!=half_){
