@@ -34,13 +34,21 @@ for kind, base in [('musket',47),('double_shot',48),('rifle',49)]:
 frames=[]
 _orig_bow_cube = mesh3d._bow_cube_faces
 def _thin_bow_cube(cx,cy,cz,sx,sy,sz,base):
-    return _orig_bow_cube(cx,cy,cz,sx*0.62,sy*0.62,sz*0.62,base)
+    # Keep the limb close to its rest thickness through the whole draw.  The
+    # old exporter shrank this heavily and then the drawn-frame underlay
+    # ballooned to 38 px, so the bow went thin -> fat.
+    return _orig_bow_cube(cx,cy,cz,sx*0.95,sy*0.95,sz*0.95,base)
 mesh3d._bow_cube_faces = _thin_bow_cube
+_orig_lines = pygame.draw.lines
+def _capped_lines(screen,color,closed,points,width=1):
+    return _orig_lines(screen,color,closed,points,min(int(width),8))
+pygame.draw.lines = _capped_lines
 for pull in (0.0,0.2,0.4,0.6,0.8,1.0):
     surf=pygame.Surface((W,H),pygame.SRCALPHA)
     mesh3d._draw_bow_viewmodel(G(pull=pull),surf)
     frames.append(surf)
 mesh3d._bow_cube_faces = _orig_bow_cube
+pygame.draw.lines = _orig_lines
 sheet=pygame.Surface((W*len(frames),H),pygame.SRCALPHA)
 for i,f in enumerate(frames):sheet.blit(f,(i*W,0))
 pygame.image.save(sheet,os.path.join(ROOT,'BlockProject','weapon_50.png'))

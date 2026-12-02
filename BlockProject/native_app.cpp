@@ -1508,6 +1508,7 @@ int main(){
             settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,soilTex,scene);
             pmark(6,ps);
             npcs.collect(W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,npcSheet,npcSilhouette,scene);
+            ranged.collect(W,H,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},scene);
             farms.collect(W,H,FarmCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,soilTex,scene);
             pmark(7,ps);pscene_mark(scene.size());
             sort_scene_depth(scene);
@@ -1530,7 +1531,6 @@ int main(){
             }
             flush_batch();
             pmark(9,ps);
-            ranged.draw(ren,W,H,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch});
             if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(is_ranged_weapon(hotbar[selected])){

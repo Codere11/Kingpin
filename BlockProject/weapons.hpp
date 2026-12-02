@@ -22,6 +22,7 @@ public:
     void fire(int item,const WeaponCamera& cam,WeaponState& ws,float axe_skill,float shooting_skill,int &ammo,int &arrows);
     void update(float dt,WeaponState& ws,const WeaponCamera& cam,NpcSystem& npcs,int &ammo);
     void draw(SDL_Renderer* r,int W,int H,const WeaponCamera& cam) const;
+    void collect(int W,int H,const WeaponCamera& cam,std::vector<SceneTri>&out) const;
 private:
     struct Shot {float x,y,z,px,py,pz,dx,dy,dz,speed,maxd,travel;float damage;bool arrow;};
     std::vector<Shot> shots_;
