@@ -10,6 +10,7 @@ struct BedrollStrike { bool hit=false, broken=false; int item=0; };
 struct Settlement {
     float x=0,y=0,clear_radius=0,ring=0;
     int people=0, teepees=0, food_kind=0, leaf_kind=1;
+    bool campfire=true;
     std::vector<SettlementBed> beds;
     std::vector<SettlementField> fields;
 };
@@ -22,12 +23,16 @@ public:
     bool blocked(float x,float y) const;
     int nearest(float x,float y) const;
     bool plant_at(int tx,int ty,int kind);
+    bool place_bedroll(float x,float y);
+    void collide_player(float &x,float &y,float r) const;
     bool harvest_at(int tx,int ty,int&kind);
     BedrollStrike axe_hit_bedroll(const SettlementCamera& cam,float reach);
+    BedrollStrike axe_hit_campfire(const SettlementCamera& cam,float reach);
     const Settlement* get(int i) const;
     int count() const { return (int)list_.size(); }
 private:
     int seed_;
     std::vector<Settlement> list_;
+    std::vector<SettlementBed> loose_beds_;
     Settlement make_starter(int index,float ax,float ay) const;
 };

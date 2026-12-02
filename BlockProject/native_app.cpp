@@ -1287,6 +1287,14 @@ int main(){
                 }
             }
             if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
+               e.button.button==SDL_BUTTON_RIGHT && hotbar[selected]==ITEM_BEDROLL && hotbar_count[selected]>0){
+                BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
+                if(blocks.raycast(bc,6.0f*BLOCK,bh)&&!bh.block){
+                    float wx=(bh.bx+.5f)*BLOCK,wy=(bh.by+.5f)*BLOCK;
+                    if(settlements.place_bedroll(wx,wy)){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}}
+                }
+            }
+            if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_RIGHT ||
                 (e.button.button==SDL_BUTTON_LEFT &&
                  (hotbar[selected]==ITEM_WOOD||hotbar[selected]==ITEM_IRONWOOD||hotbar[selected]==ITEM_TROPICAL_WOOD)))){
@@ -1333,6 +1341,9 @@ int main(){
                     BedrollStrike br=settlements.axe_hit_bedroll(SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
                     if(br.hit){if(br.broken)add_drop(br.item?br.item:ITEM_BEDROLL,1);}
                     else {
+                    BedrollStrike cf=settlements.axe_hit_campfire(SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
+                    if(cf.hit){if(cf.broken)add_drop(cf.item?cf.item:ITEM_CAMPFIRE,1);}
+                    else {
                     bool npcHit=npcs.axe_hit(NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
                     if(!npcHit){
                     TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,now);
@@ -1340,6 +1351,7 @@ int main(){
                         add_drop(hr.drop_id,hr.drop_amount);
                         if(hr.extra_id)add_drop(hr.extra_id,hr.extra_amount);
                         log_hand();
+                    }
                     }
                     }
                     }
@@ -1402,6 +1414,7 @@ int main(){
         trees.update(SDL_GetTicks()/1000.0f);
         chests.update(dt);
         settlements.update(dt);
+        settlements.collide_player(p.x,p.y,12.0f);
         npcs.update(dt);
         npcs.collide_player(p.x,p.y,12.0f);
         farms.update(dt);

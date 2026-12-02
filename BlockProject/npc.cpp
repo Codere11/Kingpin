@@ -85,16 +85,20 @@ NpcSystem::NpcSystem(const SettlementSystem& settlements,int seed):rng_((unsigne
 bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     float cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float dx=std::cos(cam.yaw)*cp,dy=std::sin(cam.yaw)*cp,dz=sp;
-    float best=reach+1.0f;Npc*hit=nullptr;
-    for(auto &n:list_){
+    float best=reach+1.0f;int hit=-1;
+    for(size_t idx=0;idx<list_.size();idx++){
+        auto &n=list_[idx];
         float ox=cam.x-n.x,oy=cam.y-n.y,oz=cam.z-32.0f;
         float t=-(ox*dx+oy*dy+oz*dz);
         if(t<0.0f||t>reach)continue;
         float px=ox+dx*t,py=oy+dy*t,pz=oz+dz*t;
-        if(px*px+py*py+pz*pz<22.0f*22.0f&&t<best){best=t;hit=&n;}
+        if(px*px+py*py+pz*pz<22.0f*22.0f&&t<best){best=t;hit=(int)idx;}
     }
-    if(!hit)return false;
-    hit->hurt=1.2f;
+    if(hit<0)return false;
+    auto &n=list_[hit];
+    n.health-=34.0f;
+    n.hurt=1.2f;
+    if(n.health<=0.0f)list_.erase(list_.begin()+hit);
     return true;
 }
 void NpcSystem::update(float dt){

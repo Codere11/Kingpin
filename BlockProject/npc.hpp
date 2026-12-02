@@ -21,6 +21,7 @@ private:
         float speed=32.0f;
         float wait=0.0f;
         float hurt=0.0f;
+        float health=100.0f;
         float phase=0.0f;
         int variant=0;
         int home_settlement=0;

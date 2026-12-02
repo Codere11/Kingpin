@@ -102,6 +102,35 @@ bool SettlementSystem::blocked(float x,float y) const {
     }
     return false;
 }
+bool SettlementSystem::place_bedroll(float x,float y){
+    for(auto &b:loose_beds_)if(std::hypot(b.x-x,b.y-y)<8.0f)return false;
+    loose_beds_.push_back({x,y,false});return true;
+}
+void SettlementSystem::collide_player(float &x,float &y,float r) const{
+    for(auto &s:list_){
+        if(!s.campfire)continue;
+        float dx=x-s.x,dy=y-s.y,d=std::hypot(dx,dy),need=r+26.0f;
+        if(d>0.0001f&&d<need){float push=need-d;x+=dx/d*push;y+=dy/d*push;}
+    }
+}
+BedrollStrike SettlementSystem::axe_hit_campfire(const SettlementCamera& cam,float reach){
+    BedrollStrike out;
+    float cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float dx=std::cos(cam.yaw)*cp,dy=std::sin(cam.yaw)*cp,dz=sp;
+    float best=reach+1.0f;int hit=-1;
+    for(size_t i=0;i<list_.size();i++){
+        auto &s=list_[i];if(!s.campfire)continue;
+        float x0=s.x-30,x1=s.x+30,y0=s.y-30,y1=s.y+30,z0=-1,z1=38,tmin=0,tmax=reach;
+        auto slab=[&](float o,float d,float lo,float hi)->bool{
+            if(std::fabs(d)<1e-6f)return o>=lo&&o<=hi;
+            float a=(lo-o)/d,b=(hi-o)/d;if(a>b)std::swap(a,b);tmin=std::max(tmin,a);tmax=std::min(tmax,b);return tmin<=tmax;
+        };
+        if(!slab(cam.x,dx,x0,x1)||!slab(cam.y,dy,y0,y1)||!slab(cam.z,dz,z0,z1))continue;
+        if(tmin<best){best=tmin;hit=(int)i;}
+    }
+    if(hit<0)return out;
+    list_[hit].campfire=false;out.hit=true;out.broken=true;out.item=ITEM_CAMPFIRE;return out;
+}
 BedrollStrike SettlementSystem::axe_hit_bedroll(const SettlementCamera& cam,float reach){
     BedrollStrike out;
     float cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
@@ -119,6 +148,18 @@ BedrollStrike SettlementSystem::axe_hit_bedroll(const SettlementCamera& cam,floa
         if(!slab(cam.x,dx,x0,x1)||!slab(cam.y,dy,y0,y1)||!slab(cam.z,dz,z0,z1))continue;
         if(tmin<best){best=tmin;bi=(int)i;bb=(int)j;}
     }
+    int li=-1;
+    for(size_t j=0;j<loose_beds_.size();j++){
+        auto &b=loose_beds_[j];
+        float x0=b.x-15,x1=b.x+15,y0=b.y-28,y1=b.y+28,z0=-1,z1=7,tmin=0,tmax=reach;
+        auto slab=[&](float o,float d,float lo,float hi)->bool{
+            if(std::fabs(d)<1e-6f)return o>=lo&&o<=hi;
+            float a=(lo-o)/d,b2=(hi-o)/d;if(a>b2)std::swap(a,b2);tmin=std::max(tmin,a);tmax=std::min(tmax,b2);return tmin<=tmax;
+        };
+        if(!slab(cam.x,dx,x0,x1)||!slab(cam.y,dy,y0,y1)||!slab(cam.z,dz,z0,z1))continue;
+        if(tmin<best){best=tmin;li=(int)j;bi=-1;}
+    }
+    if(li>=0){loose_beds_.erase(loose_beds_.begin()+li);out.hit=true;out.broken=true;out.item=ITEM_BEDROLL;return out;}
     if(bi<0)return out;
     out.hit=true;out.broken=true;out.item=ITEM_BEDROLL;
     auto &beds=list_[bi].beds;beds.erase(beds.begin()+bb);
@@ -173,7 +214,7 @@ void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,f
             crop(out,x,y,f.kind,stage,cam,W,H);}
         }
         // The same Blender-authored campfire used by the placeable campfire.
-        for(int i=0;i<STATION_VOXEL_COUNT;i++){
+        if(s.campfire)for(int i=0;i<STATION_VOXEL_COUNT;i++){
             const StationVoxel &v=STATION_VOXELS[i];
             if(v.kind!=3)continue;
             float zz=v.z*7.0f;Uint8 rr=v.r,gg=v.g,bb=v.b;
@@ -184,11 +225,20 @@ void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,f
             addBox(out,s.x+v.x*4.0f,s.y+v.y*4.0f,zz,4,7,4,rr,gg,bb,cam,W,H);
         }
         // bedrolls: white blanket, dark mat, pillow
-        for(auto &bed:s.beds){
+        auto draw_bed=[&](const SettlementBed &bed){
             addBox(out,bed.x,bed.y,0,26,2.0f,52,206,202,190,cam,W,H);
             addBox(out,bed.x,bed.y,2,22,1.2f,46,160,154,142,cam,W,H);
             addBox(out,bed.x,bed.y+22,2.5f,20,3,10,224,220,206,cam,W,H);
             addBox(out,bed.x,bed.y-20,2.2f,24,2,5,116,86,58,cam,W,H);
-        }
+        };
+        for(auto &bed:s.beds)draw_bed(bed);
+    }
+    for(auto &bed:loose_beds_){
+        float x=bed.x,y=bed.y;
+        if(std::hypot(x-px,y-py)>9000.0f)continue;
+        addBox(out,x,y,0,26,2.0f,52,206,202,190,cam,W,H);
+        addBox(out,x,y,2,22,1.2f,46,160,154,142,cam,W,H);
+        addBox(out,x,y+22,2.5f,20,3,10,224,220,206,cam,W,H);
+        addBox(out,x,y-20,2.2f,24,2,5,116,86,58,cam,W,H);
     }
 }
