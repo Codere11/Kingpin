@@ -334,6 +334,14 @@ static void draw_shovel_view(SDL_Renderer*r,int W,int H,float swing){
     float socket[]={ 23,9, 19,13, 22,18, 27,17, 28,12 };
     prism(socket,5,7.8f,120,82,42,68,46,26);
 }
+static void draw_shovel_sprite(SDL_Renderer*r,int W,int H,SDL_Texture*tex,float swing){
+    if(!tex)return;
+    float sz=std::min(W,H)*0.68f;
+    SDL_Rect dst{(int)(W*0.53f),(int)(H*0.30f),(int)sz,(int)sz};
+    double angle=-13.0 - swing*34.0;
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    SDL_RenderCopyEx(r,tex,nullptr,&dst,angle,nullptr,SDL_FLIP_NONE);
+}
 static void held_fruit_box(SDL_Renderer*r,int W,int H,float bx,float by,float bz,
                            float sx,float sy,float sz,Uint8 cr,Uint8 cg,Uint8 cb){
     float focal=620.0f,cx=W*0.64f,cy=H*0.70f;
@@ -841,6 +849,7 @@ int main(){
     bp_load_atlas(ren, atlas);
     SDL_Texture *hand = bp_make_minecraft_skin(ren);
     SDL_Texture *axe = bp_make_axe_texture(ren);
+    SDL_Texture *shovelHeld = load(ren,"shovel_held.bmp");
     SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
     SDL_Texture *cocoaIcon = load(ren,"cocoa32.bmp");
     SDL_Texture *woodBlockTex = bp_make_item_texture(ren,ITEM_WOOD);
@@ -1379,7 +1388,7 @@ int main(){
             }
             if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
-            else if(hotbar[selected]==ITEM_SHOVEL) draw_shovel_view(ren,W,H,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
+            else if(hotbar[selected]==ITEM_SHOVEL) draw_shovel_sprite(ren,W,H,shovelHeld,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);
             else draw_hand_view(ren,W,H,hand);
         }
