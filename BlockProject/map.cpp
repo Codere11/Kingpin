@@ -102,8 +102,8 @@ void MapSystem::update(float px,float py,float dt){
     float lim=std::max(0.0f,2400000.0f-half_);cx_=std::clamp(cx_,-lim,lim);cy_=std::clamp(cy_,-lim,lim);
 }
 void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements){
-    const int MN=96;const float half=10000.0f;
-    if(!mini_tex_||std::hypot(px-mini_px_,py-mini_py_)>180.0f){
+    const int MN=64;const float half=10000.0f;
+    if(!mini_tex_||std::hypot(px-mini_px_,py-mini_py_)>600.0f){
         mini_px_=px;mini_py_=py;
         std::vector<Uint8> p(MN*MN*4,0);std::vector<int> c(MN*MN);
         for(int j=0;j<MN;j++)for(int i=0;i<MN;i++){

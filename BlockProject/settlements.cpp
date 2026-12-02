@@ -14,7 +14,7 @@ static void addBox(std::vector<SceneTri>&out,float x,float y,float z,float w,flo
     auto face=[&](float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz,float dx,float dy,float dz,Uint8 cr,Uint8 cg,Uint8 cb){
         float f=W*.5f/std::tan(39.f*3.14159265f/180.f),cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
         float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
-        auto pj=[&](float wx,float wy,float wz,float&sx,float&sy,float&dd){float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;dd=fx*dx+fy*dy+fz*dz;if(dd<4)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;sx=W*.5f+f*xx/dd;sy=H*.5f-f*yy/dd;return true;};
+        auto pj=[&](float wx,float wy,float wz,float&sx,float&sy,float&dd){float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;dd=fx*dx+fy*dy+fz*dz;if(dd<0.25f)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;sx=W*.5f+f*xx/dd;sy=H*.5f-f*yy/dd;return true;};
         float sx[4],sy[4],dd[4];if(!pj(ax,ay,az,sx[0],sy[0],dd[0])||!pj(bx,by,bz,sx[1],sy[1],dd[1])||!pj(cx,cy,cz,sx[2],sy[2],dd[2])||!pj(dx,dy,dz,sx[3],sy[3],dd[3]))return;
         SceneTri t;t.d=dd[0];t.r=cr;t.g=cg;t.b=cb;t.x[0]=sx[0];t.y[0]=sy[0];t.x[1]=sx[1];t.y[1]=sy[1];t.x[2]=sx[2];t.y[2]=sy[2];out.push_back(t);
         SceneTri u;u.d=dd[0];u.r=cr;u.g=cg;u.b=cb;u.x[0]=sx[0];u.y[0]=sy[0];u.x[1]=sx[2];u.y[1]=sy[2];u.x[2]=sx[3];u.y[2]=sy[3];out.push_back(u);
@@ -87,7 +87,11 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
 }
 void SettlementSystem::update(float dt){for(auto &s:list_)for(auto &f:s.fields)f.age+=dt;}
 bool SettlementSystem::blocked(float x,float y) const {
-    for(auto &s:list_)if(std::hypot(x-s.x,y-s.y)<s.clear_radius)return true;return false;
+    for(auto &s:list_){
+        float dx=x-s.x,dy=y-s.y;if(std::fabs(dx)>s.clear_radius||std::fabs(dy)>s.clear_radius)continue;
+        if(dx*dx+dy*dy<s.clear_radius*s.clear_radius)return true;
+    }
+    return false;
 }
 bool SettlementSystem::plant_at(int tx,int ty,int kind){
     for(auto &s:list_)for(auto &f:s.fields)if(f.tx==tx&&f.ty==ty){

@@ -103,7 +103,7 @@ void PlantSystem::draw(SDL_Renderer*r,int W,int H,const PlantCamera&cam,float px
     float fx=cy*cp,fy=sy*cp,fz=sp,rx=-sy,ry=cy,ux=-sp*cy,uy=-sp*sy,uz=cp;
     auto proj=[&](float wx,float wy,float wz,float&sx,float&syout,float&d){
         float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;d=fx*dx+fy*dy+fz*dz;
-        if(d<5)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+        if(d<0.25f)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
         sx=W*.5f+f*xx/d;syout=H*.5f-f*yy/d;return true;
     };
     std::vector<PF> faces;
