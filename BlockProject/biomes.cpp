@@ -26,8 +26,10 @@ static const float BX=300.0f*32.0f, BY=100.0f*32.0f;
 static void biome_climate(float x,float y,int s,float&t,float&h,float&qx,float&qy){
     // Wavy, low-frequency cell edges.  The cells are still large, but their
     // borders are not ruler-straight.
-    float wx=(F(x*.000007f,y*.000007f,s+717,2)-.5f)*BX*.42f;
-    float wy=(F(x*.000008f,y*.000008f,s+919,2)-.5f)*BY*.42f;
+    float wx=(F(x*.000007f,y*.000007f,s+717,2)-.5f)*BX*.72f
+             +std::sin(y*.000025f+x*.000004f)*BX*.18f;
+    float wy=(F(x*.000008f,y*.000008f,s+919,2)-.5f)*BY*.72f
+             +std::sin(x*.000027f-y*.000005f)*BY*.18f;
     qx=std::floor((x-SPAWN_X+wx)/BX)*BX+SPAWN_X+BX*.5f;
     qy=std::floor((y-SPAWN_Y+wy)/BY)*BY+SPAWN_Y+BY*.5f;
     t=temp_raw(qx,qy,s);h=hum_raw(qx,qy,s);first_ring(qx,qy,t,h);

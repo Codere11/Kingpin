@@ -72,7 +72,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
         std::vector<Uint8>p(N*N*4,0);std::vector<int>c(N*N);
         // Sample a coarser biome lattice, then fill its blocks.  This keeps
         // biomes clumped on the chart instead of showing per-cell noise.
-        const int CH=8; const int CN=N/CH;
+        const int CH=1; const int CN=N/CH;
         std::vector<int> coarse(CN*CN);
         float step=2*half_/N,x0=cx_-half_,y0=cy_-half_;
         for(int cj=0;cj<CN;cj++)for(int ci=0;ci<CN;ci++){
