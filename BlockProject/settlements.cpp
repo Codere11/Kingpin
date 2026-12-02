@@ -92,9 +92,11 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     for(auto &bed:s.beds)maxr=std::max(maxr,std::hypot(bed.x-s.x,bed.y-s.y)+TS/2);
     for(auto &f:s.fields)maxr=std::max(maxr,std::hypot(f.tx*TS+16-s.x,f.ty*TS+16-s.y)+f.span*TS);
     s.clear_radius=maxr+CLEAR;
+    s.field_owner.assign(s.fields.size(),-1);
+    s.food=6;
     return s;
 }
-void SettlementSystem::update(float dt){for(auto &s:list_){for(auto &f:s.fields)f.age+=dt;s.smoke=std::max(0.0f,s.smoke-dt);}}
+void SettlementSystem::update(float dt){for(auto &s:list_){for(auto &f:s.fields)if(f.kind>=0)f.age+=dt;s.smoke=std::max(0.0f,s.smoke-dt);}}
 void SettlementSystem::trigger_conflict(int i){if(i>=0&&i<(int)list_.size()){list_[i].conflict=true;list_[i].smoke=14.0f;}}
 void SettlementSystem::mark_conquered(int i){if(i>=0&&i<(int)list_.size())list_[i].conquered=true;}
 void SettlementSystem::set_name(int i,const std::string&name){if(i>=0&&i<(int)list_.size())list_[i].name=name;}
@@ -184,6 +186,7 @@ int SettlementSystem::nearest(float x,float y) const {
     int best=-1;float bd=1e30f;for(size_t i=0;i<list_.size();i++){float d=std::hypot(x-list_[i].x,y-list_[i].y);if(d<bd){bd=d;best=(int)i;}}return best;
 }
 const Settlement* SettlementSystem::get(int i) const {if(i<0||i>=(int)list_.size())return nullptr;return &list_[i];}
+Settlement* SettlementSystem::get_mut(int i){if(i<0||i>=(int)list_.size())return nullptr;return &list_[i];}
 static void crop(std::vector<SceneTri>&out,float x,float y,int kind,float growth,const SettlementCamera&cam,int W,int H){
     // Use the same Blender-authored wild-plant voxels as the wilderness.
     float s=0.42f+0.57f*std::clamp(growth,0.0f,1.0f);

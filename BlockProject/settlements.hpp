@@ -15,6 +15,8 @@ struct Settlement {
     bool conflict=false, conquered=false;
     float smoke=0.0f;
     std::string name;
+    std::vector<int> field_owner;
+    int food=0;
     std::vector<SettlementBed> beds;
     std::vector<SettlementField> fields;
 };
@@ -36,6 +38,7 @@ public:
     BedrollStrike axe_hit_bedroll(const SettlementCamera& cam,float reach);
     BedrollStrike axe_hit_campfire(const SettlementCamera& cam,float reach);
     const Settlement* get(int i) const;
+    Settlement* get_mut(int i);
     int count() const { return (int)list_.size(); }
 private:
     int seed_;

@@ -25,6 +25,9 @@ private:
         float wait=0.0f;
         float hurt=0.0f;
         float health=100.0f;
+        float hunger=12.0f;
+        int food_si=-1;
+        std::vector<int> fields;
         float phase=0.0f;
         int variant=0;
         int home_settlement=0;
@@ -36,6 +39,7 @@ private:
     std::vector<Npc> list_;
     unsigned int rng_=20240501u;
     int war_alarms_=0, captures_=0;
+    SettlementSystem* settlements_=nullptr;
     float frand();
     void retarget(Npc&n,float cx,float cy,float radius);
 };

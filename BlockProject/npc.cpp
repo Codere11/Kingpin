@@ -65,7 +65,7 @@ void NpcSystem::retarget(Npc&n,float cx,float cy,float radius){
     n.tx=cx+std::cos(a)*r;n.ty=cy+std::sin(a)*r;
 }
 
-NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed){
+NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed),settlements_(&settlements){
     for(int si=0;si<settlements.count();si++){
         const Settlement*s=settlements.get(si);if(!s)continue;
         int count=std::max(3,std::min(12,s->people));
@@ -77,14 +77,28 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
             n.dfx=n.fx;n.dfy=n.fy;
             float a=frand()*6.2831853f,r=(0.35f+0.55f*frand())*camp_r;
             n.x=s->x+std::cos(a)*r;n.y=s->y+std::sin(a)*r;
-            retarget(n,s->x,s->y,camp_r);n.wait=frand()*1.4f;
+            retarget(n,s->x,s->y,camp_r);n.wait=frand()*1.4f;n.food_si=si;
             list_.push_back(n);
+        }
+        // Every field has exactly one owner.  A villager may own more than
+        // one field when a camp has more plots than farmers, but no field is
+        // ever worked by two people.
+        int camp_start=(int)list_.size()-count;
+        if(count>0&&!s->fields.empty()){
+            Settlement* sm=settlements.get_mut(si);
+            if(sm){sm->field_owner.assign(sm->fields.size(),-1);
+            for(size_t fi=0;fi<sm->fields.size();fi++){
+                int owner=camp_start+(int)(fi%(size_t)count);
+                list_[owner].fields.push_back((int)fi);
+                list_[owner].food_si=si;
+                sm->field_owner[fi]=owner;
+            }}
         }
         // Two defenders per camp.  They begin as axe warriors; the smoke
         // alarm arms the second man of every OTHER camp as an archer.
         for(int w=0;w<2;w++){
             Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
-            n.role=1;n.warrior_idx=w;n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
+            n.role=1;n.warrior_idx=w;n.food_si=si;n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
             n.speed=65.0f;n.phase=frand()*6.2831853f;n.dfx=n.fx;n.dfy=n.fy;
             float a=frand()*6.2831853f,r=80.0f+frand()*100.0f;
             n.x=s->x+std::cos(a)*r;n.y=s->y+std::sin(a)*r;n.tx=n.x;n.ty=n.y;
@@ -171,6 +185,21 @@ void NpcSystem::update(float dt){
         n.phase+=dt*5.0f;
         n.hurt=std::max(0.0f,n.hurt-dt);
         n.attack_cd=std::max(0.0f,n.attack_cd-dt);
+        n.hunger=std::min(130.0f,n.hunger+dt*0.35f);
+        Settlement* sm=settlements_?settlements_->get_mut(n.food_si):nullptr;
+        if(sm){
+            // Every plot has one owner.  A ripe plot is harvested into the
+            // camp store and immediately replanted; a player-harvested plot
+            // is also replanted by that same owner.
+            for(int fi:n.fields){
+                if(fi<0||fi>=(int)sm->fields.size())continue;
+                auto &f=sm->fields[fi];
+                if(f.kind<0){f.kind=(f.span==2?sm->food_kind:sm->leaf_kind);f.age=0.0f;}
+                else if(f.age>=180.0f){sm->food+=2;f.age=0.0f;}
+            }
+            // Food is redistributed from the camp store to anyone hungry.
+            if(n.hunger>=50.0f&&sm->food>0){sm->food--;n.hunger=std::max(0.0f,n.hunger-50.0f);}
+        }
         if(n.role>0)continue;
         if(n.wait>0.0f){
             n.wait-=dt;
