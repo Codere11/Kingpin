@@ -3,9 +3,10 @@
 #include <cmath>
 #include <algorithm>
 #include "soil.hpp"
+#include "plants_mask.hpp"
 static const float TS=32.0f;
 static void addBox(std::vector<SceneTri>&out,float x,float y,float z,float w,float h,float d,
-                   Uint8 r,Uint8 g,Uint8 b,const FarmCamera&cam,int W,int H){
+                   Uint8 r,Uint8 g,Uint8 b,const FarmCamera&cam,int W,int H,uint8_t faces=0x3F){
     float x0=x-w/2,x1=x+w/2,y0=y-d/2,y1=y+d/2,z0=z,z1=z+h;
     auto face=[&](float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz,float dx,float dy,float dz,Uint8 cr,Uint8 cg,Uint8 cb){
         float f=W*.5f/std::tan(39.f*3.14159265f/180.f),cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
@@ -21,9 +22,12 @@ static void addBox(std::vector<SceneTri>&out,float x,float y,float z,float w,flo
         for(int i=1;i<n-1;i++){SceneTri t;t.d=(sd[0]+sd[i]+sd[i+1])/3;t.r=cr;t.g=cg;t.b=cb;
             t.x[0]=sx[0];t.y[0]=sy[0];t.x[1]=sx[i];t.y[1]=sy[i];t.x[2]=sx[i+1];t.y[2]=sy[i+1];out.push_back(t);}
     };
-    face(x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,r,g,b);face(x0,y0,z0,x0,y1,z0,x1,y1,z0,x1,y0,z0,r/2,g/2,b/2);
-    face(x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,r*7/10,g*7/10,b*7/10);face(x1,y1,z0,x0,y1,z0,x0,y1,z1,x1,y1,z1,r*7/10,g*7/10,b*7/10);
-    face(x0,y1,z0,x0,y0,z0,x0,y0,z1,x0,y1,z1,r*6/10,g*6/10,b*6/10);face(x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,r*8/10,g*8/10,b*8/10);
+    if(faces&(1u<<4))face(x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,r,g,b);
+    if(faces&(1u<<5))face(x0,y0,z0,x0,y1,z0,x1,y1,z0,x1,y0,z0,r/2,g/2,b/2);
+    if(faces&(1u<<3))face(x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,r*7/10,g*7/10,b*7/10);
+    if(faces&(1u<<2))face(x1,y1,z0,x0,y1,z0,x0,y1,z1,x1,y1,z1,r*7/10,g*7/10,b*7/10);
+    if(faces&(1u<<1))face(x0,y1,z0,x0,y0,z0,x0,y0,z1,x0,y1,z1,r*6/10,g*6/10,b*6/10);
+    if(faces&(1u<<0))face(x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,r*8/10,g*8/10,b*8/10);
 }
 int FarmingSystem::find(int x,int y) const {auto it=index_.find(key(x,y));return it==index_.end()?-1:it->second;}
 bool FarmingSystem::has(int tx,int ty) const {return find(tx,ty)>=0;}
@@ -50,7 +54,8 @@ void FarmingSystem::collect(int W,int H,const FarmCamera&cam,float px,float py,S
         float growth=std::min(1.0f,std::max(0.0f,p.age)/180.0f),s=0.42f+0.57f*growth,V=3.0f*s;
         for(int i=0;i<PLANT_VOXEL_COUNT;i++){
             auto &v=PLANT_VOXELS[i];if((int)v.kind!=p.kind)continue;
-            addBox(out,x+v.x*V,y+v.y*V,0.25f+v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H);
+            uint8_t fm=plant_face_masks()[i];
+            if(fm)addBox(out,x+v.x*V,y+v.y*V,0.25f+v.z*V,V,V,V,v.r,v.g,v.b,cam,W,H,fm);
         }
     }
 }

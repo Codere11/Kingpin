@@ -143,6 +143,17 @@ static IconMask load_icon_mask(const char*path){
     }
     SDL_FreeSurface(s);return m;
 }
+static void sort_scene_depth(std::vector<SceneTri>&v){
+    if(v.size()<256){std::sort(v.begin(),v.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});return;}
+    float mn=v[0].d,mx=v[0].d;for(auto&t:v){if(t.d<mn)mn=t.d;if(t.d>mx)mx=t.d;}
+    const int B=512;std::vector<int> count(B+1,0);
+    float range=std::max(1e-5f,mx-mn);
+    for(auto&t:v){int k=(int)((mx-t.d)/range*B);if(k<0)k=0;if(k>=B)k=B-1;count[k+1]++;}
+    for(int i=0;i<B;i++)count[i+1]+=count[i];
+    std::vector<SceneTri> out(v.size());
+    for(auto&t:v){int k=(int)((mx-t.d)/range*B);if(k<0)k=0;if(k>=B)k=B-1;out[count[k]++]=t;}
+    v.swap(out);
+}
 static SDL_Texture* item_icon_tex(SDL_Renderer*r,int id){
     static std::map<int,SDL_Texture*> cache;
     auto it=cache.find(id);
@@ -1039,7 +1050,15 @@ int main(){
     bool ghost=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
     float last=SDL_GetTicks()/1000.0f;
+    const bool PROF=std::getenv("BP_PROFILE")!=nullptr;
+    const Uint64 PFREQ=SDL_GetPerformanceFrequency();
+    double pacc[12]={},pmax[12]={};int pframe=0;size_t pscene=0;
+    auto pmark=[&](int i,Uint64 &start){
+        if(!PROF)return;Uint64 n=SDL_GetPerformanceCounter();double ms=(n-start)*1000.0/(double)PFREQ;pacc[i]+=ms;if(ms>pmax[i])pmax[i]=ms;start=n;
+    };
+    auto pscene_mark=[&](size_t n){if(PROF)pscene=std::max(pscene,n);};
     while(run){
+        Uint64 pframe_start=SDL_GetPerformanceCounter();
         SDL_Event e;
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) run=false;
@@ -1373,24 +1392,48 @@ int main(){
                            gc.z, W, H, 28);
             debug_hand_cube(ren, gc, W, H, p.x + 240.0f, p.y, 80.0f);
         } else {
+            Uint64 ps=SDL_GetPerformanceCounter();
             bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
                            p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
+            pmark(0,ps);
             plants.draw(ren,W,H,PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,SDL_GetTicks()/1000.0f,680.0f);
-            std::vector<SceneTri> scene;
+            pmark(1,ps);
+            std::vector<SceneTri> scene;scene.reserve(40000);
             float nowr=SDL_GetTicks()/1000.0f;
+            pscene_mark(scene.size());
             trees.collect(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,scene);
+            pmark(2,ps);
             blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
                            woodBlockTex,ironBlockTex,tropicalBlockTex,p.x,p.y,nowr,scene);
+            pmark(3,ps);
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
+            pmark(4,ps);
             chests.collect(W,H,ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
+            pmark(5,ps);
             settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,soilTex,scene);
+            pmark(6,ps);
             farms.collect(W,H,FarmCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,soilTex,scene);
-            std::sort(scene.begin(),scene.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});
+            pmark(7,ps);pscene_mark(scene.size());
+            sort_scene_depth(scene);
+            pmark(8,ps);
+            // Batch triangles by texture.  A draw call per triangle brought the
+            // renderer to its knees near settlements, even though the triangle
+            // count itself was modest.
+            SDL_Texture *batch_tex=nullptr;
+            std::vector<SDL_Vertex> batch;batch.reserve(scene.size()*3);
+            auto flush_batch=[&](){
+                if(batch.empty())return;
+                SDL_RenderGeometry(ren,batch_tex,batch.data(),(int)batch.size(),nullptr,0);
+                batch.clear();
+            };
             for(auto &t:scene){
-                SDL_Vertex v[3];
-                for(int j=0;j<3;j++){v[j].position={t.x[j],t.y[j]};v[j].color={t.r,t.g,t.b,255};v[j].tex_coord={t.u[j],t.v[j]};}
-                SDL_RenderGeometry(ren,t.tex,v,3,nullptr,0);
+                if(t.tex!=batch_tex){flush_batch();batch_tex=t.tex;}
+                for(int j=0;j<3;j++){
+                    SDL_Vertex v;v.position={t.x[j],t.y[j]};v.color={t.r,t.g,t.b,255};v.tex_coord={t.u[j],t.v[j]};batch.push_back(v);
+                }
             }
+            flush_batch();
+            pmark(9,ps);
             if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]==ITEM_SHOVEL) draw_shovel_sprite(ren,W,H,shovelHeld,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
@@ -1602,9 +1645,11 @@ int main(){
             draw5(ren,"WASD PAN  Q/E ZOOM  C CENTER",30,H-70,1,190,182,164);
         }
         if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !paused)
-            worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);
+            {Uint64 mm=SDL_GetPerformanceCounter();worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);pmark(10,mm);}
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);
+        pmark(11,pframe_start);
+        if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f] maxframe=%.1f maxsettle=%.1f scene=%zu\n",pacc[11]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pmax[11],pmax[6],pscene);for(int i=0;i<12;i++){pacc[i]=0;pmax[i]=0;}pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
     if(hand)SDL_DestroyTexture(hand);
