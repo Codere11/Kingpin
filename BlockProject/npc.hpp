@@ -26,6 +26,7 @@ private:
         float hurt=0.0f;
         float health=100.0f;
         float hunger=12.0f;
+        float axe_skill=0.0f;
         int food_si=-1;
         std::vector<int> fields;
         float phase=0.0f;

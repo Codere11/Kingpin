@@ -98,7 +98,8 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
         // alarm arms the second man of every OTHER camp as an archer.
         for(int w=0;w<2;w++){
             Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
-            n.role=1;n.warrior_idx=w;n.food_si=si;n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
+            n.role=1;n.warrior_idx=w;n.food_si=si;n.axe_skill=0.5f;n.health=147.5f;
+            n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
             n.speed=65.0f;n.phase=frand()*6.2831853f;n.dfx=n.fx;n.dfy=n.fy;
             float a=frand()*6.2831853f,r=80.0f+frand()*100.0f;
             n.x=s->x+std::cos(a)*r;n.y=s->y+std::sin(a)*r;n.tx=n.x;n.ty=n.y;
@@ -131,7 +132,8 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             float stop=n.role==2?280.0f:55.0f;
             if(d>stop){float step=std::min(d-stop,(n.role==2?55.0f:95.0f)*dt);n.x+=dx/d*step;n.y+=dy/d*step;}
             if(n.attack_cd<=0.0f&&((n.role==2&&d<620.0f)||(n.role==1&&d<75.0f))){
-                damage+=n.role==2?12.0f:8.0f;n.attack_cd=n.role==2?1.35f:0.9f;
+                damage+=n.role==2?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
+                n.attack_cd=n.role==2?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
             }
         }
     }
@@ -199,6 +201,7 @@ void NpcSystem::update(float dt){
             }
             // Food is redistributed from the camp store to anyone hungry.
             if(n.hunger>=50.0f&&sm->food>0){sm->food--;n.hunger=std::max(0.0f,n.hunger-50.0f);}
+            if(n.hunger>=100.0f)n.health=0.0f;
         }
         if(n.role>0)continue;
         if(n.wait>0.0f){
@@ -223,6 +226,7 @@ void NpcSystem::update(float dt){
             n.dfx=std::cos(have);n.dfy=std::sin(have);
         }
     }
+    list_.erase(std::remove_if(list_.begin(),list_.end(),[](const Npc&n){return n.health<=0.0f;}),list_.end());
 }
 void NpcSystem::collide_player(float &x,float &y,float r) const{
     for(auto&n:list_){
