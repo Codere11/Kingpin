@@ -35,7 +35,17 @@ static void biome_climate(float x,float y,int s,float&t,float&h,float&qx,float&q
     t=temp_raw(qx,qy,s);h=hum_raw(qx,qy,s);first_ring(qx,qy,t,h);
 }
 
-static void first_ring(float x,float y,float &t,float &h){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d>=R1)return;float warp=12000.f*std::sin(x*.000017f+y*.000011f)+4500.f*std::sin(y*.000031f-x*.000007f);int band=(int)std::floor((y-SPAWN_Y+warp)/(R1*.5f))%4;if(band<0)band+=4;static const float tt[4]={.15f,.44f,.60f,.85f},hh[4]={.55f,.66f,.45f,.20f};float edge=std::clamp((d-R1*.88f)/(R1*.12f),0.f,1.f);float w=1.f-edge*edge*(3-2*edge);t=t*(1-w)+tt[band]*w;h=h*(1-w)+hh[band]*w;}
+static void first_ring(float x,float y,float &t,float &h){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d>=R1)return;
+    // The first ring always contains all three opening biomes: snow, regular
+    // forest and desert.  Wavy, shifted bands keep the pattern from looking
+    // like a ruler while cycling 0,1,2,0... so all three are guaranteed.
+    float warp=12000.f*std::sin(x*.000017f+y*.000011f)+4500.f*std::sin(y*.000031f-x*.000007f);
+    int base=(int)std::floor((y-SPAWN_Y+warp)/(R1*.5f));
+    int shift=(int)(F(x*.000019f,y*.000013f,93211,2)*3.0f)%3;
+    int band=base+shift; band%=3; if(band<0)band+=3;
+    static const float tt[3]={.20f,.55f,1.00f},hh[3]={.20f,.65f,.20f};
+    float edge=std::clamp((d-R1*.88f)/(R1*.12f),0.f,1.f);float w=1.f-edge*edge*(3-2*edge);
+    t=t*(1-w)+tt[band]*w;h=h*(1-w)+hh[band]*w;}
 static uint32_t outer_hash(float x,float y,int64_t seed){float w=F(x*.000018f,y*.000018f,71113,2);int64_t gx=(int64_t)std::floor((x+(w-.5f)*60000.f)/OUT),gy=(int64_t)std::floor((y+(w-.5f)*60000.f)/OUT);uint32_t h=(uint32_t)((gx*73856093)^(gy*19349663)^(71113u*2654435761u));h=(h^(h>>13))*1274126177u;h^=h>>16;return h;}
 static int outer_cat(float x,float y,int64_t seed){return (int)((outer_hash(x,y,seed)>>24)&3);}
 static int outer_old(float x,float y,int64_t seed){return (int)((outer_hash(x,y,seed)>>16)&3);}
@@ -43,7 +53,7 @@ static bool barren_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);i
 static bool tropics_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,0);if(d<R2)return cat==1;if(cat==3)return outer_old(x,y,0)==1;return false;}
 static bool flower_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,0);if(d<R2)return cat==2;if(cat==3)return outer_old(x,y,0)==2;return false;}
 static bool black_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R2)return false;return outer_cat(x,y,0)!=3;}
-static int biome_id(float x,float y,int s){if(barren_at(x,y))return BARREN;if(tropics_at(x,y))return TROPICS;if(flower_at(x,y))return FLOWER;if(black_at(x,y))return BLACK;float t,h,qx,qy;biome_climate(x,y,s,t,h,qx,qy);int ti=(int)std::min(1.99f,t*2.f),hi=(int)std::min(1.99f,h*2.f);static const int G[3][3]={{TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE}};return G[ti][hi];}
+static int biome_id(float x,float y,int s){if(barren_at(x,y))return BARREN;if(tropics_at(x,y))return TROPICS;if(flower_at(x,y))return FLOWER;if(black_at(x,y))return BLACK;float t,h,qx,qy;biome_climate(x,y,s,t,h,qx,qy);int ti=(int)std::min(2.0f,t*2.f),hi=(int)std::min(2.0f,h*2.f);static const int G[3][3]={{TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE}};return G[ti][hi];}
 void bp_biome_rgb(int biome,uint8_t*rgb){if(biome<0||biome>12){rgb[0]=202;rgb[1]=178;rgb[2]=130;return;}for(int k=0;k<3;k++)rgb[k]=(P[biome][0][k]*.72f+P[biome][1][k]*.28f);}
 void bp_set_spawn(float x,float y){SPAWN_X=x;SPAWN_Y=y;}
 float bp_coast_at(float y,int seed,float edge,float anchor_y){return coast_at(y,seed,edge,anchor_y);}
