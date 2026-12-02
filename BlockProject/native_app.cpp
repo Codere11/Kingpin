@@ -44,7 +44,7 @@ struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=fa
     float health=100.0f, max_health=100.0f, hunger=100.0f, max_hunger=100.0f;
     float hurt_flash=0.0f, stamina=30.0f, max_stamina=30.0f;
     float swing_cd=0.0f, swing_anim=0.0f;
-    float axe_skill=0.0f, shooting_skill=0.0f, farming_skill=0.0f;
+    float axe_skill=0.0f, farming_skill=0.0f;
     float movement_skill=0.0f, research_skill=1.0f, smithing_skill=0.0f; };
 static void gain_axe(Player &p){
     // Python Skills.gain_axe(): the level under the player's feet sets the
@@ -1122,22 +1122,20 @@ int main(){
                     else{
                         {
                             int ammo_tmp=count_item(ITEM_AMMO),arrow_tmp=count_item(ITEM_ARROW);
-                            ranged.fire(hotbar[selected],WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,p.shooting_skill,ammo_tmp,arrow_tmp);
+                            ranged.fire(hotbar[selected],WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,ammo_tmp,arrow_tmp);
                             int used=count_item(ITEM_AMMO)-ammo_tmp;if(used>0)consume_item(ITEM_AMMO,used);
                             int ua=count_item(ITEM_ARROW)-arrow_tmp;if(ua>0)consume_item(ITEM_ARROW,ua);
                         }
-                        p.shooting_skill=std::min(1.0f,p.shooting_skill+1.0f/3000.0f);
                     }
                     continue;
                 }
                 if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT&&wstate.bow_holding){
                     {
                         int ammo_tmp=count_item(ITEM_AMMO),arrow_tmp=count_item(ITEM_ARROW);
-                        ranged.fire(ITEM_BOW,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,p.shooting_skill,ammo_tmp,arrow_tmp);
+                        ranged.fire(ITEM_BOW,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,ammo_tmp,arrow_tmp);
                         int used=count_item(ITEM_AMMO)-ammo_tmp;if(used>0)consume_item(ITEM_AMMO,used);
                         int ua=count_item(ITEM_ARROW)-arrow_tmp;if(ua>0)consume_item(ITEM_ARROW,ua);
                     }
-                    p.shooting_skill=std::min(1.0f,p.shooting_skill+1.0f/3000.0f);
                     wstate.bow_holding=false;wstate.bow_charge=0.0f;
                     continue;
                 }
@@ -1594,14 +1592,14 @@ int main(){
             draw5(ren,"PLAYER",card.x+24,card.y+166,3,238,224,190);
             draw5(ren,"MBTI INTP",card.x+24,card.y+206,2,186,176,158);
             int total_levels=(int)(p.movement_skill/.125f)+(int)(p.axe_skill/.125f)
-                            +(int)(p.shooting_skill/.125f)+(int)p.farming_skill
+                            +(int)p.farming_skill
                             +(int)p.research_skill+(int)p.smithing_skill;
             {char l[32];std::snprintf(l,sizeof(l),"LEVEL %d",total_levels);draw5(ren,l,card.x+24,card.y+240,2,186,176,158);}
-            const char*skills[]={"AXE","SHOOTING","FARMING","MOVEMENT","RESEARCH","SMITHING"};
-            int sklv[6]={skill_level(p.axe_skill,0,1,8),skill_level(p.shooting_skill,0,1,8),
+            const char*skills[]={"AXE","FARMING","MOVEMENT","RESEARCH","SMITHING"};
+            int sklv[5]={skill_level(p.axe_skill,0,1,8),
                          skill_level(p.farming_skill,0,8,8),skill_level(p.movement_skill,0,1,8),
                          skill_level(p.research_skill,1,10,9),skill_level(p.smithing_skill,0,8,8)};
-            for(int i=0;i<6;i++){char line[32];std::snprintf(line,sizeof(line),"%s LVL %d",skills[i],sklv[i]);draw5(ren,line,card.x+24,card.y+278+i*27,2,206,198,178);}
+            for(int i=0;i<5;i++){char line[32];std::snprintf(line,sizeof(line),"%s LVL %d",skills[i],sklv[i]);draw5(ren,line,card.x+24,card.y+278+i*27,2,206,198,178);}
             // Top hotbar inside the inventory.
             int slot=54,pad=6,tx=panel.x+340,ty=panel.y+16;
             for(int i=0;i<8;i++){SDL_Rect r{tx+i*(slot+pad),ty+22,slot,slot};
