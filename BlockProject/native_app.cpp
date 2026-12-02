@@ -22,6 +22,7 @@
 #include "chest.hpp"
 #include "settlements.hpp"
 #include "npc.hpp"
+#include "weapons.hpp"
 #include "farming.hpp"
 #include "map.hpp"
 #include "held_items_assets.hpp"
@@ -76,7 +77,7 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO";
         default:return "HAND";
     }
 }
@@ -306,6 +307,21 @@ static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Textur
 
 
 
+static void draw_weapon_view(SDL_Renderer*r,int W,int H,SDL_Texture*tex,int id,const WeaponState&ws){
+    if(!tex)return;
+    int frame=0;
+    if(id==ITEM_BOW){
+        frame=(int)std::floor(std::clamp(ws.bow_charge/1.1f,0.0f,0.999f)*6.0f);
+        if(frame>5)frame=5;
+    } else {
+        bool recoil=ws.gun_cd>0.05f;
+        if(ws.aim)frame=recoil?3:2;
+        else frame=recoil?4:0;
+    }
+    SDL_Rect src{frame*400,0,400,225},dst{0,0,W,H};
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    SDL_RenderCopy(r,tex,&src,&dst);
+}
 static void draw_shovel_view(SDL_Renderer*r,int W,int H,float swing){
     // Same 3D hand-space footprint and swing pivot as the axe, with a long
     // wooden handle and a broad steel spade blade.
@@ -876,6 +892,7 @@ int main(){
     SDL_Texture *soilTex = load(ren,"tilled_soil.bmp");
     SDL_Texture *npcSheet = load(ren,"npc_sheet.bmp");
     SDL_Texture *npcSilhouette = load(ren,"npc_silhouette.bmp");
+    SDL_Texture *weaponTex[4]={load(ren,"weapon_47.bmp"),load(ren,"weapon_48.bmp"),load(ren,"weapon_49.bmp"),load(ren,"weapon_50.bmp")};
     SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
     SDL_Texture *cocoaIcon = load(ren,"cocoa32.bmp");
     SDL_Texture *woodBlockTex = bp_make_item_texture(ren,ITEM_WOOD);
@@ -980,8 +997,10 @@ int main(){
     int chest_held_id=0,chest_held_count=0,chest_from_zone=-1,chest_from_idx=-1;
     int inv[32]={0};
     int inv_count[32]={0};
-    int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
-    int hotbar_count[8]={1,0,0,0,0,0,0,0};
+    int hotbar[8]={ITEM_AXE,ITEM_MUSKET,ITEM_BOW,ITEM_DOUBLE_SHOT,ITEM_RIFLE,0,0,0};
+    int hotbar_count[8]={1,1,1,1,1,0,0,0};
+    inv[0]=ITEM_AMMO;inv_count[0]=50;inv[1]=ITEM_ARROW;inv_count[1]=50;
+    RangedSystem ranged;WeaponState wstate;
     BlockWorld blocks;
     WorkbenchSystem workbenches;
     ChestSystem chests;
@@ -1084,6 +1103,25 @@ int main(){
                     else if(mouse_x>=px+40&&mouse_x<=px+400&&mouse_y>=py+185&&mouse_y<=py+239)run=false;
                 }
                 continue;
+            }            // Ranged weapons use the raw mouse directly: right button holds
+            // the sight line, left fires (bow charges and fires on release).
+            if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!paused&&is_ranged_weapon(hotbar[selected])){
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_RIGHT){wstate.aim=true;continue;}
+                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_RIGHT){wstate.aim=false;continue;}
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    if(hotbar[selected]==ITEM_BOW){wstate.bow_holding=true;wstate.bow_charge=0.0f;}
+                    else{
+                        ranged.fire(hotbar[selected],WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,p.shooting_skill);
+                        p.shooting_skill=std::min(1.0f,p.shooting_skill+1.0f/3000.0f);
+                    }
+                    continue;
+                }
+                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT&&wstate.bow_holding){
+                    ranged.fire(ITEM_BOW,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,p.shooting_skill);
+                    p.shooting_skill=std::min(1.0f,p.shooting_skill+1.0f/3000.0f);
+                    wstate.bow_holding=false;wstate.bow_charge=0.0f;
+                    continue;
+                }
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_m && !paused){
                 worldmap.toggle(p.x,p.y);
@@ -1389,6 +1427,7 @@ int main(){
         bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&p.stamina>0.1f;
         float sf=0.55f+0.45f*(p.stamina/p.max_stamina);
         float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f);
+        if(wstate.aim&&is_ranged_weapon(hotbar[selected]))sp*=0.65f;
         if(sprint)p.stamina=std::max(0.0f,p.stamina-14.0f*dt);
         else p.stamina=std::min(p.max_stamina,p.stamina+8.0f*dt);
         float fx=std::cos(p.yaw),fy=std::sin(p.yaw),rx=-fy,ry=fx;
@@ -1417,6 +1456,7 @@ int main(){
         settlements.collide_player(p.x,p.y,12.0f);
         npcs.update(dt);
         npcs.collide_player(p.x,p.y,12.0f);
+        ranged.update(dt,wstate,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},npcs);
         farms.update(dt);
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         if(ghost){
@@ -1467,8 +1507,13 @@ int main(){
             }
             flush_batch();
             pmark(9,ps);
+            ranged.draw(ren,W,H,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch});
             if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
+            else if(is_ranged_weapon(hotbar[selected])){
+                int wsidx=hotbar[selected]==ITEM_MUSKET?0:(hotbar[selected]==ITEM_DOUBLE_SHOT?1:(hotbar[selected]==ITEM_RIFLE?2:3));
+                draw_weapon_view(ren,W,H,weaponTex[wsidx],hotbar[selected],wstate);
+            }
             else if(hotbar[selected]==ITEM_SHOVEL) draw_shovel_sprite(ren,W,H,shovelHeld,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);
             else draw_hand_view(ren,W,H,hand);
@@ -1480,6 +1525,14 @@ int main(){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
             SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
             SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
+            if(is_ranged_weapon(hotbar[selected])){
+                char line[64];
+                if(wstate.reloading()||wstate.reload_slot>=0)std::snprintf(line,sizeof(line),"RELOADING");
+                else if(hotbar[selected]==ITEM_BOW)std::snprintf(line,sizeof(line),"ARROWS %d",wstate.arrows);
+                else std::snprintf(line,sizeof(line),"AMMO %d  MAG %d",wstate.ammo,wstate.mags[weapon_slot(hotbar[selected])]);
+                draw5(ren,line,W/2-70,H-100,2,238,224,190);
+                if(wstate.aim)draw5(ren,"AIM",W/2-24,H/2+30,2,238,224,190);
+            }
             // Python HUD: hunger, stamina, and swing, stacked above hotbar.
             int bw=210,bh=8,bx=W/2-bw/2,by=H-58-16;
             auto pybar=[&](int y,float ratio,Uint8 rr,Uint8 gg,Uint8 bb,bool highlight=false){
