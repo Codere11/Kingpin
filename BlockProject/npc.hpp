@@ -16,6 +16,7 @@ private:
         float x=0,y=0,z=0;
         float tx=0,ty=0;
         float fx=0,fy=1;
+        float dfx=0,dfy=1;
         float speed=32.0f;
         float wait=0.0f;
         float phase=0.0f;

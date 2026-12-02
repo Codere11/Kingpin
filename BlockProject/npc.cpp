@@ -51,6 +51,7 @@ NpcSystem::NpcSystem(const SettlementSystem& settlements,int seed):rng_((unsigne
             Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
             n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
             n.speed=24.0f+frand()*20.0f;n.phase=frand()*6.2831853f;
+            n.dfx=n.fx;n.dfy=n.fy;
             float a=frand()*6.2831853f,r=(0.35f+0.55f*frand())*camp_r;
             n.x=s->x+std::cos(a)*r;n.y=s->y+std::sin(a)*r;
             retarget(n,s->x,s->y,camp_r);n.wait=frand()*1.4f;
@@ -69,7 +70,19 @@ void NpcSystem::update(float dt){
         float dx=n.tx-n.x,dy=n.ty-n.y,d=std::sqrt(dx*dx+dy*dy);
         if(d<7.0f){n.wait=0.45f+frand()*1.1f;retarget(n,n.home_x,n.home_y,n.home_r);continue;}
         float step=std::min(d,n.speed*dt);
-        if(step>0.0001f){n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;}
+        if(step>0.0001f){
+            n.x+=dx/d*step;n.y+=dy/d*step;
+            // Smooth the visible facing instead of snapping at every tiny
+            // steering change.  Snapping flipped the baked 8-way frame back
+            // and forth at angle boundaries, which looked like twitching.
+            float want=std::atan2(dy,dx);
+            float have=std::atan2(n.dfy,n.dfx);
+            float diff=want-have;
+            while(diff>3.14159265f)diff-=6.2831853f;
+            while(diff<-3.14159265f)diff+=6.2831853f;
+            have+=diff*std::min(1.0f,dt*7.0f);
+            n.dfx=std::cos(have);n.dfy=std::sin(have);
+        }
     }
 }
 void NpcSystem::collide_player(float &x,float &y,float r) const{
@@ -90,7 +103,7 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
         float side=rx*(n.x-cam.x)+ry*(n.y-cam.y);
         if(depth<-70.0f)continue;
         if(depth>0.0f&&std::fabs(side)>depth*1.05f+70.0f)continue;
-        float ang=std::atan2(n.fy,n.fx);
+        float ang=std::atan2(n.dfy,n.dfx);
         if(ang<0.0f)ang+=6.2831853f;
         int dir=(int)std::floor(ang/(6.2831853f/NPC_DIRS)+0.5f)%NPC_DIRS;
         if(dir<0)dir+=NPC_DIRS;
@@ -108,11 +121,11 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
                        {n.x-rightx*hw,n.y-righty*hw,z1}};
         float uv[4][2]={{u0,1},{u1,1},{u1,0},{u0,0}};
         if(silhouette){
-            float sw=hw+2.0f,sh=NPC_H+4.0f;
-            float bq[4][3]={{n.x-rightx*sw,n.y-righty*sw,z0-2.0f},
-                            {n.x+rightx*sw,n.y+righty*sw,z0-2.0f},
-                            {n.x+rightx*sw,n.y+righty*sw,z0-2.0f+sh},
-                            {n.x-rightx*sw,n.y-righty*sw,z0-2.0f+sh}};
+            float sw=hw+0.35f,sh=NPC_H+0.7f;
+            float bq[4][3]={{n.x-rightx*sw,n.y-righty*sw,z0-0.35f},
+                            {n.x+rightx*sw,n.y+righty*sw,z0-0.35f},
+                            {n.x+rightx*sw,n.y+righty*sw,z0-0.35f+sh},
+                            {n.x-rightx*sw,n.y-righty*sw,z0-0.35f+sh}};
             addTexturedQuad(out,bq,uv,silhouette,cam,W,H);
         }
         addTexturedQuad(out,q,uv,sheet,cam,W,H);
