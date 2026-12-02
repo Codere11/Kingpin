@@ -998,9 +998,8 @@ int main(){
     int chest_held_id=0,chest_held_count=0,chest_from_zone=-1,chest_from_idx=-1;
     int inv[32]={0};
     int inv_count[32]={0};
-    int hotbar[8]={ITEM_AXE,ITEM_MUSKET,ITEM_BOW,ITEM_DOUBLE_SHOT,ITEM_RIFLE,0,0,0};
-    int hotbar_count[8]={1,1,1,1,1,0,0,0};
-    inv[0]=ITEM_AMMO;inv_count[0]=50;inv[1]=ITEM_ARROW;inv_count[1]=50;
+    int hotbar[8]={ITEM_AXE,ITEM_MUSKET,ITEM_BOW,ITEM_DOUBLE_SHOT,ITEM_RIFLE,ITEM_AMMO,ITEM_ARROW,0};
+    int hotbar_count[8]={1,1,1,1,1,50,50,0};
     RangedSystem ranged;WeaponState wstate;
     BlockWorld blocks;
     WorkbenchSystem workbenches;
@@ -1553,7 +1552,7 @@ int main(){
                 char line[64];
                 if(wstate.reloading()||wstate.reload_slot>=0)std::snprintf(line,sizeof(line),"RELOADING");
                 else if(hotbar[selected]==ITEM_BOW)std::snprintf(line,sizeof(line),"ARROWS %d",count_item(ITEM_ARROW));
-                else std::snprintf(line,sizeof(line),"AMMO %d  MAG %d",count_item(ITEM_AMMO),wstate.mags[weapon_slot(hotbar[selected])]);
+                else std::snprintf(line,sizeof(line),"MAG %d",wstate.mags[weapon_slot(hotbar[selected])]);
                 draw5(ren,line,W/2-70,H-100,2,238,224,190);
                 if(wstate.aim)draw5(ren,"AIM",W/2-24,H/2+30,2,238,224,190);
             }
