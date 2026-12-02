@@ -27,21 +27,28 @@ static void addBox(std::vector<SceneTri>&out,float x,float y,float z,float w,flo
     face(x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,r*8/10,g*8/10,b*8/10);
 }
 SettlementSystem::SettlementSystem(int seed):seed_(seed){
-    // Four starter camps, based on native.py's starter-camp rules.  Each is
-    // rejected if it would crowd another camp.
-    for(int i=0;i<4;i++){
-        bool placed=false;
-        for(int attempt=0;attempt<80&&!placed;attempt++){
-            uint32_t h=h32((uint32_t)i,(uint32_t)attempt*7919u+0xB10C5u,(uint32_t)seed_);
-            float ang=rr(h)*6.2831853f;
-            float dist=18000.0f+rr(h*1664525u+1013904223u)*37000.0f;
-            float x=std::cos(ang)*dist,y=std::sin(ang)*dist;
-            float limit=bp_coast_at(y,seed_,0,0)-1200.0f;
-            if(x>limit)x=limit-1000.0f;
-            bool clear=true;for(auto &o:list_)if(std::hypot(x-o.x,y-o.y)<12000.0f)clear=false;
-            if(clear){list_.push_back(make_starter(i,x,y));placed=true;}
-        }
-        if(!placed)list_.push_back(make_starter(i,(i-1)*18000.0f,-30000.0f));
+    // Many native camps across ring 1 and ring 2 only.  A jittered 80 km
+    // lattice plus a deterministic keep-roll leaves broad, even spacing.
+    const float SP=80000.0f;
+    const float R2=495000.0f;
+    int idx=0;
+    for(int gy=-7;gy<=7;gy++)for(int gx=-7;gx<=7;gx++){
+        uint32_t h=h32((uint32_t)gx,(uint32_t)gy,(uint32_t)seed_+0x51E77);
+        float jx=(rr(h)-.5f)*SP*.58f;
+        float jy=(rr(h*1664525u+1013904223u)-.5f)*SP*.58f;
+        float x=gx*SP+jx,y=gy*SP+jy;
+        float d=std::hypot(x,y);
+        if(d>=R2-10000.0f)continue;
+        if(d<14000.0f)continue;
+        if((h%100u)>=64u)continue;
+        GroundSample gs;bp_ground_sample(x,y,seed_,0,0,0,&gs);
+        if(gs.biome<0)continue;
+        bool clear=true;
+        for(auto &o:list_)if(std::hypot(x-o.x,y-o.y)<SP*.58f){clear=false;break;}
+        if(!clear)continue;
+        float limit=bp_coast_at(y,seed_,0,0)-1000.0f;
+        if(x>limit)continue;
+        list_.push_back(make_starter(idx++,x,y));
     }
 }
 
