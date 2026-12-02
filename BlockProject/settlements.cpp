@@ -98,9 +98,9 @@ int SettlementSystem::nearest(float x,float y) const {
     int best=-1;float bd=1e30f;for(size_t i=0;i<list_.size();i++){float d=std::hypot(x-list_[i].x,y-list_[i].y);if(d<bd){bd=d;best=(int)i;}}return best;
 }
 const Settlement* SettlementSystem::get(int i) const {if(i<0||i>=(int)list_.size())return nullptr;return &list_[i];}
-static void crop(std::vector<SceneTri>&out,float x,float y,int kind,float stage,const SettlementCamera&cam,int W,int H){
+static void crop(std::vector<SceneTri>&out,float x,float y,int kind,float growth,const SettlementCamera&cam,int W,int H){
     // Use the same Blender-authored wild-plant voxels as the wilderness.
-    float s=0.42f+stage*0.19f;
+    float s=0.42f+0.57f*std::clamp(growth,0.0f,1.0f);
     const float V=3.0f*s;
     for(int i=0;i<PLANT_VOXEL_COUNT;i++){
         const PlantVoxelAsset &v=PLANT_VOXELS[i];
