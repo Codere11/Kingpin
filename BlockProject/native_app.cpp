@@ -1000,7 +1000,7 @@ int main(){
             }
             if(worldmap.is_open()){
                 if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE)worldmap.close();
-                if(e.type==SDL_MOUSEWHEEL){ /* scroll is optional; Q/E are exact */ }
+                if(e.type==SDL_MOUSEWHEEL){ worldmap.zoom(e.wheel.y>0?1.16f:1.0f/1.16f); }
                 continue;
             }
             if(e.type==SDL_KEYDOWN){

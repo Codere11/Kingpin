@@ -24,13 +24,17 @@ static void first_ring(float x,float y,float &t,float &h);
 // 300 x 100 world tiles before the climate is resampled.
 static const float BX=300.0f*32.0f, BY=100.0f*32.0f;
 static void biome_climate(float x,float y,int s,float&t,float&h,float&qx,float&qy){
-    qx=std::floor((x-SPAWN_X)/BX)*BX+SPAWN_X+BX*.5f;
-    qy=std::floor((y-SPAWN_Y)/BY)*BY+SPAWN_Y+BY*.5f;
+    // Wavy, low-frequency cell edges.  The cells are still large, but their
+    // borders are not ruler-straight.
+    float wx=(F(x*.000007f,y*.000007f,s+717,2)-.5f)*BX*.42f;
+    float wy=(F(x*.000008f,y*.000008f,s+919,2)-.5f)*BY*.42f;
+    qx=std::floor((x-SPAWN_X+wx)/BX)*BX+SPAWN_X+BX*.5f;
+    qy=std::floor((y-SPAWN_Y+wy)/BY)*BY+SPAWN_Y+BY*.5f;
     t=temp_raw(qx,qy,s);h=hum_raw(qx,qy,s);first_ring(qx,qy,t,h);
 }
 
 static void first_ring(float x,float y,float &t,float &h){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d>=R1)return;float warp=12000.f*std::sin(x*.000017f+y*.000011f)+4500.f*std::sin(y*.000031f-x*.000007f);int band=(int)std::floor((y-SPAWN_Y+warp)/(R1*.5f))%4;if(band<0)band+=4;static const float tt[4]={.15f,.44f,.60f,.85f},hh[4]={.55f,.66f,.45f,.20f};float edge=std::clamp((d-R1*.88f)/(R1*.12f),0.f,1.f);float w=1.f-edge*edge*(3-2*edge);t=t*(1-w)+tt[band]*w;h=h*(1-w)+hh[band]*w;}
-static uint32_t outer_hash(float x,float y,int64_t seed){float w=F(x*.000018f,y*.000018f,71113,2);int64_t gx=(int64_t)std::floor((x+(w-.5f)*18000.f)/OUT),gy=(int64_t)std::floor((y+(w-.5f)*18000.f)/OUT);uint32_t h=(uint32_t)((gx*73856093)^(gy*19349663)^(71113u*2654435761u));h=(h^(h>>13))*1274126177u;h^=h>>16;return h;}
+static uint32_t outer_hash(float x,float y,int64_t seed){float w=F(x*.000018f,y*.000018f,71113,2);int64_t gx=(int64_t)std::floor((x+(w-.5f)*60000.f)/OUT),gy=(int64_t)std::floor((y+(w-.5f)*60000.f)/OUT);uint32_t h=(uint32_t)((gx*73856093)^(gy*19349663)^(71113u*2654435761u));h=(h^(h>>13))*1274126177u;h^=h>>16;return h;}
 static int outer_cat(float x,float y,int64_t seed){return (int)((outer_hash(x,y,seed)>>24)&3);}
 static int outer_old(float x,float y,int64_t seed){return (int)((outer_hash(x,y,seed)>>16)&3);}
 static bool barren_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,0);if(d<R2)return cat==0;if(cat==3)return outer_old(x,y,0)==0;return false;}

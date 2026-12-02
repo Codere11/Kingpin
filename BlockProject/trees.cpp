@@ -16,6 +16,8 @@ bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     float x=(gx+0.15f+0.7f*fr(hs*1664525u+1013904223u))*128.0f;
     float y=(gy+0.15f+0.7f*fr(hs*22695477u+1u))*128.0f;
     if(blocked_&&blocked_(x,y))return false;
+    // Keep trunks off the shoreline; overhanging canopy is still fine.
+    if(x>bp_coast_at(y,seed_,0,0)-70.0f)return false;
     GroundSample gs; bp_ground_sample(x,y,seed_,0,0,0,&gs);
     if(gs.biome<0)return false; // ocean and beach are not tree ground
     int b=gs.biome; uint8_t sp=4,var=0;

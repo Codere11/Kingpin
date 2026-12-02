@@ -48,6 +48,10 @@ static void banana_icon(std::vector<Uint8>&p,int x,int y){put(p,x-3,y,BANANA);pu
 static void flower_icon(std::vector<Uint8>&p,int x,int y){put(p,x,y,FLOWER_P);put(p,x-2,y-1,FLOWER_P);put(p,x+2,y-1,FLOWER_P);put(p,x-1,y+1,FLOWER_P);put(p,x+1,y+1,FLOWER_P);put(p,x,y-2,FLOWER_L);}
 static void rock_icon(std::vector<Uint8>&p,int x,int y){const Uint8 d[3]={66,66,64},m[3]={116,116,112},l[3]={174,174,168};line(p,x-4,y+2,x-2,y-1,m);line(p,x-2,y-1,x+2,y-3,m);line(p,x+2,y-3,x+4,y,m);line(p,x+4,y,x+4,y+2,m);line(p,x-4,y+2,x+4,y+2,d);line(p,x-3,y-1,x-1,y-3,l);}
 void MapSystem::toggle(float px,float py){open_=!open_;if(open_){cx_=px;cy_=py;half_=120000.0f;}}
+void MapSystem::zoom(float factor){
+    if(!open_)return;
+    half_=std::clamp(half_/factor,MIN_HALF,MAX_HALF);
+}
 void MapSystem::update(float px,float py,float dt){
     if(!open_)return;
     const Uint8*k=SDL_GetKeyboardState(nullptr);float sp=half_*0.9f*dt;

@@ -7,6 +7,7 @@ public:
     bool is_open() const { return open_; }
     void close(){open_=false;}
     void update(float px,float py,float dt);
+    void zoom(float factor);
     void draw(SDL_Renderer*r,int W,int H,float px,float py,const SettlementSystem&settlements);
 private:
     bool open_=false;
