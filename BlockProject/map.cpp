@@ -4,22 +4,28 @@
 #include <algorithm>
 #include <vector>
 #include <cstdint>
-static const int N=140;
-static const float MIN_HALF=1200.0f,MAX_HALF=1200000.0f,ZOOM=1.16f;
+static const int N=280;
+static const float MIN_HALF=1200.0f,MAX_HALF=1200000.0f;
 static const Uint8 PAPER[3]={47,45,41},OCEAN[3]={16,38,74},BORDER[3]={8,8,10};
 static const Uint8 SNOW[3]={238,242,248},DESERT[3]={222,196,120},FOREST[3]={110,168,92},SAVANNA[3]={176,158,92};
 static const Uint8 BARREN[3]={112,112,110},TROPICS[3]={58,132,70},FLOWER[3]={116,90,154},BLACK[3]={24,22,28};
-static const Uint8 TREE[3]={58,118,66},CACTUS[3]={72,148,84},BANANA[3]={246,210,62},ACACIA[3]={146,142,64};
-static void put(std::vector<Uint8>&p,int x,int y,const Uint8 c[3],int a=255){if(x<0||y<0||x>=N||y>=N)return;int o=(y*N+x)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=a;}
+static const Uint8 TREE[3]={58,118,66},TRUNK[3]={96,76,58},CACTUS[3]={72,148,84},BANANA[3]={246,210,62},ACACIA[3]={146,142,64};
+static const Uint8 FLOWER_P[3]={142,74,196},FLOWER_L[3]={204,142,240};
+static void put(std::vector<Uint8>&p,int x,int y,const Uint8 c[3]){if(x<0||y<0||x>=N||y>=N)return;int o=(y*N+x)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;}
+static void line(std::vector<Uint8>&p,int x0,int y0,int x1,int y1,const Uint8 c[3]){int dx=std::abs(x1-x0),sx=x0<x1?1:-1,dy=-std::abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;for(;;){put(p,x0,y0,c);if(x0==x1&&y0==y1)break;int e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}}
 static int cls(const GroundSample&g){
     if(g.biome==-1)return 4;if(g.biome==-2)return 1;
     if(g.biome==9)return 5;if(g.biome==10)return 6;if(g.biome==11)return 7;if(g.biome==12)return 8;
     if(g.biome==0)return 0;if(g.biome==6)return 1;if(g.biome==7)return 3;return 2;
 }
-static const Uint8* col(int c){
-    switch(c){case 0:return SNOW;case 1:return DESERT;case 3:return SAVANNA;case 4:return OCEAN;
-        case 5:return BARREN;case 6:return TROPICS;case 7:return FLOWER;case 8:return BLACK;default:return PAPER;}
-}
+static const Uint8* col(int c){if(c==4)return OCEAN;if(c==5)return BARREN;if(c==6)return TROPICS;if(c==7)return FLOWER;if(c==8)return BLACK;if(c==3)return SAVANNA;return PAPER;}
+static void tree_icon(std::vector<Uint8>&p,int x,int y,bool snow){put(p,x,y+1,TRUNK);put(p,x+1,y+1,TRUNK);line(p,x-3,y+1,x+4,y+1,snow?SNOW:TREE);line(p,x-2,y,x+3,y,snow?SNOW:TREE);put(p,x,y-1,snow?SNOW:TREE);put(p,x+1,y-1,snow?SNOW:TREE);}
+static void black_tree(std::vector<Uint8>&p,int x,int y){const Uint8 t[3]={42,38,44},c[3]={34,30,38};put(p,x,y+1,t);put(p,x+1,y+1,t);line(p,x-3,y+1,x+4,y+1,c);line(p,x-2,y,x+3,y,c);put(p,x,y-1,c);}
+static void cactus(std::vector<Uint8>&p,int x,int y){put(p,x,y-3,CACTUS);put(p,x+1,y-3,CACTUS);put(p,x,y-2,CACTUS);put(p,x+1,y-2,CACTUS);put(p,x,y-1,CACTUS);put(p,x+1,y-1,CACTUS);put(p,x,y,CACTUS);put(p,x+1,y,CACTUS);put(p,x-2,y-1,CACTUS);put(p,x+2,y-1,CACTUS);}
+static void acacia(std::vector<Uint8>&p,int x,int y){put(p,x,y+1,TRUNK);put(p,x+1,y+1,TRUNK);line(p,x-4,y+1,x+5,y+1,ACACIA);line(p,x-2,y-2,x+3,y-2,ACACIA);line(p,x-3,y,x+4,y,const_cast<Uint8*>(SNOW));}
+static void banana_icon(std::vector<Uint8>&p,int x,int y){put(p,x-3,y,BANANA);put(p,x-2,y-1,BANANA);put(p,x-1,y-2,BANANA);put(p,x,y-2,BANANA);put(p,x+1,y-1,BANANA);put(p,x+2,y,BANANA);}
+static void flower_icon(std::vector<Uint8>&p,int x,int y){put(p,x,y,FLOWER_P);put(p,x-2,y-1,FLOWER_P);put(p,x+2,y-1,FLOWER_P);put(p,x-1,y+1,FLOWER_P);put(p,x+1,y+1,FLOWER_P);put(p,x,y-2,FLOWER_L);}
+static void rock_icon(std::vector<Uint8>&p,int x,int y){const Uint8 d[3]={66,66,64},m[3]={116,116,112},l[3]={174,174,168};line(p,x-4,y+2,x-2,y-1,m);line(p,x-2,y-1,x+2,y-3,m);line(p,x+2,y-3,x+4,y,m);line(p,x+4,y,x+4,y+2,m);line(p,x-4,y+2,x+4,y+2,d);line(p,x-3,y-1,x-1,y-3,l);}
 void MapSystem::toggle(float px,float py){open_=!open_;if(open_){cx_=px;cy_=py;half_=120000.0f;}}
 void MapSystem::update(float px,float py,float dt){
     if(!open_)return;
@@ -48,17 +54,18 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
             int k=c[j*N+i];if(i+1<N&&c[j*N+i+1]!=k){put(p,i,j,BORDER);put(p,i+1,j,BORDER);}
             if(j+1<N&&c[(j+1)*N+i]!=k){put(p,i,j,BORDER);put(p,i,j+1,BORDER);}
         }
-        // sparse map marks, matching Python's chart language
-        for(int j=3;j<N;j+=9)for(int i=3;i<N;i+=9){
+        // sparse grass/sand/snow strokes, exact map.py language
+        for(int j=1;j<N;j+=3)for(int i=1;i<N;i+=3){
+            int k=c[j*N+i];const Uint8*cc=nullptr;
+            if(k==0)cc=SNOW;else if(k==1)cc=DESERT;else if(k==2)cc=FOREST;else if(k==3)cc=SAVANNA;else if(k==5)cc=BARREN;else if(k==6)cc=TROPICS;else if(k==7)cc=FLOWER;else if(k==8)cc=BLACK;
+            if(cc)line(p,i,j,i+2,j,cc);
+        }
+        // sparse icons
+        for(int j=4;j<N;j+=9)for(int i=4;i<N;i+=9){
             int k=c[j*N+i];
-            if(k==0){put(p,i,j,SNOW);put(p,i+1,j,TREE);}
-            else if(k==1){put(p,i,j,CACTUS);put(p,i+1,j,CACTUS);}
-            else if(k==2){put(p,i,j,TREE);put(p,i+1,j,TREE);}
-            else if(k==3){put(p,i,j,ACACIA);put(p,i+1,j,ACACIA);}
-            else if(k==5){put(p,i,j,BARREN);}
-            else if(k==6){put(p,i,j,BANANA);put(p,i+1,j,BANANA);}
-            else if(k==7){put(p,i,j,FLOWER);put(p,i+1,j,FLOWER);}
-            else if(k==8){put(p,i,j,BLACK);put(p,i+1,j,BLACK);}
+            if(k==0)tree_icon(p,i,j,true);else if(k==1)cactus(p,i,j);else if(k==2)tree_icon(p,i,j,false);
+            else if(k==3)acacia(p,i,j);else if(k==5)rock_icon(p,i,j);else if(k==6)banana_icon(p,i,j);
+            else if(k==7)flower_icon(p,i,j);else if(k==8)black_tree(p,i,j);
         }
         if(!tex_)tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,N,N);
         SDL_UpdateTexture(tex_,nullptr,p.data(),N*4);SDL_SetTextureBlendMode(tex_,SDL_BLENDMODE_BLEND);
@@ -71,17 +78,8 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
     SDL_SetRenderDrawColor(r,150,116,70,255);SDL_RenderDrawRect(r,&panel);
     SDL_Rect src{0,0,N,N},dst{x0,y0,size,size};SDL_RenderCopy(r,tex_,&src,&dst);
     SDL_SetRenderDrawColor(r,150,116,70,255);SDL_RenderDrawRect(r,&dst);
-    // player marker
     auto mapxy=[&](float wx,float wy,int&mx,int&my){mx=x0+(int)((wx-(cx_-half_))/(2*half_)*size);my=y0+(int)((wy-(cy_-half_))/(2*half_)*size);};
     int mx,my;mapxy(px,py,mx,my);SDL_SetRenderDrawColor(r,246,246,240,255);
     SDL_RenderDrawLine(r,mx-7,my,mx+7,my);SDL_RenderDrawLine(r,mx,my-7,mx,my+7);
-    // settlement markers
     for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;mapxy(s->x,s->y,mx,my);SDL_SetRenderDrawColor(r,250,150,50,255);SDL_Rect q{mx-3,my-3,7,7};SDL_RenderFillRect(r,&q);}
-    // labels / controls
-    SDL_SetRenderDrawColor(r,238,224,190,255);
-    // draw5 is private to native_app; use simple title bars here
-    SDL_SetRenderDrawColor(r,214,176,92,255);SDL_Rect bar{x0,y0-36,size,26};SDL_RenderDrawRect(r,&bar);
-    SDL_SetRenderDrawColor(r,160,154,140,255);
-    // scale guide
-    SDL_Rect sc{x0+10,y0+size-20,80,6};SDL_RenderDrawRect(r,&sc);
 }
