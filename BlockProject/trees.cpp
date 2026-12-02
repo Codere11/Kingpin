@@ -153,10 +153,12 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
         return;
     }
     if(sp==1){addBox(v,c,x+shake,y,h*.65f,r*1.2f,r*.7f,r*1.2f,42,108,48);addBox(v,c,x+shake-r*.35f,y,h*.55f,r*.6f,r*.55f,r*.6f,54,126,56);addBox(v,c,x+shake+r*.35f,y,h*.55f,r*.6f,r*.55f,r*.6f,54,126,56);return;}
-    addBox(v,c,x+shake,y,h*.72f,r*.95f,r*.52f,r*.95f,64,124,58);
-    addBox(v,c,x+shake-r*.38f,y,h*.62f,r*.52f,r*.42f,r*.52f,58,116,54);
-    addBox(v,c,x+shake+r*.38f,y,h*.62f,r*.52f,r*.42f,r*.52f,58,116,54);
-    if(snowy)addBox(v,c,x+shake,y,h*.86f,r*.7f,r*.10f,r*.7f,225,232,242);
+    uint8_t cr=snowy?226:64,cg=snowy?234:124,cb=snowy?244:58;
+    if(snowy)cr=226,cg=234,cb=244;
+    addBox(v,c,x+shake,y,h*.72f,r*.95f,r*.52f,r*.95f,cr,cg,cb);
+    addBox(v,c,x+shake-r*.38f,y,h*.62f,r*.52f,r*.42f,r*.52f,snowy?214:58,snowy?224:116,snowy?236:54);
+    addBox(v,c,x+shake+r*.38f,y,h*.62f,r*.52f,r*.42f,r*.52f,snowy?214:58,snowy?224:116,snowy?236:54);
+    if(snowy)addBox(v,c,x+shake,y,h*.86f,r*.7f,r*.10f,r*.7f,245,248,254);
 }
 void TreeSystem::draw(SDL_Renderer*r,int W,int H,const TreeCamera&cam,float px,float py,float now,float radius){
     const int cell=128;
