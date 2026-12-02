@@ -82,9 +82,25 @@ NpcSystem::NpcSystem(const SettlementSystem& settlements,int seed):rng_((unsigne
         }
     }
 }
+bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
+    float cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float dx=std::cos(cam.yaw)*cp,dy=std::sin(cam.yaw)*cp,dz=sp;
+    float best=reach+1.0f;Npc*hit=nullptr;
+    for(auto &n:list_){
+        float ox=cam.x-n.x,oy=cam.y-n.y,oz=cam.z-32.0f;
+        float t=-(ox*dx+oy*dy+oz*dz);
+        if(t<0.0f||t>reach)continue;
+        float px=ox+dx*t,py=oy+dy*t,pz=oz+dz*t;
+        if(px*px+py*py+pz*pz<22.0f*22.0f&&t<best){best=t;hit=&n;}
+    }
+    if(!hit)return false;
+    hit->hurt=1.2f;
+    return true;
+}
 void NpcSystem::update(float dt){
     for(auto &n:list_){
         n.phase+=dt*5.0f;
+        n.hurt=std::max(0.0f,n.hurt-dt);
         if(n.wait>0.0f){
             n.wait-=dt;
             if(n.wait<=0.0f)retarget(n,n.home_x,n.home_y,n.home_r);
@@ -133,6 +149,8 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
         int frame=n.variant*NPC_DIRS+dir;
         float u0=frame*(float)NPC_FRAME/NPC_SHEET_W+0.5f/NPC_SHEET_W;
         float u1=(frame+1)*(float)NPC_FRAME/NPC_SHEET_W-0.5f/NPC_SHEET_W;
+        int frame_row=n.hurt>0.0f?1:0;
+        float vtop=frame_row*0.5f+0.5f/NPC_FRAME, vbottom=(frame_row+1)*0.5f-0.5f/NPC_FRAME;
         float bob=std::sin(n.phase)*1.6f;
         float z0=0.0f+bob,z1=NPC_H+bob;
         // Camera-facing card.  The baked Python frame carries the real
@@ -143,7 +161,7 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
                        {n.x+rightx*hw,n.y+righty*hw,z0},
                        {n.x+rightx*hw,n.y+righty*hw,z1},
                        {n.x-rightx*hw,n.y-righty*hw,z1}};
-        float uv[4][2]={{u0,1},{u1,1},{u1,0},{u0,0}};
+        float uv[4][2]={{u0,vbottom},{u1,vbottom},{u1,vtop},{u0,vtop}};
         if(silhouette){
             float sw=hw+0.35f,sh=NPC_H+0.7f;
             float fwx=std::cos(cam.yaw),fwy=std::sin(cam.yaw);

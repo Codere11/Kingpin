@@ -76,7 +76,7 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL";
         default:return "HAND";
     }
 }
@@ -442,6 +442,12 @@ static void draw_held_crop_item(SDL_Renderer*r,int W,int H,int id){
             B(0,-20,0,6,78,6,122,82,44);
             B(0,10,0,30,10,8,120,128,138);
             B(0,20,0,36,8,10,190,198,206);
+            break;
+        case ITEM_BEDROLL:
+            B(0,0,0,46,6,58,118,78,44);
+            B(0,6,0,40,4,50,244,242,236);
+            B(0,9,0,26,3,34,228,226,220);
+            B(-15,9,0,9,4,14,252,250,246);
             break;
         case ITEM_CHEST:
             B(0,0,0,44,26,28,126,84,46);
@@ -1324,11 +1330,18 @@ int main(){
                     ChestStrike cs=chests.axe_hit(ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
                     if(cs.hit){if(cs.broken)add_drop(cs.item?cs.item:ITEM_CHEST,1);}
                     else {
+                    BedrollStrike br=settlements.axe_hit_bedroll(SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
+                    if(br.hit){if(br.broken)add_drop(br.item?br.item:ITEM_BEDROLL,1);}
+                    else {
+                    bool npcHit=npcs.axe_hit(NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
+                    if(!npcHit){
                     TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,now);
                     if(hr.hit && hr.felled && hr.drop_id){
                         add_drop(hr.drop_id,hr.drop_amount);
                         if(hr.extra_id)add_drop(hr.extra_id,hr.extra_amount);
                         log_hand();
+                    }
+                    }
                     }
                     }
                     }

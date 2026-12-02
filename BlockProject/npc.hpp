@@ -8,6 +8,7 @@ class NpcSystem {
 public:
     explicit NpcSystem(const SettlementSystem& settlements,int seed=20240501);
     void update(float dt);
+    bool axe_hit(const NpcCamera& cam,float reach);
     void collide_player(float &x,float &y,float r) const;
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
@@ -19,6 +20,7 @@ private:
         float dfx=0,dfy=1;
         float speed=32.0f;
         float wait=0.0f;
+        float hurt=0.0f;
         float phase=0.0f;
         int variant=0;
         int home_settlement=0;

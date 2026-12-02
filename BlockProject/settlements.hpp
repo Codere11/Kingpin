@@ -6,6 +6,7 @@
 struct SettlementCamera { float x,y,z,yaw,pitch; };
 struct SettlementField { int tx,ty,kind,span; float age; };
 struct SettlementBed { float x,y; bool occupied=false; };
+struct BedrollStrike { bool hit=false, broken=false; int item=0; };
 struct Settlement {
     float x=0,y=0,clear_radius=0,ring=0;
     int people=0, teepees=0, food_kind=0, leaf_kind=1;
@@ -22,6 +23,7 @@ public:
     int nearest(float x,float y) const;
     bool plant_at(int tx,int ty,int kind);
     bool harvest_at(int tx,int ty,int&kind);
+    BedrollStrike axe_hit_bedroll(const SettlementCamera& cam,float reach);
     const Settlement* get(int i) const;
     int count() const { return (int)list_.size(); }
 private:

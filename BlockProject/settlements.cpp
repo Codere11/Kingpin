@@ -1,6 +1,7 @@
 #include "settlements.hpp"
 #include "biomes.hpp"
 #include "plants_assets.hpp"
+#include "trees.hpp"
 #include "stations_assets.hpp"
 #include <cmath>
 #include <algorithm>
@@ -100,6 +101,28 @@ bool SettlementSystem::blocked(float x,float y) const {
         if(dx*dx+dy*dy<s.clear_radius*s.clear_radius)return true;
     }
     return false;
+}
+BedrollStrike SettlementSystem::axe_hit_bedroll(const SettlementCamera& cam,float reach){
+    BedrollStrike out;
+    float cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float dx=std::cos(cam.yaw)*cp,dy=std::sin(cam.yaw)*cp,dz=sp;
+    float best=reach+1.0f;int bi=-1,bb=-1;
+    for(size_t i=0;i<list_.size();i++)for(size_t j=0;j<list_[i].beds.size();j++){
+        auto &b=list_[i].beds[j];
+        float x0=b.x-15,x1=b.x+15,y0=b.y-28,y1=b.y+28,z0=-1,z1=7;
+        float tmin=0.0f,tmax=reach;
+        auto slab=[&](float o,float d,float lo,float hi)->bool{
+            if(std::fabs(d)<1e-6f)return o>=lo&&o<=hi;
+            float a=(lo-o)/d,bb2=(hi-o)/d;if(a>bb2)std::swap(a,bb2);
+            tmin=std::max(tmin,a);tmax=std::min(tmax,bb2);return tmin<=tmax;
+        };
+        if(!slab(cam.x,dx,x0,x1)||!slab(cam.y,dy,y0,y1)||!slab(cam.z,dz,z0,z1))continue;
+        if(tmin<best){best=tmin;bi=(int)i;bb=(int)j;}
+    }
+    if(bi<0)return out;
+    out.hit=true;out.broken=true;out.item=ITEM_BEDROLL;
+    auto &beds=list_[bi].beds;beds.erase(beds.begin()+bb);
+    return out;
 }
 bool SettlementSystem::plant_at(int tx,int ty,int kind){
     for(auto &s:list_)for(auto &f:s.fields)if(f.tx==tx&&f.ty==ty){
