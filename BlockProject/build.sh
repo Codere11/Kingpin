@@ -11,7 +11,7 @@ g++ -O2 -std=c++17 banana_editor.cpp -o banana_editor $(pkg-config --cflags --li
 g++ -O2 -std=c++17 pixel_editor.cpp -o pixel_editor $(pkg-config --cflags --libs sdl2) -lpng
 
 # Standalone C++ BlockProject app
-g++ -O3 -std=c++17 native_app.cpp world.cpp atlas.cpp ground_backend.cpp biomes.cpp hand.cpp trees.cpp blocks.cpp plants.cpp workbench.cpp chest.cpp settlements.cpp farming.cpp -o blockproject_native $(pkg-config --cflags --libs sdl2)
+g++ -O3 -std=c++17 native_app.cpp world.cpp atlas.cpp ground_backend.cpp biomes.cpp hand.cpp trees.cpp blocks.cpp plants.cpp workbench.cpp chest.cpp settlements.cpp map.cpp farming.cpp -o blockproject_native $(pkg-config --cflags --libs sdl2)
 
 ~/.kingpin-buildenv/bin/python3 - <<'PY'
 import pygame

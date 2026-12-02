@@ -22,6 +22,7 @@
 #include "chest.hpp"
 #include "settlements.hpp"
 #include "farming.hpp"
+#include "map.hpp"
 #include "held_items_assets.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
@@ -784,6 +785,7 @@ int main(){
     TreeSystem trees(20240501);
     PlantSystem plants(20240501);
     SettlementSystem settlements(20240501);
+    MapSystem worldmap;
     trees.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
     plants.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
     bp_set_spawn(0.0f, 0.0f);
@@ -979,7 +981,7 @@ int main(){
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) run=false;
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
-                paused=!paused;if(paused){inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}}}capture=true;
+                paused=!paused;if(paused){worldmap.close();inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}}}capture=true;
                 continue;
             }
             if(paused){
@@ -991,13 +993,23 @@ int main(){
                 }
                 continue;
             }
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_m && !paused){
+                worldmap.toggle(p.x,p.y);
+                if(worldmap.is_open()){inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;}}
+                capture=true;
+            }
+            if(worldmap.is_open()){
+                if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE)worldmap.close();
+                if(e.type==SDL_MOUSEWHEEL){ /* scroll is optional; Q/E are exact */ }
+                continue;
+            }
             if(e.type==SDL_KEYDOWN){
                 if(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8)selected=(int)(e.key.keysym.sym-SDLK_1);
                 if(e.key.keysym.sym==SDLK_F1){capture=!capture;SDL_SetRelativeMouseMode(capture?SDL_TRUE:SDL_FALSE);SDL_ShowCursor(capture?SDL_DISABLE:SDL_ENABLE);}
             }
             if(!FREEZE && e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_p){FACE_DEBUG=!FACE_DEBUG;}
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory && !crafting &&
-               !(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8) && e.key.keysym.sym!=SDLK_c) adjust_hand(e.key.keysym.sym);
+               !(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8) && e.key.keysym.sym!=SDLK_c && e.key.keysym.sym!=SDLK_m) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);
                 if(st){p.x=st->x+96.0f;p.y=st->y;p.z=0.0f;p.yaw=3.14159265f;p.pitch=-0.18f;}
@@ -1240,7 +1252,8 @@ int main(){
         SDL_ShowCursor(SDL_DISABLE);
         const Uint8*k=SDL_GetKeyboardState(nullptr);
         float dt=std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);last=SDL_GetTicks()/1000.0f;
-        if(paused)dt=0.0f;
+        worldmap.update(p.x,p.y,dt);
+        if(worldmap.is_open()||paused)dt=0.0f;
         if(ghost){
             float sp=420.0f;
             float fx=std::cos(gc.yaw),fy=std::sin(gc.yaw),rx=-fy,ry=fx;
@@ -1510,6 +1523,12 @@ int main(){
             SDL_RenderDrawLine(ren,mouse_x+7,mouse_y+14,mouse_x,mouse_y);
             SDL_SetRenderDrawColor(ren,20,20,24,255);
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
+        }
+        if(worldmap.is_open()){
+            worldmap.draw(ren,W,H,p.x,p.y,settlements);
+            draw5(ren,"MAP",W/2-30,H/2-320,3,238,224,190);
+            draw5(ren,"M CLOSE",30,H-40,2,238,224,190);
+            draw5(ren,"WASD PAN  Q/E ZOOM  C CENTER",30,H-70,1,190,182,164);
         }
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);
