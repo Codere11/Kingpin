@@ -1,0 +1,120 @@
+#include "npc.hpp"
+#include "settlements.hpp"
+#include <cmath>
+#include <algorithm>
+static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
+static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
+static const float NPC_SHEET_W=NPC_FRAME*NPC_DIRS*NPC_VARIANTS;
+
+static void addTexturedQuad(std::vector<SceneTri>&out,
+                            const float q[4][3],const float uv[4][2],
+                            SDL_Texture*tex,const NpcCamera&cam,int W,int H){
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    struct CV{float x,y,z,u,v;};CV p[4];
+    for(int i=0;i<4;i++){
+        float dx=q[i][0]-cam.x,dy=q[i][1]-cam.y,dz=q[i][2]-cam.z;
+        p[i]={rx*dx+ry*dy,ux*dx+uy*dy+uz*dz,fx*dx+fy*dy+fz*dz,uv[i][0],uv[i][1]};
+    }
+    CV c[5];int n=0;
+    for(int i=0;i<4;i++){
+        CV a=p[i],b=p[(i+1)%4];bool ai=a.z>=.15f,bi=b.z>=.15f;
+        if(ai)c[n++]=a;
+        if(ai!=bi){float t=(.15f-a.z)/(b.z-a.z);c[n++]={a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,.15f,a.u+(b.u-a.u)*t,a.v+(b.v-a.v)*t};}
+    }
+    if(n<3)return;
+    float sx[5],sy[5],sd[5];
+    for(int i=0;i<n;i++){sx[i]=W*.5f+f*c[i].x/c[i].z;sy[i]=H*.5f-f*c[i].y/c[i].z;sd[i]=c[i].z;}
+    for(int i=1;i<n-1;i++){
+        SceneTri t;t.tex=tex;t.d=(sd[0]+sd[i]+sd[i+1])/3.0f;t.r=t.g=t.b=255;
+        t.x[0]=sx[0];t.y[0]=sy[0];t.u[0]=c[0].u;t.v[0]=c[0].v;
+        t.x[1]=sx[i];t.y[1]=sy[i];t.u[1]=c[i].u;t.v[1]=c[i].v;
+        t.x[2]=sx[i+1];t.y[2]=sy[i+1];t.u[2]=c[i+1].u;t.v[2]=c[i+1].v;
+        out.push_back(t);
+    }
+}
+
+float NpcSystem::frand(){rng_=rng_*1664525u+1013904223u;return (rng_&0xFFFFFF)/16777216.0f;}
+void NpcSystem::retarget(Npc&n,float cx,float cy,float radius){
+    float a=frand()*6.2831853f;
+    float r=radius*(0.30f+0.68f*frand());
+    n.tx=cx+std::cos(a)*r;n.ty=cy+std::sin(a)*r;
+}
+
+NpcSystem::NpcSystem(const SettlementSystem& settlements,int seed):rng_((unsigned)seed){
+    for(int si=0;si<settlements.count();si++){
+        const Settlement*s=settlements.get(si);if(!s)continue;
+        int count=std::max(3,std::min(12,s->people));
+        float camp_r=std::max(100.0f,s->ring*32.0f*1.15f);
+        for(int j=0;j<count;j++){
+            Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
+            n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
+            n.speed=24.0f+frand()*20.0f;n.phase=frand()*6.2831853f;
+            float a=frand()*6.2831853f,r=(0.35f+0.55f*frand())*camp_r;
+            n.x=s->x+std::cos(a)*r;n.y=s->y+std::sin(a)*r;
+            retarget(n,s->x,s->y,camp_r);n.wait=frand()*1.4f;
+            list_.push_back(n);
+        }
+    }
+}
+void NpcSystem::update(float dt){
+    for(auto &n:list_){
+        n.phase+=dt*5.0f;
+        if(n.wait>0.0f){
+            n.wait-=dt;
+            if(n.wait<=0.0f)retarget(n,n.home_x,n.home_y,n.home_r);
+            continue;
+        }
+        float dx=n.tx-n.x,dy=n.ty-n.y,d=std::sqrt(dx*dx+dy*dy);
+        if(d<7.0f){n.wait=0.45f+frand()*1.1f;retarget(n,n.home_x,n.home_y,n.home_r);continue;}
+        float step=std::min(d,n.speed*dt);
+        if(step>0.0001f){n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;}
+    }
+}
+void NpcSystem::collide_player(float &x,float &y,float r) const{
+    for(auto&n:list_){
+        float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy),need=r+NPC_R;
+        if(d>0.0001f&&d<need){float push=(need-d);x+=dx/d*push;y+=dy/d*push;}
+    }
+}
+void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
+                        SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const{
+    if(!sheet)return;
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw;
+    for(auto&n:list_){
+        float dx=n.x-px,dy=n.y-py;
+        if(dx*dx+dy*dy>3200.0f*3200.0f)continue;
+        float depth=fx*(n.x-cam.x)+fy*(n.y-cam.y)+fz*(0.0f-cam.z);
+        float side=rx*(n.x-cam.x)+ry*(n.y-cam.y);
+        if(depth<-70.0f)continue;
+        if(depth>0.0f&&std::fabs(side)>depth*1.05f+70.0f)continue;
+        float ang=std::atan2(n.fy,n.fx);
+        if(ang<0.0f)ang+=6.2831853f;
+        int dir=(int)std::floor(ang/(6.2831853f/NPC_DIRS)+0.5f)%NPC_DIRS;
+        if(dir<0)dir+=NPC_DIRS;
+        int frame=n.variant*NPC_DIRS+dir;
+        float u0=frame*(float)NPC_FRAME/NPC_SHEET_W,u1=(frame+1)*(float)NPC_FRAME/NPC_SHEET_W;
+        float bob=std::sin(n.phase)*1.6f;
+        float z0=0.0f+bob,z1=NPC_H+bob;
+        // Camera-facing card.  The baked Python frame carries the real
+        // silhouette; the black copy behind it is the extruded short side.
+        float rightx=-syw,righty=cyw;
+        float hw=NPC_W*.5f;
+        float q[4][3]={{n.x-rightx*hw,n.y-righty*hw,z0},
+                       {n.x+rightx*hw,n.y+righty*hw,z0},
+                       {n.x+rightx*hw,n.y+righty*hw,z1},
+                       {n.x-rightx*hw,n.y-righty*hw,z1}};
+        float uv[4][2]={{u0,1},{u1,1},{u1,0},{u0,0}};
+        if(silhouette){
+            float sw=hw+2.0f,sh=NPC_H+4.0f;
+            float bq[4][3]={{n.x-rightx*sw,n.y-righty*sw,z0-2.0f},
+                            {n.x+rightx*sw,n.y+righty*sw,z0-2.0f},
+                            {n.x+rightx*sw,n.y+righty*sw,z0-2.0f+sh},
+                            {n.x-rightx*sw,n.y-righty*sw,z0-2.0f+sh}};
+            addTexturedQuad(out,bq,uv,silhouette,cam,W,H);
+        }
+        addTexturedQuad(out,q,uv,sheet,cam,W,H);
+    }
+}

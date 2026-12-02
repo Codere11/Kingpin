@@ -21,6 +21,7 @@
 #include "workbench.hpp"
 #include "chest.hpp"
 #include "settlements.hpp"
+#include "npc.hpp"
 #include "farming.hpp"
 #include "map.hpp"
 #include "held_items_assets.hpp"
@@ -856,6 +857,7 @@ int main(){
     TreeSystem trees(20240501);
     PlantSystem plants(20240501);
     SettlementSystem settlements(20240501);
+    NpcSystem npcs(settlements,20240501);
     MapSystem worldmap;
     trees.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
     plants.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
@@ -866,6 +868,8 @@ int main(){
     SDL_Texture *axe = bp_make_axe_texture(ren);
     SDL_Texture *shovelHeld = load(ren,"shovel_held.bmp");
     SDL_Texture *soilTex = load(ren,"tilled_soil.bmp");
+    SDL_Texture *npcSheet = load(ren,"npc_sheet.bmp");
+    SDL_Texture *npcSilhouette = load(ren,"npc_silhouette.bmp");
     SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
     SDL_Texture *cocoaIcon = load(ren,"cocoa32.bmp");
     SDL_Texture *woodBlockTex = bp_make_item_texture(ren,ITEM_WOOD);
@@ -1385,6 +1389,8 @@ int main(){
         trees.update(SDL_GetTicks()/1000.0f);
         chests.update(dt);
         settlements.update(dt);
+        npcs.update(dt);
+        npcs.collide_player(p.x,p.y,12.0f);
         farms.update(dt);
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         if(ghost){
@@ -1412,6 +1418,7 @@ int main(){
             pmark(5,ps);
             settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,soilTex,scene);
             pmark(6,ps);
+            npcs.collect(W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,npcSheet,npcSilhouette,scene);
             farms.collect(W,H,FarmCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,soilTex,scene);
             pmark(7,ps);pscene_mark(scene.size());
             sort_scene_depth(scene);
