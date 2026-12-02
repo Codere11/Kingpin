@@ -68,7 +68,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
         std::vector<Uint8>p(N*N*4,0);std::vector<int>c(N*N);
         // Sample a coarser biome lattice, then fill its blocks.  This keeps
         // biomes clumped on the chart instead of showing per-cell noise.
-        const int CH=4; const int CN=N/CH;
+        const int CH=8; const int CN=N/CH;
         std::vector<int> coarse(CN*CN);
         float step=2*half_/N,x0=cx_-half_,y0=cy_-half_;
         for(int cj=0;cj<CN;cj++)for(int ci=0;ci<CN;ci++){
@@ -83,13 +83,13 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
             if(j+1<N&&c[(j+1)*N+i]!=k){put(p,i,j,BORDER);put(p,i,j+1,BORDER);}
         }
         // sparse grass/sand/snow strokes, exact map.py language
-        for(int j=1;j<N;j+=3)for(int i=1;i<N;i+=3){
+        for(int j=1;j<N;j+=4)for(int i=1;i<N;i+=4){
             int k=c[j*N+i];const Uint8*cc=stroke(k);
             if(k>=0)line(p,i,j,i+2,j,cc);
         }
         // exact Python map icons
         static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ibanana=load_map_icon("banana"),iflower=load_map_icon("flower"),irock=load_map_icon("rock");
-        for(int j=4;j<N;j+=9)for(int i=4;i<N;i+=9){
+        for(int j=8;j<N;j+=24)for(int i=8;i<N;i+=24){
             int k=c[j*N+i];const MapIcon*ic=nullptr;
             if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ibanana;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else ic=&iforest;
             if(ic)blit_icon(p,*ic,i,j);
