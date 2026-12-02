@@ -6,7 +6,7 @@ static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
 static const float NPC_SHEET_W=NPC_FRAME*NPC_DIRS*NPC_VARIANTS;
 
-static void addTexturedQuad(std::vector<SceneTri>&out,
+static void addQuadRaw(std::vector<SceneTri>&out,
                             const float q[4][3],const float uv[4][2],
                             SDL_Texture*tex,const NpcCamera&cam,int W,int H){
     float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
@@ -35,6 +35,29 @@ static void addTexturedQuad(std::vector<SceneTri>&out,
     }
 }
 
+static void addTexturedQuad(std::vector<SceneTri>&out,const float q[4][3],const float uv[4][2],
+                            SDL_Texture*tex,const NpcCamera&cam,int W,int H,int sub=1,float depthBias=0.0f){
+    // Subdivide the flat card.  SDL interpolates UVs per triangle; a large
+    // close-up card made of only two triangles visibly warps its pixels.
+    if(sub<1)sub=1;
+    for(int sy=0;sy<sub;sy++)for(int sx=0;sx<sub;sx++){
+        float a=sx/(float)sub,b=(sx+1)/float(sub),c=sy/(float)sub,d=(sy+1)/float(sub);
+        float p[4][3];
+        auto at=[&](float u,float v,float o[3]){
+            float x0=q[0][0]*(1-u)+q[1][0]*u, y0=q[0][1]*(1-u)+q[1][1]*u;
+            float x1=q[3][0]*(1-u)+q[2][0]*u, y1=q[3][1]*(1-u)+q[2][1]*u;
+            o[0]=x0*(1-v)+x1*v;o[1]=y0*(1-v)+y1*v;
+            o[2]=q[0][2]*(1-u)*(1-v)+q[1][2]*u*(1-v)+q[2][2]*u*v+q[3][2]*(1-u)*v;
+        };
+        at(a,c,p[0]);at(b,c,p[1]);at(b,d,p[2]);at(a,d,p[3]);
+        float u0=uv[0][0]*(1-a)+uv[1][0]*a, u1=uv[0][0]*(1-b)+uv[1][0]*b;
+        float v0=uv[0][1]*(1-c)+uv[3][1]*c, v1=uv[0][1]*(1-d)+uv[3][1]*d;
+        float uu[4][2]={{u0,v0},{u1,v0},{u1,v1},{u0,v1}};
+        size_t before=out.size();
+        addQuadRaw(out,p,uu,tex,cam,W,H);
+        if(depthBias!=0.0f)for(size_t i=before;i<out.size();i++)out[i].d+=depthBias;
+    }
+}
 float NpcSystem::frand(){rng_=rng_*1664525u+1013904223u;return (rng_&0xFFFFFF)/16777216.0f;}
 void NpcSystem::retarget(Npc&n,float cx,float cy,float radius){
     float a=frand()*6.2831853f;
@@ -108,7 +131,8 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
         int dir=(int)std::floor(ang/(6.2831853f/NPC_DIRS)+0.5f)%NPC_DIRS;
         if(dir<0)dir+=NPC_DIRS;
         int frame=n.variant*NPC_DIRS+dir;
-        float u0=frame*(float)NPC_FRAME/NPC_SHEET_W,u1=(frame+1)*(float)NPC_FRAME/NPC_SHEET_W;
+        float u0=frame*(float)NPC_FRAME/NPC_SHEET_W+0.5f/NPC_SHEET_W;
+        float u1=(frame+1)*(float)NPC_FRAME/NPC_SHEET_W-0.5f/NPC_SHEET_W;
         float bob=std::sin(n.phase)*1.6f;
         float z0=0.0f+bob,z1=NPC_H+bob;
         // Camera-facing card.  The baked Python frame carries the real
@@ -122,12 +146,14 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
         float uv[4][2]={{u0,1},{u1,1},{u1,0},{u0,0}};
         if(silhouette){
             float sw=hw+0.35f,sh=NPC_H+0.7f;
-            float bq[4][3]={{n.x-rightx*sw,n.y-righty*sw,z0-0.35f},
-                            {n.x+rightx*sw,n.y+righty*sw,z0-0.35f},
-                            {n.x+rightx*sw,n.y+righty*sw,z0-0.35f+sh},
-                            {n.x-rightx*sw,n.y-righty*sw,z0-0.35f+sh}};
-            addTexturedQuad(out,bq,uv,silhouette,cam,W,H);
+            float fwx=std::cos(cam.yaw),fwy=std::sin(cam.yaw);
+            float bx=n.x-fwx*1.25f,by=n.y-fwy*1.25f;
+            float bq[4][3]={{bx-rightx*sw,by-righty*sw,z0-0.35f},
+                            {bx+rightx*sw,by+righty*sw,z0-0.35f},
+                            {bx+rightx*sw,by+righty*sw,z0-0.35f+sh},
+                            {bx-rightx*sw,by-righty*sw,z0-0.35f+sh}};
+            addTexturedQuad(out,bq,uv,silhouette,cam,W,H,3,100.0f);
         }
-        addTexturedQuad(out,q,uv,sheet,cam,W,H);
+        addTexturedQuad(out,q,uv,sheet,cam,W,H,4);
     }
 }
