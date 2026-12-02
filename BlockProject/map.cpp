@@ -14,12 +14,13 @@ static const Uint8 TREE[3]={58,118,66},TRUNK[3]={96,76,58},CACTUS[3]={72,148,84}
 static const Uint8 FLOWER_P[3]={142,74,196},FLOWER_L[3]={204,142,240};
 static void put(std::vector<Uint8>&p,int x,int y,const Uint8 c[3]){if(x<0||y<0||x>=N||y>=N)return;int o=(y*N+x)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;}
 static void line(std::vector<Uint8>&p,int x0,int y0,int x1,int y1,const Uint8 c[3]){int dx=std::abs(x1-x0),sx=x0<x1?1:-1,dy=-std::abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;for(;;){put(p,x0,y0,c);if(x0==x1&&y0==y1)break;int e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}}
-static int cls(const GroundSample&g){
-    if(g.biome==-1)return 4;if(g.biome==-2)return 1;
-    if(g.biome==9)return 5;if(g.biome==10)return 6;if(g.biome==11)return 7;if(g.biome==12)return 8;
-    if(g.biome==0)return 0;if(g.biome==6)return 1;if(g.biome==7)return 3;return 2;
+static int cls(const GroundSample&g){return g.biome;}
+static void biome_col(int b,Uint8*c){
+    if(b==-1){c[0]=16;c[1]=38;c[2]=74;return;}
+    if(b==-2){c[0]=202;c[1]=178;c[2]=130;return;}
+    bp_biome_rgb(b,c);
 }
-static const Uint8* col(int c){if(c==4)return OCEAN;if(c==5)return BARREN;if(c==6)return TROPICS;if(c==7)return FLOWER;if(c==8)return BLACK;if(c==3)return SAVANNA;return PAPER;}
+static const Uint8* stroke(int b){if(b==0||b==2)return SNOW;if(b==6)return DESERT;if(b==7)return SAVANNA;if(b==9)return BARREN;if(b==10)return TROPICS;if(b==11)return FLOWER;if(b==12)return BLACK;return FOREST;}
 struct MapIcon { int w=0,h=0; std::vector<uint8_t> px; };
 static MapIcon load_map_icon(const char*name){
     MapIcon o;char path[128];std::snprintf(path,sizeof(path),"map_icons/%s.bmp",name);
@@ -75,7 +76,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
             GroundSample g;bp_ground_sample(wx,wy,20240501,0,0,0,&g);coarse[cj*CN+ci]=cls(g);
         }
         for(int j=0;j<N;j++)for(int i=0;i<N;i++){
-            int ci=(i/CH),cj=(j/CH);int cc=coarse[cj*CN+ci];c[j*N+i]=cc;put(p,i,j,col(cc));
+            int ci=(i/CH),cj=(j/CH);int cc=coarse[cj*CN+ci];c[j*N+i]=cc;Uint8 rgb[3];biome_col(cc,rgb);put(p,i,j,rgb);
         }
         for(int j=0;j<N;j++)for(int i=0;i<N;i++){
             int k=c[j*N+i];if(i+1<N&&c[j*N+i+1]!=k){put(p,i,j,BORDER);put(p,i+1,j,BORDER);}
@@ -83,15 +84,14 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,const Settleme
         }
         // sparse grass/sand/snow strokes, exact map.py language
         for(int j=1;j<N;j+=3)for(int i=1;i<N;i+=3){
-            int k=c[j*N+i];const Uint8*cc=nullptr;
-            if(k==0)cc=SNOW;else if(k==1)cc=DESERT;else if(k==2)cc=FOREST;else if(k==3)cc=SAVANNA;else if(k==5)cc=BARREN;else if(k==6)cc=TROPICS;else if(k==7)cc=FLOWER;else if(k==8)cc=BLACK;
-            if(cc)line(p,i,j,i+2,j,cc);
+            int k=c[j*N+i];const Uint8*cc=stroke(k);
+            if(k>=0)line(p,i,j,i+2,j,cc);
         }
         // exact Python map icons
         static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ibanana=load_map_icon("banana"),iflower=load_map_icon("flower"),irock=load_map_icon("rock");
         for(int j=4;j<N;j+=9)for(int i=4;i<N;i+=9){
             int k=c[j*N+i];const MapIcon*ic=nullptr;
-            if(k==0)ic=&isnow;else if(k==1)ic=&icactus;else if(k==2)ic=&iforest;else if(k==3)ic=&iacacia;else if(k==5)ic=&irock;else if(k==6)ic=&ibanana;else if(k==7)ic=&iflower;else if(k==8)ic=&iblack;
+            if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ibanana;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else ic=&iforest;
             if(ic)blit_icon(p,*ic,i,j);
         }
         if(!tex_)tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,N,N);
