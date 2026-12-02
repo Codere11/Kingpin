@@ -30,12 +30,17 @@ for kind, base in [('musket',47),('double_shot',48),('rifle',49)]:
     sheet=pygame.Surface((W*len(frames),H),pygame.SRCALPHA)
     for i,f in enumerate(frames): sheet.blit(f,(i*W,0))
     pygame.image.save(sheet, os.path.join(ROOT,'BlockProject',f'weapon_{base}.png'))
-# bow frames
+# bow frames -- thinner limb sections, keeping the approved silhouette
 frames=[]
+_orig_bow_cube = mesh3d._bow_cube_faces
+def _thin_bow_cube(cx,cy,cz,sx,sy,sz,base):
+    return _orig_bow_cube(cx,cy,cz,sx*0.62,sy*0.62,sz*0.62,base)
+mesh3d._bow_cube_faces = _thin_bow_cube
 for pull in (0.0,0.2,0.4,0.6,0.8,1.0):
     surf=pygame.Surface((W,H),pygame.SRCALPHA)
     mesh3d._draw_bow_viewmodel(G(pull=pull),surf)
     frames.append(surf)
+mesh3d._bow_cube_faces = _orig_bow_cube
 sheet=pygame.Surface((W*len(frames),H),pygame.SRCALPHA)
 for i,f in enumerate(frames):sheet.blit(f,(i*W,0))
 pygame.image.save(sheet,os.path.join(ROOT,'BlockProject','weapon_50.png'))

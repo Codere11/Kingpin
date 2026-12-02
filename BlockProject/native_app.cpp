@@ -315,7 +315,8 @@ static void draw_weapon_view(SDL_Renderer*r,int W,int H,SDL_Texture*tex,int id,c
         if(frame>5)frame=5;
     } else {
         bool recoil=ws.gun_cd>0.05f;
-        if(ws.aim)frame=recoil?3:2;
+        if(ws.aim_t>0.66f)frame=recoil?3:2;
+        else if(ws.aim_t>0.33f)frame=1;
         else frame=recoil?4:0;
     }
     SDL_Rect src{frame*400,0,400,225},dst{0,0,W,H};
@@ -1014,6 +1015,15 @@ int main(){
         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==0){int n=std::min(left,100);hotbar[i]=id;hotbar_count[i]=n;left-=n;}
         for(int i=0;i<32&&left>0;i++)if(inv[i]==0){int n=std::min(left,100);inv[i]=id;inv_count[i]=n;left-=n;}
     };
+    auto count_item=[&](int id){
+        int n=0;for(int i=0;i<8;i++)if(hotbar[i]==id)n+=hotbar_count[i];
+        for(int i=0;i<32;i++)if(inv[i]==id)n+=inv_count[i];return n;
+    };
+    auto consume_item=[&](int id,int amount){
+        int left=amount;
+        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==id){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
+        for(int i=0;i<32&&left>0;i++)if(inv[i]==id){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
+    };
     auto add_harvest=[&](const PlantHarvest&ph){
         auto A=[&](int id,int n){if(id&&n>0)add_drop(id,n);};
         int k=ph.kind,s=ph.stage;
@@ -1111,13 +1121,23 @@ int main(){
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
                     if(hotbar[selected]==ITEM_BOW){wstate.bow_holding=true;wstate.bow_charge=0.0f;}
                     else{
-                        ranged.fire(hotbar[selected],WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,p.shooting_skill);
+                        {
+                            int ammo_tmp=count_item(ITEM_AMMO),arrow_tmp=count_item(ITEM_ARROW);
+                            ranged.fire(hotbar[selected],WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,p.shooting_skill,ammo_tmp,arrow_tmp);
+                            int used=count_item(ITEM_AMMO)-ammo_tmp;if(used>0)consume_item(ITEM_AMMO,used);
+                            int ua=count_item(ITEM_ARROW)-arrow_tmp;if(ua>0)consume_item(ITEM_ARROW,ua);
+                        }
                         p.shooting_skill=std::min(1.0f,p.shooting_skill+1.0f/3000.0f);
                     }
                     continue;
                 }
                 if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT&&wstate.bow_holding){
-                    ranged.fire(ITEM_BOW,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,p.shooting_skill);
+                    {
+                        int ammo_tmp=count_item(ITEM_AMMO),arrow_tmp=count_item(ITEM_ARROW);
+                        ranged.fire(ITEM_BOW,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wstate,p.axe_skill,p.shooting_skill,ammo_tmp,arrow_tmp);
+                        int used=count_item(ITEM_AMMO)-ammo_tmp;if(used>0)consume_item(ITEM_AMMO,used);
+                        int ua=count_item(ITEM_ARROW)-arrow_tmp;if(ua>0)consume_item(ITEM_ARROW,ua);
+                    }
                     p.shooting_skill=std::min(1.0f,p.shooting_skill+1.0f/3000.0f);
                     wstate.bow_holding=false;wstate.bow_charge=0.0f;
                     continue;
@@ -1456,7 +1476,11 @@ int main(){
         settlements.collide_player(p.x,p.y,12.0f);
         npcs.update(dt);
         npcs.collide_player(p.x,p.y,12.0f);
-        ranged.update(dt,wstate,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},npcs);
+        {
+            int ammo_tmp=count_item(ITEM_AMMO);int before=ammo_tmp;
+            ranged.update(dt,wstate,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},npcs,ammo_tmp);
+            if(before>ammo_tmp)consume_item(ITEM_AMMO,before-ammo_tmp);
+        }
         farms.update(dt);
         SDL_SetRenderDrawColor(ren,92,132,172,255);SDL_RenderClear(ren);
         if(ghost){
@@ -1528,8 +1552,8 @@ int main(){
             if(is_ranged_weapon(hotbar[selected])){
                 char line[64];
                 if(wstate.reloading()||wstate.reload_slot>=0)std::snprintf(line,sizeof(line),"RELOADING");
-                else if(hotbar[selected]==ITEM_BOW)std::snprintf(line,sizeof(line),"ARROWS %d",wstate.arrows);
-                else std::snprintf(line,sizeof(line),"AMMO %d  MAG %d",wstate.ammo,wstate.mags[weapon_slot(hotbar[selected])]);
+                else if(hotbar[selected]==ITEM_BOW)std::snprintf(line,sizeof(line),"ARROWS %d",count_item(ITEM_ARROW));
+                else std::snprintf(line,sizeof(line),"AMMO %d  MAG %d",count_item(ITEM_AMMO),wstate.mags[weapon_slot(hotbar[selected])]);
                 draw5(ren,line,W/2-70,H-100,2,238,224,190);
                 if(wstate.aim)draw5(ren,"AIM",W/2-24,H/2+30,2,238,224,190);
             }
@@ -1544,8 +1568,14 @@ int main(){
             float hungerRatio=p.hunger/p.max_hunger;
             pybar(by-52,hungerRatio,hungerRatio>0.25f?214:196,hungerRatio>0.25f?138:64,hungerRatio>0.25f?60:52);
             pybar(by-64,p.stamina/p.max_stamina,p.stamina<=0.1f?196:86,p.stamina<=0.1f?64:156,p.stamina<=0.1f?52:214);
-            float cdmax=axe_cooldown(p.axe_skill);
-            pybar(by-76,1.0f-std::min(1.0f,p.swing_cd/cdmax),p.swing_cd<=0.001f?112:198,p.swing_cd<=0.001f?190:112,p.swing_cd<=0.001f?100:54,true);
+            if(is_ranged_weapon(hotbar[selected])&&hotbar[selected]!=ITEM_BOW){
+                float rr=1.0f;
+                if(wstate.reload>0.0f&&wstate.reload_total>0.0f)rr=1.0f-wstate.reload/wstate.reload_total;
+                pybar(by-76,rr,rr>=0.999f?112:198,rr>=0.999f?190:112,rr>=0.999f?100:54,true);
+            } else {
+                float cdmax=axe_cooldown(p.axe_skill);
+                pybar(by-76,1.0f-std::min(1.0f,p.swing_cd/cdmax),p.swing_cd<=0.001f?112:198,p.swing_cd<=0.001f?190:112,p.swing_cd<=0.001f?100:54,true);
+            }
         } else if(inventory) {
             SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(ren,10,10,16,145);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);

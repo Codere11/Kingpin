@@ -17,18 +17,18 @@ void RangedSystem::spawn_shot(const WeaponCamera& cam,WeaponState& ws,int item,f
     s.speed=arrow?975.0f:1800.0f;s.maxd=arrow?2200.0f:2600.0f;s.travel=0.0f;s.damage=damage;s.arrow=arrow;
     shots_.push_back(s);
 }
-void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float axe_skill,float shooting_skill){
+void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float axe_skill,float shooting_skill,int &ammo,int &arrows){
     if(ws.reloading()||ws.gun_cd>0.0f)return;
     if(item==50){ // bow
-        if(ws.arrows<=0)return;
-        ws.arrows--;ws.gun_cd=0.8f;
+        if(arrows<=0)return;
+        arrows--;ws.gun_cd=0.8f;
         float dmg=std::max(1.0f,35.0f*(0.75f+0.25f*std::clamp(axe_skill,0.0f,1.0f)));
         spawn_shot(cam,ws,item,dmg,true,0.2618f*(1.0f-std::clamp(shooting_skill,0.0f,1.0f)));
         return;
     }
     int slot=weapon_slot(item);if(slot<0)return;
     if(ws.mags[slot]<=0){
-        if(ws.ammo<=0)return;
+        if(ammo<=0)return;
         ws.reload_slot=slot;ws.reload_total=(item==49?1.0f:5.0f);ws.reload=ws.reload_total;
         return;
     }
@@ -39,14 +39,15 @@ void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float a
     float spread=0.2618f*(1.0f-std::clamp(shooting_skill,0.0f,1.0f));
     for(int i=0;i<pellets;i++)spawn_shot(cam,ws,item,(float)dmg,false,spread);
 }
-void RangedSystem::update(float dt,WeaponState& ws,const WeaponCamera& cam,NpcSystem& npcs){
+void RangedSystem::update(float dt,WeaponState& ws,const WeaponCamera& cam,NpcSystem& npcs,int &ammo){
+    ws.aim_t+=( (ws.aim?1.0f:0.0f)-ws.aim_t )*std::min(1.0f,dt*6.0f);
     ws.gun_cd=std::max(0.0f,ws.gun_cd-dt);
     if(ws.reload>0.0f){
         ws.reload=std::max(0.0f,ws.reload-dt);
         if(ws.reload<=0.0f&&ws.reload_slot>=0){
             int need=ws.reload_slot==0?1:(ws.reload_slot==1?2:3);
-            int take=std::min(need,ws.ammo);
-            ws.mags[ws.reload_slot]=take;ws.ammo-=take;ws.reload_slot=-1;
+            int take=std::min(need,ammo);
+            ws.mags[ws.reload_slot]=take;ammo-=take;ws.reload_slot=-1;
         }
     }
     for(size_t i=0;i<shots_.size();){
