@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 static float SPAWN_X=0,SPAWN_Y=0;
-static const float R1=165000.f,R2=495000.f,R3=990000.f,OUT=11000.f;
+static const float R1=165000.f,R2=495000.f,R3=990000.f,OUT=90000.f;
 enum {TUNDRA,STEPPE,TAIGA,PRAIRIE,WOODLAND,MARSH,DESERT,SAVANNA,JUNGLE,BARREN,TROPICS,FLOWER,BLACK};
 static const int P[13][2][3]={
 {{198,208,218},{236,242,249}},{{112,132,76},{170,184,112}},{{186,198,210},{224,232,242}},
