@@ -1386,6 +1386,7 @@ int main(int argc,char**argv){
                         int y0=std::min(ty,field_start_ty),y1=std::max(ty,field_start_ty);
                         if(!field_drag_moved){x1=x0;y1=y0;}
                         int maxgroup=0;for(auto&f:sm->fields)maxgroup=std::max(maxgroup,f.group);int newgroup=maxgroup+1;
+                        bool multi=(field_drag_moved||x0!=x1||y0!=y1);int merge_group=multi?newgroup:-1;
                         for(int yy=y0;yy<=y1;yy++)for(int xx=x0;xx<=x1;xx++){
                             float wx=xx*32.0f+16.0f,wy=yy*32.0f+16.0f;
                             if(std::hypot(wx-sm->x,wy-sm->y)>sm->clear_radius)continue;
@@ -1394,14 +1395,14 @@ int main(int argc,char**argv){
                             if(field_erase){if(found){int gg=found->group;for(auto&f2:sm->fields)if(f2.group==gg)f2.active=false;}continue;}
                             if(!found){
                                 bool was_tilled=farms.has(xx,yy);
-                                SettlementField nf{xx,yy,-1,1,0.0f,newgroup,field_tool==1?-1:field_crop,true,field_tool,was_tilled};
+                                SettlementField nf{xx,yy,-1,1,0.0f,merge_group>=0?merge_group:newgroup,field_tool==1?-1:field_crop,true,field_tool,was_tilled};
                                 nf.kind=-1;sm->fields.push_back(nf);sm->field_owner.push_back(-1);npcs.assign_field(field_si,(int)sm->fields.size()-1);
                             } else {
-                                int gg=found->group;
+                                int gg=found->group;int target=field_tool==1?-1:field_crop;
+                                if(!multi){static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};int cur=found->target_kind;int pos=-1;for(int q=0;q<14;q++)if(crops[q]==cur)pos=q;target=crops[(pos+1)%14];}
                                 for(auto&f2:sm->fields)if(f2.group==gg){
-                                    f2.active=true;f2.type=field_tool;
-                                    if(field_tool==1){f2.target_kind=-1;f2.kind=-1;}
-                                    else {static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};int cur=f2.target_kind;int pos=-1;for(int q=0;q<14;q++)if(crops[q]==cur)pos=q;int nxt=crops[(pos+1)%14];f2.target_kind=nxt;if(f2.kind<0)f2.kind=nxt;}
+                                    f2.active=true;f2.type=field_tool;f2.target_kind=target;if(merge_group>=0)f2.group=merge_group;
+                                    if(field_tool==1){f2.kind=-1;}
                                 }
                             }
                         }
