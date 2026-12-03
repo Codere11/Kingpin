@@ -1,9 +1,23 @@
 #pragma once
 #include <vector>
+#include <iosfwd>
 #include "scene.hpp"
 struct ShipCamera { float x,y,z,yaw,pitch; };
 class ShipSystem {
 public:
+    int hold_ids[32]{};int hold_counts[32]{};int hold_grades[32];
+    ShipSystem(){for(int i=0;i<32;i++)hold_grades[i]=-1;}
     void collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
     void collide_player(float &x,float &y,float r) const;
+    bool near(float x,float y,float distance=260.0f) const;
+    int hold_count(int id) const;
+    int hold_item(int slot,int&count,int&grade) const;
+    bool hold_take(int slot,int&id,int&count,int&grade);
+    bool hold_add(int id,int count,int grade=-1);
+    int sellables() const;
+    int sellable_id(int index) const;
+    int per_ten(int id) const;
+    int sell_all(int id);
+    void save(std::ostream&o) const;
+    void load(std::istream&i);
 };

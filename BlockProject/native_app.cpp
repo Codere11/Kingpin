@@ -82,7 +82,7 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN";
         default:return "HAND";
     }
 }
@@ -200,7 +200,7 @@ static bool is_tilted_held(int id){
            id==ITEM_AGAVE_SEED||id==ITEM_COTTON_SEED||id==ITEM_CHILI_SEED||
            id==ITEM_HARDBERRY_SEED||id==ITEM_PIPELEAF_SEED||id==ITEM_BANANA_SEED||
            id==ITEM_COCOA_SEED||id==ITEM_HONEYFLOWER_SEED||id==ITEM_HIGHFLOWER_SEED||
-           id==ITEM_AMMO||id==ITEM_ARROW||id>=ITEM_CIGAR;
+           id==ITEM_AMMO||id==ITEM_ARROW||id==ITEM_COIN||id>=ITEM_CIGAR;
 }
 static void draw_tilted_icon(SDL_Renderer*r,int W,int H,int id){
     SDL_Texture*t=item_icon_tex(r,id);
@@ -933,9 +933,9 @@ struct MenuChoice { bool quit=false,load=false; int slot=-1; };
 static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
                       const int inv[32],const int ic[32],const int hg[8],const int ig[32],int selected,const WeaponState&ws,int captured,float world_clock,
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
-                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs){
+                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','P','6'};swrite(o,magic,6);uint32_t ver=6;wpod(o,ver);
+    const char magic[6]={'S','W','C','P','P','7'};swrite(o,magic,6);uint32_t ver=7;wpod(o,ver);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -945,14 +945,14 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
     for(int i=0;i<8;i++)wpod(o,hg[i]);for(int i=0;i<32;i++)wpod(o,ig[i]);
     wpod(o,selected);wpod(o,captured);wpod(o,world_clock);
     for(int i=0;i<3;i++)wpod(o,ws.mags[i]);wpod(o,ws.reload);wpod(o,ws.reload_total);wpod(o,ws.reload_slot);wpod(o,ws.gun_cd);wpod(o,ws.bow_charge);wpod(o,ws.bow_holding);wpod(o,ws.aim);wpod(o,ws.aim_t);
-    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);
+    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);
     return o.good();
 }
 static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],int inv[32],int ic[32],int&selected,
                       WeaponState&ws,int&captured,float&world_clock,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
-                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,int hg[8],int ig[32]){
+                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP6")return false;uint32_t ver;rpod(in,ver);if(ver<6)return false;
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP7")return false;uint32_t ver;rpod(in,ver);if(ver<7)return false;
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -962,7 +962,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
     for(int i=0;i<8;i++)rpod(in,hg[i]);for(int i=0;i<32;i++)rpod(in,ig[i]);
     rpod(in,selected);rpod(in,captured);rpod(in,world_clock);
     for(int i=0;i<3;i++)rpod(in,ws.mags[i]);rpod(in,ws.reload);rpod(in,ws.reload_total);rpod(in,ws.reload_slot);rpod(in,ws.gun_cd);rpod(in,ws.bow_charge);rpod(in,ws.bow_holding);rpod(in,ws.aim);rpod(in,ws.aim_t);
-    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);
+    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);ship.load(in);
     return in.good();
 }
 static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
@@ -1163,6 +1163,8 @@ int main(int argc,char**argv){
     int open_npc=-1;
     bool jobs_menu=false;int jobs_si=-1;
     bool field_menu=false;int field_si=-1;int field_crop=0;
+    bool market_menu=false;int market_selected=0,market_scroll=0;
+    int market_drag_zone=-1,market_drag_slot=-1,market_drag_id=0,market_drag_count=0,market_drag_grade=-1;
     float field_cam_x=0,field_cam_y=0,field_zoom=1.0f;int field_tool=0;bool field_drag=false,field_erase=false,field_drag_moved=false;int field_start_tx=0,field_start_ty=0;
     int npc_drag_zone=-1,npc_drag_idx=-1,npc_drag_id=0,npc_drag_count=0,npc_drag_grade=-1;
     int chest_held_id=0,chest_held_count=0,chest_held_grade=-1,chest_from_zone=-1,chest_from_idx=-1;
@@ -1264,7 +1266,7 @@ int main(int argc,char**argv){
     if(choice.quit){if(hand)SDL_DestroyTexture(hand);if(portrait)SDL_DestroyTexture(portrait);SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;}
     int game_slot=choice.slot;
     if(choice.load){
-        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,hotbar_grade,inv_grade)){
+        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship,hotbar_grade,inv_grade)){
             /* a corrupt slot falls back to a fresh world */
         }
     }
@@ -1367,6 +1369,55 @@ int main(int argc,char**argv){
                 }
                 continue;
             }
+            if(market_menu){
+                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);continue;}
+                if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_e||e.key.keysym.sym==SDLK_ESCAPE)){if(market_drag_count>0){add_drop(market_drag_id,market_drag_count,market_drag_grade);market_drag_count=0;}market_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                if(e.type==SDL_MOUSEWHEEL){market_scroll=std::clamp(market_scroll-e.wheel.y,0,std::max(0,ship.sellables()-10));continue;}
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    int px=20,py=20,pw=1240,ph=680;int lx=px+20,slot=38,pad=4;
+                    int hoty=py+50,invy=py+96,holdy=py+330;
+                    int rx=px+470,rw=pw-490,gy=py+52,rowh=44,rows=10;
+                    // Sell button first.
+                    SDL_Rect sell{rx+rw/2-100,py+610,200,42};
+                    if(mouse_x>=sell.x&&mouse_x<sell.x+sell.w&&mouse_y>=sell.y&&mouse_y<sell.y+sell.h){
+                        int id=ship.sellable_id(market_selected);int coins=ship.sell_all(id);
+                        if(coins>0)add_drop(ITEM_COIN,coins);
+                        continue;
+                    }
+                    // Goods row.
+                    if(mouse_x>=rx&&mouse_x<rx+rw&&mouse_y>=gy&&mouse_y<gy+rows*rowh){
+                        int idx=market_scroll+(mouse_y-gy)/rowh;
+                        if(idx>=0&&idx<ship.sellables()){market_selected=idx;continue;}
+                    }
+                    int zone=-1,idx=-1;
+                    auto hit=[&](int z,int i,int x,int y){
+                        if(mouse_x>=x&&mouse_x<x+slot&&mouse_y>=y&&mouse_y<y+slot){zone=z;idx=i;return true;}return false;
+                    };
+                    for(int i=0;i<8&&zone<0;i++)hit(0,i,lx+pad+i*(slot+pad),hoty);
+                    for(int i=0;i<32&&zone<0;i++)hit(1,i,lx+pad+(i%8)*(slot+pad),invy+(i/8)*(slot+pad));
+                    for(int i=0;i<32&&zone<0;i++)hit(2,i,lx+pad+(i%8)*(slot+pad),holdy+(i/8)*(slot+pad));
+                    if(zone<0||market_drag_count>0)continue;
+                    if(zone==2){int id,ct,gg;if(ship.hold_take(idx,id,ct,gg)){market_drag_id=id;market_drag_count=ct;market_drag_grade=gg;market_drag_zone=zone;market_drag_slot=idx;}}
+                    else{int*id=(zone==0?&hotbar[idx]:&inv[idx]);int*ct=(zone==0?&hotbar_count[idx]:&inv_count[idx]);int*gg=(zone==0?&hotbar_grade[idx]:&inv_grade[idx]);if(*id>0&&*ct>0){market_drag_id=*id;market_drag_count=*ct;market_drag_grade=*gg;market_drag_zone=zone;market_drag_slot=idx;*id=0;*ct=0;*gg=-1;}}
+                    continue;
+                }
+                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT&&market_drag_count>0){
+                    int px=20,py=20,pw=1240,ph=680;int lx=px+20,slot=38,pad=4;
+                    int hoty=py+50,invy=py+96,holdy=py+330;
+                    int zone=-1,idx=-1;auto hit=[&](int z,int i,int x,int y){if(mouse_x>=x&&mouse_x<x+slot&&mouse_y>=y&&mouse_y<y+slot){zone=z;idx=i;return true;}return false;};
+                    for(int i=0;i<8&&zone<0;i++)hit(0,i,lx+pad+i*(slot+pad),hoty);
+                    for(int i=0;i<32&&zone<0;i++)hit(1,i,lx+pad+(i%8)*(slot+pad),invy+(i/8)*(slot+pad));
+                    for(int i=0;i<32&&zone<0;i++)hit(2,i,lx+pad+(i%8)*(slot+pad),holdy+(i/8)*(slot+pad));
+                    if(zone==2){if(ship.hold_add(market_drag_id,market_drag_count,market_drag_grade)){market_drag_count=0;market_drag_id=0;market_drag_grade=-1;market_drag_zone=-1;market_drag_slot=-1;}}
+                    else if(zone==0||zone==1){
+                        int*id=(zone==0?&hotbar[idx]:&inv[idx]);int*ct=(zone==0?&hotbar_count[idx]:&inv_count[idx]);int*gg=(zone==0?&hotbar_grade[idx]:&inv_grade[idx]);
+                        if(*id==0){*id=market_drag_id;*ct=market_drag_count;*gg=market_drag_grade;market_drag_count=0;market_drag_id=0;market_drag_grade=-1;market_drag_zone=-1;market_drag_slot=-1;}
+                        else if(*id==market_drag_id){int n=std::min(100-*ct,market_drag_count);if(*gg>=0&&market_drag_grade>=0)*gg=quality_merge(*gg,*ct,market_drag_grade,n);*ct+=n;market_drag_count-=n;if(market_drag_count<=0){market_drag_id=0;market_drag_grade=-1;market_drag_zone=-1;market_drag_slot=-1;}}
+                    }
+                    continue;
+                }
+                continue;
+            }
             if(field_menu){
                 if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(e.motion.x,0,W-1);mouse_y=std::clamp(e.motion.y,0,H-1);}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_b||e.key.keysym.sym==SDLK_ESCAPE)){field_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
@@ -1464,7 +1515,7 @@ int main(int argc,char**argv){
                 continue;
             }            // Ranged weapons use the raw mouse directly: right button holds
             // the sight line, left fires (bow charges and fires on release).
-            if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!paused&&is_ranged_weapon(hotbar[selected])){
+            if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!market_menu&&!paused&&is_ranged_weapon(hotbar[selected])){
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_RIGHT){wstate.aim=true;continue;}
                 if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_RIGHT){wstate.aim=false;continue;}
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
@@ -1508,7 +1559,7 @@ int main(int argc,char**argv){
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory && !crafting &&
                !(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8) && e.key.keysym.sym!=SDLK_c && e.key.keysym.sym!=SDLK_m) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){
-                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs);
+                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);
@@ -1519,8 +1570,10 @@ int main(int argc,char**argv){
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F7){int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);if(st){p.x=st->x;p.y=st->y;p.z=0.0f;}}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){
+                if(market_menu){if(market_drag_count>0){add_drop(market_drag_id,market_drag_count,market_drag_grade);market_drag_count=0;}market_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(jobs_menu){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                if(ship.near(p.x,p.y,260.0f)){market_menu=true;market_selected=0;market_scroll=0;inventory=false;crafting=false;workbench_menu=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 int jp=workbenches.jobs_post_near(p.x,p.y,140.0f);
                 if(jp>=0){
                     int si=settlements.conquered_area_index(p.x,p.y);
@@ -1543,7 +1596,7 @@ int main(int argc,char**argv){
                 if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,2);
                 else selected=(selected-e.wheel.y+8)%8;
             }
-            if((inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
+            if((inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||market_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
             if(crafting && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-330,py=H/2-190;
                 if(mouse_x>=px+40&&mouse_x<=px+430&&mouse_y>=py+210&&mouse_y<=py+270){
@@ -1628,7 +1681,7 @@ int main(int argc,char**argv){
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));}
             }
             // Left-click a CONQUERED person to open their card/inventory.
-            if(!npc_menu && !workbench_menu && !chest_menu && !inventory && !crafting && !paused &&
+            if(!npc_menu && !workbench_menu && !chest_menu && !market_menu && !inventory && !crafting && !paused &&
                e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_LEFT && capture){
                 int ni=npcs.pick_conquered(NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
                 if(ni>=0){npc_menu=true;open_npc=ni;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);continue;}
@@ -1790,7 +1843,7 @@ int main(int argc,char**argv){
         if(naming_open){
             draw_naming_overlay(ren,W,H,naming_text,naming_placeholder);SDL_RenderPresent(ren);SDL_Delay(16);continue;
         }
-        if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!paused&&!game_over&&!naming_open){
+        if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!paused&&!game_over&&!naming_open){
             SDL_SetRelativeMouseMode(SDL_TRUE);
             SDL_CaptureMouse(SDL_TRUE);
             SDL_SetWindowMouseGrab(win, SDL_TRUE);
@@ -1805,7 +1858,7 @@ int main(int argc,char**argv){
         float dt=std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);last=SDL_GetTicks()/1000.0f;
         world_clock=std::fmod(world_clock+dt,900.0f);npcs.set_clock(world_clock);
         worldmap.update(p.x,p.y,dt);
-        if(worldmap.is_open()||paused)dt=0.0f;
+        if(worldmap.is_open()||paused||market_menu)dt=0.0f;
         if(ghost){
             float sp=420.0f;
             float fx=std::cos(gc.yaw),fy=std::sin(gc.yaw),rx=-fy,ry=fx;
@@ -1855,6 +1908,7 @@ int main(int argc,char**argv){
         chests.update(dt);
         settlements.update(dt);
         settlements.collide_player(p.x,p.y,12.0f);
+        ship.collide_player(p.x,p.y,12.0f);
         npcs.update(dt,p.x,p.y,p.yaw,p.pitch);
         npcs.collide_player(p.x,p.y,12.0f);
         {
@@ -1942,7 +1996,7 @@ int main(int argc,char**argv){
             }
             flush_batch();
             pmark(9,ps);
-            if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !paused){
+            if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(is_ranged_weapon(hotbar[selected])){
                 int wsidx=hotbar[selected]==ITEM_MUSKET?0:(hotbar[selected]==ITEM_DOUBLE_SHOT?1:(hotbar[selected]==ITEM_RIFLE?2:3));
@@ -1955,7 +2009,7 @@ int main(int argc,char**argv){
         }
         draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
         // C++ HUD: crosshair, bars, scrollable hotbar.
-        if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused){
+        if(!inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
             SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
             SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
@@ -2140,7 +2194,7 @@ int main(int argc,char**argv){
             }
         }
         // Bottom hotbar is hidden while the inventory is open (it is at the top then).
-        if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused) {
+        if(!inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused) {
             int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
             SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,235);SDL_RenderFillRect(ren,&panel);
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
@@ -2221,6 +2275,73 @@ int main(int argc,char**argv){
             if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
             if(npc_drag_count>0){SDL_Rect ic{mouse_x-18,mouse_y-18,36,36};item_icon(npc_drag_id,ic);draw5(ren,std::to_string(npc_drag_count),mouse_x+4,mouse_y+4,1,245,238,214);if(npc_drag_grade>=0)draw5(ren,quality_letter(npc_drag_grade),mouse_x-22,mouse_y-22,1,250,220,120);}
             draw5(ren,"CLICK AND DRAG ITEMS TO TRANSFER   E/ESC CLOSE",px+30,py+ph-28,2,170,160,140);
+        }
+        if(market_menu){
+            SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(ren,8,8,12,220);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+            int px=20,py=20,pw=1240,ph=680;SDL_Rect panel{px,py,pw,ph};
+            SDL_SetRenderDrawColor(ren,26,24,28,248);SDL_RenderFillRect(ren,&panel);
+            SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
+            int lx=px+20,slotpx=38,pad=4;
+            int hoty=py+50,invy=py+96,holdy=py+330;
+            int rx=px+470,rw=pw-490,gy=py+52,rowh=44,rows=10;
+            draw5(ren,"YOUR PACK",lx,py+18,2,226,200,150);
+            draw5(ren,"SHIP HOLD",lx,py+300,2,226,200,150);
+            draw5(ren,"THE MARKET",rx,py+18,3,238,224,190);
+            {char cb[64];std::snprintf(cb,sizeof(cb),"COINS %d",count_item(ITEM_COIN));draw5(ren,cb,rx+rw-150,py+22,2,232,200,118);}
+            int hov_id=0,hov_grade=-1;
+            auto drawslot=[&](int x,int y,int id,int ct,int grade){
+                SDL_Rect r{x,y,slotpx,slotpx};SDL_SetRenderDrawColor(ren,38,36,40,245);SDL_RenderFillRect(ren,&r);
+                SDL_SetRenderDrawColor(ren,120,100,62,255);SDL_RenderDrawRect(ren,&r);
+                if(mouse_x>=x&&mouse_x<x+slotpx&&mouse_y>=y&&mouse_y<y+slotpx){hov_id=id;hov_grade=grade;}
+                if(id>0){SDL_Rect ic{x+4,y+3,slotpx-8,slotpx-6};item_icon(id,ic);if(ct>1){char b[12];std::snprintf(b,sizeof(b),"%d",ct);draw5(ren,b,x+slotpx-16,y+slotpx-16,1,245,238,214);}if(grade>=0)draw5(ren,quality_letter(grade),x+2,y+2,1,250,220,120);}
+            };
+            for(int i=0;i<8;i++)drawslot(lx+pad+i*(slotpx+pad),hoty,hotbar[i],hotbar_count[i],hotbar_grade[i]);
+            for(int i=0;i<32;i++)drawslot(lx+pad+(i%8)*(slotpx+pad),invy+(i/8)*(slotpx+pad),inv[i],inv_count[i],inv_grade[i]);
+            for(int i=0;i<32;i++){int ct=0,gg=-1;int id=ship.hold_item(i,ct,gg);drawslot(lx+pad+(i%8)*(slotpx+pad),holdy+(i/8)*(slotpx+pad),id,ct,gg);}
+            int goods=ship.sellables();
+            for(int i=0;i<rows;i++){
+                int gi=market_scroll+i;if(gi>=goods)break;
+                int id=ship.sellable_id(gi);
+                SDL_Rect r{rx,gy+i*rowh,rw,rowh-5};
+                bool sel=(gi==market_selected);bool hov=mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h;
+                SDL_SetRenderDrawColor(ren,(sel||hov)?54:34,(sel||hov)?46:32,(sel||hov)?38:36,245);SDL_RenderFillRect(ren,&r);
+                SDL_SetRenderDrawColor(ren,sel?214:105,sel?176:90,sel?92:62,255);SDL_RenderDrawRect(ren,&r);
+                SDL_Rect ic{r.x+8,r.y+5,30,30};item_icon(id,ic);
+                draw5(ren,item_name(id),r.x+46,r.y+6,2,226,214,190);
+                char pr[64];std::snprintf(pr,sizeof(pr),"B: %d C / 10",ship.per_ten(id));
+                draw5(ren,pr,r.x+r.w-150,r.y+6,2,232,200,118);
+                char hv[64];std::snprintf(hv,sizeof(hv),"IN HOLD: %d",ship.hold_count(id));
+                draw5(ren,hv,r.x+46,r.y+24,1,160,152,138);
+            }
+            if(goods>rows){
+                SDL_Rect bar{rx+rw-5,gy,4,rows*rowh-5};SDL_SetRenderDrawColor(ren,44,42,38,255);SDL_RenderFillRect(ren,&bar);
+                int maxs=std::max(1,goods-rows);int kh=std::max(18,bar.h*rows/std::max(1,goods));int ky=bar.y+(bar.h-kh)*market_scroll/maxs;
+                SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_Rect knob{bar.x,ky,bar.w,kh};SDL_RenderFillRect(ren,&knob);
+            }
+            int sel=std::clamp(market_selected,0,std::max(0,goods-1));int sid=ship.sellable_id(sel);
+            SDL_Rect info{rx,gy+rows*rowh+8,rw,80};SDL_SetRenderDrawColor(ren,30,28,32,240);SDL_RenderFillRect(ren,&info);
+            SDL_SetRenderDrawColor(ren,120,100,62,255);SDL_RenderDrawRect(ren,&info);
+            draw5(ren,item_name(sid),info.x+12,info.y+10,2,238,224,190);
+            char ip[96];std::snprintf(ip,sizeof(ip),"B PRICE: %d COIN PER 10   |   GRADE SHIFTS PRICE",ship.per_ten(sid));
+            draw5(ren,ip,info.x+12,info.y+38,1,206,184,122);
+            draw5(ren,"DRAG GOODS FROM YOUR PACK INTO SHIP HOLD",lx,py+560,1,178,168,148);
+            SDL_Rect sell{rx+rw/2-100,py+610,200,42};
+            bool shov=mouse_x>=sell.x&&mouse_x<sell.x+sell.w&&mouse_y>=sell.y&&mouse_y<sell.y+sell.h;
+            SDL_SetRenderDrawColor(ren,shov?58:44,shov?104:46,shov?62:52,255);SDL_RenderFillRect(ren,&sell);
+            SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&sell);
+            char sl[64];std::snprintf(sl,sizeof(sl),"SELL ALL (%d)",sid?ship.hold_count(sid):0);draw5(ren,sl,sell.x+42,sell.y+13,2,238,224,190);
+            draw5(ren,"E/ESC CLOSE   WHEEL SCROLL",px+30,py+ph-28,2,170,160,140);
+            if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
+            if(market_drag_count>0){SDL_Rect ic{mouse_x-18,mouse_y-18,36,36};item_icon(market_drag_id,ic);draw5(ren,std::to_string(market_drag_count),mouse_x+4,mouse_y+4,1,245,238,214);if(market_drag_grade>=0)draw5(ren,quality_letter(market_drag_grade),mouse_x-22,mouse_y-22,1,250,220,120);}
+        }
+        if(market_menu){
+            SDL_SetRenderDrawColor(ren,245,240,220,255);
+            SDL_RenderDrawLine(ren,mouse_x,mouse_y,mouse_x+16,mouse_y+5);
+            SDL_RenderDrawLine(ren,mouse_x+16,mouse_y+5,mouse_x+7,mouse_y+14);
+            SDL_RenderDrawLine(ren,mouse_x+7,mouse_y+14,mouse_x,mouse_y);
+            SDL_SetRenderDrawColor(ren,20,20,24,255);
+            SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
         if(npc_menu){
             SDL_SetRenderDrawColor(ren,245,240,220,255);
@@ -2327,7 +2448,7 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,20,20,24,255);
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
-        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !paused)
+        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !market_menu && !paused)
             {Uint64 mm=SDL_GetPerformanceCounter();worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);pmark(10,mm);}
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);
@@ -2335,7 +2456,7 @@ int main(int argc,char**argv){
         if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<12;i++){pacc[i]=0;pmax[i]=0;}pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
-    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs);
+    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship);
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if(n>0){path[n]=0;SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();execl(path,path,(char*)nullptr);}

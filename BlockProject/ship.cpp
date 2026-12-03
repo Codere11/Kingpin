@@ -1,5 +1,8 @@
 #include "ship.hpp"
 #include "ship_assets.hpp"
+#include "saveio.hpp"
+#include "trees.hpp"
+#include "quality.hpp"
 #include <cmath>
 #include <algorithm>
 
@@ -49,6 +52,43 @@ void ShipSystem::collide_player(float&x,float&y,float r) const{
     float m=std::min(std::min(dl,dr),std::min(db,dt));
     if(m==dl)x=x0;else if(m==dr)x=x1;else if(m==db)y=y0;else y=y1;
 }
+
+struct MarketEntry { int id; double base; };
+static const MarketEntry MARKET[]={
+    {ITEM_CIGAR,0.9},{ITEM_DRIED_MUSHROOM,0.7},{ITEM_CRUSHED_PIPELEAF,1.2},
+    {ITEM_CHOCOLATE,12.0},{ITEM_HIGHFLOWER_JOINT,8.0},{ITEM_BEER,0.9},
+    {ITEM_LIQUEUR,8.0},{ITEM_MEZCAL,8.0},{ITEM_STEELKA,1.2},
+    {ITEM_BANANA_LIQUEUR,10.0},{ITEM_MEAD,7.0},{ITEM_COCOA,1.8},
+    {ITEM_HIGHFLOWER,0.7},{ITEM_CHILI,1.2},{ITEM_RAW_HONEY,1.4},
+    {ITEM_HONEYCOMB,1.8},{ITEM_ROSE,0.45},{ITEM_TULIP,0.45},
+    {ITEM_VIOLET,0.45},{ITEM_DAISY,0.45},{ITEM_POPPY,0.45}
+};
+static const int MARKET_COUNT=(int)(sizeof(MARKET)/sizeof(MARKET[0]));
+static double market_base(int id){for(auto&e:MARKET)if(e.id==id)return e.base;return 0.0;}
+bool ShipSystem::near(float x,float y,float distance) const{return std::hypot(x-SHIP_X,y-SHIP_Y)<=distance;}
+int ShipSystem::hold_count(int id) const{int n=0;for(int i=0;i<32;i++)if(hold_ids[i]==id)n+=hold_counts[i];return n;}
+int ShipSystem::hold_item(int slot,int&count,int&grade) const{if(slot<0||slot>=32)return 0;count=hold_counts[slot];grade=hold_grades[slot];return hold_ids[slot];}
+bool ShipSystem::hold_take(int slot,int&id,int&count,int&grade){if(slot<0||slot>=32)return false;id=hold_ids[slot];count=hold_counts[slot];grade=hold_grades[slot];hold_ids[slot]=0;hold_counts[slot]=0;hold_grades[slot]=-1;return id>0&&count>0;}
+bool ShipSystem::hold_add(int id,int count,int grade){
+    if(id<=0||count<=0)return false;int left=count;
+    for(int i=0;i<32&&left>0;i++)if(hold_ids[i]==id&&hold_counts[i]<100){int n=std::min(left,100-hold_counts[i]);if(grade>=0){if(hold_grades[i]<0)hold_grades[i]=grade;else hold_grades[i]=quality_merge(hold_grades[i],hold_counts[i],grade,n);}hold_counts[i]+=n;left-=n;}
+    for(int i=0;i<32&&left>0;i++)if(hold_ids[i]==0||hold_counts[i]<=0){int n=std::min(left,100);hold_ids[i]=id;hold_counts[i]=n;hold_grades[i]=grade;left-=n;}
+    return left==0;
+}
+int ShipSystem::sellables() const{return MARKET_COUNT;}
+int ShipSystem::sellable_id(int index) const{return index>=0&&index<MARKET_COUNT?MARKET[index].id:0;}
+int ShipSystem::per_ten(int id) const{double b=market_base(id);return (int)std::llround(b*10.0);}
+int ShipSystem::sell_all(int id){
+    double b=market_base(id);if(b<=0.0)return 0;double total=0.0;
+    for(int i=0;i<32;i++)if(hold_ids[i]==id&&hold_counts[i]>0){
+        int g=hold_grades[i]>=0?hold_grades[i]:4;
+        total+=b*(1.0+0.05*(g-4))*hold_counts[i];
+        hold_ids[i]=0;hold_counts[i]=0;hold_grades[i]=-1;
+    }
+    return (int)std::llround(total);
+}
+void ShipSystem::save(std::ostream&o) const{for(int i=0;i<32;i++){wpod(o,hold_ids[i]);wpod(o,hold_counts[i]);wpod(o,hold_grades[i]);}}
+void ShipSystem::load(std::istream&i){for(int j=0;j<32;j++){rpod(i,hold_ids[j]);rpod(i,hold_counts[j]);rpod(i,hold_grades[j]);}}
 void ShipSystem::collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
     if(std::hypot(SHIP_X-px,SHIP_Y-py)>5200.0f)return;
     for(int i=0;i<SHIP_BOX_COUNT;i++){
