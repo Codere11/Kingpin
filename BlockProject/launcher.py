@@ -73,8 +73,8 @@ def main():
         # makes clicks go to the C++ window rather than a hidden launcher.
         # Do not cache SDL surfaces across a Pygame shutdown.
         try:
-            pygame.display.quit()
             pygame.mouse.set_visible(False)
+            pygame.display.quit()
             subprocess.run(args, cwd=str(GAME.parent), check=False)
         except FileNotFoundError:
             print("Could not find native game:", GAME, file=sys.stderr)
