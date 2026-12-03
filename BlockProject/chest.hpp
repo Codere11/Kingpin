@@ -31,6 +31,14 @@ public:
     void load(std::istream&i);
     ChestEntity* get(int index);
     void cycle_filter(int index,int dir);
+    bool accepts(int index,int item) const;
+    int count_of(int index,int item) const;
+    int add(int index,int item,int count,int grade=-1);
+    int take(int index,int item,int count,int &grade);
+    int find_with(float x,float y,int item,int need,float maxdist=-1.0f) const;
+    int find_accepting(float x,float y,int item,float maxdist=-1.0f) const;
+    int find_food(float x,float y,float maxdist=-1.0f) const;
+    bool has_food(int index) const;
 private:
     std::vector<ChestEntity> list_;
 };

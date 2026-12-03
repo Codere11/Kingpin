@@ -6,6 +6,7 @@
 #include "scene.hpp"
 class SettlementSystem;
 class WorkbenchSystem;
+class ChestSystem;
 struct NpcCamera { float x,y,z,yaw,pitch; };
 class NpcSystem {
 public:
@@ -24,6 +25,7 @@ public:
     bool assign_field(int si,int fi);
     bool assign_group(int si,int group);
     void set_workbenches(WorkbenchSystem* wb){workbenches_=wb;}
+    void set_chests(ChestSystem* ch){chests_=ch;}
     bool chat_active() const {return chat_timer>0.0f;}
     std::string chat_text() const {return chat_text_;}
     void draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float cx,float cy,float scale) const;
@@ -46,6 +48,8 @@ public:
         std::string name;
         int inv[16]{};int inv_count[16]{};int inv_grade[16];
         float work_timer=0.0f;
+        float produce_acc=0.0f;
+        int bench_idx=-1;
         int food_si=-1;
         std::vector<int> fields;
         int next_field=0;
@@ -83,9 +87,13 @@ private:
     int war_alarms_=0, captures_=0;
     SettlementSystem* settlements_=nullptr;
     WorkbenchSystem* workbenches_=nullptr;
+    ChestSystem* chests_=nullptr;
     std::string chat_text_;
     float clock_=0.0f;
     float chat_timer=0.0f;
     float frand();
     void retarget(Npc&n,float cx,float cy,float radius);
+    void work_artisan(Npc&n,int idx,float dt);
+    void work_brewer(Npc&n,int idx,float dt);
+    bool craft_bench_errand(Npc&n,int job,int idx,float dt);
 };

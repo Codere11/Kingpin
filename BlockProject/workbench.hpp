@@ -5,12 +5,17 @@
 #include "scene.hpp"
 struct WorkbenchCamera { float x,y,z,yaw,pitch; };
 struct IconMask { int w=64,h=64; std::vector<uint8_t> alpha; };
-struct Workbench { int bx,by,bz,rot,kind; };
+struct Workbench { int bx,by,bz,rot,kind,owner=-1; };
 struct WorkbenchStrike { bool hit=false, broken=false; int item=0; };
 class WorkbenchSystem {
 public:
     bool place(int bx,int by,int bz,int rot,int kind=0);
     bool near(float x,float y,float distance=100.0f) const;
+    int claim(int kind,int owner,float x,float y);
+    bool bench_pos(int index,float&x,float&y) const;
+    int owner_of(int index) const;
+    void release_owner(int owner);
+    void npc_removed(int index);
     int jobs_post_near(float x,float y,float distance=140.0f) const;
     bool has_kind_near(float x,float y,int kind,float distance) const;
     bool occupied(int bx,int by,int bz) const;

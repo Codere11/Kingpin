@@ -27,6 +27,25 @@ bool WorkbenchSystem::place(int bx,int by,int bz,int rot,int kind){
     for(auto &o:list_)if(o.bx==bx&&o.by==by&&o.bz==bz&&o.rot==(rot&1)&&o.kind==kind)return false;
     list_.push_back(w);return true;
 }
+int WorkbenchSystem::claim(int kind,int owner,float x,float y){
+    int best=-1;float bd=1e30f;
+    for(int i=0;i<(int)list_.size();i++){
+        auto&w=list_[i];if(w.kind!=kind)continue;if(w.owner>=0&&w.owner!=owner)continue;
+        float cx=(w.bx+.5f)*WB,cy=(w.by+.5f)*WB,d=std::hypot(cx-x,cy-y);
+        if(d<bd){bd=d;best=i;}
+    }
+    if(best>=0)list_[best].owner=owner;
+    return best;
+}
+bool WorkbenchSystem::bench_pos(int index,float&x,float&y) const{
+    if(index<0||index>=(int)list_.size())return false;auto&w=list_[index];
+    x=(w.bx+.5f)*WB;y=(w.by+.5f)*WB;
+    if(w.kind!=3&&w.kind!=4){if(w.rot==0)x=(w.bx+1.0f)*WB;else y=(w.by+1.0f)*WB;}
+    return true;
+}
+int WorkbenchSystem::owner_of(int index) const{return index>=0&&index<(int)list_.size()?list_[index].owner:-1;}
+void WorkbenchSystem::release_owner(int owner){for(auto&w:list_)if(w.owner==owner)w.owner=-1;}
+void WorkbenchSystem::npc_removed(int index){for(auto&w:list_){if(w.owner==index)w.owner=-1;else if(w.owner>index)--w.owner;}}
 bool WorkbenchSystem::near(float x,float y,float distance) const {
     for(auto &w:list_){
         if(w.kind==3||w.kind==4)continue;

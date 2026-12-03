@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "settlements.hpp"
 #include "workbench.hpp"
+#include "chest.hpp"
 #include <cmath>
 #include <algorithm>
 #include <map>
@@ -35,6 +36,97 @@ static bool add_npc_item(NpcSystem::Npc&n,int id,int amount,int grade=-1){
 static bool take_any_food(NpcSystem::Npc&n){for(int i=0;i<16;i++)if(is_food_id(n.inv[i])&&n.inv_count[i]>0){n.inv_count[i]--;if(n.inv_count[i]<=0)n.inv[i]=0;return true;}return false;}
 
 
+
+static int npc_item_count(const NpcSystem::Npc&n,int id){int c=0;for(int i=0;i<16;i++)if(n.inv[i]==id)c+=n.inv_count[i];return c;}
+static int npc_take_item(NpcSystem::Npc&n,int id,int amount,int*out_grade=nullptr){
+    int left=amount,got=0;long long gs=0;
+    for(int i=0;i<16&&left>0;i++)if(n.inv[i]==id&&n.inv_count[i]>0){
+        int k=std::min(left,n.inv_count[i]);int g=n.inv_grade[i]>=0?n.inv_grade[i]:3;
+        n.inv_count[i]-=k;left-=k;got+=k;gs+=(long long)g*k;
+        if(n.inv_count[i]<=0){n.inv[i]=0;n.inv_count[i]=0;n.inv_grade[i]=-1;}
+    }
+    if(out_grade)*out_grade=got>0?(int)std::llround((double)gs/got):3;
+    return got;
+}
+static bool npc_is_food(int id){return id==8||id==5||id==29||id==30||id==18||id==28;}
+static bool npc_is_leaf(int id){return id==7||id==6||id==31||id==32||id==20||id==25||id==16;}
+static bool npc_is_seed(int id){return (id>=9&&id<=26)||id==33;}
+static bool npc_is_artisan_out(int id){return id>=54&&id<=58;}
+static bool npc_is_drink(int id){return id>=59&&id<=64;}
+static bool npc_is_good(int id){return id>=54&&id<=64;}
+static bool walk_to(NpcSystem::Npc&n,float x,float y,float stop,float dt){
+    float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy);
+    if(d<=stop)return false;
+    float st=std::min(d-stop,n.speed*0.52f*dt);
+    if(st>0.0f){n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+    return true;
+}
+static bool chest_go(ChestSystem*cs,int ci,NpcSystem::Npc&n,float dt){
+    if(!cs||ci<0)return false;ChestEntity*c=cs->get(ci);if(!c)return false;
+    float x=(c->bx+.5f)*32.0f,y=(c->by+.5f)*32.0f;
+    return walk_to(n,x,y,22.0f,dt);
+}
+static bool chest_deposit_surplus(NpcSystem::Npc&n,ChestSystem*cs,float dt,int keep_food=10,int keep_seed=10){
+    if(!cs)return false;
+    int food_total=0,seed_total=0;
+    for(int i=0;i<16;i++){if(n.inv_count[i]<=0)continue;if(npc_is_food(n.inv[i]))food_total+=n.inv_count[i];if(npc_is_seed(n.inv[i]))seed_total+=n.inv_count[i];}
+    for(int i=0;i<16;i++){
+        if(n.inv_count[i]<=0||n.inv[i]<=0)continue;int id=n.inv[i],amount=0;
+        if(npc_is_food(id)){amount=std::max(0,food_total-keep_food);}
+        else if(npc_is_leaf(id)||npc_is_good(id)){amount=n.inv_count[i];}
+        else if(npc_is_seed(id)){amount=std::max(0,seed_total-keep_seed);}
+        else continue;
+        amount=std::min(amount,n.inv_count[i]);if(amount<=0)continue;
+        int ci=cs->find_accepting(n.x,n.y,id);if(ci<0)continue;
+        if(chest_go(cs,ci,n,dt))return true;
+        int g=n.inv_grade[i];int got=cs->add(ci,id,amount,g);
+        if(got>0){npc_take_item(n,id,got);return true;}
+    }
+    return false;
+}
+static bool chest_fetch(NpcSystem::Npc&n,ChestSystem*cs,int id,int need,float dt){
+    if(!cs||need<=0||npc_item_count(n,id)>=need)return false;
+    int ci=cs->find_with(n.x,n.y,id,need-npc_item_count(n,id));
+    if(ci<0)return false;
+    if(chest_go(cs,ci,n,dt))return true;
+    int g=3;int got=cs->take(ci,id,need-npc_item_count(n,id),g);
+    if(got>0)add_npc_item(n,id,got,g);
+    return got>0;
+}
+static bool chest_eat(NpcSystem::Npc&n,ChestSystem*cs,float dt){
+    if(!cs||n.hunger<50.0f)return false;
+    if(take_any_food(n)){n.hunger=std::max(0.0f,n.hunger-50.0f);return false;}
+    int ci=cs->find_food(n.x,n.y);if(ci<0)return false;
+    if(chest_go(cs,ci,n,dt))return true;
+    static const int foods[]={8,5,29,30,18,28};
+    for(int id:foods){
+        if(cs->count_of(ci,id)<=0)continue;
+        int g=3,got=cs->take(ci,id,1,g);if(got>0){add_npc_item(n,id,got,g);take_any_food(n);n.hunger=std::max(0.0f,n.hunger-50.0f);return true;}
+    }
+    return false;
+}
+static bool deposit_finished(NpcSystem::Npc&n,ChestSystem*cs,float dt,bool artisan){
+    if(!cs)return false;
+    for(int i=0;i<16;i++){
+        int id=n.inv[i];if(n.inv_count[i]<=0)continue;
+        if(artisan?!npc_is_artisan_out(id):!npc_is_drink(id))continue;
+        int ci=cs->find_accepting(n.x,n.y,id);if(ci<0)continue;
+        if(chest_go(cs,ci,n,dt))return true;
+        int g=n.inv_grade[i];int got=cs->add(ci,id,n.inv_count[i],g);
+        if(got>0){npc_take_item(n,id,got);return true;}
+    }
+    return false;
+}
+static int artisan_leaf_for(int product){
+    switch(product){case 54:return 7;case 55:return 31;case 56:return 20;case 57:return 6;case 58:return 25;default:return 0;}
+}
+static int artisan_product_for(int leaf){
+    switch(leaf){case 7:return 54;case 31:return 55;case 20:return 56;case 6:return 57;case 25:return 58;default:return 0;}
+}
+static int brew_product_for(int mash){
+    switch(mash){case 40:return 59;case 29:return 60;case 32:return 61;case 18:return 62;case 5:return 63;case 28:return 64;default:return 0;}
+}
+static const int MASH_ITEMS[6]={40,29,32,18,5,28};
 static void addQuadRaw(std::vector<SceneTri>&out,
                             const float q[4][3],const float uv[4][2],
                             SDL_Texture*tex,const NpcCamera&cam,int W,int H){
@@ -216,7 +308,7 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     auto &n=list_[hit];
     n.health-=34.0f;
     n.hurt=1.2f;
-    if(n.health<=0.0f)list_.erase(list_.begin()+hit);
+    if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed(hit);list_.erase(list_.begin()+hit);}
     return true;
 }
 bool NpcSystem::damage_at(float x,float y,float z,float damage){
@@ -226,7 +318,7 @@ bool NpcSystem::damage_at(float x,float y,float z,float damage){
         float dx=x-n.x,dy=y-n.y;
         if(dx*dx+dy*dy>26.0f*26.0f)continue;
         n.health-=damage;n.hurt=1.2f;
-        if(n.health<=0.0f)list_.erase(list_.begin()+i);
+        if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed((int)i);list_.erase(list_.begin()+i);}
         return true;
     }
     return false;
@@ -257,18 +349,72 @@ bool NpcSystem::assign_group(int si,int group){
     return true;
 }
 void NpcSystem::sync_jobs(int si,const int jobs[8]){
-    int ji=0,left=jobs[0];int idx=0;
-    for(auto &n:list_){
+    int ji=0,left=jobs[0];
+    for(size_t ni=0;ni<list_.size();++ni){
+        auto &n=list_[ni];
         if(n.home_settlement!=si||!n.conquered||n.role!=0)continue;
         while(ji<8&&left<=0){ji++;if(ji<8)left=jobs[ji];}
-        if(ji>=8)break;n.job=ji;left--;
+        if(ji>=8)break;int old=n.job;n.job=ji;left--;
+        if(old!=n.job){if(workbenches_)workbenches_->release_owner((int)ni);n.bench_idx=-1;n.produce_acc=0.0f;}
     }
+}
+void NpcSystem::work_artisan(Npc&n,int idx,float dt){
+    if(!workbenches_||!chests_)return;
+    if(n.bench_idx<0||workbenches_->owner_of(n.bench_idx)!=idx)n.bench_idx=workbenches_->claim(1,idx,n.x,n.y);
+    if(n.bench_idx<0)return;
+    float bx,by;if(!workbenches_->bench_pos(n.bench_idx,bx,by)){n.bench_idx=-1;return;}
+    bool has_out=false;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_artisan_out(n.inv[i]))has_out=true;
+    if(has_out){deposit_finished(n,chests_,dt,true);return;}
+    int leaf=0;
+    for(int id:{7,31,20,6,25})if(npc_item_count(n,id)>=10){leaf=id;break;}
+    if(!leaf){
+        for(int id:{7,31,20,6,25})if(chests_->find_with(n.x,n.y,id,10)>=0){chest_fetch(n,chests_,id,10,dt);return;}
+        walk_to(n,bx,by,26.0f,dt);return;
+    }
+    if(walk_to(n,bx,by,26.0f,dt))return;
+    n.produce_acc+=dt;
+    if(n.produce_acc<4.0f)return;
+    n.produce_acc=0.0f;
+    int lg=3;if(npc_take_item(n,leaf,10,&lg)!=10)return;
+    int out=artisan_product_for(leaf);if(!out)return;
+    int hands=leaf_grade(n.farming_skill);int og=quality_clamp((int)std::llround((hands+lg)/2.0));
+    add_npc_item(n,out,10,og);
+    n.farming_skill=std::min(8.0f,n.farming_skill+0.05f);
+}
+void NpcSystem::work_brewer(Npc&n,int idx,float dt){
+    if(!workbenches_||!chests_)return;
+    if(n.bench_idx<0||workbenches_->owner_of(n.bench_idx)!=idx)n.bench_idx=workbenches_->claim(2,idx,n.x,n.y);
+    if(n.bench_idx<0)return;
+    float bx,by;if(!workbenches_->bench_pos(n.bench_idx,bx,by)){n.bench_idx=-1;return;}
+    bool has_out=false;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_drink(n.inv[i]))has_out=true;
+    if(has_out){deposit_finished(n,chests_,dt,false);return;}
+    int mash=0;
+    for(int id:MASH_ITEMS)if(npc_item_count(n,id)>=5){mash=id;break;}
+    if(!mash){
+        for(int id:MASH_ITEMS)if(chests_->find_with(n.x,n.y,id,5)>=0){chest_fetch(n,chests_,id,5,dt);return;}
+        walk_to(n,bx,by,26.0f,dt);return;
+    }
+    if(walk_to(n,bx,by,26.0f,dt))return;
+    n.produce_acc+=dt;
+    if(n.produce_acc<4.0f)return;
+    n.produce_acc=0.0f;
+    int mg=3;if(npc_take_item(n,mash,5,&mg)!=5)return;
+    int out=brew_product_for(mash);if(!out)return;
+    int hands=leaf_grade(n.farming_skill);int og=quality_clamp((int)std::llround((hands+mg)/2.0));
+    add_npc_item(n,out,5,og);
+    n.farming_skill=std::min(8.0f,n.farming_skill+0.025f);
+}
+bool NpcSystem::craft_bench_errand(Npc&n,int job,int idx,float dt){
+    if(job==0){work_artisan(n,idx,dt);return true;}
+    if(job==6){work_brewer(n,idx,dt);return true;}
+    return false;
 }
 void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
     chat_timer=std::max(0.0f,chat_timer-dt);
     bool night=clock_>=600.0f;
     bool redistribute=clock_>=480.0f&&clock_<600.0f;
-    for(auto &n:list_){
+    for(size_t ni=0;ni<list_.size();++ni){
+        auto &n=list_[ni];int idx=(int)ni;
         n.phase+=dt*5.0f;
         if(night){
             float dx=n.bed_x-n.x,dy=n.bed_y-n.y,d=std::sqrt(dx*dx+dy*dy);
@@ -277,26 +423,45 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
             continue;
         }
         n.sleeping=false;
-        if(redistribute){
-            if(n.hunger>=50.0f){bool ate=take_any_food(n);if(!ate)for(auto&o:list_)if(&o!=&n&&o.home_settlement==n.home_settlement&&take_any_food(o)){add_npc_item(n,8,1);ate=true;break;}if(ate)n.hunger=std::max(0.0f,n.hunger-50.0f);}
-            continue;
-        }
         n.speed=220.0f*(0.75f+0.75f*n.movement_skill);
         n.hurt=std::max(0.0f,n.hurt-dt);
         n.attack_cd=std::max(0.0f,n.attack_cd-dt);
         n.hunger=std::min(130.0f,n.hunger+dt*0.35f);
+        n.work_timer=std::max(0.0f,n.work_timer-dt);
+        if(redistribute){
+            if(chest_eat(n,chests_,dt))continue;
+            chest_deposit_surplus(n,chests_,dt,10,10);
+            continue;
+        }
+        if(chest_eat(n,chests_,dt))continue;
         Settlement* sm=settlements_?settlements_->get_mut(n.food_si):nullptr;
+        if(n.conquered&&(n.job==2||n.job==6)){
+            int want=n.job==2?1:2;
+            bool has=workbenches_&&workbenches_->has_kind_near(n.home_x,n.home_y,want,1.0e9f);
+            if(!has){
+                n.chat_cd=std::max(0.0f,n.chat_cd-dt);
+                float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
+                if(d>80.0f&&d<1200.0f){float st=std::min(d-60.0f,n.speed*0.8f*dt);n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+                if(n.chat_cd<=0.0f&&d<260.0f){
+                    float cp=std::cos(pitch),sp=std::sin(pitch);float fwx=std::cos(yaw)*cp,fwy=std::sin(yaw)*cp;
+                    float vx=(n.x-px)/std::max(1.0f,d),vy=(n.y-py)/std::max(1.0f,d);
+                    if(fwx*vx+fwy*vy>0.88f){chat_text_=n.job==2?"I DON'T HAVE AN ARTISAN'S TABLE TO WORK ON.":"I DON'T HAVE A BREWER'S TABLE TO WORK ON.";chat_timer=6.0f;n.chat_cd=180.0f;}
+                }
+                continue;
+            }
+            craft_bench_errand(n,n.job==2?0:6,idx,dt);
+            continue;
+        }
+        if(n.job==2){work_artisan(n,idx,dt);continue;}
+        if(n.job==6){work_brewer(n,idx,dt);continue;}
+        if(n.job!=0){continue;}
         if(sm){
-            n.work_timer=std::max(0.0f,n.work_timer-dt);
             // Farmers tend one tile at a time.  Pick a real task, walk to the
             // tile, then perform exactly one action; there is no remote
             // harvesting or replanting.
             int task_fi=-1,task_action=0;
             if(n.task_fi>=0){task_fi=n.task_fi;task_action=n.task_action;}
-            else if(n.job==0&&!n.fields.empty()){
-                // Harvest the whole field first, one tile at a time, before
-                // replanting anything.  Empty and half-grown tiles are the
-                // exceptions: they provide no harvest task.
+            else if(!n.fields.empty()){
                 for(int pass=0;pass<3&&task_fi<0;pass++){
                     for(size_t k=0;k<n.fields.size();k++){
                         int fi=n.fields[(n.next_field+(int)k)%n.fields.size()];
@@ -336,38 +501,12 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
                     }
                     n.task_fi=-1;n.task_action=0;n.work_timer=0.45f;
                     for(size_t k=0;k<n.fields.size();k++)if(n.fields[k]==task_fi){n.next_field=(int)((k+1)%n.fields.size());break;}
+                    chest_deposit_surplus(n,chests_,dt,10,10);
                     continue;
                 } else n.task_fi=task_fi;
             }
-            // Eat from your own pack first.  If this person has no food, a
-            // farmer in the same settlement hands over one portion.
-            if(n.hunger>=50.0f){
-                bool ate=take_any_food(n);
-                if(!ate){
-                    for(auto &o:list_){
-                        if(&o==&n||o.home_settlement!=n.home_settlement)continue;
-                        if(take_any_food(o)){add_npc_item(n,8,1);ate=take_any_food(n);break;}
-                    }
-                }
-                if(ate)n.hunger=std::max(0.0f,n.hunger-50.0f);
-            }
             if(n.hunger>=100.0f)n.health=0.0f;
-            if(n.conquered&&(n.job==2||n.job==6)&&workbenches_){
-                int bench=n.job==2?1:2;
-                bool has=workbenches_->has_kind_near(n.home_x,n.home_y,bench,n.home_r+300.0f);
-                n.chat_cd=std::max(0.0f,n.chat_cd-dt);
-                if(!has){
-                    float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
-                    if(d>80.0f&&d<1200.0f){float st=std::min(d-60.0f,n.speed*0.8f*dt);n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
-                    if(n.chat_cd<=0.0f&&d<260.0f){
-                        float cp=std::cos(pitch),sp=std::sin(pitch);float fwx=std::cos(yaw)*cp,fwy=std::sin(yaw)*cp;
-                        float vx=(n.x-px)/std::max(1.0f,d),vy=(n.y-py)/std::max(1.0f,d);
-                        if(fwx*vx+fwy*vy>0.88f){chat_text_=n.job==2?"I DON'T HAVE AN ARTISAN'S TABLE TO WORK ON.":"I DON'T HAVE A BREWER'S TABLE TO WORK ON.";chat_timer=6.0f;n.chat_cd=180.0f;}
-                    }
-                }
-            }
         }
-        if(n.conquered&&(n.job==2||n.job==6))continue;
         if(n.role>0)continue;
         if(n.wait>0.0f){
             n.wait-=dt;
@@ -378,26 +517,13 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
         if(d<7.0f){n.wait=0.45f+frand()*1.1f;retarget(n,n.home_x,n.home_y,n.home_r);continue;}
         float step=std::min(d,n.speed*dt);
         if(step>0.0001f){
-            n.x+=dx/d*step;n.y+=dy/d*step;
-            // Smooth the visible facing instead of snapping at every tiny
-            // steering change.  Snapping flipped the baked 8-way frame back
-            // and forth at angle boundaries, which looked like twitching.
-            float want=std::atan2(dy,dx);
-            float have=std::atan2(n.dfy,n.dfx);
-            float diff=want-have;
-            while(diff>3.14159265f)diff-=6.2831853f;
-            while(diff<-3.14159265f)diff+=6.2831853f;
-            have+=diff*std::min(1.0f,dt*7.0f);
-            n.dfx=std::cos(have);n.dfy=std::sin(have);
+            n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
         }
     }
-    list_.erase(std::remove_if(list_.begin(),list_.end(),[](const Npc&n){return n.health<=0.0f;}),list_.end());
+    for(int i=(int)list_.size()-1;i>=0;--i)if(list_[i].health<=0.0f){if(workbenches_)workbenches_->npc_removed(i);list_.erase(list_.begin()+i);}
 }
 void NpcSystem::collide_player(float &x,float &y,float r) const{
-    for(auto&n:list_){
-        float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy),need=r+NPC_R;
-        if(d>0.0001f&&d<need){float push=(need-d);x+=dx/d*push;y+=dy/d*push;}
-    }
+    for(auto&n:list_){float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy),need=r+NPC_R;if(d>0.0001f&&d<need){float push=(need-d);x+=dx/d*push;y+=dy/d*push;}}
 }
 void NpcSystem::draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float cx,float cy,float scale) const{
     if(!sheet)return;
@@ -521,7 +647,7 @@ void NpcSystem::save(std::ostream&o) const{
     for(auto&n:list_){
         wpod(o,n.x);wpod(o,n.y);wpod(o,n.z);wpod(o,n.tx);wpod(o,n.ty);wpod(o,n.fx);wpod(o,n.fy);wpod(o,n.dfx);wpod(o,n.dfy);
         wpod(o,n.speed);wpod(o,n.wait);wpod(o,n.hurt);wpod(o,n.health);wpod(o,n.hunger);wpod(o,n.axe_skill);
-        wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.phase);wpod(o,n.variant);
+        wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.produce_acc);wpod(o,n.bench_idx);wpod(o,n.phase);wpod(o,n.variant);
         wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.job);wpod(o,n.chat_cd);wpod(o,n.sleeping);wpod(o,n.bed_x);wpod(o,n.bed_y);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
         wpod(o,n.conquered);wstr(o,n.settlement_name);wpod(o,n.settlement_id);wstr(o,n.name);
         wpod(o,n.farming_skill);wpod(o,n.shooting_skill);wpod(o,n.movement_skill);wpod(o,n.research_skill);wpod(o,n.smithing_skill);
@@ -534,7 +660,7 @@ void NpcSystem::load(std::istream&i){
     for(uint32_t k=0;k<n;k++){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
         rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);
-        rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.phase);rpod(i,x.variant);
+        rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.produce_acc);rpod(i,x.bench_idx);rpod(i,x.phase);rpod(i,x.variant);
         rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.sleeping);rpod(i,x.bed_x);rpod(i,x.bed_y);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);

@@ -81,7 +81,7 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD";
         default:return "HAND";
     }
 }
@@ -199,7 +199,7 @@ static bool is_tilted_held(int id){
            id==ITEM_AGAVE_SEED||id==ITEM_COTTON_SEED||id==ITEM_CHILI_SEED||
            id==ITEM_HARDBERRY_SEED||id==ITEM_PIPELEAF_SEED||id==ITEM_BANANA_SEED||
            id==ITEM_COCOA_SEED||id==ITEM_HONEYFLOWER_SEED||id==ITEM_HIGHFLOWER_SEED||
-           id==ITEM_AMMO||id==ITEM_ARROW;
+           id==ITEM_AMMO||id==ITEM_ARROW||id>=ITEM_CIGAR;
 }
 static void draw_tilted_icon(SDL_Renderer*r,int W,int H,int id){
     SDL_Texture*t=item_icon_tex(r,id);
@@ -934,7 +934,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','P','4'};swrite(o,magic,6);uint32_t ver=4;wpod(o,ver);
+    const char magic[6]={'S','W','C','P','P','5'};swrite(o,magic,6);uint32_t ver=5;wpod(o,ver);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -951,7 +951,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
                       WeaponState&ws,int&captured,float&world_clock,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
                       FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP4")return false;uint32_t ver;rpod(in,ver);if(ver<4)return false;
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP5")return false;uint32_t ver;rpod(in,ver);if(ver<5)return false;
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -1174,6 +1174,7 @@ int main(int argc,char**argv){
     WorkbenchSystem workbenches;
     npcs.set_workbenches(&workbenches);
     ChestSystem chests;
+    npcs.set_chests(&chests);
     FarmingSystem farms;
     auto add_drop=[&](int id,int amount,int grade=-1){
         int left=amount;
@@ -1574,7 +1575,7 @@ int main(int argc,char**argv){
                     if(zone==0){id=&ch->ids[idx];ct=&ch->counts[idx];gr=&ch->grades[idx];}
                     else if(idx<8){id=&hotbar[idx];ct=&hotbar_count[idx];gr=&hotbar_grade[idx];}
                     else{id=&inv[idx-8];ct=&inv_count[idx-8];gr=&inv_grade[idx-8];}
-                    if(zone==0&&chest_held_count>0&&ch->filter!=0&&chest_held_id!=ch->filter)continue;
+                    if(zone==0&&chest_held_count>0&&!chests.accepts(open_chest,chest_held_id))continue;
                     if(e.button.button==3){
                         if(chest_held_count<=0&&*ct>0){int n=(*ct+1)/2;chest_held_id=*id;chest_held_count=n;chest_held_grade=*gr;*ct-=n;if(*ct<=0){*id=0;*ct=0;*gr=-1;}}
                         else if(chest_held_count>0&&*ct==0){*id=chest_held_id;*ct=1;*gr=chest_held_grade;chest_held_count--;if(chest_held_count<=0){chest_held_id=0;chest_held_grade=-1;}}

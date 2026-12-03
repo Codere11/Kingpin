@@ -2,6 +2,7 @@
 #include "chest_assets.hpp"
 #include "biomes.hpp"
 #include "trees.hpp"
+#include "quality.hpp"
 #include <cmath>
 #include <algorithm>
 static const float CB=32.0f, CS=4.0f, CH=24.0f;
@@ -33,6 +34,7 @@ bool ChestSystem::place(int bx,int by){
     else if(b==7){add(8);add(7);add(14);add(16);} // savanna
     else {add(8);add(7);} // temperate: bread / tobacco
     add(2); // wood
+    for(int i=54;i<=64;i++)add(i); // finished artisan/brew goods
     list_.push_back(c);return true;
 }
 bool ChestSystem::occupied(int bx,int by) const {
@@ -51,6 +53,86 @@ void ChestSystem::collide_player(float &x,float &y,float &z,float &vz,float r,fl
         float mx=std::min(oL,oR),my=std::min(oT,oB);
         if(mx<my){if(oL<oR)x=x0-r;else x=x1+r;}else{if(oT<oB)y=y0-r;else y=y1+r;}
     }
+}
+static int chest_category(int id){
+    // Food, leaf, seed, wood, ingredient, finished goods, tools.
+    // A chest holds one category only, even when its lid is ANY.
+    if(id==8||id==5||id==29||id==30||id==18||id==28)return 1;
+    if(id==7||id==6||id==31||id==32||id==20||id==25||id==16)return 2;
+    if((id>=9&&id<=26)||id==33)return 3;
+    if(id>=2&&id<=4)return 4;
+    if(id==14||id==27||id==40)return 5;
+    if(id>=54&&id<=64)return 6;
+    return 7;
+}
+bool ChestSystem::accepts(int index,int item) const{
+    if(index<0||index>=(int)list_.size()||item<=0)return false;
+    const ChestEntity&c=list_[index];
+    if(c.filter!=0&&c.filter!=item)return false;
+    int cat=chest_category(item);
+    for(int j=0;j<64;j++)if(c.ids[j]>0&&c.counts[j]>0)return chest_category(c.ids[j])==cat;
+    return true;
+}
+int ChestSystem::count_of(int index,int item) const{
+    if(index<0||index>=(int)list_.size())return 0;int n=0;const auto&c=list_[index];
+    for(int j=0;j<64;j++)if(c.ids[j]==item)n+=c.counts[j];return n;
+}
+int ChestSystem::add(int index,int item,int count,int grade){
+    if(index<0||index>=(int)list_.size()||item<=0||count<=0||!accepts(index,item))return 0;
+    auto&c=list_[index];int left=count;
+    for(int j=0;j<64&&left>0;j++)if(c.ids[j]==item&&c.counts[j]<100){
+        int n=std::min(left,100-c.counts[j]);
+        if(grade>=0){if(c.grades[j]<0)c.grades[j]=grade;else c.grades[j]=quality_merge(c.grades[j],c.counts[j],grade,n);}
+        c.counts[j]+=n;left-=n;
+    }
+    for(int j=0;j<64&&left>0;j++)if(c.ids[j]==0||c.counts[j]<=0){
+        int n=std::min(left,100);c.ids[j]=item;c.counts[j]=n;c.grades[j]=grade;left-=n;
+    }
+    return count-left;
+}
+int ChestSystem::take(int index,int item,int count,int &grade){
+    grade=3;if(index<0||index>=(int)list_.size()||item<=0||count<=0)return 0;
+    auto&c=list_[index];int left=count,total=0;long long gsum=0;
+    for(int j=0;j<64&&left>0;j++)if(c.ids[j]==item&&c.counts[j]>0){
+        int n=std::min(left,c.counts[j]);int g=c.grades[j]>=0?c.grades[j]:3;
+        c.counts[j]-=n;left-=n;total+=n;gsum+=(long long)g*n;
+        if(c.counts[j]<=0){c.ids[j]=0;c.counts[j]=0;c.grades[j]=-1;}
+    }
+    if(total>0)grade=(int)std::llround((double)gsum/total);
+    return total;
+}
+int ChestSystem::find_with(float x,float y,int item,int need,float maxdist) const{
+    int best=-1;float bd=maxdist<0.0f?1e30f:maxdist;
+    for(int i=0;i<(int)list_.size();i++){
+        const auto&c=list_[i];if(c.filter!=0&&c.filter!=item)continue;
+        if(count_of(i,item)<need)continue;
+        float d=std::hypot((c.bx+.5f)*CB-x,(c.by+.5f)*CB-y);
+        if(d<bd){bd=d;best=i;}
+    }
+    return best;
+}
+int ChestSystem::find_accepting(float x,float y,int item,float maxdist) const{
+    int best=-1;float bd=maxdist<0.0f?1e30f:maxdist;
+    for(int i=0;i<(int)list_.size();i++){
+        if(!accepts(i,item))continue;
+        float d=std::hypot((list_[i].bx+.5f)*CB-x,(list_[i].by+.5f)*CB-y);
+        if(d<bd){bd=d;best=i;}
+    }
+    return best;
+}
+bool ChestSystem::has_food(int index) const{
+    if(index<0||index>=(int)list_.size())return false;const auto&c=list_[index];
+    for(int j=0;j<64;j++)if(c.ids[j]>0&&c.counts[j]>0&&chest_category(c.ids[j])==1)return true;
+    return false;
+}
+int ChestSystem::find_food(float x,float y,float maxdist) const{
+    int best=-1;float bd=maxdist<0.0f?1e30f:maxdist;
+    for(int i=0;i<(int)list_.size();i++){
+        if(!has_food(i))continue;
+        float d=std::hypot((list_[i].bx+.5f)*CB-x,(list_[i].by+.5f)*CB-y);
+        if(d<bd){bd=d;best=i;}
+    }
+    return best;
 }
 int ChestSystem::nearest(float x,float y,float distance) const {
     int best=-1;float bd=distance;
