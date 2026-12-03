@@ -370,7 +370,12 @@ bool NpcSystem::assign_orchard_group(int si,int group){
         if(sm->jobs[0]>0)--sm->jobs[0];++sm->jobs[1];
     }
     best->orchard_group=group;best->task_fi=-1;best->task_action=0;best->produce_acc=0;
-    for(auto &f:sm->fields)if(f.group==group)f.type=1;
+    int minx=999999,miny=999999;
+    for(auto &f:sm->fields)if(f.group==group&&f.type==1){minx=std::min(minx,f.tx);miny=std::min(miny,f.ty);}
+    for(auto &f:sm->fields)if(f.group==group){
+        f.type=1;
+        f.span=((f.tx-minx)%3==0&&(f.ty-miny)%3==0)?1:0;
+    }
     return true;
 }
 void NpcSystem::sync_jobs(int si,const int jobs[8]){
@@ -392,12 +397,10 @@ void NpcSystem::work_logger(Npc&n,int idx,float dt){
     Settlement* sm=settlements_?settlements_->get_mut(n.food_si):nullptr;
     if(!sm||n.orchard_group<0)return;
     int cut_fi=-1,plant_fi=-1;
-    int minx=999999,miny=999999;
-    for(auto&f:sm->fields)if(f.active&&f.type==1&&f.group==n.orchard_group){minx=std::min(minx,f.tx);miny=std::min(miny,f.ty);}
     for(size_t i=0;i<sm->fields.size();i++){
         auto&f=sm->fields[i];if(!f.active||f.type!=1||f.group!=n.orchard_group)continue;
-        // One tree per 3x3 orchard cell, not one on every block.
-        if(f.tx<minx||f.ty<miny||((f.tx-minx)%3)!=0||((f.ty-miny)%3)!=0)continue;
+        // Only the pre-marked 3x3 anchors are tree slots.
+        if(f.span!=1)continue;
         if(f.kind>=1&&f.age>=180.0f&&cut_fi<0)cut_fi=(int)i;
         if(f.kind<0&&plant_fi<0)plant_fi=(int)i;
     }
