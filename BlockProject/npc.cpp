@@ -57,7 +57,7 @@ static bool npc_is_drink(int id){return id>=59&&id<=64;}
 static bool npc_is_good(int id){return id>=54&&id<=64;}
 static bool walk_to(NpcSystem::Npc&n,float x,float y,float stop,float dt){
     float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy);
-    if(d<=stop)return false;
+    if(d<=stop+0.35f)return false;
     float st=std::min(d-stop,n.speed*0.52f*dt);
     if(st>0.0f){n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
     return true;
@@ -413,7 +413,7 @@ void NpcSystem::work_logger(Npc&n,int idx,float dt){
     }
     int fi=cut_fi>=0?cut_fi:plant_fi;auto&f=sm->fields[fi];
     float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
-    if(walk_to(n,tx,ty,14.0f,dt))return;
+    if(walk_to(n,tx,ty,20.0f,dt))return;
     if(cut_fi>=0){
         n.work_timer+=dt;
         if(n.work_timer<1.8f)return;
