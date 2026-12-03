@@ -7,6 +7,7 @@
 #include "quality.hpp"
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
+void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
 static const float NPC_SHEET_W=NPC_FRAME*NPC_DIRS*NPC_VARIANTS;
 static int crop_seed_item(int kind){
     switch(kind){case 0:return 33;case 1:return 9;case 2:return 10;case 3:return 11;case 4:return 12;case 5:return 13;case 6:return 15;case 7:return 17;case 8:return 19;case 9:return 21;case 10:return 22;case 11:return 23;case 17:return 24;case 16:return 26;default:return 0;}
@@ -106,6 +107,7 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
             float a=frand()*6.2831853f,r=(0.35f+0.55f*frand())*camp_r;
             n.x=s->x+std::cos(a)*r;n.y=s->y+std::sin(a)*r;
             retarget(n,s->x,s->y,camp_r);n.wait=frand()*1.4f;n.food_si=si;
+            if(!s->beds.empty()){auto &b=s->beds[j%s->beds.size()];n.bed_x=b.x;n.bed_y=b.y;}else{n.bed_x=s->x;n.bed_y=s->y;}
             list_.push_back(n);
         }
         // Every field has exactly one owner.  A villager may own more than
@@ -138,7 +140,8 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
         for(int w=0;w<2;w++){
             Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
             for(int g=0;g<16;g++)n.inv_grade[g]=-1;
-            n.role=1;n.warrior_idx=w;n.food_si=si;n.axe_skill=0.5f;n.health=147.5f;n.name="WARRIOR "+std::to_string(w+1);n.shooting_skill=0.5f;n.movement_skill=0.0f;
+            n.role=1;n.warrior_idx=w;n.food_si=si;
+            if(!s->beds.empty()){auto &b=s->beds[(w+count)%s->beds.size()];n.bed_x=b.x;n.bed_y=b.y;}else{n.bed_x=s->x;n.bed_y=s->y;}n.axe_skill=0.5f;n.health=147.5f;n.name="WARRIOR "+std::to_string(w+1);n.shooting_skill=0.5f;n.movement_skill=0.0f;
             n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
             n.speed=65.0f;n.phase=frand()*6.2831853f;n.dfx=n.fx;n.dfy=n.fy;
             float a=frand()*6.2831853f,r=80.0f+frand()*100.0f;
@@ -242,7 +245,20 @@ void NpcSystem::sync_jobs(int si,const int jobs[8]){
 }
 void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
     chat_timer=std::max(0.0f,chat_timer-dt);
+    bool night=clock_>=600.0f;
+    bool redistribute=clock_>=480.0f&&clock_<600.0f;
     for(auto &n:list_){
+        if(night){
+            float dx=n.bed_x-n.x,dy=n.bed_y-n.y,d=std::sqrt(dx*dx+dy*dy);
+            if(d>9.0f){float st=std::min(d-6.0f,n.speed*0.7f*dt);n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+            else n.sleeping=true;
+            continue;
+        }
+        n.sleeping=false;
+        if(redistribute){
+            if(n.hunger>=50.0f){bool ate=take_any_food(n);if(!ate)for(auto&o:list_)if(&o!=&n&&o.home_settlement==n.home_settlement&&take_any_food(o)){add_npc_item(n,8,1);ate=true;break;}if(ate)n.hunger=std::max(0.0f,n.hunger-50.0f);}
+            continue;
+        }
         n.phase+=dt*5.0f;
         n.speed=220.0f*(0.75f+0.75f*n.movement_skill);
         n.hurt=std::max(0.0f,n.hurt-dt);
@@ -381,6 +397,22 @@ void NpcSystem::draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float 
         SDL_RenderCopy(r,sheet,&src,&dst);
         SDL_SetRenderDrawColor(r,n.conquered?120:210,n.conquered?150:150,n.conquered?110:70,230);
         SDL_Rect dot{(int)sx-2,(int)sy+sz/2-3,4,4};SDL_RenderFillRect(r,&dot);
+        if(n.sleeping){float zt=std::sin(n.phase*2.0f)*4;draw5(r,"Z",(int)sx+8,(int)sy-sz-4+zt,2,245,240,220);draw5(r,"Z",(int)sx+18,(int)sy-sz-15+zt*.7f,1,220,226,240);}
+    }
+}
+void NpcSystem::draw_zzz(SDL_Renderer*r,int W,int H,const NpcCamera&cam,float time) const{
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    for(auto&n:list_){
+        if(!n.sleeping)continue;
+        float dx=n.x-cam.x,dy=n.y-cam.y,dz=70.0f-cam.z;float d=fx*dx+fy*dy+fz*dz;if(d<1)continue;
+        int sx=(int)(W*.5f+f*(rx*dx+ry*dy)/d),sy=(int)(H*.5f-f*(ux*dx+uy*dy+uz*dz)/d);
+        if(sx<-20||sx>W+20||sy<-20||sy>H+20)continue;
+        float bob=std::sin(time*2.0f+n.phase)*4.0f;
+        draw5(r,"Z",sx+12,sy-10+bob,2,245,240,220);
+        draw5(r,"Z",sx+22,sy-22+bob*0.7f,1,220,226,240);
+        draw5(r,"Z",sx+30,sy-30+bob*0.5f,1,190,200,230);
     }
 }
 void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
@@ -405,7 +437,7 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
         int frame_row=n.hurt>0.0f?1:0;
         float vtop=frame_row*0.5f+0.5f/NPC_FRAME, vbottom=(frame_row+1)*0.5f-0.5f/NPC_FRAME;
         float bob=std::sin(n.phase)*1.6f;
-        float z0=0.0f+bob,z1=NPC_H+bob;
+        float z0=0.0f+bob,z1=(n.sleeping?32.0f:NPC_H)+bob;
         // Camera-facing card.  The baked Python frame carries the real
         // silhouette; the black copy behind it is the extruded short side.
         float rightx=-syw,righty=cyw;
@@ -469,7 +501,7 @@ void NpcSystem::save(std::ostream&o) const{
         wpod(o,n.x);wpod(o,n.y);wpod(o,n.z);wpod(o,n.tx);wpod(o,n.ty);wpod(o,n.fx);wpod(o,n.fy);wpod(o,n.dfx);wpod(o,n.dfy);
         wpod(o,n.speed);wpod(o,n.wait);wpod(o,n.hurt);wpod(o,n.health);wpod(o,n.hunger);wpod(o,n.axe_skill);
         wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.phase);wpod(o,n.variant);
-        wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.job);wpod(o,n.chat_cd);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
+        wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.job);wpod(o,n.chat_cd);wpod(o,n.sleeping);wpod(o,n.bed_x);wpod(o,n.bed_y);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
         wpod(o,n.conquered);wstr(o,n.settlement_name);wpod(o,n.settlement_id);wstr(o,n.name);
         wpod(o,n.farming_skill);wpod(o,n.shooting_skill);wpod(o,n.movement_skill);wpod(o,n.research_skill);wpod(o,n.smithing_skill);
         for(int j=0;j<16;j++){wpod(o,n.inv[j]);wpod(o,n.inv_count[j]);wpod(o,n.inv_grade[j]);}
@@ -482,7 +514,7 @@ void NpcSystem::load(std::istream&i){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
         rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);
         rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.phase);rpod(i,x.variant);
-        rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
+        rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.sleeping);rpod(i,x.bed_x);rpod(i,x.bed_y);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);
         for(int j=0;j<16;j++){rpod(i,x.inv[j]);rpod(i,x.inv_count[j]);rpod(i,x.inv_grade[j]);}

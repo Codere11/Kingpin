@@ -11,6 +11,8 @@ class NpcSystem {
 public:
     explicit NpcSystem(SettlementSystem& settlements,int seed=20240501);
     void update(float dt,float px,float py,float yaw,float pitch);
+    void set_clock(float t){clock_=t;}
+    void draw_zzz(SDL_Renderer*r,int W,int H,const NpcCamera&cam,float time) const;
     float combat(float px,float py,float pz,float dt,SettlementSystem& settlements);
     int poll_capture(float px,float py,SettlementSystem& settlements);
     void mark_settlement_conquered(int si,const std::string&name);
@@ -57,6 +59,8 @@ public:
         int role=0;
         int job=0;
         float chat_cd=0.0f;
+        bool sleeping=false;
+        float bed_x=0,bed_y=0;
         int warrior_idx=0;
         float attack_cd=0.0f;
         float home_x=0,home_y=0,home_r=100;
@@ -79,6 +83,7 @@ private:
     SettlementSystem* settlements_=nullptr;
     WorkbenchSystem* workbenches_=nullptr;
     std::string chat_text_;
+    float clock_=0.0f;
     float chat_timer=0.0f;
     float frand();
     void retarget(Npc&n,float cx,float cy,float radius);
