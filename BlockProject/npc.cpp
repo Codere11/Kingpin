@@ -1,5 +1,6 @@
 #include "npc.hpp"
 #include "settlements.hpp"
+#include "workbench.hpp"
 #include <cmath>
 #include <algorithm>
 #include <map>
@@ -179,7 +180,8 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
     return damage;
 }
 void NpcSystem::mark_settlement_conquered(int si,const std::string&name){
-    for(auto &n:list_)if(n.home_settlement==si){n.conquered=true;n.settlement_id=si;n.settlement_name=name;}
+    int workers=0;for(auto &n:list_)if(n.home_settlement==si){n.conquered=true;n.settlement_id=si;n.settlement_name=name;if(n.role==0)workers++;}
+    Settlement* sm=settlements_?settlements_->get_mut(si):nullptr;if(sm){for(int j=0;j<8;j++)sm->jobs[j]=0;sm->jobs[0]=workers;sync_jobs(si,sm->jobs);}
 }
 int NpcSystem::poll_capture(float px,float py,SettlementSystem& settlements){
     for(int si=0;si<settlements.count();si++){
@@ -224,7 +226,17 @@ bool NpcSystem::damage_at(float x,float y,float z,float damage){
     }
     return false;
 }
-void NpcSystem::update(float dt){
+int NpcSystem::conquered_workers(int si) const{int n=0;for(auto&x:list_)if(x.home_settlement==si&&x.conquered&&x.role==0)n++;return n;}
+void NpcSystem::sync_jobs(int si,const int jobs[8]){
+    int ji=0,left=jobs[0];int idx=0;
+    for(auto &n:list_){
+        if(n.home_settlement!=si||!n.conquered||n.role!=0)continue;
+        while(ji<8&&left<=0){ji++;if(ji<8)left=jobs[ji];}
+        if(ji>=8)break;n.job=ji;left--;
+    }
+}
+void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
+    chat_timer=std::max(0.0f,chat_timer-dt);
     for(auto &n:list_){
         n.phase+=dt*5.0f;
         n.speed=220.0f*(0.75f+0.75f*n.movement_skill);
@@ -239,7 +251,7 @@ void NpcSystem::update(float dt){
             // harvesting or replanting.
             int task_fi=-1,task_action=0;
             if(n.task_fi>=0){task_fi=n.task_fi;task_action=n.task_action;}
-            else if(!n.fields.empty()){
+            else if(n.job==0&&!n.fields.empty()){
                 // Harvest the whole field first, one tile at a time, before
                 // replanting anything.  Empty and half-grown tiles are the
                 // exceptions: they provide no harvest task.
@@ -294,7 +306,22 @@ void NpcSystem::update(float dt){
                 if(ate)n.hunger=std::max(0.0f,n.hunger-50.0f);
             }
             if(n.hunger>=100.0f)n.health=0.0f;
+            if(n.conquered&&(n.job==2||n.job==6)&&workbenches_){
+                int bench=n.job==2?1:2;
+                bool has=workbenches_->has_kind_near(n.home_x,n.home_y,bench,n.home_r+300.0f);
+                n.chat_cd=std::max(0.0f,n.chat_cd-dt);
+                if(!has){
+                    float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
+                    if(d>80.0f&&d<1200.0f){float st=std::min(d-60.0f,n.speed*0.8f*dt);n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+                    if(n.chat_cd<=0.0f&&d<260.0f){
+                        float cp=std::cos(pitch),sp=std::sin(pitch);float fwx=std::cos(yaw)*cp,fwy=std::sin(yaw)*cp;
+                        float vx=(n.x-px)/std::max(1.0f,d),vy=(n.y-py)/std::max(1.0f,d);
+                        if(fwx*vx+fwy*vy>0.88f){chat_text_=n.job==2?"I DON'T HAVE AN ARTISAN'S TABLE TO WORK ON.":"I DON'T HAVE A BREWER'S TABLE TO WORK ON.";chat_timer=6.0f;n.chat_cd=180.0f;}
+                    }
+                }
+            }
         }
+        if(n.conquered&&(n.job==2||n.job==6))continue;
         if(n.role>0)continue;
         if(n.wait>0.0f){
             n.wait-=dt;
@@ -412,7 +439,7 @@ void NpcSystem::save(std::ostream&o) const{
         wpod(o,n.x);wpod(o,n.y);wpod(o,n.z);wpod(o,n.tx);wpod(o,n.ty);wpod(o,n.fx);wpod(o,n.fy);wpod(o,n.dfx);wpod(o,n.dfy);
         wpod(o,n.speed);wpod(o,n.wait);wpod(o,n.hurt);wpod(o,n.health);wpod(o,n.hunger);wpod(o,n.axe_skill);
         wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.phase);wpod(o,n.variant);
-        wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
+        wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.job);wpod(o,n.chat_cd);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
         wpod(o,n.conquered);wstr(o,n.settlement_name);wpod(o,n.settlement_id);wstr(o,n.name);
         wpod(o,n.farming_skill);wpod(o,n.shooting_skill);wpod(o,n.movement_skill);wpod(o,n.research_skill);wpod(o,n.smithing_skill);
         for(int j=0;j<16;j++){wpod(o,n.inv[j]);wpod(o,n.inv_count[j]);wpod(o,n.inv_grade[j]);}
@@ -425,7 +452,7 @@ void NpcSystem::load(std::istream&i){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
         rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);
         rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.phase);rpod(i,x.variant);
-        rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
+        rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);
         for(int j=0;j<16;j++){rpod(i,x.inv[j]);rpod(i,x.inv_count[j]);rpod(i,x.inv_grade[j]);}

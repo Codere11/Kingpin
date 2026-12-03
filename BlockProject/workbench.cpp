@@ -1,14 +1,15 @@
 #include "workbench.hpp"
 #include "workbench_assets.hpp"
 #include "stations_assets.hpp"
+#include "jobs_post_assets.hpp"
 #include <cmath>
 #include <algorithm>
 
 static const float WB=32.0f, WV=7.5f, WZ=7.0f;
-static float wb_height(int kind){return (kind==0?5.0f:(kind==1?7.0f:(kind==3?5.0f:11.0f)))*WZ;}
+static float wb_height(int kind){return (kind==0?5.0f:(kind==1?7.0f:(kind==3?5.0f:(kind==4?18.0f:11.0f))))*WZ;}
 void WorkbenchSystem::footprint(const Workbench&w,int cells[2][2]){
     cells[0][0]=w.bx;cells[0][1]=w.by;
-    if(w.kind==3){cells[1][0]=w.bx;cells[1][1]=w.by;}
+    if(w.kind==3||w.kind==4){cells[1][0]=w.bx;cells[1][1]=w.by;}
     else if(w.rot==0){cells[1][0]=w.bx+1;cells[1][1]=w.by;}
     else{cells[1][0]=w.bx;cells[1][1]=w.by+1;}
 }
@@ -28,12 +29,18 @@ bool WorkbenchSystem::place(int bx,int by,int bz,int rot,int kind){
 }
 bool WorkbenchSystem::near(float x,float y,float distance) const {
     for(auto &w:list_){
-        if(w.kind==3)continue;
+        if(w.kind==3||w.kind==4)continue;
         float cx=(w.rot==0?(w.bx+1):(w.bx+0.5f))*WB;
         float cy=(w.rot==0?(w.by+0.5f):(w.by+1))*WB;
         if(std::hypot(cx-x,cy-y)<=distance)return true;
     }
     return false;
+}
+int WorkbenchSystem::jobs_post_near(float x,float y,float distance) const{
+    for(size_t i=0;i<list_.size();i++){auto&w=list_[i];if(w.kind!=4)continue;float cx=(w.bx+.5f)*WB,cy=(w.by+.5f)*WB;if(std::hypot(cx-x,cy-y)<=distance)return (int)i;}return -1;
+}
+bool WorkbenchSystem::has_kind_near(float x,float y,int kind,float distance) const{
+    for(auto&w:list_)if(w.kind==kind){float cx=(w.bx+.5f)*WB,cy=(w.by+.5f)*WB;if(std::hypot(cx-x,cy-y)<=distance)return true;}return false;
 }
 bool WorkbenchSystem::overlaps_player(int bx,int by,int bz,int rot,float x,float y,float z,float r,float h,int kind) const {
     Workbench w{bx,by,bz,rot,kind};int c[2][2];footprint(w,c);
@@ -101,7 +108,7 @@ WorkbenchStrike WorkbenchSystem::axe_hit(const WorkbenchCamera&cam,float reach){
     if(besti<0)return out;
     out.hit=true;out.broken=true;
     int k=list_[besti].kind;
-    out.item=(k==0?39:(k==1?42:(k==3?41:43)));
+    out.item=(k==0?39:(k==1?42:(k==3?41:(k==4?53:43))));
     list_.erase(list_.begin()+besti);
     return out;
 }
@@ -211,7 +218,18 @@ void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,flo
             leaf(16,5,0.9f,0.65f);
             leaf(-5,8,-1.1f,0.58f);
         }
-        if(w.kind==0){
+        if(w.kind==4){
+            for(int i=0;i<JOBS_POST_BOX_COUNT;i++){
+                auto &v=JOBS_POST_BOXES[i];
+                float sx=v.sx*WB,sy=v.sy*WB,sz=v.sz*WB;
+                float lx=v.x*WB,ly=v.y*WB,lz=w.bz*WB+v.z*WB;
+                auto jp=[&](float x,float y,float z,float &ox,float &oy,float &oz){if(w.rot){float t=x;x=-y;y=t;}ox=cx+x;oy=cy+y;oz=z;};
+                float p[8][3];int q=0;for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)jp(lx+(dx?.5f:-.5f)*sx,ly+(dy?.5f:-.5f)*sy,lz+(dz?.5f:-.5f)*sz,p[q][0],p[q][1],p[q][2]),q++;
+                static const int ff[6][4]={{0,1,3,2},{4,5,7,6},{0,1,5,4},{2,3,7,6},{0,2,6,4},{1,3,7,5}};
+                for(int fi=0;fi<6;fi++){const int*a=ff[fi];Uint8 cr=fi<2?v.r:v.r*3/4,cg=fi<2?v.g:v.g*3/4,cb=fi<2?v.b:v.b*3/4;
+                    addTri(out,p[a[0]][0],p[a[0]][1],p[a[0]][2],p[a[1]][0],p[a[1]][1],p[a[1]][2],p[a[2]][0],p[a[2]][1],p[a[2]][2],p[a[3]][0],p[a[3]][1],p[a[3]][2],cr,cg,cb,cam,W,H);}
+            }
+        } else if(w.kind==0){
         for(int i=0;i<WORKBENCH_VOXEL_COUNT;i++){
             auto &v=WORKBENCH_VOXELS[i];
             float lx=v.x*WV,ly=v.y*WV,lz=v.z*WZ;

@@ -97,6 +97,10 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     return s;
 }
 void SettlementSystem::update(float dt){for(auto &s:list_){for(auto &f:s.fields)if(f.kind>=0)f.age+=dt;s.smoke=std::max(0.0f,s.smoke-dt);}}
+bool SettlementSystem::in_conquered_area(float x,float y) const{return conquered_area_index(x,y)>=0;}
+int SettlementSystem::conquered_area_index(float x,float y) const{
+    for(size_t i=0;i<list_.size();i++){auto&s=list_[i];if(s.conquered&&std::hypot(x-s.x,y-s.y)<=s.clear_radius)return (int)i;}return -1;
+}
 void SettlementSystem::trigger_conflict(int i){if(i>=0&&i<(int)list_.size()){list_[i].conflict=true;list_[i].smoke=14.0f;}}
 void SettlementSystem::mark_conquered(int i){if(i>=0&&i<(int)list_.size())list_[i].conquered=true;}
 void SettlementSystem::set_name(int i,const std::string&name){if(i>=0&&i<(int)list_.size())list_[i].name=name;}
@@ -262,7 +266,7 @@ void SettlementSystem::save(std::ostream&o) const{
     wpod(o,(uint32_t)list_.size());
     for(auto&s:list_){
         wpod(o,s.x);wpod(o,s.y);wpod(o,s.clear_radius);wpod(o,s.ring);wpod(o,s.people);wpod(o,s.teepees);
-        wpod(o,s.food_kind);wpod(o,s.leaf_kind);wpod(o,s.campfire);wpod(o,s.conflict);wpod(o,s.conquered);wpod(o,s.smoke);wstr(o,s.name);wpod(o,s.food);
+        wpod(o,s.food_kind);wpod(o,s.leaf_kind);wpod(o,s.campfire);wpod(o,s.conflict);wpod(o,s.conquered);wpod(o,s.smoke);wstr(o,s.name);wpod(o,s.food);for(int j=0;j<8;j++)wpod(o,s.jobs[j]);
         wpod(o,(uint32_t)s.field_owner.size());for(int v:s.field_owner)wpod(o,v);
         wpod(o,(uint32_t)s.beds.size());for(auto&b:s.beds){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
         wpod(o,(uint32_t)s.fields.size());for(auto&f:s.fields){wpod(o,f.tx);wpod(o,f.ty);wpod(o,f.kind);wpod(o,f.span);wpod(o,f.age);wpod(o,f.group);}
@@ -273,7 +277,7 @@ void SettlementSystem::load(std::istream&i){
     list_.clear();loose_beds_.clear();uint32_t n=0;rpod(i,n);
     for(uint32_t k=0;k<n;k++){
         Settlement s;rpod(i,s.x);rpod(i,s.y);rpod(i,s.clear_radius);rpod(i,s.ring);rpod(i,s.people);rpod(i,s.teepees);
-        rpod(i,s.food_kind);rpod(i,s.leaf_kind);rpod(i,s.campfire);rpod(i,s.conflict);rpod(i,s.conquered);rpod(i,s.smoke);s.name=rstr(i);rpod(i,s.food);
+        rpod(i,s.food_kind);rpod(i,s.leaf_kind);rpod(i,s.campfire);rpod(i,s.conflict);rpod(i,s.conquered);rpod(i,s.smoke);s.name=rstr(i);rpod(i,s.food);for(int j=0;j<8;j++)rpod(i,s.jobs[j]);
         uint32_t m=0;rpod(i,m);s.field_owner.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,s.field_owner[j]);
         rpod(i,m);s.beds.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.beds[j].x);rpod(i,s.beds[j].y);rpod(i,s.beds[j].occupied);}
         rpod(i,m);s.fields.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.fields[j].tx);rpod(i,s.fields[j].ty);rpod(i,s.fields[j].kind);rpod(i,s.fields[j].span);rpod(i,s.fields[j].age);rpod(i,s.fields[j].group);}

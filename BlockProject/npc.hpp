@@ -5,17 +5,23 @@
 #include <iosfwd>
 #include "scene.hpp"
 class SettlementSystem;
+class WorkbenchSystem;
 struct NpcCamera { float x,y,z,yaw,pitch; };
 class NpcSystem {
 public:
     explicit NpcSystem(SettlementSystem& settlements,int seed=20240501);
-    void update(float dt);
+    void update(float dt,float px,float py,float yaw,float pitch);
     float combat(float px,float py,float pz,float dt,SettlementSystem& settlements);
     int poll_capture(float px,float py,SettlementSystem& settlements);
     void mark_settlement_conquered(int si,const std::string&name);
     bool axe_hit(const NpcCamera& cam,float reach);
     bool damage_at(float x,float y,float z,float damage);
     void collide_player(float &x,float &y,float r) const;
+    void sync_jobs(int si,const int jobs[8]);
+    int conquered_workers(int si) const;
+    void set_workbenches(WorkbenchSystem* wb){workbenches_=wb;}
+    bool chat_active() const {return chat_timer>0.0f;}
+    std::string chat_text() const {return chat_text_;}
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
     void save(std::ostream&o) const;
@@ -47,6 +53,8 @@ public:
         int variant=0;
         int home_settlement=0;
         int role=0;
+        int job=0;
+        float chat_cd=0.0f;
         int warrior_idx=0;
         float attack_cd=0.0f;
         float home_x=0,home_y=0,home_r=100;
@@ -67,6 +75,9 @@ private:
     unsigned int rng_=20240501u;
     int war_alarms_=0, captures_=0;
     SettlementSystem* settlements_=nullptr;
+    WorkbenchSystem* workbenches_=nullptr;
+    std::string chat_text_;
+    float chat_timer=0.0f;
     float frand();
     void retarget(Npc&n,float cx,float cy,float radius);
 };

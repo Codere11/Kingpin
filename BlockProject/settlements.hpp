@@ -18,6 +18,7 @@ struct Settlement {
     std::string name;
     std::vector<int> field_owner;
     int food=0;
+    int jobs[8]{};
     std::vector<SettlementBed> beds;
     std::vector<SettlementField> fields;
 };
@@ -32,6 +33,8 @@ public:
     bool plant_at(int tx,int ty,int kind);
     bool place_bedroll(float x,float y);
     void collide_player(float &x,float &y,float r) const;
+    bool in_conquered_area(float x,float y) const;
+    int conquered_area_index(float x,float y) const;
     void trigger_conflict(int i);
     void mark_conquered(int i);
     void set_name(int i,const std::string&name);

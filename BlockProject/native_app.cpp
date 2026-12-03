@@ -81,7 +81,7 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST";
         default:return "HAND";
     }
 }
@@ -1156,6 +1156,7 @@ int main(int argc,char**argv){
     int open_chest=-1;
     bool npc_menu=false;
     int open_npc=-1;
+    bool jobs_menu=false;int jobs_si=-1;
     int npc_drag_zone=-1,npc_drag_idx=-1,npc_drag_id=0,npc_drag_count=0,npc_drag_grade=-1;
     int chest_held_id=0,chest_held_count=0,chest_held_grade=-1,chest_from_zone=-1,chest_from_idx=-1;
     int inv[32]={0};
@@ -1167,6 +1168,7 @@ int main(int argc,char**argv){
     RangedSystem ranged;WeaponState wstate;
     BlockWorld blocks;
     WorkbenchSystem workbenches;
+    npcs.set_workbenches(&workbenches);
     ChestSystem chests;
     FarmingSystem farms;
     auto add_drop=[&](int id,int amount,int grade=-1){
@@ -1356,8 +1358,29 @@ int main(int argc,char**argv){
                 }
                 continue;
             }
+            if(jobs_menu){
+                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(e.motion.x,0,W-1);mouse_y=std::clamp(e.motion.y,0,H-1);}
+                if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_e||e.key.keysym.sym==SDLK_ESCAPE)){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    Settlement* sm=settlements.get_mut(jobs_si);
+                    if(sm){
+                        static const char*keys[8]={"farmers","loggers","artisans","researchers","doctors","traders","brewers","miners"};
+                        int total=npcs.conquered_workers(jobs_si);
+                        int used=0;for(int j=0;j<8;j++)used+=sm->jobs[j];
+                        int px=W/2-310,py=H/2-180;
+                        for(int i=0;i<8;i++){
+                            int col=i/4,row=i%4;int lx=px+22+col*316,ry=py+66+row*52;
+                            int minus=lx+170,plus=lx+218;
+                            if(mouse_x>=minus&&mouse_x<minus+38&&mouse_y>=ry&&mouse_y<ry+34&&sm->jobs[i]>0){sm->jobs[i]--;npcs.sync_jobs(jobs_si,sm->jobs);}
+                            if(mouse_x>=plus&&mouse_x<plus+38&&mouse_y>=ry&&mouse_y<ry+34&&used<total){sm->jobs[i]++;npcs.sync_jobs(jobs_si,sm->jobs);}
+                        }
+                    }
+                }
+                continue;
+            }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                if(jobs_menu){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 paused=!paused;if(paused){worldmap.close();inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}}}capture=true;
                 continue;
             }
@@ -1427,6 +1450,13 @@ int main(int argc,char**argv){
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F7){int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);if(st){p.x=st->x;p.y=st->y;p.z=0.0f;}}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                if(jobs_menu){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                int jp=workbenches.jobs_post_near(p.x,p.y,140.0f);
+                if(jp>=0){
+                    int si=settlements.conquered_area_index(p.x,p.y);
+                    if(si>=0){jobs_menu=true;jobs_si=si;inventory=false;crafting=false;workbench_menu=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
+                    continue;
+                }
                 if(chest_menu){
                     chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;
                     if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}
@@ -1440,10 +1470,10 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}}crafting=!crafting;if(crafting){inventory=false;}capture=true;}
             if(e.type==SDL_MOUSEWHEEL){
-                if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,1);
+                if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,2);
                 else selected=(selected-e.wheel.y+8)%8;
             }
-            if((inventory||crafting||workbench_menu||chest_menu||npc_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
+            if((inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
             if(crafting && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-330,py=H/2-190;
                 if(mouse_x>=px+40&&mouse_x<=px+430&&mouse_y>=py+210&&mouse_y<=py+270){
@@ -1501,9 +1531,9 @@ int main(int argc,char**argv){
             }
             if(workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-360,py=H/2-210;
-                int costs[5]={50,100,100,50,25};int items[5]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL};
+                int costs[6]={50,100,100,50,25,50};int items[6]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST};
                 for(int r=0;r<4;r++){
-                    int i=wb_scroll+r;if(i>=5)break;
+                    int i=wb_scroll+r;if(i>=6)break;
                     int by=py+108+r*70;
                     if(mouse_x>=px+500&&mouse_x<=px+660&&mouse_y>=by&&mouse_y<=by+48){
                         if(take_wood(costs[i]))add_drop(items[i],1);
@@ -1590,9 +1620,9 @@ int main(int argc,char**argv){
             if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
                e.button.button==SDL_BUTTON_RIGHT &&
                (hotbar[selected]==ITEM_WORKBENCH||hotbar[selected]==ITEM_ARTISAN_TABLE||
-                hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE) && hotbar_count[selected]>0){
+                hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE||hotbar[selected]==ITEM_JOBS_POST) && hotbar_count[selected]>0){
                 int item=hotbar[selected];
-                int kind=item==ITEM_WORKBENCH?0:(item==ITEM_ARTISAN_TABLE?1:(item==ITEM_BREWER_TABLE?2:3));
+                int kind=item==ITEM_WORKBENCH?0:(item==ITEM_ARTISAN_TABLE?1:(item==ITEM_BREWER_TABLE?2:(item==ITEM_JOBS_POST?4:3)));
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};
                 BlockHit bh;
                 if(blocks.raycast(bc,6.0f*BLOCK,bh)){
@@ -1601,7 +1631,7 @@ int main(int argc,char**argv){
                     else tz=0;
                     int rot=(std::abs(std::cos(p.yaw))>=std::abs(std::sin(p.yaw)))?0:1;
                     bool free=true;
-                    int c[2][2];c[0][0]=tx;c[0][1]=ty;c[1][0]=(kind==3?tx:(rot?tx:tx+1));c[1][1]=(kind==3?ty:(rot?ty+1:ty));
+                    int c[2][2];c[0][0]=tx;c[0][1]=ty;c[1][0]=(kind==3||kind==4?tx:(rot?tx:tx+1));c[1][1]=(kind==3||kind==4?ty:(rot?ty+1:ty));
                     for(int i=0;i<2;i++)if(blocks.occupied(c[i][0],c[i][1],tz)||workbenches.occupied(c[i][0],c[i][1],tz))free=false;
                     if(tz>=0&&free&&!workbenches.overlaps_player(tx,ty,tz,rot,p.x,p.y,p.z,12.0f,58.0f,kind)){
                         if(workbenches.place(tx,ty,tz,rot,kind)){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}}
@@ -1690,7 +1720,7 @@ int main(int argc,char**argv){
         if(naming_open){
             draw_naming_overlay(ren,W,H,naming_text,naming_placeholder);SDL_RenderPresent(ren);SDL_Delay(16);continue;
         }
-        if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!paused&&!game_over&&!naming_open){
+        if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!paused&&!game_over&&!naming_open){
             SDL_SetRelativeMouseMode(SDL_TRUE);
             SDL_CaptureMouse(SDL_TRUE);
             SDL_SetWindowMouseGrab(win, SDL_TRUE);
@@ -1749,7 +1779,7 @@ int main(int argc,char**argv){
         chests.update(dt);
         settlements.update(dt);
         settlements.collide_player(p.x,p.y,12.0f);
-        npcs.update(dt);
+        npcs.update(dt,p.x,p.y,p.yaw,p.pitch);
         npcs.collide_player(p.x,p.y,12.0f);
         {
             int ammo_tmp=count_item(ITEM_AMMO);int before=ammo_tmp;
@@ -1949,11 +1979,11 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
             draw5(ren,"WORKBENCH",px+24,py+22,3,238,224,190);
             draw5(ren,"ONLY WORKBENCH RECIPES",px+24,py+70,1,160,154,140);
-            int items[5]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL};
-            const char*names[5]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL"};
-            const int costs[5]={50,100,100,50,25};
+            int items[6]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST};
+            const char*names[6]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL","JOBS POST"};
+            const int costs[6]={50,100,100,50,25,50};
             for(int r=0;r<4;r++){
-                int i=wb_scroll+r;if(i>=5)break;
+                int i=wb_scroll+r;if(i>=6)break;
                 int ry=py+108+r*70;
                 SDL_Rect row{px+24,ry,672,70};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&row);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&row);
@@ -1967,7 +1997,7 @@ int main(int argc,char**argv){
             }
             draw5(ren,"E TO CLOSE",px+280,py+535,2,160,154,140);
             if(wb_scroll>0)draw5(ren,"^",px+680,py+90,2,238,224,190);
-            if(wb_scroll<1)draw5(ren,"V",px+680,py+415,2,238,224,190);
+            if(wb_scroll<2)draw5(ren,"V",px+680,py+485,2,238,224,190);
         }
         if(chest_menu){
             ChestEntity* ch=chests.get(open_chest);
@@ -2045,7 +2075,7 @@ int main(int argc,char**argv){
             draw5(ren,"EXIT GAME",exitb.x+100,exitb.y+14,2,248,198,168);
             draw5(ren,"ESC TO RESUME",px+112,py+275,2,160,154,140);
         }
-        if(inventory||crafting||workbench_menu||chest_menu||npc_menu||paused){
+        if(inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||paused){
             // In-game mouse cursor.  Drawn by the game, while the real mouse
             // remains in relative mode so the camera can still move.
             SDL_SetRenderDrawColor(ren,245,240,220,255);
@@ -2104,7 +2134,39 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,20,20,24,255);
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
-        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !paused)
+        if(jobs_menu){
+            Settlement* sm=settlements.get_mut(jobs_si);
+            if(sm){
+                SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(ren,8,8,12,200);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+                int px=W/2-310,py=H/2-180;SDL_Rect panel{px,py,620,360};
+                SDL_SetRenderDrawColor(ren,26,25,31,248);SDL_RenderFillRect(ren,&panel);
+                SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
+                draw5(ren,"JOBS",px+282,py+18,3,238,224,190);
+                static const char*labels[8]={"FARMERS","LOGGERS","ARTISANS","RESEARCHERS","DOCTORS","TRADERS","BREWERS","MINERS"};
+                int total=npcs.conquered_workers(jobs_si),used=0;for(int j=0;j<8;j++)used+=sm->jobs[j];
+                for(int i=0;i<8;i++){
+                    int col=i/4,row=i%4;int lx=px+22+col*316,ry=py+66+row*52;int val=sm->jobs[i];
+                    draw5(ren,labels[i],lx,ry+8,2,206,184,122);
+                    SDL_Rect minus{lx+170,ry,38,34},plus{lx+218,ry,38,34};
+                    SDL_SetRenderDrawColor(ren,44,46,52,255);SDL_RenderFillRect(ren,&minus);SDL_RenderFillRect(ren,&plus);
+                    SDL_SetRenderDrawColor(ren,140,120,76,255);SDL_RenderDrawRect(ren,&minus);SDL_RenderDrawRect(ren,&plus);
+                    draw5(ren,"-",minus.x+14,minus.y+7,2,238,230,214);draw5(ren,"+",plus.x+14,plus.y+7,2,238,230,214);
+                    char vb[16];std::snprintf(vb,sizeof(vb),"%d",val);draw5(ren,vb,lx+140,ry+8,2,238,230,214);
+                }
+                char ub[64];std::snprintf(ub,sizeof(ub),"UNEMPLOYED: %d",std::max(0,total-used));draw5(ren,ub,px+26,py+330,2,176,168,152);
+                draw5(ren,"E/ESC CLOSE",px+460,py+330,2,160,154,140);
+            }
+        }
+        if(npcs.chat_active()){
+            std::string msg=npcs.chat_text();
+            int tw=(int)msg.size()*6*2;int bx=W/2-tw/2-16,by=H/2+150;
+            SDL_Rect shadow{bx+5,by+5,tw+32,48};SDL_SetRenderDrawColor(ren,8,7,7,220);SDL_RenderFillRect(ren,&shadow);
+            SDL_Rect box{bx,by,tw+32,48};SDL_SetRenderDrawColor(ren,34,30,24,245);SDL_RenderFillRect(ren,&box);
+            SDL_SetRenderDrawColor(ren,210,176,98,255);SDL_RenderDrawRect(ren,&box);
+            draw5(ren,msg,bx+16,by+16,2,245,238,214);
+        }
+        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !paused)
             {Uint64 mm=SDL_GetPerformanceCounter();worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);pmark(10,mm);}
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);
