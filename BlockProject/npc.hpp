@@ -23,6 +23,7 @@ public:
     void set_workbenches(WorkbenchSystem* wb){workbenches_=wb;}
     bool chat_active() const {return chat_timer>0.0f;}
     std::string chat_text() const {return chat_text_;}
+    void draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float cx,float cy,float scale) const;
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
     void save(std::ostream&o) const;

@@ -357,6 +357,22 @@ void NpcSystem::collide_player(float &x,float &y,float r) const{
         if(d>0.0001f&&d<need){float push=(need-d);x+=dx/d*push;y+=dy/d*push;}
     }
 }
+void NpcSystem::draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float cx,float cy,float scale) const{
+    if(!sheet)return;
+    for(auto &n:list_){
+        float sx=W*.5f+(n.x-cx)*scale,sy=H*.5f+(n.y-cy)*scale;
+        if(sx<-40||sy<-40||sx>W+40||sy>H+40)continue;
+        float ang=std::atan2(n.dfy,n.dfx);if(ang<0)ang+=6.2831853f;
+        int dir=(int)std::floor(ang/(6.2831853f/NPC_DIRS)+0.5f)%NPC_DIRS;
+        int frame=n.variant*NPC_DIRS+dir;int sz=(int)(48*scale);
+        SDL_Rect src{frame*NPC_FRAME,0,NPC_FRAME,NPC_FRAME};
+        SDL_Rect dst{(int)sx-sz/2,(int)sy-sz/2,sz,sz};
+        SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+        SDL_RenderCopy(r,sheet,&src,&dst);
+        SDL_SetRenderDrawColor(r,n.conquered?120:210,n.conquered?150:150,n.conquered?110:70,210);
+        SDL_Rect dot{(int)sx-2,(int)sy+sz/2-3,4,4};SDL_RenderFillRect(r,&dot);
+    }
+}
 void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
                         SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const{
     if(!sheet)return;
