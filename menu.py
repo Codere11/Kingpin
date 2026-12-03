@@ -194,6 +194,13 @@ class Menu:
             y = int(lh * 0.28)
             self._rects = []
             self._actions = []
+            # A NEW GAME IS AN ACTION, NOT AN EMPTY SAVE SLOT.  The slots
+            # below are only for existing worlds.
+            new_w = sw + g2 + dw
+            new_rect = pygame.Rect((lw - new_w) // 2, y, new_w, bh)
+            self._rects.append(new_rect)
+            self._actions.append("newgame")
+            y += bh + gap
             for i in range(persist.SLOTS):
                 yy = y + i * (bh + gap)
                 self._rects.append(pygame.Rect(x0, yy, sw, bh))
@@ -319,6 +326,13 @@ class Menu:
                 low.blit(text, (rect.centerx - text.get_width() // 2,
                                 rect.centery - text.get_height() // 2))
                 continue
+            if act == "newgame":
+                pygame.draw.rect(low, (92, 76, 40) if hovered else (48, 40, 24), rect)
+                pygame.draw.rect(low, BTN_BORDER_HOVER if hovered else BTN_BORDER, rect, 1)
+                text = _fit(self.btn_font, "NEW GAME", rect.w - 10, TITLE)
+                low.blit(text, (rect.centerx - text.get_width() // 2,
+                                rect.centery - text.get_height() // 2))
+                continue
             if act in ("singleplayer", "quit", "back", "testmode", "options"):
                 test = (act == "testmode")
                 pygame.draw.rect(low, (TEST_HOVER if hovered else TEST_BG) if test
@@ -335,7 +349,7 @@ class Menu:
                 if made:
                     label = "SAVE %d   -   %d COINS" % (act + 1, coins)
                 else:
-                    label = "SAVE %d   -   EMPTY (NEW GAME)" % (act + 1)
+                    label = "SAVE %d   -   EMPTY" % (act + 1)
             text = _fit(self.btn_font, label, rect.w - 10, BTN_TEXT)
             low.blit(text, (rect.centerx - text.get_width() // 2,
                             rect.centery - text.get_height() // 2))
@@ -386,13 +400,26 @@ def run(screen, clock, fullscreen=False, set_fullscreen=None):
                 menu.toast = ("Save deleted" if went
                               else "Nothing there to delete")
                 menu.toast_t = 2.0
+            elif act == "newgame":
+                persist.set_test(menu.test)
+                slot = next((i for i in range(persist.SLOTS)
+                             if not savemod.exists(i)), None)
+                if slot is None:
+                    menu.toast = "All save slots are full"
+                    menu.toast_t = 2.0
+                    continue
+                persist.set_slot(slot)
+                _seed = (DEMO_SEED if os.environ.get("SETTLEWEST_DEMO")
+                         else random.randint(1, 2 ** 31 - 1))
+                savemod.new_game(slot, _seed)
+                return (slot, menu.test)
             elif isinstance(act, int):
                 persist.set_test(menu.test)
                 persist.set_slot(act)
                 if not savemod.exists(act):
-                    _seed = (DEMO_SEED if os.environ.get("SETTLEWEST_DEMO")
-                             else random.randint(1, 2 ** 31 - 1))
-                    savemod.new_game(act, _seed)
+                    menu.toast = "Use NEW GAME to start a new world"
+                    menu.toast_t = 2.0
+                    continue
                 return (act, menu.test)
         menu.draw(cur)
         pygame.display.flip()
