@@ -117,3 +117,21 @@ void ChestSystem::collect(int W,int H,const ChestCamera&cam,float px,float py,st
         }
     }
 }
+
+#include "saveio.hpp"
+void ChestSystem::save(std::ostream&o) const{
+    wpod(o,(uint32_t)list_.size());
+    for(auto&c:list_){
+        wpod(o,c.bx);wpod(o,c.by);wpod(o,c.want_open);wpod(o,c.open);wpod(o,c.filter);
+        for(int j=0;j<64;j++){wpod(o,c.ids[j]);wpod(o,c.counts[j]);}
+        wpod(o,(uint32_t)c.filter_items.size());for(int v:c.filter_items)wpod(o,v);
+    }
+}
+void ChestSystem::load(std::istream&i){
+    list_.clear();uint32_t n=0;rpod(i,n);
+    for(uint32_t k=0;k<n;k++){
+        ChestEntity c;rpod(i,c.bx);rpod(i,c.by);rpod(i,c.want_open);rpod(i,c.open);rpod(i,c.filter);
+        for(int j=0;j<64;j++){rpod(i,c.ids[j]);rpod(i,c.counts[j]);}
+        uint32_t m=0;rpod(i,m);c.filter_items.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,c.filter_items[j]);list_.push_back(c);
+    }
+}

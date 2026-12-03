@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL2/SDL.h>
 #include <vector>
+#include <iosfwd>
 #include "scene.hpp"
 struct WorkbenchCamera { float x,y,z,yaw,pitch; };
 struct IconMask { int w=64,h=64; std::vector<uint8_t> alpha; };
@@ -16,6 +17,8 @@ public:
     void collect(int W,int H,const WorkbenchCamera&cam,float px,float py,
                  SDL_Texture *tobaccoLeaf,const IconMask&tobaccoMask,float now,std::vector<SceneTri>&out) const;
     WorkbenchStrike axe_hit(const WorkbenchCamera&cam,float reach);
+    void save(std::ostream&o) const;
+    void load(std::istream&i);
 private:
     std::vector<Workbench> list_;
     static void footprint(const Workbench&w,int cells[2][2]);

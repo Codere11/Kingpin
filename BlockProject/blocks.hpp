@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
+#include <iosfwd>
 #include "scene.hpp"
 struct BlockCamera { float x,y,z,yaw,pitch; };
 struct BlockHit {
@@ -35,6 +36,8 @@ public:
     bool grounded(float x,float y,float z,float radius) const;
     bool overlaps_player(int bx,int by,int bz,float x,float y,float z,
                          float radius,float height) const;
+    void save(std::ostream&o) const;
+    void load(std::istream&i);
 private:
     struct Cell { uint8_t type=0; };
     struct StrikeState { int strikes=0; float hit_until=0.0f; };

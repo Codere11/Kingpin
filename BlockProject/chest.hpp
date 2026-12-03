@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL2/SDL.h>
 #include <vector>
+#include <iosfwd>
 #include "scene.hpp"
 struct ChestCamera { float x,y,z,yaw,pitch; };
 struct ChestStrike { bool hit=false, broken=false; int item=0; };
@@ -25,6 +26,8 @@ public:
     void collect(int W,int H,const ChestCamera&cam,float px,float py,
                  std::vector<SceneTri>&out) const;
     ChestStrike axe_hit(const ChestCamera&cam,float reach);
+    void save(std::ostream&o) const;
+    void load(std::istream&i);
     ChestEntity* get(int index);
     void cycle_filter(int index,int dir);
 private:

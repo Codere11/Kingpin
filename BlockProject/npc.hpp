@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL2/SDL.h>
 #include <vector>
+#include <iosfwd>
 #include "scene.hpp"
 class SettlementSystem;
 struct NpcCamera { float x,y,z,yaw,pitch; };
@@ -15,6 +16,8 @@ public:
     void collide_player(float &x,float &y,float r) const;
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
+    void save(std::ostream&o) const;
+    void load(std::istream&i);
 private:
     struct Npc {
         float x=0,y=0,z=0;

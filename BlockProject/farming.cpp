@@ -59,3 +59,13 @@ void FarmingSystem::collect(int W,int H,const FarmCamera&cam,float px,float py,S
         }
     }
 }
+
+#include "saveio.hpp"
+void FarmingSystem::save(std::ostream&o) const{
+    wpod(o,(uint32_t)plots_.size());
+    for(auto&p:plots_){wpod(o,p.tx);wpod(o,p.ty);wpod(o,p.kind);wpod(o,p.age);}
+}
+void FarmingSystem::load(std::istream&i){
+    plots_.clear();index_.clear();uint32_t n=0;rpod(i,n);
+    for(uint32_t k=0;k<n;k++){Plot p;rpod(i,p.tx);rpod(i,p.ty);rpod(i,p.kind);rpod(i,p.age);index_[key(p.tx,p.ty)]=(int)plots_.size();plots_.push_back(p);}
+}

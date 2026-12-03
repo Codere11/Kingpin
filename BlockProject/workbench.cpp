@@ -237,3 +237,11 @@ void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,flo
         }
         }
     }
+
+#include "saveio.hpp"
+void WorkbenchSystem::save(std::ostream&o) const{
+    wpod(o,(uint32_t)list_.size());for(auto&w:list_){wpod(o,w.bx);wpod(o,w.by);wpod(o,w.bz);wpod(o,w.rot);wpod(o,w.kind);}
+}
+void WorkbenchSystem::load(std::istream&i){
+    list_.clear();uint32_t n=0;rpod(i,n);for(uint32_t k=0;k<n;k++){Workbench w;rpod(i,w.bx);rpod(i,w.by);rpod(i,w.bz);rpod(i,w.rot);rpod(i,w.kind);list_.push_back(w);}
+}

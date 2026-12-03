@@ -270,3 +270,13 @@ void BlockWorld::collect(int W,int H,const BlockCamera &cam,
         out.push_back(b);
     }
 }
+
+#include "saveio.hpp"
+void BlockWorld::save(std::ostream&o) const{
+    wpod(o,(uint32_t)cells_.size());
+    for(auto &kv:cells_){wpod(o,kv.first);wpod(o,kv.second.type);}
+}
+void BlockWorld::load(std::istream&i){
+    cells_.clear();strikes_.clear();uint32_t n=0;rpod(i,n);
+    for(uint32_t k=0;k<n;k++){uint64_t key;uint8_t type;rpod(i,key);rpod(i,type);cells_[key].type=type;}
+}

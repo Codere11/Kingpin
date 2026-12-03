@@ -299,3 +299,25 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
         addTexturedQuad(out,q,uv,sheet,cam,W,H,4);
     }
 }
+
+#include "saveio.hpp"
+void NpcSystem::save(std::ostream&o) const{
+    wpod(o,war_alarms_);wpod(o,captures_);wpod(o,(uint32_t)list_.size());
+    for(auto&n:list_){
+        wpod(o,n.x);wpod(o,n.y);wpod(o,n.z);wpod(o,n.tx);wpod(o,n.ty);wpod(o,n.fx);wpod(o,n.fy);wpod(o,n.dfx);wpod(o,n.dfy);
+        wpod(o,n.speed);wpod(o,n.wait);wpod(o,n.hurt);wpod(o,n.health);wpod(o,n.hunger);wpod(o,n.axe_skill);
+        wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.work_timer);wpod(o,n.phase);wpod(o,n.variant);
+        wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
+        wpod(o,(uint32_t)n.fields.size());for(int v:n.fields)wpod(o,v);
+    }
+}
+void NpcSystem::load(std::istream&i){
+    list_.clear();rpod(i,war_alarms_);rpod(i,captures_);uint32_t n=0;rpod(i,n);
+    for(uint32_t k=0;k<n;k++){
+        Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
+        rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);
+        rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.work_timer);rpod(i,x.phase);rpod(i,x.variant);
+        rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
+        uint32_t m=0;rpod(i,m);x.fields.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,x.fields[j]);list_.push_back(x);
+    }
+}

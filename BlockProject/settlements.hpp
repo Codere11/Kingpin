@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL2/SDL.h>
 #include <vector>
+#include <iosfwd>
 #include <functional>
 #include <string>
 #include "scene.hpp"
@@ -40,6 +41,8 @@ public:
     const Settlement* get(int i) const;
     Settlement* get_mut(int i);
     int count() const { return (int)list_.size(); }
+    void save(std::ostream&o) const;
+    void load(std::istream&i);
 private:
     int seed_;
     std::vector<Settlement> list_;

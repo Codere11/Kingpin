@@ -11,6 +11,8 @@
 #include <array>
 #include <cstdlib>
 #include <unistd.h>
+#include <filesystem>
+#include "saveio.hpp"
 #include "world.hpp"
 #include "atlas.hpp"
 #include "ground_backend.hpp"
@@ -904,9 +906,97 @@ static void draw_game_over(SDL_Renderer*r,int W,int H,int mx,int my){
     SDL_SetRenderDrawColor(r,190,110,92,255);SDL_RenderDrawRect(r,&qb);
     draw5(r,"QUIT GAME",rx+118,qy+14,2,248,198,168);
 }
+static std::string save_dir(){
+    const char*home=std::getenv("HOME");std::string d=home?home:".";
+    d+="/.local/share/SettleWest/saves";std::filesystem::create_directories(d);return d;
+}
+static std::string save_path(int slot){return save_dir()+"/slot"+std::to_string(slot+1)+".sav";}
+static bool save_exists(int slot){return std::filesystem::exists(save_path(slot));}
+struct MenuChoice { bool quit=false,load=false; int slot=-1; };
+static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
+                      const int inv[32],const int ic[32],int selected,const WeaponState&ws,int captured,
+                      const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
+                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs){
+    std::ofstream o(path,std::ios::binary);if(!o)return false;
+    const char magic[6]={'S','W','C','P','P','1'};swrite(o,magic,6);uint32_t ver=1;wpod(o,ver);
+    wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
+    wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
+    wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
+    wpod(o,p.axe_skill);wpod(o,p.farming_skill);wpod(o,p.movement_skill);wpod(o,p.research_skill);wpod(o,p.smithing_skill);
+    for(int i=0;i<8;i++){wpod(o,hotbar[i]);wpod(o,hc[i]);}
+    for(int i=0;i<32;i++){wpod(o,inv[i]);wpod(o,ic[i]);}
+    wpod(o,selected);wpod(o,captured);
+    for(int i=0;i<3;i++)wpod(o,ws.mags[i]);wpod(o,ws.reload);wpod(o,ws.reload_total);wpod(o,ws.reload_slot);wpod(o,ws.gun_cd);wpod(o,ws.bow_charge);wpod(o,ws.bow_holding);wpod(o,ws.aim);wpod(o,ws.aim_t);
+    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);
+    return o.good();
+}
+static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],int inv[32],int ic[32],int&selected,
+                      WeaponState&ws,int&captured,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
+                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs){
+    std::ifstream in(path,std::ios::binary);if(!in)return false;
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP1")return false;uint32_t ver;rpod(in,ver);
+    rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
+    rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
+    rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
+    rpod(in,p.axe_skill);rpod(in,p.farming_skill);rpod(in,p.movement_skill);rpod(in,p.research_skill);rpod(in,p.smithing_skill);
+    for(int i=0;i<8;i++){rpod(in,hotbar[i]);rpod(in,hc[i]);}
+    for(int i=0;i<32;i++){rpod(in,inv[i]);rpod(in,ic[i]);}
+    rpod(in,selected);rpod(in,captured);
+    for(int i=0;i<3;i++)rpod(in,ws.mags[i]);rpod(in,ws.reload);rpod(in,ws.reload_total);rpod(in,ws.reload_slot);rpod(in,ws.gun_cd);rpod(in,ws.bow_charge);rpod(in,ws.bow_holding);rpod(in,ws.aim);rpod(in,ws.aim_t);
+    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);
+    return in.good();
+}
+static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
+    MenuChoice out;bool run=true;int hover=-1;int mx=0,my=0;std::string toast="";
+    while(run){
+        SDL_Event e;while(SDL_PollEvent(&e)){
+            if(e.type==SDL_QUIT){out.quit=true;return out;}
+            if(e.type==SDL_MOUSEMOTION){mx=e.motion.x;my=e.motion.y;}
+            if(e.type==SDL_KEYDOWN){if(e.key.keysym.sym==SDLK_ESCAPE){out.quit=true;return out;}
+                if(e.key.keysym.sym==SDLK_RETURN){for(int i=0;i<3;i++)if(!save_exists(i)){out.slot=i;return out;}}}
+            if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){mx=e.button.x;my=e.button.y;
+                int cx=W/2-220,ny=210;if(mx>=cx&&mx<=cx+440&&my>=150&&my<=202){
+                    for(int i=0;i<3;i++)if(!save_exists(i)){out.slot=i;return out;}
+                    toast="ALL SAVE SLOTS FULL";}
+                for(int i=0;i<3;i++){int y=ny+i*70;int sx=cx+330;
+                    if(mx>=sx&&mx<=sx+40&&my>=y&&my<=y+50){std::filesystem::remove(save_path(i));toast="SAVE DELETED";}
+                    else if(mx>=cx&&mx<=cx+310&&my>=y&&my<=y+50){if(save_exists(i)){out.slot=i;out.load=true;return out;}else toast="EMPTY SLOT";}
+                }
+                if(mx>=cx&&mx<=cx+440&&my>=H-110&&my<=H-58){out.quit=true;return out;}
+            }
+        }
+        SDL_SetRenderDrawColor(ren,14,12,16,255);SDL_RenderClear(ren);
+        SDL_Rect panel{W/2-360,70,720,600};SDL_SetRenderDrawColor(ren,24,22,28,255);SDL_RenderFillRect(ren,&panel);
+        SDL_SetRenderDrawColor(ren,120,98,56,255);SDL_RenderDrawRect(ren,&panel);
+        draw5(ren,"SETTLEWEST",W/2-160,96,5,226,188,98);
+        draw5(ren,"TAKE  -  MANAGE  -  SELL",W/2-150,142,2,168,156,138);
+        int cx=W/2-220;
+        SDL_Rect nb{cx,150,440,52};bool nh=mx>=cx&&mx<=cx+440&&my>=150&&my<=202;
+        SDL_SetRenderDrawColor(ren,nh?92:48,nh?76:40,nh?40:24,255);SDL_RenderFillRect(ren,&nb);
+        SDL_SetRenderDrawColor(ren,nh?236:110,nh?196:90,nh?110:54,255);SDL_RenderDrawRect(ren,&nb);
+        draw5(ren,"NEW GAME",W/2-62,166,2,226,188,98);
+        for(int i=0;i<3;i++){
+            int y=210+i*70;bool has=save_exists(i);bool hh=mx>=cx&&mx<=cx+310&&my>=y&&my<=y+50;
+            SDL_Rect r{cx,y,310,50};SDL_SetRenderDrawColor(ren,hh?54:28,hh?70:32,hh?48:28,255);SDL_RenderFillRect(ren,&r);
+            SDL_SetRenderDrawColor(ren,hh?236:110,hh?196:90,hh?110:54,255);SDL_RenderDrawRect(ren,&r);
+            std::string label="SLOT "+std::to_string(i+1)+(has?"   SAVED":"   EMPTY");
+            draw5(ren,label.c_str(),cx+22,y+14,2,has?238:160,has?230:150,has?214:134);
+            SDL_Rect x{cx+330,y,40,50};SDL_SetRenderDrawColor(ren,66,26,24,255);SDL_RenderFillRect(ren,&x);
+            SDL_SetRenderDrawColor(ren,180,74,64,255);SDL_RenderDrawRect(ren,&x);draw5(ren,"X",cx+345,y+14,2,238,210,190);
+        }
+        SDL_Rect qb{cx,H-110,440,52};bool qh=mx>=cx&&mx<=cx+440&&my>=H-110&&my<=H-58;
+        SDL_SetRenderDrawColor(ren,qh?78:52,qh?46:40,qh?40:34,255);SDL_RenderFillRect(ren,&qb);
+        SDL_SetRenderDrawColor(ren,190,110,92,255);SDL_RenderDrawRect(ren,&qb);
+        draw5(ren,"QUIT",W/2-28,H-96,2,248,198,168);
+        if(!toast.empty())draw5(ren,toast.c_str(),W/2-110,H-150,2,220,170,120);
+        draw5(ren,"ENTER NEW GAME    ESC QUIT",cx+54,H-36,2,150,142,126);
+        SDL_RenderPresent(ren);SDL_Delay(16);
+    }
+    return out;
+}
 int main(){
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
-    SDL_Window*win=SDL_CreateWindow("BlockProject Native",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
+    SDL_Window*win=SDL_CreateWindow("SettleWest",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"0");
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED);
     TerrainWorld world(20240501);
@@ -1115,6 +1205,14 @@ int main(){
     Player p; bool run=true; bool capture=true; bool jumpLatch=false; bool paused=false;
     bool game_over=false,restart_game=false;
     bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
+    MenuChoice choice=show_cpp_menu(win,ren);
+    if(choice.quit){if(hand)SDL_DestroyTexture(hand);if(portrait)SDL_DestroyTexture(portrait);SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;}
+    int game_slot=choice.slot;
+    if(choice.load){
+        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,blocks,workbenches,chests,farms,settlements,npcs)){
+            /* a corrupt slot falls back to a fresh world */
+        }
+    }
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);
     SDL_SetWindowMouseGrab(win, SDL_TRUE);
@@ -1214,6 +1312,9 @@ int main(){
             if(!FREEZE && e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_p){FACE_DEBUG=!FACE_DEBUG;}
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory && !crafting &&
                !(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8) && e.key.keysym.sym!=SDLK_c && e.key.keysym.sym!=SDLK_m) adjust_hand(e.key.keysym.sym);
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){
+                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,blocks,workbenches,chests,farms,settlements,npcs);
+            }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);
                 if(st){p.x=st->x+96.0f;p.y=st->y;p.z=0.0f;p.yaw=3.14159265f;p.pitch=-0.18f;}
@@ -1840,6 +1941,7 @@ int main(){
         if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<12;i++){pacc[i]=0;pmax[i]=0;}pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
+    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,blocks,workbenches,chests,farms,settlements,npcs);
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if(n>0){path[n]=0;SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();execl(path,path,(char*)nullptr);}

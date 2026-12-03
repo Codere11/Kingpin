@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL2/SDL.h>
 #include <vector>
+#include <iosfwd>
 #include <unordered_map>
 #include "scene.hpp"
 struct FarmCamera { float x,y,z,yaw,pitch; };
@@ -12,6 +13,8 @@ public:
     bool has(int tx,int ty) const;
     int kind_at(int tx,int ty) const;
     void update(float dt);
+    void save(std::ostream&o) const;
+    void load(std::istream&i);
     void collect(int W,int H,const FarmCamera&cam,float px,float py,SDL_Texture*soilTex,std::vector<SceneTri>&out) const;
 private:
     struct Plot { int tx,ty,kind=-1; float age=0; };
