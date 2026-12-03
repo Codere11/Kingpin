@@ -352,11 +352,23 @@ bool NpcSystem::assign_group(int si,int group){
 }
 bool NpcSystem::assign_orchard_group(int si,int group){
     Settlement* sm=settlements_?settlements_->get_mut(si):nullptr;if(!sm)return false;
-    Npc* best=nullptr;int bestn=9999;
-    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==1){
-        int cnt=n.orchard_group>=0?1:0;if(cnt<bestn){bestn=cnt;best=&n;}
+    Npc* best=nullptr;
+    // A logger takes at most one orchard.  Prefer an already-assigned logger
+    // who has no orchard yet.
+    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==1&&n.orchard_group<0){best=&n;break;}
+    if(!best){
+        // No logger exists yet.  Promote the farmer with the fewest field
+        // obligations so the new orchard does not sit unassigned forever.
+        size_t fewest=(size_t)-1;
+        for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==0){
+            if(n.fields.size()<fewest){fewest=n.fields.size();best=&n;}
+        }
+        if(!best)return false;
+        for(int fi:best->fields)if(fi>=0&&fi<(int)sm->field_owner.size())sm->field_owner[fi]=-1;
+        best->fields.clear();best->task_fi=-1;best->task_action=0;
+        best->job=1;best->orchard_group=-1;
+        if(sm->jobs[0]>0)--sm->jobs[0];++sm->jobs[1];
     }
-    if(!best)return false;
     best->orchard_group=group;best->task_fi=-1;best->task_action=0;best->produce_acc=0;
     for(auto &f:sm->fields)if(f.group==group)f.type=1;
     return true;
