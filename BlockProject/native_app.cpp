@@ -1016,6 +1016,7 @@ int main(int argc,char**argv){
     }
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("SettleWest",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
+    if(win)SDL_RaiseWindow(win);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"0");
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED);
     TerrainWorld world(20240501);

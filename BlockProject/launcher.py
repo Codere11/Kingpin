@@ -67,14 +67,25 @@ def main():
         slot, _test = choice
         args = [str(GAME), "--slot", str(slot)]
         args.append("--load" if backend.exists(slot) else "--new")
+        # Do not leave the launcher window (and its OS cursor) behind the
+        # native game.  Destroy the Pygame display before handing over, then
+        # rebuild it when the game exits.  This removes the second cursor and
+        # makes clicks go to the C++ window rather than a hidden launcher.
+        # Do not cache SDL surfaces across a Pygame shutdown.
         try:
+            pygame.display.quit()
+            pygame.mouse.set_visible(False)
             subprocess.run(args, cwd=str(GAME.parent), check=False)
         except FileNotFoundError:
             print("Could not find native game:", GAME, file=sys.stderr)
             return 1
-        # Returning from the native game goes straight back to the real
-        # Python menu, with the C++ save now available in its slot.
-        pygame.display.set_mode((1280, 720))
+        finally:
+            pygame.quit()
+            pygame.init()
+            pygame.display.set_caption("SettleWest")
+            screen = pygame.display.set_mode((1280, 720))
+            pygame.mouse.set_visible(True)
+            menu._BACKDROP = None
 
 if __name__ == "__main__":
     raise SystemExit(main())
