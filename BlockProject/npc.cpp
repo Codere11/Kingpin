@@ -1,4 +1,6 @@
 #include "npc.hpp"
+#include <set>
+#include <algorithm>
 #include "settlements.hpp"
 #include "workbench.hpp"
 #include <cmath>
@@ -235,6 +237,25 @@ bool NpcSystem::assign_field(int si,int fi){
     for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==0){if(n.fields.size()<bestn){bestn=n.fields.size();best=&n;}}
     if(!best)return false;best->fields.push_back(fi);return true;
 }
+bool NpcSystem::assign_group(int si,int group){
+    Settlement* sm=settlements_?settlements_->get_mut(si):nullptr;if(!sm)return false;
+    std::vector<int> tiles;for(size_t fi=0;fi<sm->fields.size();fi++)if(sm->fields[fi].group==group)tiles.push_back((int)fi);
+    if(tiles.empty())return false;
+    Npc* best=nullptr;size_t bestn=(size_t)-1;
+    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==0){
+        size_t groups=0;std::set<int> gs;for(int fi:n.fields)if(fi>=0&&fi<(int)sm->fields.size())gs.insert(sm->fields[fi].group);
+        groups=gs.size();if(groups<bestn){bestn=groups;best=&n;}
+    }
+    if(!best)return false;
+    for(auto &n:list_){
+        n.fields.erase(std::remove_if(n.fields.begin(),n.fields.end(),[&](int fi){
+            return fi>=0&&fi<(int)sm->fields.size()&&sm->fields[fi].group==group;
+        }),n.fields.end());
+    }
+    for(int fi:tiles){best->fields.push_back(fi);sm->field_owner[fi]=-1;}
+    for(size_t i=0;i<list_.size();i++)if(&list_[i]==best)for(int fi:tiles)sm->field_owner[fi]=(int)i;
+    return true;
+}
 void NpcSystem::sync_jobs(int si,const int jobs[8]){
     int ji=0,left=jobs[0];int idx=0;
     for(auto &n:list_){
@@ -248,6 +269,7 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
     bool night=clock_>=600.0f;
     bool redistribute=clock_>=480.0f&&clock_<600.0f;
     for(auto &n:list_){
+        n.phase+=dt*5.0f;
         if(night){
             float dx=n.bed_x-n.x,dy=n.bed_y-n.y,d=std::sqrt(dx*dx+dy*dy);
             if(d>9.0f){float st=std::min(d-6.0f,n.speed*0.7f*dt);n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
@@ -259,7 +281,6 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
             if(n.hunger>=50.0f){bool ate=take_any_food(n);if(!ate)for(auto&o:list_)if(&o!=&n&&o.home_settlement==n.home_settlement&&take_any_food(o)){add_npc_item(n,8,1);ate=true;break;}if(ate)n.hunger=std::max(0.0f,n.hunger-50.0f);}
             continue;
         }
-        n.phase+=dt*5.0f;
         n.speed=220.0f*(0.75f+0.75f*n.movement_skill);
         n.hurt=std::max(0.0f,n.hurt-dt);
         n.attack_cd=std::max(0.0f,n.attack_cd-dt);

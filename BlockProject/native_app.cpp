@@ -1396,7 +1396,7 @@ int main(int argc,char**argv){
                             if(field_erase){if(found){int gg=found->group;for(auto&f2:sm->fields)if(f2.group==gg)f2.active=false;}continue;}
                             if(!found){
                                 SettlementField nf{xx,yy,-1,1,0.0f,merge_group>=0?merge_group:newgroup,field_tool==1?-1:field_crop,true,field_tool,false};
-                                nf.kind=-1;sm->fields.push_back(nf);sm->field_owner.push_back(-1);npcs.assign_field(field_si,(int)sm->fields.size()-1);
+                                nf.kind=-1;sm->fields.push_back(nf);sm->field_owner.push_back(-1);
                             } else {
                                 int gg=found->group;int target=field_tool==1?-1:field_crop;
                                 if(!multi){static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};int cur=found->target_kind;int pos=-1;for(int q=0;q<14;q++)if(crops[q]==cur)pos=q;target=crops[(pos+1)%14];}
@@ -1406,6 +1406,7 @@ int main(int argc,char**argv){
                                 }
                             }
                         }
+                        if(!field_erase&&(multi||sm->fields.size()>0))npcs.assign_group(field_si,merge_group>=0?merge_group:newgroup);
                         field_drag=false;continue;
                     }
                 }
