@@ -74,18 +74,17 @@ def main():
         # Do not cache SDL surfaces across a Pygame shutdown.
         try:
             pygame.mouse.set_visible(False)
-            pygame.display.quit()
+            # Full Pygame shutdown, not just display.quit(): pygame-ce can
+            # leave the old X window mapped if only the display is quit.
+            pygame.quit()
             subprocess.run(args, cwd=str(GAME.parent), check=False)
         except FileNotFoundError:
             print("Could not find native game:", GAME, file=sys.stderr)
             return 1
-        finally:
-            pygame.quit()
-            pygame.init()
-            pygame.display.set_caption("SettleWest")
-            screen = pygame.display.set_mode((1280, 720))
-            pygame.mouse.set_visible(True)
-            menu._BACKDROP = None
+        # Do not try to revive the old Pygame display in place: after the
+        # native window closes that can leave a black launcher.  Re-exec the
+        # launcher so the menu comes back with a fresh video/font state.
+        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
 
 if __name__ == "__main__":
     raise SystemExit(main())
