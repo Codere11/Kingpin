@@ -3,9 +3,9 @@
 #include <cmath>
 #include <algorithm>
 
-static const float SHIP_SCALE=2.0f;
-static const float SHIP_X=170.0f;
-static const float SHIP_Y=0.0f;
+static const float SHIP_SCALE=6.0f;
+static const float SHIP_X=120.0f;
+static const float SHIP_Y=90.0f;
 
 static void addBox(std::vector<SceneTri>&out,float x,float y,float z,float w,float h,float d,
                    unsigned char r,unsigned char g,unsigned char b,const ShipCamera&cam,int W,int H){
@@ -39,13 +39,24 @@ static void addBox(std::vector<SceneTri>&out,float x,float y,float z,float w,flo
     face(x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,r*8/10,g*8/10,b*8/10);
 }
 
+void ShipSystem::collide_player(float&x,float&y,float r) const{
+    // Hull + the bow pier are solid.  Keep the player outside the footprint.
+    // Solid hull footprint.
+    float x0=SHIP_X-228.0f-r,x1=SHIP_X+198.0f+r;
+    float y0=SHIP_Y-70.0f-r,y1=SHIP_Y+70.0f+r;
+    if(x<=x0||x>=x1||y<=y0||y>=y1)return;
+    float dl=x-x0,dr=x1-x,db=y-y0,dt=y1-y;
+    float m=std::min(std::min(dl,dr),std::min(db,dt));
+    if(m==dl)x=x0;else if(m==dr)x=x1;else if(m==db)y=y0;else y=y1;
+}
 void ShipSystem::collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
     if(std::hypot(SHIP_X-px,SHIP_Y-py)>5200.0f)return;
     for(int i=0;i<SHIP_BOX_COUNT;i++){
         const ShipBox&b=SHIP_BOXES[i];
         // Rotate the long axis slightly so it reads as anchored at an angle.
         float lx=b.x*SHIP_SCALE,ly=b.y*SHIP_SCALE,lz=b.z*SHIP_SCALE;
-        float ca=0.22f,sa=0.22f;
+        // Bow faces west, toward the beach and the spawn point.
+        float ca=-1.0f,sa=0.0f;
         float wx=SHIP_X+lx*ca-ly*sa;
         float wy=SHIP_Y+lx*sa+ly*ca;
         addBox(out,wx,wy,lz,b.w*SHIP_SCALE,b.h*SHIP_SCALE,b.d*SHIP_SCALE,b.r,b.g,b.b,cam,W,H);
