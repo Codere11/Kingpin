@@ -1546,12 +1546,12 @@ int main(int argc,char**argv){
                         // Harvest mature crops first, even when a seed is held.
                         int cropKind=-1;
                         if(farms.harvest(tx,ty,cropKind)||settlements.harvest_at(tx,ty,cropKind)){
-                            add_farm_yield(cropKind,p.farming_skill);farmAction=true;
+                            add_farm_yield(cropKind,p.farming_skill);p.farming_skill=std::min(8.0f,p.farming_skill+0.01f);farmAction=true;
                         } else {
                             int kind=seed_kind(sel);
                             if(kind>=0&&hotbar_count[selected]>0){
                                 bool ok=farms.plant(tx,ty,kind)||settlements.plant_at(tx,ty,kind);
-                                if(ok){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}farmAction=true;}
+                                if(ok){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}p.farming_skill=std::min(8.0f,p.farming_skill+0.01f);farmAction=true;}
                             }
                         }
                     }
@@ -1563,7 +1563,7 @@ int main(int argc,char**argv){
                 PlantHarvest ph; float nowp=SDL_GetTicks()/1000.0f;
                 if(plants.harvest(PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},nowp,220.0f,ph)){
                     add_harvest(ph);
-                    p.farming_skill=std::min(8.0f,p.farming_skill+0.02f); // Python gain_farming(0.02)
+                    p.farming_skill=std::min(8.0f,p.farming_skill+0.01f); // Python gain_farming(0.02) * FARM_SLOW 0.5
                     plantPicked=true;
                 }
             }

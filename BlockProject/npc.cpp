@@ -268,11 +268,11 @@ void NpcSystem::update(float dt){
                         add_npc_item(n,crop_food_item(kind),yield);
                         add_npc_item(n,leaf,yield,lg);
                         add_npc_item(n,crop_seed_item(kind),1);
-                        n.farming_skill=std::min(8.0f,n.farming_skill+0.02f);
+                        {int lvl=(int)n.farming_skill;float rate=(lvl<5?0.30f:0.01f);n.farming_skill=std::min(8.0f,n.farming_skill+rate);}
                         f.kind=-1;f.age=0.0f;
                     } else {
                         int seed=crop_seed_item(kind);
-                        if(seed&&take_npc_item(n,seed,1)){f.kind=kind;f.age=0.0f;}
+                        if(seed&&take_npc_item(n,seed,1)){f.kind=kind;f.age=0.0f;int lvl=(int)n.farming_skill;n.farming_skill=std::min(8.0f,n.farming_skill+(lvl<5?0.30f:0.01f));}
                     }
                     n.task_fi=-1;n.work_timer=0.45f;
                     for(size_t k=0;k<n.fields.size();k++)if(n.fields[k]==task_fi){n.next_field=(int)((k+1)%n.fields.size());break;}
