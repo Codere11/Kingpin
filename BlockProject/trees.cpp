@@ -160,6 +160,29 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
     addBox(v,c,x+shake+r*.38f,y,h*.62f,r*.52f,r*.42f,r*.52f,snowy?214:58,snowy?224:116,snowy?236:54);
     if(snowy)addBox(v,c,x+shake,y,h*.86f,r*.7f,r*.10f,r*.7f,245,248,254);
 }
+void TreeSystem::append_tree(int W,int H,const TreeCamera&cam,float x,float y,float r,
+                             uint8_t species,uint8_t variant,bool snowy,std::vector<SceneTri>&out) const{
+    std::vector<float> verts;std::vector<uint8_t> cols;
+    addTree(verts,cols,x,y,species,variant,r,snowy,false,0.0f);
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    auto proj=[&](float wx,float wy,float wz,float&sx,float&syout,float&d){
+        float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;d=fx*dx+fy*dy+fz*dz;
+        if(d<4)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+        sx=W*.5f+f*xx/d;syout=H*.5f-f*yy/d;return true;
+    };
+    for(size_t i=0;i+11<verts.size();i+=12){
+        float ax=verts[i],ay=verts[i+1],az=verts[i+2],bx=verts[i+3],by=verts[i+4],bz=verts[i+5];
+        float cx=verts[i+6],cyv=verts[i+7],cz=verts[i+8],dx=verts[i+9],dy=verts[i+10],dz=verts[i+11];
+        float p0x,p0y,p1x,p1y,p2x,p2y,p3x,p3y,d;
+        if(!proj(ax,ay,az,p0x,p0y,d)||!proj(bx,by,bz,p1x,p1y,d)||!proj(cx,cyv,cz,p2x,p2y,d)||!proj(dx,dy,dz,p3x,p3y,d))continue;
+        size_t ci=(i/12)*3;
+        SceneTri t;t.d=d;t.r=cols[ci];t.g=cols[ci+1];t.b=cols[ci+2];
+        t.x[0]=p0x;t.y[0]=p0y;t.x[1]=p1x;t.y[1]=p1y;t.x[2]=p2x;t.y[2]=p2y;out.push_back(t);
+        SceneTri u=t;u.x[0]=p0x;u.y[0]=p0y;u.x[1]=p2x;u.y[1]=p2y;u.x[2]=p3x;u.y[2]=p3y;out.push_back(u);
+    }
+}
 void TreeSystem::draw(SDL_Renderer*r,int W,int H,const TreeCamera&cam,float px,float py,float now,float radius){
     const int cell=128;
     int x0=(int)std::floor((px-radius)/cell),x1=(int)std::ceil((px+radius)/cell);

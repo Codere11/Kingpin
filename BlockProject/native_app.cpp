@@ -1056,6 +1056,7 @@ int main(int argc,char**argv){
     SDL_Texture *npcSilhouette = load(ren,"npc_silhouette.bmp");
     SDL_Texture *weaponTex[4]={load(ren,"weapon_47.bmp"),load(ren,"weapon_48.bmp"),load(ren,"weapon_49.bmp"),load(ren,"weapon_50.bmp")};
     SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
+    SDL_Texture *orchardIcon = load(ren,"map_icons/orchard.bmp");
     SDL_Texture *cocoaIcon = load(ren,"cocoa32.bmp");
     SDL_Texture *woodBlockTex = bp_make_item_texture(ren,ITEM_WOOD);
     SDL_Texture *ironBlockTex = bp_make_item_texture(ren,ITEM_IRONWOOD);
@@ -1412,6 +1413,9 @@ int main(int argc,char**argv){
                                 SettlementField nf{xx,yy,-1,1,0.0f,merge_group>=0?merge_group:newgroup,field_tool==1?-1:field_crop,true,field_tool,false};
                                 nf.kind=-1;sm->fields.push_back(nf);sm->field_owner.push_back(-1);
                             } else {
+                                // A plain click on an orchard must never cycle
+                                // it into a crop field. Its tree icon is fixed.
+                                if(!multi&&found->type==1){field_drag=false;continue;}
                                 int gg=found->group;int target=field_tool==1?-1:field_crop;
                                 if(!multi){static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};int cur=found->target_kind;int pos=-1;for(int q=0;q<14;q++)if(crops[q]==cur)pos=q;target=crops[(pos+1)%14];}
                                 for(auto&f2:sm->fields)if(f2.group==gg){
@@ -1908,6 +1912,21 @@ int main(int argc,char**argv){
             chests.collect(W,H,ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             pmark(5,ps);
             settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,soilTex,scene);
+            // Orchard trees are the SAME world-tree meshes as wild trees,
+            // just scaled from sapling to full size over three minutes.
+            for(int si=0;si<settlements.count();si++){
+                const Settlement* os=settlements.get(si);if(!os)continue;
+                for(auto &f:os->fields){
+                    if(!f.active||f.type!=1||f.kind<0)continue;
+                    float wx=f.tx*32.0f+16.0f,wy=f.ty*32.0f+16.0f;
+                    if(std::hypot(wx-p.x,wy-p.y)>2600.0f)continue;
+                    float fr=std::min(1.0f,f.age/180.0f),rr=24.0f+(72.0f-24.0f)*fr;
+                    GroundSample gs;bp_ground_sample(wx,wy,20240501,0,0,0,&gs);
+                    bool snowy=gs.weights[2]>0.5f;
+                    uint8_t sp=snowy?0:4;
+                    trees.append_tree(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},wx,wy,rr,sp,0,snowy,scene);
+                }
+            }
             pmark(6,ps);
             npcs.collect(W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,npcSheet,npcSilhouette,scene);
             ranged.collect(W,H,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},scene);
@@ -2292,7 +2311,10 @@ int main(int argc,char**argv){
                 }
                 for(auto &kv:groups){
                     auto &g=kv.second;int kind=g.target;int id=field_crop_item(kind);float gx=(g.x0+g.x1+1)*16.0f,gy=(g.y0+g.y1+1)*16.0f;int sx=(int)(W*.5f+(gx-field_cam_x)*sc),sy=(int)(H*.5f+(gy-field_cam_y)*sc);int sz=(int)(std::max(64.0f,std::min(150.0f,(g.x1-g.x0+1)*32*sc*.55f)));
-                    if(g.type>=1){SDL_SetRenderDrawColor(ren,32,92,48,255);SDL_RenderDrawLine(ren,sx,sy+sz/2,sx,sy-sz/4);SDL_SetRenderDrawColor(ren,52,130,62,255);SDL_Rect c{sx-sz/4,sy-sz/2,sz/2,sz/2};SDL_RenderFillRect(ren,&c);}
+                    if(g.type>=1){
+                        if(orchardIcon){SDL_Rect ir{sx-sz/2,sy-sz/2,sz,sz};SDL_RenderCopy(ren,orchardIcon,nullptr,&ir);}
+                        else {SDL_SetRenderDrawColor(ren,32,92,48,255);SDL_RenderDrawLine(ren,sx,sy+sz/2,sx,sy-sz/4);SDL_SetRenderDrawColor(ren,52,130,62,255);SDL_Rect c{sx-sz/4,sy-sz/2,sz/2,sz/2};SDL_RenderFillRect(ren,&c);}
+                    }
                     else if(id){SDL_Texture*ic=item_icon_tex(ren,id);if(ic){SDL_Rect ir{sx-sz/2,sy-sz/2,sz,sz};SDL_RenderCopy(ren,ic,nullptr,&ir);}}
                 }
                 for(auto &b:sm->beds){int sx=(int)(W*.5f+(b.x-field_cam_x)*sc),sy=(int)(H*.5f+(b.y-field_cam_y)*sc);SDL_Rect mat{sx-14,sy-8,28,16};SDL_SetRenderDrawColor(ren,116,78,46,255);SDL_RenderFillRect(ren,&mat);SDL_Rect sheet{sx-11,sy-5,22,10};SDL_SetRenderDrawColor(ren,236,232,218,255);SDL_RenderFillRect(ren,&sheet);SDL_Rect pillow{sx-10,sy-4,5,8};SDL_SetRenderDrawColor(ren,252,250,246,255);SDL_RenderFillRect(ren,&pillow);SDL_SetRenderDrawColor(ren,170,88,64,255);SDL_Rect blanket{sx+1,sy-4,9,8};SDL_RenderFillRect(ren,&blanket);}
@@ -2302,7 +2324,7 @@ int main(int argc,char**argv){
                 if(field_drag){int scale=(int)(32*sc);int stx=(int)std::floor((field_cam_x+(mouse_x-W/2)/sc)/32),sty=(int)std::floor((field_cam_y+(mouse_y-H/2)/sc)/32);int x0=std::min(stx,field_start_tx),x1=std::max(stx,field_start_tx);int y0=std::min(sty,field_start_ty),y1=std::max(sty,field_start_ty);SDL_Rect r{(int)(W*.5f+(x0*32-field_cam_x)*sc),(int)(H*.5f+(y0*32-field_cam_y)*sc),(int)((x1-x0+1)*32*sc),(int)((y1-y0+1)*32*sc)};SDL_SetRenderDrawColor(ren,field_erase?240:230,field_erase?90:240,field_erase?70:150,110);SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,field_erase?255:245,field_erase?120:250,field_erase?100:180,255);SDL_RenderDrawRect(ren,&r);}
                 // compact bottom-centre field/orchard selector
                 SDL_Rect bar{0,H-104,W,104};SDL_SetRenderDrawColor(ren,20,19,17,245);SDL_RenderFillRect(ren,&bar);SDL_SetRenderDrawColor(ren,150,120,72,255);SDL_RenderDrawLine(ren,0,H-104,W,H-104);
-                for(int i=0;i<2;i++){SDL_Rect b{W/2-170+i*180,H-88,160,56};SDL_SetRenderDrawColor(ren,field_tool==i?84:44,field_tool==i?70:42,field_tool==i?44:36,255);SDL_RenderFillRect(ren,&b);SDL_SetRenderDrawColor(ren,220,176,90,255);SDL_RenderDrawRect(ren,&b);draw5(ren,i?"ORCHARD":"FIELD",b.x+26,b.y+18,2,240,226,190);}
+                for(int i=0;i<2;i++){SDL_Rect b{W/2-170+i*180,H-88,160,56};SDL_SetRenderDrawColor(ren,field_tool==i?84:44,field_tool==i?70:42,field_tool==i?44:36,255);SDL_RenderFillRect(ren,&b);SDL_SetRenderDrawColor(ren,220,176,90,255);SDL_RenderDrawRect(ren,&b);if(i==1&&orchardIcon){SDL_Rect ir{b.x+8,b.y+7,42,42};SDL_RenderCopy(ren,orchardIcon,nullptr,&ir);draw5(ren,"ORCHARD",b.x+56,b.y+18,2,240,226,190);}else draw5(ren,i?"ORCHARD":"FIELD",b.x+26,b.y+18,2,240,226,190);}
                 draw5(ren,"B/ESC EXIT    WASD PAN    WHEEL ZOOM    LEFT DRAG DESIGNATE    RIGHT DRAG CLEAR",28,H-116,1,210,198,174);
                 draw5(ren,"CLICK A FIELD TO CYCLE ITS CROP",W/2-170,H-134,1,210,198,174);
             }
