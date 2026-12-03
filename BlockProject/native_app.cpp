@@ -1394,8 +1394,7 @@ int main(int argc,char**argv){
                             for(auto&f:sm->fields)if(f.tx==xx&&f.ty==yy){found=&f;break;}
                             if(field_erase){if(found){int gg=found->group;for(auto&f2:sm->fields)if(f2.group==gg)f2.active=false;}continue;}
                             if(!found){
-                                bool was_tilled=farms.has(xx,yy);
-                                SettlementField nf{xx,yy,-1,1,0.0f,merge_group>=0?merge_group:newgroup,field_tool==1?-1:field_crop,true,field_tool,was_tilled};
+                                SettlementField nf{xx,yy,-1,1,0.0f,merge_group>=0?merge_group:newgroup,field_tool==1?-1:field_crop,true,field_tool,false};
                                 nf.kind=-1;sm->fields.push_back(nf);sm->field_owner.push_back(-1);npcs.assign_field(field_si,(int)sm->fields.size()-1);
                             } else {
                                 int gg=found->group;int target=field_tool==1?-1:field_crop;

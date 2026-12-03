@@ -228,8 +228,9 @@ bool NpcSystem::damage_at(float x,float y,float z,float damage){
 }
 int NpcSystem::conquered_workers(int si) const{int n=0;for(auto&x:list_)if(x.home_settlement==si&&x.conquered&&x.role==0)n++;return n;}
 bool NpcSystem::assign_field(int si,int fi){
-    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==0){n.fields.push_back(fi);return true;}
-    return false;
+    Npc* best=nullptr;size_t bestn=(size_t)-1;
+    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==0){if(n.fields.size()<bestn){bestn=n.fields.size();best=&n;}}
+    if(!best)return false;best->fields.push_back(fi);return true;
 }
 void NpcSystem::sync_jobs(int si,const int jobs[8]){
     int ji=0,left=jobs[0];int idx=0;
