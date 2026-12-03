@@ -27,6 +27,7 @@
 #include "settlements.hpp"
 #include "npc.hpp"
 #include "weapons.hpp"
+#include "ship.hpp"
 #include "farming.hpp"
 #include "map.hpp"
 #include "held_items_assets.hpp"
@@ -1041,6 +1042,7 @@ int main(int argc,char**argv){
     TreeSystem trees(20240501);
     PlantSystem plants(20240501);
     SettlementSystem settlements(20240501);
+    ShipSystem ship;
     NpcSystem npcs(settlements,20240501);
     MapSystem worldmap;
     trees.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
@@ -1265,21 +1267,8 @@ int main(int argc,char**argv){
         if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,hotbar_grade,inv_grade)){
             /* a corrupt slot falls back to a fresh world */
         }
-    } else {
-        // A new world starts as if one settlement has just been conquered,
-        // with its people alive and standing on their own ground.  Nothing
-        // else is pre-built or pre-assigned.
-        int start_si=settlements.nearest(0.0f,0.0f);
-        const Settlement* start_st=settlements.get(start_si);
-        if(start_st){
-            settlements.set_name(start_si,"Settlement 1");
-            settlements.mark_conquered(start_si);
-            npcs.mark_settlement_conquered(start_si,"Settlement 1");
-            captured_count=1;
-            p.x=start_st->x+96.0f;p.y=start_st->y;p.z=0.0f;
-            p.yaw=3.14159265f;p.pitch=-0.18f;
-        }
     }
+    // New games keep the original spawn point at the world origin.
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);
     SDL_SetWindowMouseGrab(win, SDL_TRUE);
@@ -1912,6 +1901,7 @@ int main(int argc,char**argv){
             chests.collect(W,H,ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             pmark(5,ps);
             settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,soilTex,scene);
+            ship.collect(W,H,ShipCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             // Orchard trees are the SAME world-tree meshes as wild trees,
             // just scaled from sapling to full size over three minutes.
             for(int si=0;si<settlements.count();si++){
