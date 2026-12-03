@@ -259,13 +259,15 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
                 // Harvest the whole field first, one tile at a time, before
                 // replanting anything.  Empty and half-grown tiles are the
                 // exceptions: they provide no harvest task.
-                for(int pass=0;pass<2&&task_fi<0;pass++){
+                for(int pass=0;pass<3&&task_fi<0;pass++){
                     for(size_t k=0;k<n.fields.size();k++){
                         int fi=n.fields[(n.next_field+(int)k)%n.fields.size()];
                         if(fi<0||fi>=(int)sm->fields.size())continue;
                         auto &f=sm->fields[fi];
+                        if(!f.active||f.type==1)continue;
                         if(pass==0&&f.kind>=0&&f.age>=180.0f){task_fi=fi;task_action=1;n.task_action=1;break;}
-                        if(pass==1&&f.kind<0){task_fi=fi;task_action=2;n.task_action=2;break;}
+                        if(pass==1&&!f.tilled){task_fi=fi;task_action=3;n.task_action=3;break;}
+                        if(pass==2&&f.tilled&&f.kind<0){task_fi=fi;task_action=2;n.task_action=2;break;}
                     }
                 }
             }
@@ -288,7 +290,9 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
                         add_npc_item(n,crop_seed_item(kind),1);
                         {int lvl=(int)n.farming_skill;float rate=(lvl<5?0.30f:0.01f);n.farming_skill=std::min(8.0f,n.farming_skill+rate);}
                         f.kind=-1;f.age=0.0f;
-                    } else {
+                    } else if(task_action==3){
+                        f.tilled=true;
+                    } else if(f.tilled){
                         int seed=crop_seed_item(kind);
                         if(seed&&take_npc_item(n,seed,1)){f.kind=kind;f.age=0.0f;int lvl=(int)n.farming_skill;n.farming_skill=std::min(8.0f,n.farming_skill+(lvl<5?0.30f:0.01f));}
                     }

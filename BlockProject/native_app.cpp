@@ -1393,8 +1393,8 @@ int main(int argc,char**argv){
                             for(auto&f:sm->fields)if(f.tx==xx&&f.ty==yy){found=&f;break;}
                             if(field_erase){if(found){int gg=found->group;for(auto&f2:sm->fields)if(f2.group==gg)f2.active=false;}continue;}
                             if(!found){
-                                SettlementField nf{xx,yy,(field_tool==1?-1:field_crop),1,0.0f,newgroup,field_crop,true,field_tool};
-                                nf.kind=(field_tool==1?-1:field_crop);sm->fields.push_back(nf);sm->field_owner.push_back(-1);npcs.assign_field(field_si,(int)sm->fields.size()-1);
+                                SettlementField nf{xx,yy,(field_tool==1?-1:field_crop),1,0.0f,newgroup,field_crop,true,field_tool,false};
+                                nf.kind=(field_tool==1?-1:field_crop);nf.tilled=false;sm->fields.push_back(nf);sm->field_owner.push_back(-1);npcs.assign_field(field_si,(int)sm->fields.size()-1);
                             } else {
                                 int gg=found->group;
                                 for(auto&f2:sm->fields)if(f2.group==gg){
@@ -2255,18 +2255,18 @@ int main(int argc,char**argv){
                     SDL_SetRenderDrawColor(ren,245,245,238,110);SDL_RenderDrawRect(ren,&r);
                 }
                 // fields/orchards: soil per block, one crop icon per logical field
-                std::map<int,std::array<float,4>> groups; // x,y,type,target
+                struct GroupBox{float x0=1e30f,y0=1e30f,x1=-1e30f,y1=-1e30f;int type=0,target=-1;};std::map<int,GroupBox> groups;
                 for(auto &f:sm->fields){
                     if(!f.active)continue;
                     int sx=(int)(W*.5f+(f.tx*32-field_cam_x)*sc),sy=(int)(H*.5f+(f.ty*32-field_cam_y)*sc);int sz=(int)(32*sc)+1;SDL_Rect r{sx,sy,sz,sz};
-                    SDL_SetRenderDrawColor(ren,f.type==1?38:76,f.type==1?88:50,f.type==1?42:30,235);SDL_RenderFillRect(ren,&r);
+                    if(!f.tilled)SDL_SetRenderDrawColor(ren,52,64,38,235);
+                    else SDL_SetRenderDrawColor(ren,f.type==1?38:76,f.type==1?88:50,f.type==1?42:30,235);SDL_RenderFillRect(ren,&r);
                     SDL_SetRenderDrawColor(ren,180,150,90,150);SDL_RenderDrawRect(ren,&r);
-                    auto it=groups.find(f.group);
-                    if(it==groups.end())groups[f.group]={ (float)f.tx,(float)f.ty,(float)f.type,(float)(f.target_kind>=0?f.target_kind:f.kind)};
+                    auto &g=groups[f.group];g.x0=std::min(g.x0,(float)f.tx);g.y0=std::min(g.y0,(float)f.ty);g.x1=std::max(g.x1,(float)f.tx);g.y1=std::max(g.y1,(float)f.ty);g.type=f.type;g.target=f.target_kind>=0?f.target_kind:f.kind;
                 }
                 for(auto &kv:groups){
-                    auto &g=kv.second;int kind=(int)g[3];int id=field_crop_item(kind);int sx=(int)(W*.5f+(g[0]*32+16-field_cam_x)*sc),sy=(int)(H*.5f+(g[1]*32+16-field_cam_y)*sc);int sz=(int)(32*sc);
-                    if(g[2]>=1){SDL_SetRenderDrawColor(ren,32,92,48,255);SDL_RenderDrawLine(ren,sx,sy+sz/2,sx,sy-sz/4);SDL_SetRenderDrawColor(ren,52,130,62,255);SDL_Rect c{sx-sz/4,sy-sz/2,sz/2,sz/2};SDL_RenderFillRect(ren,&c);}
+                    auto &g=kv.second;int kind=g.target;int id=field_crop_item(kind);float gx=(g.x0+g.x1+1)*16.0f,gy=(g.y0+g.y1+1)*16.0f;int sx=(int)(W*.5f+(gx-field_cam_x)*sc),sy=(int)(H*.5f+(gy-field_cam_y)*sc);int sz=(int)(std::max(64.0f,std::min(150.0f,(g.x1-g.x0+1)*32*sc*.55f)));
+                    if(g.type>=1){SDL_SetRenderDrawColor(ren,32,92,48,255);SDL_RenderDrawLine(ren,sx,sy+sz/2,sx,sy-sz/4);SDL_SetRenderDrawColor(ren,52,130,62,255);SDL_Rect c{sx-sz/4,sy-sz/2,sz/2,sz/2};SDL_RenderFillRect(ren,&c);}
                     else if(id){SDL_Texture*ic=item_icon_tex(ren,id);if(ic){SDL_Rect ir{sx-sz/2,sy-sz/2,sz,sz};SDL_RenderCopy(ren,ic,nullptr,&ir);}}
                 }
                 for(auto &b:sm->beds){int sx=(int)(W*.5f+(b.x-field_cam_x)*sc),sy=(int)(H*.5f+(b.y-field_cam_y)*sc);SDL_Rect mat{sx-14,sy-8,28,16};SDL_SetRenderDrawColor(ren,116,78,46,255);SDL_RenderFillRect(ren,&mat);SDL_Rect sheet{sx-11,sy-5,22,10};SDL_SetRenderDrawColor(ren,236,232,218,255);SDL_RenderFillRect(ren,&sheet);SDL_Rect pillow{sx-10,sy-4,5,8};SDL_SetRenderDrawColor(ren,252,250,246,255);SDL_RenderFillRect(ren,&pillow);SDL_SetRenderDrawColor(ren,170,88,64,255);SDL_Rect blanket{sx+1,sy-4,9,8};SDL_RenderFillRect(ren,&blanket);}
