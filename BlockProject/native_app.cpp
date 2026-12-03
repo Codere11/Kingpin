@@ -1156,6 +1156,7 @@ int main(int argc,char**argv){
     int open_chest=-1;
     bool npc_menu=false;
     int open_npc=-1;
+    int npc_drag_zone=-1,npc_drag_idx=-1,npc_drag_id=0,npc_drag_count=0,npc_drag_grade=-1;
     int chest_held_id=0,chest_held_count=0,chest_held_grade=-1,chest_from_zone=-1,chest_from_idx=-1;
     int inv[32]={0};
     int inv_count[32]={0};
@@ -1313,32 +1314,45 @@ int main(int argc,char**argv){
             if(npc_menu){
                 if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(e.motion.x,0,W-1);mouse_y=std::clamp(e.motion.y,0,H-1);}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_e||e.key.keysym.sym==SDLK_ESCAPE)){
+                    if(npc_drag_count>0){
+                        if(npc_drag_zone==0)npcs.inv_add(open_npc,npc_drag_id,npc_drag_count,npc_drag_grade);
+                        else add_drop(npc_drag_id,npc_drag_count,npc_drag_grade);
+                    }
+                    npc_drag_count=0;npc_drag_zone=-1;
                     npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;
                 }
-                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
-                    int px=140,py=60;
-                    int ix0=px+40,iy0=py+245,step=44;
-                    // Player inventory: four rows of eight, then the hotbar.
-                    for(int i=0;i<32;i++){
-                        int sx=ix0+(i%8)*step,sy=iy0+(i/8)*step;
-                        if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38&&inv[i]>0){
-                            if(npcs.inv_add(open_npc,inv[i],inv_count[i],inv_grade[i])){inv[i]=0;inv_count[i]=0;inv_grade[i]=-1;}
-                        }
-                    }
-                    for(int i=0;i<8;i++){
-                        int sx=ix0+i*step,sy=py+430;
-                        if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38&&hotbar[i]>0){
-                            if(npcs.inv_add(open_npc,hotbar[i],hotbar_count[i],hotbar_grade[i])){hotbar[i]=0;hotbar_count[i]=0;hotbar_grade[i]=-1;}
-                        }
-                    }
-                    // NPC inventory: four by four.
+                int px=140,py=60,step=44;
+                auto slot_at=[&](int &zone,int &idx)->bool{
+                    int ix0=px+40,iy0=py+245;
+                    for(int i=0;i<32;i++){int sx=ix0+(i%8)*step,sy=iy0+(i/8)*step;if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38){zone=1;idx=i;return true;}}
+                    for(int i=0;i<8;i++){int sx=ix0+i*step,sy=py+430;if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38){zone=0;idx=i;return true;}}
                     int nx0=px+40,ny0=py+508;
-                    for(int i=0;i<16;i++){
-                        int sx=nx0+(i%8)*step,sy=ny0+(i/8)*step;
-                        if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38){
-                            int id,ct,gg=-1;if(npcs.inv_take(open_npc,i,id,ct,&gg))add_drop(id,ct,gg);
+                    for(int i=0;i<16;i++){int sx=nx0+(i%8)*step,sy=ny0+(i/8)*step;if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38){zone=2;idx=i;return true;}}
+                    return false;
+                };
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT&&npc_drag_count==0){
+                    int zone=-1,idx=-1;if(slot_at(zone,idx)){
+                        if(zone==2){int id,ct,g=-1;if(npcs.inv_take(open_npc,idx,id,ct,&g)){npc_drag_id=id;npc_drag_count=ct;npc_drag_grade=g;npc_drag_zone=2;npc_drag_idx=idx;}}
+                        else{int*id=(zone==0?&hotbar[idx]:&inv[idx]);int*ct=(zone==0?&hotbar_count[idx]:&inv_count[idx]);int*g=(zone==0?&hotbar_grade[idx]:&inv_grade[idx]);if(*id>0&&*ct>0){npc_drag_id=*id;npc_drag_count=*ct;npc_drag_grade=*g;npc_drag_zone=zone;npc_drag_idx=idx;*id=0;*ct=0;*g=-1;}}
+                    }
+                }
+                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT&&npc_drag_count>0){
+                    int zone=-1,idx=-1;bool over=slot_at(zone,idx);
+                    bool done=false;
+                    if(over){
+                        if(zone==2&&npc_drag_zone!=2){done=npcs.inv_add(open_npc,npc_drag_id,npc_drag_count,npc_drag_grade);}
+                        else if(zone!=2&&npc_drag_zone==2){add_drop(npc_drag_id,npc_drag_count,npc_drag_grade);done=true;}
+                        else if(zone==npc_drag_zone&&idx==npc_drag_idx){
+                            if(npc_drag_zone==2)npcs.inv_add(open_npc,npc_drag_id,npc_drag_count,npc_drag_grade);
+                            else add_drop(npc_drag_id,npc_drag_count,npc_drag_grade);
+                            done=true;
                         }
                     }
+                    if(!done){
+                        if(npc_drag_zone==2)npcs.inv_add(open_npc,npc_drag_id,npc_drag_count,npc_drag_grade);
+                        else add_drop(npc_drag_id,npc_drag_count,npc_drag_grade);
+                    }
+                    npc_drag_count=0;npc_drag_zone=-1;npc_drag_idx=-1;npc_drag_grade=-1;
                 }
                 continue;
             }
@@ -2079,7 +2093,8 @@ int main(int argc,char**argv){
             draw5(ren,"THEIR INVENTORY",px+40,py+482,2,238,224,190);
             for(int i=0;i<16;i++){int ct=0,gg=-1;int id=npcs.inv_item(open_npc,i,ct,&gg);slot(px+40+(i%8)*step,py+508+(i/8)*step,id,ct,true,gg);}
             if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
-            draw5(ren,"CLICK ITEMS TO TRANSFER   E/ESC CLOSE",px+250,py+570,2,170,160,140);
+            if(npc_drag_count>0){SDL_Rect ic{mouse_x-18,mouse_y-18,36,36};item_icon(npc_drag_id,ic);draw5(ren,std::to_string(npc_drag_count),mouse_x+4,mouse_y+4,1,245,238,214);if(npc_drag_grade>=0)draw5(ren,quality_letter(npc_drag_grade),mouse_x-22,mouse_y-22,1,250,220,120);}
+            draw5(ren,"CLICK AND DRAG ITEMS TO TRANSFER   E/ESC CLOSE",px+250,py+570,2,170,160,140);
         }
         if(npc_menu){
             SDL_SetRenderDrawColor(ren,245,240,220,255);

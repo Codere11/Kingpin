@@ -85,9 +85,9 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     float field_ring=(s.ring+7.0f)*TS;
     static const float fa[3]={2.0943951f,3.14159265f,4.1887902f};
     for(int i=0;i<3;i++){int tx=(int)std::floor((s.x+std::cos(fa[i])*field_ring)/TS);int ty=(int)std::floor((s.y+std::sin(fa[i])*field_ring)/TS);
-        for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++)s.fields.push_back({tx+dx,ty+dy,s.food_kind,2,180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h)) *0.55f),i});}
+        for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++){float age=180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h))*0.55f);if(dx==-2&&dy==-2)age=181.0f;s.fields.push_back({tx+dx,ty+dy,s.food_kind,2,age,i});}}
     for(int i=0;i<n_leaf;i++){float a=1.5707963f+3.14159265f*i;int tx=(int)std::floor((s.x+std::cos(a)*field_ring)/TS);int ty=(int)std::floor((s.y+std::sin(a)*field_ring)/TS);
-        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)s.fields.push_back({tx+dx,ty+dy,s.leaf_kind,1,180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h+7)) *0.55f),3+i});}
+        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){float age=180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h+7))*0.55f);if(dx==-1&&dy==-1)age=181.0f;s.fields.push_back({tx+dx,ty+dy,s.leaf_kind,1,age,3+i});}}
     float maxr=TS;
     for(auto &bed:s.beds)maxr=std::max(maxr,std::hypot(bed.x-s.x,bed.y-s.y)+TS/2);
     for(auto &f:s.fields)maxr=std::max(maxr,std::hypot(f.tx*TS+16-s.x,f.ty*TS+16-s.y)+f.span*TS);
