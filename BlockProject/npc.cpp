@@ -227,6 +227,10 @@ bool NpcSystem::damage_at(float x,float y,float z,float damage){
     return false;
 }
 int NpcSystem::conquered_workers(int si) const{int n=0;for(auto&x:list_)if(x.home_settlement==si&&x.conquered&&x.role==0)n++;return n;}
+bool NpcSystem::assign_field(int si,int fi){
+    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==0){n.fields.push_back(fi);return true;}
+    return false;
+}
 void NpcSystem::sync_jobs(int si,const int jobs[8]){
     int ji=0,left=jobs[0];int idx=0;
     for(auto &n:list_){
@@ -275,7 +279,7 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
                     if(step>0.0f){n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
                     continue;
                 } else if(n.work_timer<=0.0f){
-                    int kind=f.span==2?sm->food_kind:sm->leaf_kind;
+                    int kind=(f.target_kind>=0?f.target_kind:(f.span==2?sm->food_kind:sm->leaf_kind));
                     if(task_action==1){
                         int leaf=crop_leaf_item(kind);int lg=leaf?leaf_grade(n.farming_skill):-1;
                         int yield=std::max(1,(int)std::round(2.0f*(1.0f+2.0f*n.farming_skill/8.0f)));

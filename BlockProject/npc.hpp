@@ -19,6 +19,7 @@ public:
     void collide_player(float &x,float &y,float r) const;
     void sync_jobs(int si,const int jobs[8]);
     int conquered_workers(int si) const;
+    bool assign_field(int si,int fi);
     void set_workbenches(WorkbenchSystem* wb){workbenches_=wb;}
     bool chat_active() const {return chat_timer>0.0f;}
     std::string chat_text() const {return chat_text_;}

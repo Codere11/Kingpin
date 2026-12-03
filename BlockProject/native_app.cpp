@@ -86,6 +86,8 @@ static const char* item_name(int id){
     }
 }
 
+static int field_crop_item(int k){static const int a[18]={8,7,29,31,30,32,14,16,18,20,5,6,0,0,0,0,25,28};return k>=0&&k<18?a[k]:0;}
+static const char* field_crop_name(int k){static const char*n[18]={"WHEAT","TOBACCO","BERRIES","MUSHROOM","CACTUS","AGAVE","COTTON","CHILI","HARDBERRY","PIPELEAF","BANANA","COCOA","","","","","HIGHFLOWER","HONEYFLOWER"};return k>=0&&k<18?n[k]:"?";}
 static int seed_kind(int id){
     switch(id){
         case ITEM_SEED_BAG:return 1; case ITEM_WHEAT_SEED:return 0; case ITEM_BERRY_SEED:return 2;
@@ -1157,6 +1159,7 @@ int main(int argc,char**argv){
     bool npc_menu=false;
     int open_npc=-1;
     bool jobs_menu=false;int jobs_si=-1;
+    bool field_menu=false;int field_si=-1;int field_crop=0;
     int npc_drag_zone=-1,npc_drag_idx=-1,npc_drag_id=0,npc_drag_count=0,npc_drag_grade=-1;
     int chest_held_id=0,chest_held_count=0,chest_held_grade=-1,chest_from_zone=-1,chest_from_idx=-1;
     int inv[32]={0};
@@ -1356,6 +1359,42 @@ int main(int argc,char**argv){
                     }
                     npc_drag_count=0;npc_drag_zone=-1;npc_drag_idx=-1;npc_drag_grade=-1;
                 }
+                continue;
+            }
+            if(field_menu){
+                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(e.motion.x,0,W-1);mouse_y=std::clamp(e.motion.y,0,H-1);}
+                if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_b||e.key.keysym.sym==SDLK_ESCAPE)){field_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                if(e.type==SDL_MOUSEBUTTONDOWN&&(e.button.button==1||e.button.button==3)){
+                    Settlement* sm=settlements.get_mut(field_si);
+                    if(sm){
+                        int fs=0;for(auto&f:sm->fields){fs=std::max(fs,std::abs(f.tx-(int)(sm->x/32)));fs=std::max(fs,std::abs(f.ty-(int)(sm->y/32)));}
+                        int view=std::max(6,fs+3);int px=60,py=60,pw=1160,ph=600;
+                        int cell=std::min(34,(ph-80)/std::max(1,view*2));
+                        int cx=px+pw/2-140,cy=py+ph/2;int ctx=(int)(sm->x/32),cty=(int)(sm->y/32);
+                        int tx=ctx+(mouse_x-cx)/cell,ty=cty+(mouse_y-cy)/cell;
+                        int palx=px+pw-280,paly=py+80;
+                        if(mouse_x>=palx&&mouse_x<palx+260&&mouse_y>=paly){
+                            static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};
+                            int col=(mouse_x-palx)/130,row=(mouse_y-paly)/34;int idx=row*2+col;
+                            if(idx>=0&&idx<14)field_crop=crops[idx];
+                        } else if(mouse_y<py+ph-110&&mouse_x<px+pw-300){
+                            bool found=false;
+                            for(auto&f:sm->fields)if(f.tx==tx&&f.ty==ty){found=true;if(e.button.button==1){f.target_kind=field_crop;f.active=true;}else f.active=false;break;}
+                            if(!found&&e.button.button==1){
+                                float wx=tx*32.0f+16.0f,wy=ty*32.0f+16.0f;
+                                if(std::hypot(wx-sm->x,wy-sm->y)<=sm->clear_radius){
+                                    SettlementField nf{tx,ty,-1,1,0.0f,1000+(int)sm->fields.size(),field_crop,true};nf.kind=-1;
+                                    sm->fields.push_back(nf);sm->field_owner.push_back(-1);npcs.assign_field(field_si,(int)sm->fields.size()-1);
+                                }
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_b&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!paused&&!game_over&&!naming_open){
+                int si=settlements.conquered_area_index(p.x,p.y);
+                if(si>=0){field_menu=true;field_si=si;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
                 continue;
             }
             if(jobs_menu){
@@ -2075,7 +2114,7 @@ int main(int argc,char**argv){
             draw5(ren,"EXIT GAME",exitb.x+100,exitb.y+14,2,248,198,168);
             draw5(ren,"ESC TO RESUME",px+112,py+275,2,160,154,140);
         }
-        if(inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||paused){
+        if(inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||field_menu||paused){
             // In-game mouse cursor.  Drawn by the game, while the real mouse
             // remains in relative mode so the camera can still move.
             SDL_SetRenderDrawColor(ren,245,240,220,255);
@@ -2158,6 +2197,14 @@ int main(int argc,char**argv){
                 draw5(ren,"E/ESC CLOSE",px+460,py+330,2,160,154,140);
             }
         }
+        if(jobs_menu){
+            SDL_SetRenderDrawColor(ren,245,240,220,255);
+            SDL_RenderDrawLine(ren,mouse_x,mouse_y,mouse_x+16,mouse_y+5);
+            SDL_RenderDrawLine(ren,mouse_x+16,mouse_y+5,mouse_x+7,mouse_y+14);
+            SDL_RenderDrawLine(ren,mouse_x+7,mouse_y+14,mouse_x,mouse_y);
+            SDL_SetRenderDrawColor(ren,20,20,24,255);
+            SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
+        }
         if(npcs.chat_active()){
             std::string msg=npcs.chat_text();
             int tw=(int)msg.size()*6*2;int bx=W/2-tw/2-16,by=H/2+150;
@@ -2166,7 +2213,53 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,210,176,98,255);SDL_RenderDrawRect(ren,&box);
             draw5(ren,msg,bx+16,by+16,2,245,238,214);
         }
-        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !paused)
+        if(field_menu){
+            Settlement* sm=settlements.get_mut(field_si);
+            if(sm){
+                SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(ren,8,8,12,205);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+                int px=60,py=60,pw=1160,ph=600;SDL_Rect panel{px,py,pw,ph};
+                SDL_SetRenderDrawColor(ren,28,26,22,248);SDL_RenderFillRect(ren,&panel);
+                SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
+                draw5(ren,"SETTLEMENT MANAGEMENT",px+28,py+20,3,238,224,190);
+                std::string sn=sm->name;if(sn.empty())sn="CONQUERED SETTLEMENT";for(char&c:sn)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');draw5(ren,sn.c_str(),px+28,py+52,2,190,176,144);
+                int fs=0;for(auto&f:sm->fields){fs=std::max(fs,std::abs(f.tx-(int)(sm->x/32)));fs=std::max(fs,std::abs(f.ty-(int)(sm->y/32)));}
+                int view=std::max(6,fs+3);int cell=std::min(34,(ph-80)/std::max(1,view*2));int cx=px+pw/2-140,cy=py+ph/2;int ctx=(int)(sm->x/32),cty=(int)(sm->y/32);
+                SDL_Rect grid{cx-view*cell,cy-view*cell,view*2*cell,view*2*cell};SDL_SetRenderDrawColor(ren,20,18,16,255);SDL_RenderFillRect(ren,&grid);
+                SDL_SetRenderDrawColor(ren,70,58,40,255);for(int i=-view;i<=view;i++){SDL_RenderDrawLine(ren,cx+i*cell,cy-view*cell,cx+i*cell,cy+view*cell);SDL_RenderDrawLine(ren,cx-view*cell,cy+i*cell,cx+view*cell,cy+i*cell);}
+                for(auto &f:sm->fields){
+                    int sx=cx+(f.tx-ctx)*cell,sy=cy+(f.ty-cty)*cell;SDL_Rect r{sx,sy,cell-1,cell-1};
+                    if(!f.active){SDL_SetRenderDrawColor(ren,30,26,24,255);SDL_RenderFillRect(ren,&r);continue;}
+                    if(soilTex){SDL_Rect uv{0,0,64,64};SDL_RenderCopy(ren,soilTex,&uv,&r);}else{SDL_SetRenderDrawColor(ren,84,54,34,255);SDL_RenderFillRect(ren,&r);}
+                    int kind=f.target_kind>=0?f.target_kind:f.kind;int id=field_crop_item(kind);SDL_Texture*ic=id?item_icon_tex(ren,id):nullptr;
+                    if(ic){SDL_Rect ir{sx+2,sy+2,cell-5,cell-5};SDL_RenderCopy(ren,ic,nullptr,&ir);}
+                    SDL_SetRenderDrawColor(ren,f.kind==kind?90:220,f.kind==kind?170:180,f.kind==kind?74:80,255);SDL_RenderDrawRect(ren,&r);
+                }
+                // crop palette on the right
+                int palx=px+pw-280,paly=py+80;static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};
+                draw5(ren,"CROP",palx,paly-26,2,238,224,190);
+                for(int i=0;i<14;i++){
+                    int col=i%2,row=i/2;SDL_Rect b{palx+col*130,paly+row*34,124,30};
+                    SDL_SetRenderDrawColor(ren,field_crop==crops[i]?72:38,field_crop==crops[i]?58:34,field_crop==crops[i]?40:28,255);SDL_RenderFillRect(ren,&b);
+                    SDL_SetRenderDrawColor(ren,120,100,62,255);SDL_RenderDrawRect(ren,&b);
+                    int id=field_crop_item(crops[i]);if(id){SDL_Rect ir{b.x+2,b.y+2,26,26};SDL_RenderCopy(ren,item_icon_tex(ren,id),nullptr,&ir);}
+                    draw5(ren,field_crop_name(crops[i]),b.x+32,b.y+8,1,238,224,190);
+                }
+                char line[96];std::snprintf(line,sizeof(line),"SELECTED: %s",field_crop_name(field_crop));draw5(ren,line,palx,paly+248,2,238,224,190);
+                draw5(ren,"CLICK FIELD: SET CROP",px+28,py+ph-72,2,190,182,164);
+                draw5(ren,"RIGHT CLICK FIELD: CLEAR",px+28,py+ph-46,2,190,182,164);
+                draw5(ren,"B/ESC CLOSE",px+460,py+ph-46,2,170,160,140);
+            }
+        }
+        if(field_menu){
+            SDL_SetRenderDrawColor(ren,245,240,220,255);
+            SDL_RenderDrawLine(ren,mouse_x,mouse_y,mouse_x+16,mouse_y+5);
+            SDL_RenderDrawLine(ren,mouse_x+16,mouse_y+5,mouse_x+7,mouse_y+14);
+            SDL_RenderDrawLine(ren,mouse_x+7,mouse_y+14,mouse_x,mouse_y);
+            SDL_SetRenderDrawColor(ren,20,20,24,255);
+            SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
+        }
+        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !paused)
             {Uint64 mm=SDL_GetPerformanceCounter();worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);pmark(10,mm);}
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);

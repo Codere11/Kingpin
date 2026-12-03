@@ -85,9 +85,9 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     float field_ring=(s.ring+7.0f)*TS;
     static const float fa[3]={2.0943951f,3.14159265f,4.1887902f};
     for(int i=0;i<3;i++){int tx=(int)std::floor((s.x+std::cos(fa[i])*field_ring)/TS);int ty=(int)std::floor((s.y+std::sin(fa[i])*field_ring)/TS);
-        for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++){float age=180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h))*0.55f);if(dx==-2&&dy==-2)age=181.0f;s.fields.push_back({tx+dx,ty+dy,s.food_kind,2,age,i});}}
+        for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++){float age=180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h))*0.55f);if(dx==-2&&dy==-2)age=181.0f;s.fields.push_back({tx+dx,ty+dy,s.food_kind,2,age,i,s.food_kind,true});}}
     for(int i=0;i<n_leaf;i++){float a=1.5707963f+3.14159265f*i;int tx=(int)std::floor((s.x+std::cos(a)*field_ring)/TS);int ty=(int)std::floor((s.y+std::sin(a)*field_ring)/TS);
-        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){float age=180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h+7))*0.55f);if(dx==-1&&dy==-1)age=181.0f;s.fields.push_back({tx+dx,ty+dy,s.leaf_kind,1,age,3+i});}}
+        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){float age=180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h+7))*0.55f);if(dx==-1&&dy==-1)age=181.0f;s.fields.push_back({tx+dx,ty+dy,s.leaf_kind,1,age,3+i,s.leaf_kind,true});}}
     float maxr=TS;
     for(auto &bed:s.beds)maxr=std::max(maxr,std::hypot(bed.x-s.x,bed.y-s.y)+TS/2);
     for(auto &f:s.fields)maxr=std::max(maxr,std::hypot(f.tx*TS+16-s.x,f.ty*TS+16-s.y)+f.span*TS);
@@ -269,7 +269,7 @@ void SettlementSystem::save(std::ostream&o) const{
         wpod(o,s.food_kind);wpod(o,s.leaf_kind);wpod(o,s.campfire);wpod(o,s.conflict);wpod(o,s.conquered);wpod(o,s.smoke);wstr(o,s.name);wpod(o,s.food);for(int j=0;j<8;j++)wpod(o,s.jobs[j]);
         wpod(o,(uint32_t)s.field_owner.size());for(int v:s.field_owner)wpod(o,v);
         wpod(o,(uint32_t)s.beds.size());for(auto&b:s.beds){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
-        wpod(o,(uint32_t)s.fields.size());for(auto&f:s.fields){wpod(o,f.tx);wpod(o,f.ty);wpod(o,f.kind);wpod(o,f.span);wpod(o,f.age);wpod(o,f.group);}
+        wpod(o,(uint32_t)s.fields.size());for(auto&f:s.fields){wpod(o,f.tx);wpod(o,f.ty);wpod(o,f.kind);wpod(o,f.span);wpod(o,f.age);wpod(o,f.group);wpod(o,f.target_kind);wpod(o,f.active);}
     }
     wpod(o,(uint32_t)loose_beds_.size());for(auto&b:loose_beds_){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
 }
@@ -280,7 +280,7 @@ void SettlementSystem::load(std::istream&i){
         rpod(i,s.food_kind);rpod(i,s.leaf_kind);rpod(i,s.campfire);rpod(i,s.conflict);rpod(i,s.conquered);rpod(i,s.smoke);s.name=rstr(i);rpod(i,s.food);for(int j=0;j<8;j++)rpod(i,s.jobs[j]);
         uint32_t m=0;rpod(i,m);s.field_owner.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,s.field_owner[j]);
         rpod(i,m);s.beds.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.beds[j].x);rpod(i,s.beds[j].y);rpod(i,s.beds[j].occupied);}
-        rpod(i,m);s.fields.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.fields[j].tx);rpod(i,s.fields[j].ty);rpod(i,s.fields[j].kind);rpod(i,s.fields[j].span);rpod(i,s.fields[j].age);rpod(i,s.fields[j].group);}
+        rpod(i,m);s.fields.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.fields[j].tx);rpod(i,s.fields[j].ty);rpod(i,s.fields[j].kind);rpod(i,s.fields[j].span);rpod(i,s.fields[j].age);rpod(i,s.fields[j].group);rpod(i,s.fields[j].target_kind);rpod(i,s.fields[j].active);}
         list_.push_back(s);
     }
     rpod(i,n);loose_beds_.resize(n);for(uint32_t j=0;j<n;j++){rpod(i,loose_beds_[j].x);rpod(i,loose_beds_[j].y);rpod(i,loose_beds_[j].occupied);}
