@@ -1372,8 +1372,10 @@ int main(int argc,char**argv){
                     int ty=(int)std::floor((field_cam_y+(mouse_y-H/2)/field_zoom)/32);
                     // Toolbar at the bottom.
                     if(mouse_y>H-100){
-                        if(mouse_x>=30&&mouse_x<180&&e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){field_tool=0;continue;}
-                        if(mouse_x>=190&&mouse_x<360&&e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){field_tool=1;continue;}
+                        if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){
+                            for(int i=0;i<2;i++){int bx=W/2-170+i*180;if(mouse_x>=bx&&mouse_x<bx+160){field_tool=i;break;}}
+                        }
+                        continue;
                     }
                     if(e.type==SDL_MOUSEBUTTONDOWN&&(e.button.button==1||e.button.button==3)){
                         field_drag=true;field_erase=(e.button.button==3);field_drag_moved=false;field_start_tx=tx;field_start_ty=ty;continue;

@@ -364,12 +364,17 @@ void NpcSystem::draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float 
         if(sx<-40||sy<-40||sx>W+40||sy>H+40)continue;
         float ang=std::atan2(n.dfy,n.dfx);if(ang<0)ang+=6.2831853f;
         int dir=(int)std::floor(ang/(6.2831853f/NPC_DIRS)+0.5f)%NPC_DIRS;
-        int frame=n.variant*NPC_DIRS+dir;int sz=(int)(48*scale);
+        int frame=n.variant*NPC_DIRS+dir;int sz=(int)(56*scale);
         SDL_Rect src{frame*NPC_FRAME,0,NPC_FRAME,NPC_FRAME};
         SDL_Rect dst{(int)sx-sz/2,(int)sy-sz/2,sz,sz};
         SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+        // A visible shadow/body under every person: even if a sprite frame is
+        // hard to read at a distant zoom, the settlement still reads as alive.
+        SDL_SetRenderDrawColor(r,20,28,20,160);SDL_Rect sh{(int)sx-sz/3,(int)sy+sz/3-2,sz*2/3,6};SDL_RenderFillRect(r,&sh);
+        Uint8 br=n.conquered?92:150,bg=n.conquered?112:122,bb=n.conquered?82:92;
+        SDL_Rect body{(int)sx-sz/3,(int)sy-sz/4,sz*2/3,sz/2};SDL_SetRenderDrawColor(r,br,bg,bb,220);SDL_RenderFillRect(r,&body);
         SDL_RenderCopy(r,sheet,&src,&dst);
-        SDL_SetRenderDrawColor(r,n.conquered?120:210,n.conquered?150:150,n.conquered?110:70,210);
+        SDL_SetRenderDrawColor(r,n.conquered?120:210,n.conquered?150:150,n.conquered?110:70,230);
         SDL_Rect dot{(int)sx-2,(int)sy+sz/2-3,4,4};SDL_RenderFillRect(r,&dot);
     }
 }
