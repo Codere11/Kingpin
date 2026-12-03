@@ -1264,6 +1264,19 @@ int main(int argc,char**argv){
         if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,hotbar_grade,inv_grade)){
             /* a corrupt slot falls back to a fresh world */
         }
+    } else {
+        // A new world starts as if one settlement has just been conquered,
+        // with its people alive and standing on their own ground.  Nothing
+        // else is pre-built or pre-assigned.
+        int start_si=settlements.nearest(0.0f,0.0f);
+        const Settlement* start_st=settlements.get(start_si);
+        if(start_st){
+            settlements.set_name(start_si,"Settlement 1");
+            npcs.mark_settlement_conquered(start_si,"Settlement 1");
+            captured_count=1;
+            p.x=start_st->x+96.0f;p.y=start_st->y;p.z=0.0f;
+            p.yaw=3.14159265f;p.pitch=-0.18f;
+        }
     }
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);
