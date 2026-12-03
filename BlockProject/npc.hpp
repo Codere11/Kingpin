@@ -24,6 +24,7 @@ public:
     int conquered_workers(int si) const;
     bool assign_field(int si,int fi);
     bool assign_group(int si,int group);
+    bool assign_orchard_group(int si,int group);
     void set_workbenches(WorkbenchSystem* wb){workbenches_=wb;}
     void set_chests(ChestSystem* ch){chests_=ch;}
     bool chat_active() const {return chat_timer>0.0f;}
@@ -50,6 +51,7 @@ public:
         float work_timer=0.0f;
         float produce_acc=0.0f;
         int bench_idx=-1;
+        int orchard_group=-1;
         int food_si=-1;
         std::vector<int> fields;
         int next_field=0;
@@ -95,5 +97,6 @@ private:
     void retarget(Npc&n,float cx,float cy,float radius);
     void work_artisan(Npc&n,int idx,float dt);
     void work_brewer(Npc&n,int idx,float dt);
+    void work_logger(Npc&n,int idx,float dt);
     bool craft_bench_errand(Npc&n,int job,int idx,float dt);
 };

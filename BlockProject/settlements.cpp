@@ -96,7 +96,7 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     s.food=6;
     return s;
 }
-void SettlementSystem::update(float dt){for(auto &s:list_){for(auto &f:s.fields)if(f.kind>=0)f.age+=dt;s.smoke=std::max(0.0f,s.smoke-dt);}}
+void SettlementSystem::update(float dt){for(auto &s:list_){for(auto &f:s.fields)if(f.kind>=0){f.age+=dt;if(f.type==1&&f.kind==0&&f.age>=180.0f)f.kind=1;}s.smoke=std::max(0.0f,s.smoke-dt);}}
 bool SettlementSystem::in_conquered_area(float x,float y) const{return conquered_area_index(x,y)>=0;}
 int SettlementSystem::conquered_area_index(float x,float y) const{
     for(size_t i=0;i<list_.size();i++){auto&s=list_[i];if(s.conquered&&std::hypot(x-s.x,y-s.y)<=s.clear_radius)return (int)i;}return -1;
@@ -218,6 +218,16 @@ void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,f
             if(fdepth>0.0f&&std::fabs(fside)>fdepth*1.05f+42.0f)continue;
             float dist=std::sqrt(dx*dx+dy*dy);
             if(dist>9000.0f)continue;
+            if(f.type==1){
+                if(f.kind>=0&&dist<2600.0f){
+                    float scale=f.kind>=1?1.0f:0.38f;
+                    addBox(out,x,y,0,9*scale,7*scale,9*scale,92,62,38,cam,W,H);
+                    addBox(out,x,y,7*scale,34*scale,30*scale,34*scale,48,112,52,cam,W,H);
+                    addBox(out,x,y,22*scale,46*scale,18*scale,46*scale,58,132,60,cam,W,H);
+                    if(f.kind<1)addBox(out,x,y,24*scale,18*scale,10*scale,18*scale,70,146,68,cam,W,H);
+                }
+                continue;
+            }
             if(f.tilled){
                 addBox(out,x,y,0,30,0.24f,30,64,42,28,cam,W,H);
                 soil_top(out,x,y,0.25f,30,30,soilTex,cam,W,H);

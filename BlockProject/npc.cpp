@@ -4,6 +4,7 @@
 #include "settlements.hpp"
 #include "workbench.hpp"
 #include "chest.hpp"
+#include "trees.hpp"
 #include <cmath>
 #include <algorithm>
 #include <map>
@@ -73,7 +74,7 @@ static bool chest_deposit_surplus(NpcSystem::Npc&n,ChestSystem*cs,float dt,int k
     for(int i=0;i<16;i++){
         if(n.inv_count[i]<=0||n.inv[i]<=0)continue;int id=n.inv[i],amount=0;
         if(npc_is_food(id)){amount=std::max(0,food_total-keep_food);}
-        else if(npc_is_leaf(id)||npc_is_good(id)){amount=n.inv_count[i];}
+        else if(npc_is_leaf(id)||npc_is_good(id)||(id>=2&&id<=4)){amount=n.inv_count[i];}
         else if(npc_is_seed(id)){amount=std::max(0,seed_total-keep_seed);}
         else continue;
         amount=std::min(amount,n.inv_count[i]);if(amount<=0)continue;
@@ -348,6 +349,17 @@ bool NpcSystem::assign_group(int si,int group){
     for(size_t i=0;i<list_.size();i++)if(&list_[i]==best)for(int fi:tiles)sm->field_owner[fi]=(int)i;
     return true;
 }
+bool NpcSystem::assign_orchard_group(int si,int group){
+    Settlement* sm=settlements_?settlements_->get_mut(si):nullptr;if(!sm)return false;
+    Npc* best=nullptr;int bestn=9999;
+    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==1){
+        int cnt=n.orchard_group>=0?1:0;if(cnt<bestn){bestn=cnt;best=&n;}
+    }
+    if(!best)return false;
+    best->orchard_group=group;best->task_fi=-1;best->task_action=0;best->produce_acc=0;
+    for(auto &f:sm->fields)if(f.group==group)f.type=1;
+    return true;
+}
 void NpcSystem::sync_jobs(int si,const int jobs[8]){
     int ji=0,left=jobs[0];
     for(size_t ni=0;ni<list_.size();++ni){
@@ -355,7 +367,44 @@ void NpcSystem::sync_jobs(int si,const int jobs[8]){
         if(n.home_settlement!=si||!n.conquered||n.role!=0)continue;
         while(ji<8&&left<=0){ji++;if(ji<8)left=jobs[ji];}
         if(ji>=8)break;int old=n.job;n.job=ji;left--;
-        if(old!=n.job){if(workbenches_)workbenches_->release_owner((int)ni);n.bench_idx=-1;n.produce_acc=0.0f;}
+        if(old!=n.job){if(workbenches_)workbenches_->release_owner((int)ni);n.bench_idx=-1;n.produce_acc=0.0f;if(old==1)n.orchard_group=-1;}
+    }
+    // Give each designated orchard to one logger after job assignment.
+    if(Settlement* sm=settlements_?settlements_->get_mut(si):nullptr){
+        std::set<int> groups;for(auto&f:sm->fields)if(f.active&&f.type==1)groups.insert(f.group);
+        for(int g:groups){bool owned=false;for(auto&n:list_)if(n.home_settlement==si&&n.job==1&&n.orchard_group==g)owned=true;if(!owned)assign_orchard_group(si,g);}
+    }
+}
+void NpcSystem::work_logger(Npc&n,int idx,float dt){
+    Settlement* sm=settlements_?settlements_->get_mut(n.food_si):nullptr;
+    if(!sm||n.orchard_group<0)return;
+    int cut_fi=-1,plant_fi=-1;
+    for(size_t i=0;i<sm->fields.size();i++){
+        auto&f=sm->fields[i];if(!f.active||f.type!=1||f.group!=n.orchard_group)continue;
+        if(f.kind>=1&&f.age>=180.0f&&cut_fi<0)cut_fi=(int)i;
+        if(f.kind<0&&plant_fi<0)plant_fi=(int)i;
+    }
+    if(cut_fi<0&&plant_fi<0){
+        // Stay with the orchard while saplings grow.
+        float tx=0,ty=0;int count=0;
+        for(auto&f:sm->fields)if(f.active&&f.type==1&&f.group==n.orchard_group){tx+=f.tx*32.0f+16.0f;ty+=f.ty*32.0f+16.0f;count++;}
+        if(count){tx/=count;ty/=count;walk_to(n,tx,ty,40.0f,dt);}
+        return;
+    }
+    int fi=cut_fi>=0?cut_fi:plant_fi;auto&f=sm->fields[fi];
+    float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
+    if(walk_to(n,tx,ty,14.0f,dt))return;
+    if(cut_fi>=0){
+        n.work_timer+=dt;
+        if(n.work_timer<1.8f)return;
+        n.work_timer=0.0f;
+        int amount=10+(int)(frand()*21.0f);
+        add_npc_item(n,ITEM_WOOD,amount);
+        int lvl=(int)n.farming_skill;n.farming_skill=std::min(8.0f,n.farming_skill+(lvl<5?0.30f:0.01f));
+        f.kind=-1;f.age=0.0f;
+        chest_deposit_surplus(n,chests_,dt,10,10);
+    } else {
+        f.kind=0;f.age=0.0f;
     }
 }
 void NpcSystem::work_artisan(Npc&n,int idx,float dt){
@@ -452,6 +501,7 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
             craft_bench_errand(n,n.job==2?0:6,idx,dt);
             continue;
         }
+        if(n.job==1){work_logger(n,idx,dt);continue;}
         if(n.job==2){work_artisan(n,idx,dt);continue;}
         if(n.job==6){work_brewer(n,idx,dt);continue;}
         if(n.job!=0){continue;}
@@ -647,7 +697,7 @@ void NpcSystem::save(std::ostream&o) const{
     for(auto&n:list_){
         wpod(o,n.x);wpod(o,n.y);wpod(o,n.z);wpod(o,n.tx);wpod(o,n.ty);wpod(o,n.fx);wpod(o,n.fy);wpod(o,n.dfx);wpod(o,n.dfy);
         wpod(o,n.speed);wpod(o,n.wait);wpod(o,n.hurt);wpod(o,n.health);wpod(o,n.hunger);wpod(o,n.axe_skill);
-        wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.produce_acc);wpod(o,n.bench_idx);wpod(o,n.phase);wpod(o,n.variant);
+        wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.produce_acc);wpod(o,n.bench_idx);wpod(o,n.orchard_group);wpod(o,n.phase);wpod(o,n.variant);
         wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.job);wpod(o,n.chat_cd);wpod(o,n.sleeping);wpod(o,n.bed_x);wpod(o,n.bed_y);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
         wpod(o,n.conquered);wstr(o,n.settlement_name);wpod(o,n.settlement_id);wstr(o,n.name);
         wpod(o,n.farming_skill);wpod(o,n.shooting_skill);wpod(o,n.movement_skill);wpod(o,n.research_skill);wpod(o,n.smithing_skill);
@@ -660,7 +710,7 @@ void NpcSystem::load(std::istream&i){
     for(uint32_t k=0;k<n;k++){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
         rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);
-        rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.produce_acc);rpod(i,x.bench_idx);rpod(i,x.phase);rpod(i,x.variant);
+        rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.produce_acc);rpod(i,x.bench_idx);rpod(i,x.orchard_group);rpod(i,x.phase);rpod(i,x.variant);
         rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.sleeping);rpod(i,x.bed_x);rpod(i,x.bed_y);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);
