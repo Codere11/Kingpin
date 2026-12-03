@@ -738,7 +738,7 @@ static const std::map<char,std::array<const char*,7>>& font5(){
     };
     return F;
 }
-static void draw5(SDL_Renderer*r,const std::string&txt,int x,int y,int sc,Uint8 cr,Uint8 cg,Uint8 cb){
+void draw5(SDL_Renderer*r,const std::string&txt,int x,int y,int sc,Uint8 cr,Uint8 cg,Uint8 cb){
     auto &F=font5(); int cx=x;
     for(char ch:txt){
         auto it=F.find(ch);
@@ -885,7 +885,8 @@ static void draw_naming_overlay(SDL_Renderer*r,int W,int H,const std::string&tex
     draw5(r,"NAME THIS SETTLEMENT",px+180,py+82,2,190,182,164);
     SDL_Rect box{px+80,py+120,500,52};SDL_SetRenderDrawColor(r,18,18,22,255);SDL_RenderFillRect(r,&box);
     SDL_SetRenderDrawColor(r,140,120,76,255);SDL_RenderDrawRect(r,&box);
-    const std::string shown=text.empty()?placeholder:text;
+    std::string shown=text.empty()?placeholder:text;
+    for(char&c:shown)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
     draw5(r,shown.c_str(),box.x+18,box.y+17,2,text.empty()?150:238,text.empty()?144:224,text.empty()?128:190);
     draw5(r,"ENTER CONFIRM    ESC USE DEFAULT",px+118,py+220,2,178,170,154);
 }
@@ -1266,14 +1267,26 @@ int main(int argc,char**argv){
                 continue;
             }
             if(naming_open){
-                if(e.type==SDL_TEXTINPUT)naming_text+=e.text.text;
-                if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_BACKSPACE&&!naming_text.empty())naming_text.pop_back();
-                if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_RETURN||e.key.keysym.sym==SDLK_KP_ENTER)){
-                    std::string nm=naming_text.empty()?naming_placeholder:naming_text;
-                    settlements.set_name(naming_si,nm);naming_open=false;SDL_StopTextInput();
-                }
-                if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE){
-                    settlements.set_name(naming_si,naming_placeholder);naming_open=false;SDL_StopTextInput();
+                if(e.type==SDL_KEYDOWN){
+                    SDL_Keycode k=e.key.keysym.sym;
+                    if(k==SDLK_BACKSPACE&&!naming_text.empty())naming_text.pop_back();
+                    else if(k==SDLK_SPACE&&naming_text.size()<24)naming_text+=' ';
+                    else if(k>=SDLK_a&&k<=SDLK_z&&naming_text.size()<24){
+                        bool sh=(SDL_GetModState()&KMOD_SHIFT)!=0;
+                        char c=(char)('a'+(k-SDLK_a));if(sh)c=(char)(c-'a'+'A');naming_text+=c;
+                    } else if(k>=SDLK_0&&k<=SDLK_9&&naming_text.size()<24){
+                        naming_text+=(char)('0'+(k-SDLK_0));
+                    }
+                    if(k==SDLK_RETURN||k==SDLK_KP_ENTER){
+                        std::string nm=naming_text.empty()?naming_placeholder:naming_text;
+                        settlements.set_name(naming_si,nm);npcs.mark_settlement_conquered(naming_si,nm);
+                        naming_open=false;SDL_StopTextInput();
+                    }
+                    if(k==SDLK_ESCAPE){
+                        settlements.set_name(naming_si,naming_placeholder);
+                        npcs.mark_settlement_conquered(naming_si,naming_placeholder);
+                        naming_open=false;SDL_StopTextInput();
+                    }
                 }
                 continue;
             }
@@ -1673,7 +1686,9 @@ int main(int argc,char**argv){
             }
             if(!game_over&&!naming_open){
                 int cap=npcs.poll_capture(p.x,p.y,settlements);
-                if(cap>=0){naming_si=cap;captured_count++;naming_placeholder="Settlement "+std::to_string(captured_count);naming_text.clear();naming_open=true;SDL_StartTextInput();}
+                if(cap>=0){naming_si=cap;captured_count++;naming_placeholder="Settlement "+std::to_string(captured_count);naming_text.clear();
+                    npcs.mark_settlement_conquered(cap,naming_placeholder);
+                    naming_open=true;}
             }
         }
         farms.update(dt);

@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <vector>
 #include <cstdint>
+#include <string>
+void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
 static const int N=280;
 static const float MIN_HALF=1200.0f,MAX_HALF=2400000.0f;
 static const Uint8 PAPER[3]={72,66,54},OCEAN[3]={30,92,150},BORDER[3]={18,16,20};
@@ -143,12 +145,12 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
     // gold circular border
     for(int i=0;i<72;i++){float a0=i*6.2831853f/72,a1=(i+1)*6.2831853f/72;SDL_RenderDrawLine(r,cx+(int)(std::cos(a0)*size/2),cy+(int)(std::sin(a0)*size/2),cx+(int)(std::cos(a1)*size/2),cy+(int)(std::sin(a1)*size/2));}
     player_marker(r,cx,cy,yaw,9);
-    static MapIcon minicamp=load_map_icon("campfire");
+    static MapIcon minicamp=load_map_icon("campfire"),miniflag=load_map_icon("flag");
     for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;
         float dx=s->x-px,dy=s->y-py;if(std::fabs(dx)>half||std::fabs(dy)>half)continue;
         int sx=cx+(int)(dx/(2*half)*size),sy=cy+(int)(dy/(2*half)*size);
         float ddx=sx-cx,ddy=sy-cy;if(ddx*ddx+ddy*ddy>(size*.5f-12)*(size*.5f-12))continue;
-        screen_icon_outlined(r,minicamp,sx,sy,1);
+        screen_icon_outlined(r,s->conquered?miniflag:minicamp,sx,sy,1);
     }
 }
 
@@ -199,9 +201,15 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     auto mapxy=[&](float wx,float wy,int&mx,int&my){mx=x0+(int)((wx-(cx_-half_))/(2*half_)*size);my=y0+(int)((wy-(cy_-half_))/(2*half_)*size);};
     int mx,my;mapxy(px,py,mx,my);
     if(mx>=x0&&mx<=x0+size&&my>=y0&&my<=y0+size)player_marker(r,mx,my,yaw,10);
-    static MapIcon camp=load_map_icon("campfire");
+    static MapIcon camp=load_map_icon("campfire"),flag=load_map_icon("flag");
     for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;mapxy(s->x,s->y,mx,my);
         if(mx<x0+12||mx>x0+size-12||my<y0+12||my>y0+size-12)continue;
-        screen_icon_outlined(r,camp,mx,my,2);
+        screen_icon_outlined(r,s->conquered?flag:camp,mx,my,2);
+        if(s->conquered&&!s->name.empty()){
+            std::string nm=s->name;for(char&c:nm)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+            int tw=(int)nm.size()*6-1;int tx=mx-tw/2,ty=my+14;
+            for(int oy=-1;oy<=1;oy++)for(int ox=-1;ox<=1;ox++)if(ox||oy)draw5(r,nm,tx+ox,ty+oy,1,8,7,7);
+            draw5(r,nm,tx,ty,1,245,241,228);
+        }
     }
 }

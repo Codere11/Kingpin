@@ -139,6 +139,9 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
     }
     return damage;
 }
+void NpcSystem::mark_settlement_conquered(int si,const std::string&name){
+    for(auto &n:list_)if(n.home_settlement==si){n.conquered=true;n.settlement_id=si;n.settlement_name=name;}
+}
 int NpcSystem::poll_capture(float px,float py,SettlementSystem& settlements){
     for(int si=0;si<settlements.count();si++){
         const Settlement*s=settlements.get(si);if(!s||!s->conflict||s->conquered)continue;

@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL2/SDL.h>
 #include <vector>
+#include <string>
 #include <iosfwd>
 #include "scene.hpp"
 class SettlementSystem;
@@ -11,6 +12,7 @@ public:
     void update(float dt);
     float combat(float px,float py,float pz,float dt,SettlementSystem& settlements);
     int poll_capture(float px,float py,SettlementSystem& settlements);
+    void mark_settlement_conquered(int si,const std::string&name);
     bool axe_hit(const NpcCamera& cam,float reach);
     bool damage_at(float x,float y,float z,float damage);
     void collide_player(float &x,float &y,float r) const;
@@ -35,6 +37,9 @@ private:
         int next_field=0;
         int task_fi=-1;
         float work_timer=0.0f;
+        bool conquered=false;
+        std::string settlement_name;
+        int settlement_id=-1;
         float phase=0.0f;
         int variant=0;
         int home_settlement=0;
