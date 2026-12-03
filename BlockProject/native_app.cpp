@@ -994,7 +994,26 @@ static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
     }
     return out;
 }
-int main(){
+int main(int argc,char**argv){
+    int cli_slot=-1;bool cli_load=false,cli_new=false;
+    // Launcher mode: no arguments means show the real Python SettleWest
+    // menu, then this same binary is re-entered with --slot/--load or
+    // --slot/--new.  Arguments bypass the menu (used by the launcher).
+    if(argc==1){
+        char exe[1024];ssize_t n=readlink("/proc/self/exe",exe,sizeof(exe)-1);
+        if(n>0){
+            exe[n]=0;std::filesystem::path dir=std::filesystem::path(exe).parent_path();
+            std::filesystem::path launcher=dir/"launcher.py";
+            const char*env=getenv("SETTLEWEST_PYTHON");std::string py=env?env:(std::string(getenv("HOME")?getenv("HOME"):".")+"/.kingpin-buildenv/bin/python3");
+            if(std::filesystem::exists(launcher)&&access(py.c_str(),X_OK)==0)
+                execl(py.c_str(),py.c_str(),launcher.c_str(),(char*)nullptr);
+        }
+    }
+    for(int i=1;i<argc;i++){
+        if(std::string(argv[i])=="--slot"&&i+1<argc)cli_slot=std::atoi(argv[++i]);
+        else if(std::string(argv[i])=="--load")cli_load=true;
+        else if(std::string(argv[i])=="--new")cli_new=true;
+    }
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
     SDL_Window*win=SDL_CreateWindow("SettleWest",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"0");
@@ -1205,7 +1224,9 @@ int main(){
     Player p; bool run=true; bool capture=true; bool jumpLatch=false; bool paused=false;
     bool game_over=false,restart_game=false;
     bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
-    MenuChoice choice=show_cpp_menu(win,ren);
+    MenuChoice choice;
+    if(cli_slot>=0){choice.slot=cli_slot;choice.load=cli_load;choice.quit=false;}
+    else choice=show_cpp_menu(win,ren);
     if(choice.quit){if(hand)SDL_DestroyTexture(hand);if(portrait)SDL_DestroyTexture(portrait);SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;}
     int game_slot=choice.slot;
     if(choice.load){
