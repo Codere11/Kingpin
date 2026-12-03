@@ -238,7 +238,7 @@ void NpcSystem::update(float dt){
             // tile, then perform exactly one action; there is no remote
             // harvesting or replanting.
             int task_fi=-1,task_action=0;
-            if(n.task_fi>=0)task_fi=n.task_fi;
+            if(n.task_fi>=0){task_fi=n.task_fi;task_action=n.task_action;}
             else if(!n.fields.empty()){
                 // Harvest the whole field first, one tile at a time, before
                 // replanting anything.  Empty and half-grown tiles are the
@@ -248,18 +248,20 @@ void NpcSystem::update(float dt){
                         int fi=n.fields[(n.next_field+(int)k)%n.fields.size()];
                         if(fi<0||fi>=(int)sm->fields.size())continue;
                         auto &f=sm->fields[fi];
-                        if(pass==0&&f.kind>=0&&f.age>=180.0f){task_fi=fi;task_action=1;break;}
-                        if(pass==1&&f.kind<0){task_fi=fi;task_action=2;break;}
+                        if(pass==0&&f.kind>=0&&f.age>=180.0f){task_fi=fi;task_action=1;n.task_action=1;break;}
+                        if(pass==1&&f.kind<0){task_fi=fi;task_action=2;n.task_action=2;break;}
                     }
                 }
             }
             if(task_fi>=0){
+                n.task_fi=task_fi;n.task_action=task_action;
                 auto &f=sm->fields[task_fi];
                 float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
                 float dx=tx-n.x,dy=ty-n.y,d=std::sqrt(dx*dx+dy*dy);
                 if(d>18.0f){
                     float step=std::min(d-8.0f,n.speed*0.5f*dt);
                     if(step>0.0f){n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+                    continue;
                 } else if(n.work_timer<=0.0f){
                     int kind=f.span==2?sm->food_kind:sm->leaf_kind;
                     if(task_action==1){
@@ -274,7 +276,7 @@ void NpcSystem::update(float dt){
                         int seed=crop_seed_item(kind);
                         if(seed&&take_npc_item(n,seed,1)){f.kind=kind;f.age=0.0f;int lvl=(int)n.farming_skill;n.farming_skill=std::min(8.0f,n.farming_skill+(lvl<5?0.30f:0.01f));}
                     }
-                    n.task_fi=-1;n.work_timer=0.45f;
+                    n.task_fi=-1;n.task_action=0;n.work_timer=0.45f;
                     for(size_t k=0;k<n.fields.size();k++)if(n.fields[k]==task_fi){n.next_field=(int)((k+1)%n.fields.size());break;}
                     continue;
                 } else n.task_fi=task_fi;
@@ -409,7 +411,7 @@ void NpcSystem::save(std::ostream&o) const{
     for(auto&n:list_){
         wpod(o,n.x);wpod(o,n.y);wpod(o,n.z);wpod(o,n.tx);wpod(o,n.ty);wpod(o,n.fx);wpod(o,n.fy);wpod(o,n.dfx);wpod(o,n.dfy);
         wpod(o,n.speed);wpod(o,n.wait);wpod(o,n.hurt);wpod(o,n.health);wpod(o,n.hunger);wpod(o,n.axe_skill);
-        wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.work_timer);wpod(o,n.phase);wpod(o,n.variant);
+        wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.phase);wpod(o,n.variant);
         wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
         wpod(o,n.conquered);wstr(o,n.settlement_name);wpod(o,n.settlement_id);wstr(o,n.name);
         wpod(o,n.farming_skill);wpod(o,n.shooting_skill);wpod(o,n.movement_skill);wpod(o,n.research_skill);wpod(o,n.smithing_skill);
@@ -422,7 +424,7 @@ void NpcSystem::load(std::istream&i){
     for(uint32_t k=0;k<n;k++){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
         rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);
-        rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.work_timer);rpod(i,x.phase);rpod(i,x.variant);
+        rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.phase);rpod(i,x.variant);
         rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);

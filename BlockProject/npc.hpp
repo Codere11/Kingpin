@@ -39,6 +39,7 @@ public:
         std::vector<int> fields;
         int next_field=0;
         int task_fi=-1;
+        int task_action=0;
         bool conquered=false;
         std::string settlement_name;
         int settlement_id=-1;
