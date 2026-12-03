@@ -1475,7 +1475,7 @@ int main(int argc,char**argv){
                             add_farm_yield(cropKind);farmAction=true;
                         } else {
                             int kind=seed_kind(sel);
-                            if(kind>=0&&biome_allows_crop(kind,tx,ty)&&hotbar_count[selected]>0){
+                            if(kind>=0&&hotbar_count[selected]>0){
                                 bool ok=farms.plant(tx,ty,kind)||settlements.plant_at(tx,ty,kind);
                                 if(ok){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}farmAction=true;}
                             }

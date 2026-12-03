@@ -6,7 +6,7 @@
 #include <string>
 #include "scene.hpp"
 struct SettlementCamera { float x,y,z,yaw,pitch; };
-struct SettlementField { int tx,ty,kind,span; float age; };
+struct SettlementField { int tx,ty,kind,span; float age; int group=-1; };
 struct SettlementBed { float x,y; bool occupied=false; };
 struct BedrollStrike { bool hit=false, broken=false; int item=0; };
 struct Settlement {

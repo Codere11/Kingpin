@@ -2,6 +2,7 @@
 #include "settlements.hpp"
 #include <cmath>
 #include <algorithm>
+#include <map>
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
 static const float NPC_SHEET_W=NPC_FRAME*NPC_DIRS*NPC_VARIANTS;
@@ -87,11 +88,13 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
         if(count>0&&!s->fields.empty()){
             Settlement* sm=settlements.get_mut(si);
             if(sm){sm->field_owner.assign(sm->fields.size(),-1);
-            for(size_t fi=0;fi<sm->fields.size();fi++){
-                int owner=camp_start+(int)(fi%(size_t)count);
-                list_[owner].fields.push_back((int)fi);
-                list_[owner].food_si=si;
-                sm->field_owner[fi]=owner;
+            // One owner for the whole logical field, not one owner per tile.
+            std::map<int,std::vector<int>> groups;
+            for(size_t fi=0;fi<sm->fields.size();fi++)groups[sm->fields[fi].group].push_back((int)fi);
+            int gi=0;
+            for(auto &kv:groups){
+                int owner=camp_start+(gi++%(int)count);
+                for(int fi:kv.second){list_[owner].fields.push_back(fi);list_[owner].food_si=si;sm->field_owner[fi]=owner;}
             }}
         }
         // Two defenders per camp.  They begin as axe warriors; the smoke
@@ -200,12 +203,17 @@ void NpcSystem::update(float dt){
             int task_fi=-1,task_action=0;
             if(n.task_fi>=0)task_fi=n.task_fi;
             else if(!n.fields.empty()){
-                for(size_t k=0;k<n.fields.size();k++){
-                    int fi=n.fields[(n.next_field+(int)k)%n.fields.size()];
-                    if(fi<0||fi>=(int)sm->fields.size())continue;
-                    auto &f=sm->fields[fi];
-                    if(f.kind<0){task_fi=fi;task_action=2;break;}
-                    if(f.age>=180.0f){task_fi=fi;task_action=1;break;}
+                // Harvest the whole field first, one tile at a time, before
+                // replanting anything.  Empty and half-grown tiles are the
+                // exceptions: they provide no harvest task.
+                for(int pass=0;pass<2&&task_fi<0;pass++){
+                    for(size_t k=0;k<n.fields.size();k++){
+                        int fi=n.fields[(n.next_field+(int)k)%n.fields.size()];
+                        if(fi<0||fi>=(int)sm->fields.size())continue;
+                        auto &f=sm->fields[fi];
+                        if(pass==0&&f.kind>=0&&f.age>=180.0f){task_fi=fi;task_action=1;break;}
+                        if(pass==1&&f.kind<0){task_fi=fi;task_action=2;break;}
+                    }
                 }
             }
             if(task_fi>=0){
