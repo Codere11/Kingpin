@@ -735,6 +735,9 @@ static const std::map<char,std::array<const char*,7>>& font5(){
         {'U',{"10001","10001","10001","10001","10001","10001","01110"}},
         {'W',{"10001","10001","10001","10101","10101","11011","10001"}},
         {'X',{"10001","10001","01010","00100","01010","10001","10001"}},
+        {'Q',{"01110","10001","10001","10001","10101","10010","01101"}},
+        {'J',{"00111","00010","00010","00010","10010","10010","01100"}},
+        {'Z',{"11111","00001","00010","00100","01000","10000","11111"}},
     };
     return F;
 }
@@ -1299,25 +1302,25 @@ int main(int argc,char**argv){
                 }
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
                     int px=140,py=60;
-                    int ix0=px+40,iy0=py+310,step=56;
+                    int ix0=px+40,iy0=py+245,step=44;
                     // Player inventory: four rows of eight, then the hotbar.
                     for(int i=0;i<32;i++){
                         int sx=ix0+(i%8)*step,sy=iy0+(i/8)*step;
-                        if(mouse_x>=sx&&mouse_x<sx+48&&mouse_y>=sy&&mouse_y<sy+48&&inv[i]>0){
+                        if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38&&inv[i]>0){
                             if(npcs.inv_add(open_npc,inv[i],inv_count[i])){inv[i]=0;inv_count[i]=0;}
                         }
                     }
                     for(int i=0;i<8;i++){
-                        int sx=ix0+i*step,sy=py+520;
-                        if(mouse_x>=sx&&mouse_x<sx+48&&mouse_y>=sy&&mouse_y<sy+48&&hotbar[i]>0){
+                        int sx=ix0+i*step,sy=py+430;
+                        if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38&&hotbar[i]>0){
                             if(npcs.inv_add(open_npc,hotbar[i],hotbar_count[i])){hotbar[i]=0;hotbar_count[i]=0;}
                         }
                     }
                     // NPC inventory: four by four.
-                    int nx0=px+650,ny0=py+330;
+                    int nx0=px+40,ny0=py+508;
                     for(int i=0;i<16;i++){
-                        int sx=nx0+(i%4)*step,sy=ny0+(i/4)*step;
-                        if(mouse_x>=sx&&mouse_x<sx+48&&mouse_y>=sy&&mouse_y<sy+48){
+                        int sx=nx0+(i%8)*step,sy=ny0+(i/8)*step;
+                        if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38){
                             int id,ct;if(npcs.inv_take(open_npc,i,id,ct))add_drop(id,ct);
                         }
                     }
@@ -2033,18 +2036,26 @@ int main(int argc,char**argv){
                 std::snprintf(line,sizeof(line),"%s LVL %d",skilln[i],lv);
                 draw5(ren,line,px+650,py+100+i*24,2,206,198,178);
             }
-            int step=56;
-            draw5(ren,"YOUR INVENTORY",px+40,py+278,2,238,224,190);
+            int step=44,slotpx=38;
+            draw5(ren,"YOUR INVENTORY",px+40,py+220,2,238,224,190);
             auto slot=[&](int x,int y,int id,int ct,bool npc){
-                SDL_Rect r{x,y,48,48};SDL_SetRenderDrawColor(ren,npc?42:36,npc?40:34,npc?34:30,240);SDL_RenderFillRect(ren,&r);
+                SDL_Rect r{x,y,slotpx,slotpx};SDL_SetRenderDrawColor(ren,npc?42:36,npc?40:34,npc?34:30,240);SDL_RenderFillRect(ren,&r);
                 SDL_SetRenderDrawColor(ren,120,100,62,255);SDL_RenderDrawRect(ren,&r);
-                if(id>0){SDL_Rect ic{x+6,y+4,36,36};item_icon(id,ic);if(ct>1)draw5(ren,std::to_string(ct),x+30,y+32,1,245,238,214);}
+                if(id>0){SDL_Rect ic{x+5,y+3,28,28};item_icon(id,ic);if(ct>1)draw5(ren,std::to_string(ct),x+24,y+24,1,245,238,214);}
             };
-            for(int i=0;i<32;i++)slot(px+40+(i%8)*step,py+310+(i/8)*step,inv[i],inv_count[i],false);
-            for(int i=0;i<8;i++)slot(px+40+i*step,py+520,hotbar[i],hotbar_count[i],false);
-            draw5(ren,"THEIR INVENTORY",px+650,py+278,2,238,224,190);
-            for(int i=0;i<16;i++){int ct=0;int id=npcs.inv_item(open_npc,i,ct);slot(px+650+(i%4)*step,py+330+(i/4)*step,id,ct,true);}
+            for(int i=0;i<32;i++)slot(px+40+(i%8)*step,py+245+(i/8)*step,inv[i],inv_count[i],false);
+            for(int i=0;i<8;i++)slot(px+40+i*step,py+430,hotbar[i],hotbar_count[i],false);
+            draw5(ren,"THEIR INVENTORY",px+40,py+482,2,238,224,190);
+            for(int i=0;i<16;i++){int ct=0;int id=npcs.inv_item(open_npc,i,ct);slot(px+40+(i%8)*step,py+508+(i/8)*step,id,ct,true);}
             draw5(ren,"CLICK ITEMS TO TRANSFER   E/ESC CLOSE",px+250,py+570,2,170,160,140);
+        }
+        if(npc_menu){
+            SDL_SetRenderDrawColor(ren,245,240,220,255);
+            SDL_RenderDrawLine(ren,mouse_x,mouse_y,mouse_x+16,mouse_y+5);
+            SDL_RenderDrawLine(ren,mouse_x+16,mouse_y+5,mouse_x+7,mouse_y+14);
+            SDL_RenderDrawLine(ren,mouse_x+7,mouse_y+14,mouse_x,mouse_y);
+            SDL_SetRenderDrawColor(ren,20,20,24,255);
+            SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
         if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !paused)
             {Uint64 mm=SDL_GetPerformanceCounter();worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);pmark(10,mm);}
