@@ -1385,19 +1385,23 @@ int main(int argc,char**argv){
                         int x0=std::min(tx,field_start_tx),x1=std::max(tx,field_start_tx);
                         int y0=std::min(ty,field_start_ty),y1=std::max(ty,field_start_ty);
                         if(!field_drag_moved){x1=x0;y1=y0;}
+                        int maxgroup=0;for(auto&f:sm->fields)maxgroup=std::max(maxgroup,f.group);int newgroup=maxgroup+1;
                         for(int yy=y0;yy<=y1;yy++)for(int xx=x0;xx<=x1;xx++){
                             float wx=xx*32.0f+16.0f,wy=yy*32.0f+16.0f;
                             if(std::hypot(wx-sm->x,wy-sm->y)>sm->clear_radius)continue;
                             SettlementField* found=nullptr;
                             for(auto&f:sm->fields)if(f.tx==xx&&f.ty==yy){found=&f;break;}
-                            if(field_erase){if(found)found->active=false;continue;}
+                            if(field_erase){if(found){int gg=found->group;for(auto&f2:sm->fields)if(f2.group==gg)f2.active=false;}continue;}
                             if(!found){
-                                SettlementField nf{xx,yy,(field_tool==1?-1:field_crop),1,0.0f,1000+(int)sm->fields.size(),field_crop,true,field_tool};
+                                SettlementField nf{xx,yy,(field_tool==1?-1:field_crop),1,0.0f,newgroup,field_crop,true,field_tool};
                                 nf.kind=(field_tool==1?-1:field_crop);sm->fields.push_back(nf);sm->field_owner.push_back(-1);npcs.assign_field(field_si,(int)sm->fields.size()-1);
                             } else {
-                                found->active=true;found->type=field_tool;
-                                if(field_tool==1){found->target_kind=-1;found->kind=-1;}
-                                else {static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};int cur=found->target_kind;int pos=-1;for(int q=0;q<14;q++)if(crops[q]==cur)pos=q;int nxt=crops[(pos+1)%14];found->target_kind=nxt;if(found->kind<0)found->kind=nxt;}
+                                int gg=found->group;
+                                for(auto&f2:sm->fields)if(f2.group==gg){
+                                    f2.active=true;f2.type=field_tool;
+                                    if(field_tool==1){f2.target_kind=-1;f2.kind=-1;}
+                                    else {static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};int cur=f2.target_kind;int pos=-1;for(int q=0;q<14;q++)if(crops[q]==cur)pos=q;int nxt=crops[(pos+1)%14];f2.target_kind=nxt;if(f2.kind<0)f2.kind=nxt;}
+                                }
                             }
                         }
                         field_drag=false;continue;
@@ -2236,6 +2240,7 @@ int main(int argc,char**argv){
             if(sm){
                 SDL_SetRenderDrawColor(ren,18,20,24,255);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
                 float sc=field_zoom;int tile=32;
+                SDL_SetRenderDrawColor(ren,58,88,58,255);SDL_Rect bg{0,0,W,H};SDL_RenderFillRect(ren,&bg);
                 int tx0=(int)std::floor((field_cam_x-W/(2*sc))/tile)-1,tx1=(int)std::ceil((field_cam_x+W/(2*sc))/tile)+1;
                 int ty0=(int)std::floor((field_cam_y-H/(2*sc))/tile)-1,ty1=(int)std::ceil((field_cam_y+H/(2*sc))/tile)+1;
                 static const Uint8 pal[13][3]={{228,240,252},{150,174,104},{192,220,240},{128,198,82},{84,174,74},{66,144,84},{246,212,132},{232,198,92},{42,170,82},{158,158,150},{34,184,104},{196,128,222},{52,44,66}};
@@ -2243,23 +2248,29 @@ int main(int argc,char**argv){
                     GroundSample gs;bp_ground_sample(tx*32+16,ty*32+16,20240501,0,0,0,&gs);
                     int sx=(int)(W*.5f+(tx*32-field_cam_x)*sc),sy=(int)(H*.5f+(ty*32-field_cam_y)*sc);
                     int sz=(int)(32*sc)+1;Uint8 rr=60,gg=70,bb=50;if(gs.biome>=0&&gs.biome<13){rr=pal[gs.biome][0];gg=pal[gs.biome][1];bb=pal[gs.biome][2];}
-                    SDL_Rect r{sx,sy,sz,sz};
+                    SDL_Rect r{sx,sy,sz,sz};SDL_SetRenderDrawColor(ren,rr,gg,bb,255);SDL_RenderFillRect(ren,&r);
                     if(gs.biome>=0&&gs.biome<14&&atlas.layer[gs.biome]){
-                        int sox=(int)((tx*37)%480),soy=(int)((ty*53)%480);SDL_Rect src{sox,soy,32,32};SDL_RenderCopy(ren,atlas.layer[gs.biome],&src,&r);
-                    } else {SDL_SetRenderDrawColor(ren,rr,gg,bb,255);SDL_RenderFillRect(ren,&r);}
+                        int sox=(int)((tx*37)%480),soy=(int)((ty*53)%480);SDL_Rect src{sox,soy,32,32};SDL_SetTextureAlphaMod(atlas.layer[gs.biome],80);SDL_RenderCopy(ren,atlas.layer[gs.biome],&src,&r);SDL_SetTextureAlphaMod(atlas.layer[gs.biome],255);
+                    }
                     SDL_SetRenderDrawColor(ren,245,245,238,110);SDL_RenderDrawRect(ren,&r);
                 }
-                // fields/orchards
+                // fields/orchards: soil per block, one crop icon per logical field
+                std::map<int,std::array<float,4>> groups; // x,y,type,target
                 for(auto &f:sm->fields){
-                    if(!f.active)continue;int sx=(int)(W*.5f+(f.tx*32-field_cam_x)*sc),sy=(int)(H*.5f+(f.ty*32-field_cam_y)*sc);int sz=(int)(32*sc)+1;
-                    SDL_Rect r{sx,sy,sz,sz};
-                    if(f.type==1){SDL_SetRenderDrawColor(ren,24,72,40,220);SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,50,120,58,255);SDL_RenderDrawRect(ren,&r);}
-                    else{SDL_SetRenderDrawColor(ren,76,50,30,235);SDL_RenderFillRect(ren,&r);int kind=f.target_kind>=0?f.target_kind:f.kind;int id=field_crop_item(kind);if(id){SDL_Texture*ic=item_icon_tex(ren,id);if(ic)SDL_RenderCopy(ren,ic,nullptr,&r);}SDL_SetRenderDrawColor(ren,f.kind==kind?124:218,f.kind==kind?172:174,f.kind==kind?88:86,255);SDL_RenderDrawRect(ren,&r);}
+                    if(!f.active)continue;
+                    int sx=(int)(W*.5f+(f.tx*32-field_cam_x)*sc),sy=(int)(H*.5f+(f.ty*32-field_cam_y)*sc);int sz=(int)(32*sc)+1;SDL_Rect r{sx,sy,sz,sz};
+                    SDL_SetRenderDrawColor(ren,f.type==1?38:76,f.type==1?88:50,f.type==1?42:30,235);SDL_RenderFillRect(ren,&r);
+                    SDL_SetRenderDrawColor(ren,180,150,90,150);SDL_RenderDrawRect(ren,&r);
+                    auto it=groups.find(f.group);
+                    if(it==groups.end())groups[f.group]={ (float)f.tx,(float)f.ty,(float)f.type,(float)(f.target_kind>=0?f.target_kind:f.kind)};
                 }
-                // bedrolls and campfire
-                for(auto &b:sm->beds){int sx=(int)(W*.5f+(b.x-field_cam_x)*sc),sy=(int)(H*.5f+(b.y-field_cam_y)*sc);SDL_Rect r{sx-8,sy-4,16,8};SDL_SetRenderDrawColor(ren,226,222,208,255);SDL_RenderFillRect(ren,&r);}
-                {int sx=(int)(W*.5f+(sm->x-field_cam_x)*sc),sy=(int)(H*.5f+(sm->y-field_cam_y)*sc);SDL_SetRenderDrawColor(ren,250,150,50,255);SDL_Rect r{sx-9,sy-9,18,18};SDL_RenderFillRect(ren,&r);}
-                {int sx=W/2,sy=H/2;SDL_SetRenderDrawColor(ren,8,8,10,255);SDL_Rect r{sx-11,sy-11,22,22};SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,250,232,140,255);SDL_Rect q{sx-8,sy-8,16,16};SDL_RenderFillRect(ren,&q);}
+                for(auto &kv:groups){
+                    auto &g=kv.second;int kind=(int)g[3];int id=field_crop_item(kind);int sx=(int)(W*.5f+(g[0]*32+16-field_cam_x)*sc),sy=(int)(H*.5f+(g[1]*32+16-field_cam_y)*sc);int sz=(int)(32*sc);
+                    if(g[2]>=1){SDL_SetRenderDrawColor(ren,32,92,48,255);SDL_RenderDrawLine(ren,sx,sy+sz/2,sx,sy-sz/4);SDL_SetRenderDrawColor(ren,52,130,62,255);SDL_Rect c{sx-sz/4,sy-sz/2,sz/2,sz/2};SDL_RenderFillRect(ren,&c);}
+                    else if(id){SDL_Texture*ic=item_icon_tex(ren,id);if(ic){SDL_Rect ir{sx-sz/2,sy-sz/2,sz,sz};SDL_RenderCopy(ren,ic,nullptr,&ir);}}
+                }
+                for(auto &b:sm->beds){int sx=(int)(W*.5f+(b.x-field_cam_x)*sc),sy=(int)(H*.5f+(b.y-field_cam_y)*sc);SDL_Rect mat{sx-14,sy-8,28,16};SDL_SetRenderDrawColor(ren,116,78,46,255);SDL_RenderFillRect(ren,&mat);SDL_Rect sheet{sx-11,sy-5,22,10};SDL_SetRenderDrawColor(ren,236,232,218,255);SDL_RenderFillRect(ren,&sheet);SDL_Rect pillow{sx-10,sy-4,5,8};SDL_SetRenderDrawColor(ren,252,250,246,255);SDL_RenderFillRect(ren,&pillow);SDL_SetRenderDrawColor(ren,170,88,64,255);SDL_Rect blanket{sx+1,sy-4,9,8};SDL_RenderFillRect(ren,&blanket);}
+                {int sx=(int)(W*.5f+(sm->x-field_cam_x)*sc),sy=(int)(H*.5f+(sm->y-field_cam_y)*sc);SDL_SetRenderDrawColor(ren,72,46,26,255);SDL_RenderDrawLine(ren,sx-12,sy-7,sx+12,sy+7);SDL_RenderDrawLine(ren,sx-12,sy+7,sx+12,sy-7);SDL_RenderDrawLine(ren,sx-12,sy-7,sx+12,sy-7);SDL_RenderDrawLine(ren,sx-12,sy+7,sx+12,sy+7);SDL_SetRenderDrawColor(ren,250,120,40,255);SDL_Rect flame{sx-5,sy-14,10,12};SDL_RenderFillRect(ren,&flame);SDL_SetRenderDrawColor(ren,255,220,90,255);SDL_Rect inner{sx-2,sy-10,4,7};SDL_RenderFillRect(ren,&inner);}
                 npcs.draw_topdown(ren,W,H,npcSheet,field_cam_x,field_cam_y,sc);
                 // drag preview
                 if(field_drag){int scale=(int)(32*sc);int stx=(int)std::floor((field_cam_x+(mouse_x-W/2)/sc)/32),sty=(int)std::floor((field_cam_y+(mouse_y-H/2)/sc)/32);int x0=std::min(stx,field_start_tx),x1=std::max(stx,field_start_tx);int y0=std::min(sty,field_start_ty),y1=std::max(sty,field_start_ty);SDL_Rect r{(int)(W*.5f+(x0*32-field_cam_x)*sc),(int)(H*.5f+(y0*32-field_cam_y)*sc),(int)((x1-x0+1)*32*sc),(int)((y1-y0+1)*32*sc)};SDL_SetRenderDrawColor(ren,field_erase?240:230,field_erase?90:240,field_erase?70:150,110);SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,field_erase?255:245,field_erase?120:250,field_erase?100:180,255);SDL_RenderDrawRect(ren,&r);}
