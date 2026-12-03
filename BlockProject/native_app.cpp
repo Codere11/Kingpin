@@ -1272,6 +1272,7 @@ int main(int argc,char**argv){
         const Settlement* start_st=settlements.get(start_si);
         if(start_st){
             settlements.set_name(start_si,"Settlement 1");
+            settlements.mark_conquered(start_si);
             npcs.mark_settlement_conquered(start_si,"Settlement 1");
             captured_count=1;
             p.x=start_st->x+96.0f;p.y=start_st->y;p.z=0.0f;
