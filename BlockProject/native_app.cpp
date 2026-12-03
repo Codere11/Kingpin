@@ -2323,7 +2323,7 @@ int main(int argc,char**argv){
             SDL_Rect info{rx,gy+rows*rowh+8,rw,80};SDL_SetRenderDrawColor(ren,30,28,32,240);SDL_RenderFillRect(ren,&info);
             SDL_SetRenderDrawColor(ren,120,100,62,255);SDL_RenderDrawRect(ren,&info);
             draw5(ren,item_name(sid),info.x+12,info.y+10,2,238,224,190);
-            char ip[96];std::snprintf(ip,sizeof(ip),"B PRICE: %d COIN PER 10   |   GRADE SHIFTS PRICE",ship.per_ten(sid));
+            char ip[96];std::snprintf(ip,sizeof(ip),"B PRICE: %d COIN PER 10   |   QUALITY: EACH GRADE +/-5%%",ship.per_ten(sid));
             draw5(ren,ip,info.x+12,info.y+38,1,206,184,122);
             draw5(ren,"DRAG GOODS FROM YOUR PACK INTO SHIP HOLD",lx,py+560,1,178,168,148);
             SDL_Rect sell{rx+rw/2-100,py+610,200,42};
