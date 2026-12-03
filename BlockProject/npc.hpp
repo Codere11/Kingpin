@@ -33,7 +33,7 @@ public:
         float axe_skill=0.0f;
         float farming_skill=0.0f,shooting_skill=0.0f,movement_skill=0.0f,research_skill=1.0f,smithing_skill=0.0f;
         std::string name;
-        int inv[16]{};int inv_count[16]{};
+        int inv[16]{};int inv_count[16]{};int inv_grade[16];
         float work_timer=0.0f;
         int food_si=-1;
         std::vector<int> fields;
@@ -52,9 +52,9 @@ public:
     };
     int pick_conquered(const NpcCamera& cam,float reach) const;
     int count() const { return (int)list_.size(); }
-    int inv_item(int idx,int slot,int&count) const;
-    bool inv_take(int idx,int slot,int&id,int&count);
-    bool inv_add(int idx,int id,int count);
+    int inv_item(int idx,int slot,int&count,int*grade=nullptr) const;
+    bool inv_take(int idx,int slot,int&id,int&count,int*grade=nullptr);
+    bool inv_add(int idx,int id,int count,int grade=-1);
     std::string npc_name(int idx) const;
     int npc_role(int idx) const;
     float npc_hunger(int idx) const;

@@ -11,6 +11,7 @@ struct ChestEntity {
     float open=0.0f;
     int ids[64]{};
     int counts[64]{};
+    int grades[64];
     int filter=0; // 0 = ANY; otherwise exact item id
     std::vector<int> filter_items;
 };

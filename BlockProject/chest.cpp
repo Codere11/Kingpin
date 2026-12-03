@@ -19,7 +19,7 @@ static void addTri(std::vector<SceneTri>&out,float ax,float ay,float az,float bx
 }
 bool ChestSystem::place(int bx,int by){
     if(occupied(bx,by))return false;
-    ChestEntity c;c.bx=bx;c.by=by;
+    ChestEntity c;c.bx=bx;c.by=by;for(int i=0;i<64;i++)c.grades[i]=-1;
     GroundSample gs;bp_ground_sample(bx*CB+16,by*CB+16,20240501,0,0,0,&gs);
     int b=gs.biome;
     // Python chest_filter_items: the biome's food, leaf, products and wood.
@@ -123,7 +123,7 @@ void ChestSystem::save(std::ostream&o) const{
     wpod(o,(uint32_t)list_.size());
     for(auto&c:list_){
         wpod(o,c.bx);wpod(o,c.by);wpod(o,c.want_open);wpod(o,c.open);wpod(o,c.filter);
-        for(int j=0;j<64;j++){wpod(o,c.ids[j]);wpod(o,c.counts[j]);}
+        for(int j=0;j<64;j++){wpod(o,c.ids[j]);wpod(o,c.counts[j]);wpod(o,c.grades[j]);}
         wpod(o,(uint32_t)c.filter_items.size());for(int v:c.filter_items)wpod(o,v);
     }
 }
@@ -131,7 +131,7 @@ void ChestSystem::load(std::istream&i){
     list_.clear();uint32_t n=0;rpod(i,n);
     for(uint32_t k=0;k<n;k++){
         ChestEntity c;rpod(i,c.bx);rpod(i,c.by);rpod(i,c.want_open);rpod(i,c.open);rpod(i,c.filter);
-        for(int j=0;j<64;j++){rpod(i,c.ids[j]);rpod(i,c.counts[j]);}
+        for(int j=0;j<64;j++){rpod(i,c.ids[j]);rpod(i,c.counts[j]);rpod(i,c.grades[j]);}
         uint32_t m=0;rpod(i,m);c.filter_items.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,c.filter_items[j]);list_.push_back(c);
     }
 }

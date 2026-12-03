@@ -3,6 +3,7 @@
 #include <cmath>
 #include <algorithm>
 #include <map>
+#include "quality.hpp"
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
 static const float NPC_SHEET_W=NPC_FRAME*NPC_DIRS*NPC_VARIANTS;
@@ -16,8 +17,16 @@ static bool is_food_id(int id){return id==8||id==29||id==30||id==18||id==5||id==
 static bool take_npc_item(NpcSystem::Npc&n,int id,int amount){
     int left=amount;for(int i=0;i<16&&left>0;i++)if(n.inv[i]==id){int k=std::min(left,n.inv_count[i]);n.inv_count[i]-=k;left-=k;if(n.inv_count[i]<=0){n.inv[i]=0;n.inv_count[i]=0;}}return left==0;
 }
-static bool add_npc_item(NpcSystem::Npc&n,int id,int amount){
-    if(id<=0||amount<=0)return false;for(int i=0;i<16&&amount>0;i++)if(n.inv[i]==id&&n.inv_count[i]<100){int k=std::min(amount,100-n.inv_count[i]);n.inv_count[i]+=k;amount-=k;}for(int i=0;i<16&&amount>0;i++)if(n.inv[i]==0){int k=std::min(amount,100);n.inv[i]=id;n.inv_count[i]=k;amount-=k;}return amount==0;
+static int crop_leaf_item(int kind){switch(kind){case 1:return 7;case 3:return 31;case 5:return 32;case 7:return 16;case 9:return 20;case 11:return 6;case 16:return 25;default:return 0;}}
+static bool add_npc_item(NpcSystem::Npc&n,int id,int amount,int grade=-1){
+    if(id<=0||amount<=0)return false;
+    for(int i=0;i<16&&amount>0;i++)if(n.inv[i]==id&&n.inv_count[i]<100){
+        int k=std::min(amount,100-n.inv_count[i]);
+        if(grade>=0){if(n.inv_grade[i]<0)n.inv_grade[i]=grade;else n.inv_grade[i]=quality_merge(n.inv_grade[i],n.inv_count[i],grade,k);}
+        n.inv_count[i]+=k;amount-=k;
+    }
+    for(int i=0;i<16&&amount>0;i++)if(n.inv[i]==0){int k=std::min(amount,100);n.inv[i]=id;n.inv_count[i]=k;n.inv_grade[i]=grade;amount-=k;}
+    return amount==0;
 }
 static bool take_any_food(NpcSystem::Npc&n){for(int i=0;i<16;i++)if(is_food_id(n.inv[i])&&n.inv_count[i]>0){n.inv_count[i]--;if(n.inv_count[i]<=0)n.inv[i]=0;return true;}return false;}
 
@@ -88,7 +97,8 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
         float camp_r=std::max(100.0f,s->ring*32.0f*1.15f);
         for(int j=0;j<count;j++){
             Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
-            n.name="VILLAGER "+std::to_string(j+1);n.farming_skill=0.25f;n.movement_skill=0.1f;
+            for(int g=0;g<16;g++)n.inv_grade[g]=-1;
+            n.name="VILLAGER "+std::to_string(j+1);n.farming_skill=0.25f;n.movement_skill=0.0f;
             n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
             n.speed=24.0f+frand()*20.0f;n.phase=frand()*6.2831853f;
             n.dfx=n.fx;n.dfy=n.fy;
@@ -126,7 +136,8 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
         // alarm arms the second man of every OTHER camp as an archer.
         for(int w=0;w<2;w++){
             Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
-            n.role=1;n.warrior_idx=w;n.food_si=si;n.axe_skill=0.5f;n.health=147.5f;n.name="WARRIOR "+std::to_string(w+1);n.shooting_skill=0.5f;n.movement_skill=0.25f;
+            for(int g=0;g<16;g++)n.inv_grade[g]=-1;
+            n.role=1;n.warrior_idx=w;n.food_si=si;n.axe_skill=0.5f;n.health=147.5f;n.name="WARRIOR "+std::to_string(w+1);n.shooting_skill=0.5f;n.movement_skill=0.0f;
             n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
             n.speed=65.0f;n.phase=frand()*6.2831853f;n.dfx=n.fx;n.dfy=n.fy;
             float a=frand()*6.2831853f,r=80.0f+frand()*100.0f;
@@ -158,7 +169,7 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         if(d<650.0f){
             n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
             float stop=n.role==2?280.0f:55.0f;
-            if(d>stop){float step=std::min(d-stop,(n.role==2?55.0f:95.0f)*dt);n.x+=dx/d*step;n.y+=dy/d*step;}
+            if(d>stop){float step=std::min(d-stop,n.speed*(n.role==2?0.45f:0.7f)*dt);n.x+=dx/d*step;n.y+=dy/d*step;}
             if(n.attack_cd<=0.0f&&((n.role==2&&d<620.0f)||(n.role==1&&d<75.0f))){
                 damage+=n.role==2?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
                 n.attack_cd=n.role==2?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
@@ -216,6 +227,7 @@ bool NpcSystem::damage_at(float x,float y,float z,float damage){
 void NpcSystem::update(float dt){
     for(auto &n:list_){
         n.phase+=dt*5.0f;
+        n.speed=220.0f*(0.75f+0.75f*n.movement_skill);
         n.hurt=std::max(0.0f,n.hurt-dt);
         n.attack_cd=std::max(0.0f,n.attack_cd-dt);
         n.hunger=std::min(130.0f,n.hunger+dt*0.35f);
@@ -246,13 +258,17 @@ void NpcSystem::update(float dt){
                 float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
                 float dx=tx-n.x,dy=ty-n.y,d=std::sqrt(dx*dx+dy*dy);
                 if(d>18.0f){
-                    float step=std::min(d-8.0f,55.0f*dt);
+                    float step=std::min(d-8.0f,n.speed*0.5f*dt);
                     if(step>0.0f){n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
                 } else if(n.work_timer<=0.0f){
                     int kind=f.span==2?sm->food_kind:sm->leaf_kind;
                     if(task_action==1){
-                        add_npc_item(n,crop_food_item(kind),2);
+                        int leaf=crop_leaf_item(kind);int lg=leaf?leaf_grade(n.farming_skill):-1;
+                        int yield=std::max(1,(int)std::round(2.0f*(1.0f+2.0f*n.farming_skill/8.0f)));
+                        add_npc_item(n,crop_food_item(kind),yield);
+                        add_npc_item(n,leaf,yield,lg);
                         add_npc_item(n,crop_seed_item(kind),1);
+                        n.farming_skill=std::min(8.0f,n.farming_skill+0.02f);
                         f.kind=-1;f.age=0.0f;
                     } else {
                         int seed=crop_seed_item(kind);
@@ -368,18 +384,18 @@ int NpcSystem::pick_conquered(const NpcCamera&cam,float reach) const{
     }
     return hit;
 }
-int NpcSystem::inv_item(int idx,int slot,int&count) const{
-    if(idx<0||idx>=(int)list_.size()||slot<0||slot>=16)return 0;count=list_[idx].inv_count[slot];return list_[idx].inv[slot];
+int NpcSystem::inv_item(int idx,int slot,int&count,int*grade) const{
+    if(idx<0||idx>=(int)list_.size()||slot<0||slot>=16)return 0;count=list_[idx].inv_count[slot];if(grade)*grade=list_[idx].inv_grade[slot];return list_[idx].inv[slot];
 }
-bool NpcSystem::inv_take(int idx,int slot,int&id,int&count){
+bool NpcSystem::inv_take(int idx,int slot,int&id,int&count,int*grade){
     if(idx<0||idx>=(int)list_.size()||slot<0||slot>=16)return false;
-    id=list_[idx].inv[slot];count=list_[idx].inv_count[slot];list_[idx].inv[slot]=0;list_[idx].inv_count[slot]=0;return id!=0&&count>0;
+    id=list_[idx].inv[slot];count=list_[idx].inv_count[slot];if(grade)*grade=list_[idx].inv_grade[slot];list_[idx].inv[slot]=0;list_[idx].inv_count[slot]=0;return id!=0&&count>0;
 }
-bool NpcSystem::inv_add(int idx,int id,int count){
+bool NpcSystem::inv_add(int idx,int id,int count,int grade){
     if(idx<0||idx>=(int)list_.size()||id<=0||count<=0)return false;
     auto &n=list_[idx];
-    for(int i=0;i<16&&count>0;i++)if(n.inv[i]==id&&n.inv_count[i]<100){int k=std::min(count,100-n.inv_count[i]);n.inv_count[i]+=k;count-=k;}
-    for(int i=0;i<16&&count>0;i++)if(n.inv[i]==0){int k=std::min(count,100);n.inv[i]=id;n.inv_count[i]=k;count-=k;}
+    for(int i=0;i<16&&count>0;i++)if(n.inv[i]==id&&n.inv_count[i]<100){int k=std::min(count,100-n.inv_count[i]);if(grade>=0){if(n.inv_grade[i]<0)n.inv_grade[i]=grade;else n.inv_grade[i]=quality_merge(n.inv_grade[i],n.inv_count[i],grade,k);}n.inv_count[i]+=k;count-=k;}
+    for(int i=0;i<16&&count>0;i++)if(n.inv[i]==0){int k=std::min(count,100);n.inv[i]=id;n.inv_count[i]=k;n.inv_grade[i]=grade;count-=k;}
     return count==0;
 }
 std::string NpcSystem::npc_name(int idx) const{return idx>=0&&idx<(int)list_.size()?list_[idx].name:"";}
@@ -397,7 +413,7 @@ void NpcSystem::save(std::ostream&o) const{
         wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
         wpod(o,n.conquered);wstr(o,n.settlement_name);wpod(o,n.settlement_id);wstr(o,n.name);
         wpod(o,n.farming_skill);wpod(o,n.shooting_skill);wpod(o,n.movement_skill);wpod(o,n.research_skill);wpod(o,n.smithing_skill);
-        for(int j=0;j<16;j++){wpod(o,n.inv[j]);wpod(o,n.inv_count[j]);}
+        for(int j=0;j<16;j++){wpod(o,n.inv[j]);wpod(o,n.inv_count[j]);wpod(o,n.inv_grade[j]);}
         wpod(o,(uint32_t)n.fields.size());for(int v:n.fields)wpod(o,v);
     }
 }
@@ -410,7 +426,7 @@ void NpcSystem::load(std::istream&i){
         rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);
-        for(int j=0;j<16;j++){rpod(i,x.inv[j]);rpod(i,x.inv_count[j]);}
+        for(int j=0;j<16;j++){rpod(i,x.inv[j]);rpod(i,x.inv_count[j]);rpod(i,x.inv_grade[j]);}
         uint32_t m=0;rpod(i,m);x.fields.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,x.fields[j]);list_.push_back(x);
     }
 }

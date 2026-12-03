@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <filesystem>
 #include "saveio.hpp"
+#include "quality.hpp"
 #include "world.hpp"
 #include "atlas.hpp"
 #include "ground_backend.hpp"
@@ -752,6 +753,15 @@ void draw5(SDL_Renderer*r,const std::string&txt,int x,int y,int sc,Uint8 cr,Uint
     }
 }
 
+static void grade_tooltip(SDL_Renderer*r,int id,int grade,int x,int y){
+    if(id<=0||grade<0)return;
+    std::string t=item_name(id);for(char&c:t)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+    t+=std::string("  GRADE ")+quality_letter(grade);
+    int w=(int)t.size()*6;
+    SDL_Rect bg{x-4,y-4,w+10,20};SDL_SetRenderDrawColor(r,8,7,7,235);SDL_RenderFillRect(r,&bg);
+    SDL_SetRenderDrawColor(r,150,126,76,255);SDL_RenderDrawRect(r,&bg);
+    draw5(r,t,x,y,1,245,238,214);
+}
 static void alpha_quad(SDL_Renderer*r,float ax,float ay,float bx,float by,
                        float cx,float cy,float dx,float dy,
                        Uint8 cr,Uint8 cg,Uint8 cb,Uint8 a){
@@ -918,17 +928,18 @@ static std::string save_path(int slot){return save_dir()+"/slot"+std::to_string(
 static bool save_exists(int slot){return std::filesystem::exists(save_path(slot));}
 struct MenuChoice { bool quit=false,load=false; int slot=-1; };
 static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
-                      const int inv[32],const int ic[32],int selected,const WeaponState&ws,int captured,
+                      const int inv[32],const int ic[32],const int hg[8],const int ig[32],int selected,const WeaponState&ws,int captured,
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','P','2'};swrite(o,magic,6);uint32_t ver=2;wpod(o,ver);
+    const char magic[6]={'S','W','C','P','P','3'};swrite(o,magic,6);uint32_t ver=3;wpod(o,ver);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
     wpod(o,p.axe_skill);wpod(o,p.farming_skill);wpod(o,p.movement_skill);wpod(o,p.research_skill);wpod(o,p.smithing_skill);
     for(int i=0;i<8;i++){wpod(o,hotbar[i]);wpod(o,hc[i]);}
     for(int i=0;i<32;i++){wpod(o,inv[i]);wpod(o,ic[i]);}
+    for(int i=0;i<8;i++)wpod(o,hg[i]);for(int i=0;i<32;i++)wpod(o,ig[i]);
     wpod(o,selected);wpod(o,captured);
     for(int i=0;i<3;i++)wpod(o,ws.mags[i]);wpod(o,ws.reload);wpod(o,ws.reload_total);wpod(o,ws.reload_slot);wpod(o,ws.gun_cd);wpod(o,ws.bow_charge);wpod(o,ws.bow_holding);wpod(o,ws.aim);wpod(o,ws.aim_t);
     blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);
@@ -936,15 +947,16 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
 }
 static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],int inv[32],int ic[32],int&selected,
                       WeaponState&ws,int&captured,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
-                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs){
+                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP2")return false;uint32_t ver;rpod(in,ver);if(ver<2)return false;
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP3")return false;uint32_t ver;rpod(in,ver);if(ver<3)return false;
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
     rpod(in,p.axe_skill);rpod(in,p.farming_skill);rpod(in,p.movement_skill);rpod(in,p.research_skill);rpod(in,p.smithing_skill);
     for(int i=0;i<8;i++){rpod(in,hotbar[i]);rpod(in,hc[i]);}
     for(int i=0;i<32;i++){rpod(in,inv[i]);rpod(in,ic[i]);}
+    for(int i=0;i<8;i++)rpod(in,hg[i]);for(int i=0;i<32;i++)rpod(in,ig[i]);
     rpod(in,selected);rpod(in,captured);
     for(int i=0;i<3;i++)rpod(in,ws.mags[i]);rpod(in,ws.reload);rpod(in,ws.reload_total);rpod(in,ws.reload_slot);rpod(in,ws.gun_cd);rpod(in,ws.bow_charge);rpod(in,ws.bow_holding);rpod(in,ws.aim);rpod(in,ws.aim_t);
     blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);
@@ -1144,24 +1156,27 @@ int main(int argc,char**argv){
     int open_chest=-1;
     bool npc_menu=false;
     int open_npc=-1;
-    int chest_held_id=0,chest_held_count=0,chest_from_zone=-1,chest_from_idx=-1;
+    int chest_held_id=0,chest_held_count=0,chest_held_grade=-1,chest_from_zone=-1,chest_from_idx=-1;
     int inv[32]={0};
     int inv_count[32]={0};
+    int inv_grade[32];for(int i=0;i<32;i++)inv_grade[i]=-1;
     int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
     int hotbar_count[8]={1,0,0,0,0,0,0,0};
+    int hotbar_grade[8];for(int i=0;i<8;i++)hotbar_grade[i]=-1;
     RangedSystem ranged;WeaponState wstate;
     BlockWorld blocks;
     WorkbenchSystem workbenches;
     ChestSystem chests;
     FarmingSystem farms;
-    auto add_drop=[&](int id,int amount){
+    auto add_drop=[&](int id,int amount,int grade=-1){
         int left=amount;
+        auto mergeg=[&](int &g,int oldc,int n){if(grade>=0){if(g<0)g=grade;else g=quality_merge(g,oldc,grade,n);}};
         // Fill existing stacks up to 100, hotbar first.
-        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==id&&hotbar_count[i]<100){int n=std::min(left,100-hotbar_count[i]);hotbar_count[i]+=n;left-=n;}
-        for(int i=0;i<32&&left>0;i++)if(inv[i]==id&&inv_count[i]<100){int n=std::min(left,100-inv_count[i]);inv_count[i]+=n;left-=n;}
+        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==id&&hotbar_count[i]<100){int n=std::min(left,100-hotbar_count[i]);mergeg(hotbar_grade[i],hotbar_count[i],n);hotbar_count[i]+=n;left-=n;}
+        for(int i=0;i<32&&left>0;i++)if(inv[i]==id&&inv_count[i]<100){int n=std::min(left,100-inv_count[i]);mergeg(inv_grade[i],inv_count[i],n);inv_count[i]+=n;left-=n;}
         // Then empty hotbar slots, then inventory slots, one 100-cap stack each.
-        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==0){int n=std::min(left,100);hotbar[i]=id;hotbar_count[i]=n;left-=n;}
-        for(int i=0;i<32&&left>0;i++)if(inv[i]==0){int n=std::min(left,100);inv[i]=id;inv_count[i]=n;left-=n;}
+        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==0){int n=std::min(left,100);hotbar[i]=id;hotbar_count[i]=n;hotbar_grade[i]=grade;left-=n;}
+        for(int i=0;i<32&&left>0;i++)if(inv[i]==0){int n=std::min(left,100);inv[i]=id;inv_count[i]=n;inv_grade[i]=grade;left-=n;}
     };
     auto count_item=[&](int id){
         int n=0;for(int i=0;i<8;i++)if(hotbar[i]==id)n+=hotbar_count[i];
@@ -1196,8 +1211,8 @@ int main(int argc,char**argv){
         else if(k==9){A(ITEM_PIPELEAF,1+s+(std::rand()%2));A(ITEM_PIPELEAF_SEED,1);}
         else if(k==11){A(ITEM_COCOA,1+s+(std::rand()%2));A(ITEM_COCOA_SEED,1);}
     };
-    auto add_farm_yield=[&](int kind){
-        auto A=[&](int id,int n){if(id&&n>0)add_drop(id,n);};
+    auto add_farm_yield=[&](int kind,float farming_skill){
+        auto A=[&](int id,int n){if(id&&n>0)add_drop(id,n,is_leaf_item(id)?leaf_grade(farming_skill):-1);};
         int seed=0;static const int seeds[18]={33,9,10,11,12,13,15,17,19,21,22,23,0,0,0,0,26,24};
         if(kind>=0&&kind<18)seed=seeds[kind];
         if(kind==6){A(ITEM_COTTON,5+(std::rand()%6));A(ITEM_COTTON_SEED,1+(std::rand()%3));return;}
@@ -1237,7 +1252,7 @@ int main(int argc,char**argv){
     if(choice.quit){if(hand)SDL_DestroyTexture(hand);if(portrait)SDL_DestroyTexture(portrait);SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;}
     int game_slot=choice.slot;
     if(choice.load){
-        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,blocks,workbenches,chests,farms,settlements,npcs)){
+        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,blocks,workbenches,chests,farms,settlements,npcs,hotbar_grade,inv_grade)){
             /* a corrupt slot falls back to a fresh world */
         }
     }
@@ -1307,13 +1322,13 @@ int main(int argc,char**argv){
                     for(int i=0;i<32;i++){
                         int sx=ix0+(i%8)*step,sy=iy0+(i/8)*step;
                         if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38&&inv[i]>0){
-                            if(npcs.inv_add(open_npc,inv[i],inv_count[i])){inv[i]=0;inv_count[i]=0;}
+                            if(npcs.inv_add(open_npc,inv[i],inv_count[i],inv_grade[i])){inv[i]=0;inv_count[i]=0;inv_grade[i]=-1;}
                         }
                     }
                     for(int i=0;i<8;i++){
                         int sx=ix0+i*step,sy=py+430;
                         if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38&&hotbar[i]>0){
-                            if(npcs.inv_add(open_npc,hotbar[i],hotbar_count[i])){hotbar[i]=0;hotbar_count[i]=0;}
+                            if(npcs.inv_add(open_npc,hotbar[i],hotbar_count[i],hotbar_grade[i])){hotbar[i]=0;hotbar_count[i]=0;hotbar_grade[i]=-1;}
                         }
                     }
                     // NPC inventory: four by four.
@@ -1321,7 +1336,7 @@ int main(int argc,char**argv){
                     for(int i=0;i<16;i++){
                         int sx=nx0+(i%8)*step,sy=ny0+(i/8)*step;
                         if(mouse_x>=sx&&mouse_x<sx+38&&mouse_y>=sy&&mouse_y<sy+38){
-                            int id,ct;if(npcs.inv_take(open_npc,i,id,ct))add_drop(id,ct);
+                            int id,ct,gg=-1;if(npcs.inv_take(open_npc,i,id,ct,&gg))add_drop(id,ct,gg);
                         }
                     }
                 }
@@ -1329,7 +1344,7 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
-                paused=!paused;if(paused){worldmap.close();inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}}}capture=true;
+                paused=!paused;if(paused){worldmap.close();inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}}}capture=true;
                 continue;
             }
             if(paused){
@@ -1386,7 +1401,7 @@ int main(int argc,char**argv){
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory && !crafting &&
                !(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8) && e.key.keysym.sym!=SDLK_c && e.key.keysym.sym!=SDLK_m) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){
-                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,blocks,workbenches,chests,farms,settlements,npcs);
+                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,blocks,workbenches,chests,farms,settlements,npcs);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);
@@ -1400,7 +1415,7 @@ int main(int argc,char**argv){
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(chest_menu){
                     chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;
-                    if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}
+                    if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}
                 } else {
                     int ci=chests.nearest(p.x,p.y,110.0f);
                     if(ci>=0){chest_menu=true;open_chest=ci;chests.set_open(ci,true);inventory=false;crafting=false;workbench_menu=false;}
@@ -1409,7 +1424,7 @@ int main(int argc,char**argv){
                     else {inventory=!inventory;if(inventory)crafting=false;if(!inventory)capture=true;}
                 }
             }
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}}crafting=!crafting;if(crafting){inventory=false;}capture=true;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}}crafting=!crafting;if(crafting){inventory=false;}capture=true;}
             if(e.type==SDL_MOUSEWHEEL){
                 if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,1);
                 else selected=(selected-e.wheel.y+8)%8;
@@ -1453,20 +1468,20 @@ int main(int argc,char**argv){
                         if(ix>=0&&ix<8&&iy>=0&&iy<5){zone=1;idx=iy*8+ix;}
                     }
                     if(zone<0)continue;
-                    int* id;int* ct;
-                    if(zone==0){id=&ch->ids[idx];ct=&ch->counts[idx];}
-                    else if(idx<8){id=&hotbar[idx];ct=&hotbar_count[idx];}
-                    else{id=&inv[idx-8];ct=&inv_count[idx-8];}
+                    int* id;int* ct;int* gr;
+                    if(zone==0){id=&ch->ids[idx];ct=&ch->counts[idx];gr=&ch->grades[idx];}
+                    else if(idx<8){id=&hotbar[idx];ct=&hotbar_count[idx];gr=&hotbar_grade[idx];}
+                    else{id=&inv[idx-8];ct=&inv_count[idx-8];gr=&inv_grade[idx-8];}
                     if(zone==0&&chest_held_count>0&&ch->filter!=0&&chest_held_id!=ch->filter)continue;
                     if(e.button.button==3){
-                        if(chest_held_count<=0&&*ct>0){int n=(*ct+1)/2;chest_held_id=*id;chest_held_count=n;*ct-=n;if(*ct<=0){*id=0;*ct=0;}}
-                        else if(chest_held_count>0&&*ct==0){*id=chest_held_id;*ct=1;chest_held_count--;if(chest_held_count<=0){chest_held_id=0;}}
+                        if(chest_held_count<=0&&*ct>0){int n=(*ct+1)/2;chest_held_id=*id;chest_held_count=n;chest_held_grade=*gr;*ct-=n;if(*ct<=0){*id=0;*ct=0;*gr=-1;}}
+                        else if(chest_held_count>0&&*ct==0){*id=chest_held_id;*ct=1;*gr=chest_held_grade;chest_held_count--;if(chest_held_count<=0){chest_held_id=0;chest_held_grade=-1;}}
                     } else if(chest_held_count<=0){
-                        if(*ct>0){chest_held_id=*id;chest_held_count=*ct;*id=0;*ct=0;}
+                        if(*ct>0){chest_held_id=*id;chest_held_count=*ct;chest_held_grade=*gr;*id=0;*ct=0;*gr=-1;}
                     } else {
-                        if(*ct==0){*id=chest_held_id;*ct=chest_held_count;chest_held_id=0;chest_held_count=0;}
-                        else if(*id==chest_held_id){int n=std::min(100-*ct,chest_held_count);*ct+=n;chest_held_count-=n;if(chest_held_count<=0){chest_held_id=0;}}
-                        else {std::swap(*id,chest_held_id);std::swap(*ct,chest_held_count);}
+                        if(*ct==0){*id=chest_held_id;*ct=chest_held_count;*gr=chest_held_grade;chest_held_id=0;chest_held_count=0;chest_held_grade=-1;}
+                        else if(*id==chest_held_id){int old=*ct;int n=std::min(100-*ct,chest_held_count);if(*gr>=0&&chest_held_grade>=0)*gr=quality_merge(*gr,old,chest_held_grade,n);*ct+=n;chest_held_count-=n;if(chest_held_count<=0){chest_held_id=0;chest_held_grade=-1;}}
+                        else {std::swap(*id,chest_held_id);std::swap(*ct,chest_held_count);std::swap(*gr,chest_held_grade);}
                     }
                 }
             }
@@ -1517,7 +1532,7 @@ int main(int argc,char**argv){
                         // Harvest mature crops first, even when a seed is held.
                         int cropKind=-1;
                         if(farms.harvest(tx,ty,cropKind)||settlements.harvest_at(tx,ty,cropKind)){
-                            add_farm_yield(cropKind);farmAction=true;
+                            add_farm_yield(cropKind,p.farming_skill);farmAction=true;
                         } else {
                             int kind=seed_kind(sel);
                             if(kind>=0&&hotbar_count[selected]>0){
@@ -1690,7 +1705,7 @@ int main(int argc,char**argv){
         else if(p.hunger>=80.0f)p.health=std::min(p.max_health,p.health+dt*1.5f);
         bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&p.stamina>0.1f;
         float sf=0.55f+0.45f*(p.stamina/p.max_stamina);
-        float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f);
+        float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f)*(0.75f+0.75f*p.movement_skill);
         if(wstate.aim&&is_ranged_weapon(hotbar[selected]))sp*=0.65f;
         if(sprint)p.stamina=std::max(0.0f,p.stamina-14.0f*dt);
         else p.stamina=std::min(p.max_stamina,p.stamina+8.0f*dt);
@@ -1699,6 +1714,8 @@ int main(int argc,char**argv){
         if(k[SDL_SCANCODE_S]){p.x-=fx*sp*dt;p.y-=fy*sp*dt;}
         if(k[SDL_SCANCODE_D]){p.x+=rx*sp*dt;p.y+=ry*sp*dt;}
         if(k[SDL_SCANCODE_A]){p.x-=rx*sp*dt;p.y-=ry*sp*dt;}
+        bool walking=(k[SDL_SCANCODE_W]||k[SDL_SCANCODE_S]||k[SDL_SCANCODE_D]||k[SDL_SCANCODE_A]);
+        if(walking)p.movement_skill=std::min(1.0f,p.movement_skill+(sp*dt/200000.0f));
         }
         p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
         // The ocean is impassable: keep the player west of the local coast.
@@ -1861,23 +1878,29 @@ int main(int argc,char**argv){
                          skill_level(p.research_skill,1,10,9),skill_level(p.smithing_skill,0,8,8)};
             for(int i=0;i<5;i++){char line[32];std::snprintf(line,sizeof(line),"%s LVL %d",skills[i],sklv[i]);draw5(ren,line,card.x+24,card.y+278+i*27,2,206,198,178);}
             // Top hotbar inside the inventory.
+            int hov_id=0,hov_grade=-1;
             int slot=54,pad=6,tx=panel.x+340,ty=panel.y+16;
             for(int i=0;i<8;i++){SDL_Rect r{tx+i*(slot+pad),ty+22,slot,slot};
                 SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,230);SDL_RenderFillRect(ren,&r);
                 SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&r);
+                if(mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h){hov_id=hotbar[i];hov_grade=hotbar_grade[i];}
                 if(hotbar[i]>0){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};item_icon(hotbar[i],ic);
-                    if(hotbar_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",hotbar_count[i]);draw5(ren,b,r.x+r.w-18,r.y+r.h-18,1,245,238,214);}}
+                    if(hotbar_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",hotbar_count[i]);draw5(ren,b,r.x+r.w-18,r.y+r.h-18,1,245,238,214);}
+                    if(hotbar_grade[i]>=0)draw5(ren,quality_letter(hotbar_grade[i]),r.x+2,r.y+2,1,250,220,120);}
             }
             // Main inventory grid.
             int gx=tx,gy=panel.y+100;
             for(int i=0;i<32;i++){SDL_Rect r{gx+(i%8)*60,gy+(i/8)*60,54,54};
                 SDL_SetRenderDrawColor(ren,36,36,44,220);SDL_RenderFillRect(ren,&r);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&r);
+                if(mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h){hov_id=inv[i];hov_grade=inv_grade[i];}
                 if(inv[i]>0){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};item_icon(inv[i],ic);
-                    if(inv_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",inv_count[i]);draw5(ren,b,r.x+r.w-18,r.y+r.h-18,1,245,238,214);}}
+                    if(inv_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",inv_count[i]);draw5(ren,b,r.x+r.w-18,r.y+r.h-18,1,245,238,214);}
+                    if(inv_grade[i]>=0)draw5(ren,quality_letter(inv_grade[i]),r.x+2,r.y+2,1,250,220,120);}
             }
             if(drag_zone>=0){int id=(drag_zone==0?hotbar[drag_idx]:inv[drag_idx]);
                 SDL_Rect ic{mouse_x-22,mouse_y-22,44,44};item_icon(id,ic);}
+            if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
             draw5(ren,"E TO CLOSE",tx,panel.y+500,2,160,154,140);
         }
         if(crafting){
@@ -1945,6 +1968,7 @@ int main(int argc,char**argv){
                 SDL_Rect panel{x0,y0,pw,totalH};SDL_SetRenderDrawColor(ren,30,28,34,248);SDL_RenderFillRect(ren,&panel);
                 SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
                 draw5(ren,"CHEST",x0+12,y0+4,2,238,224,190);
+                int hov_id=0,hov_grade=-1;
                 int ax=x0+pw/2-70,ay=y0+26;
                 SDL_Rect left{ax,ay-10,28,28},right{ax+112,ay-10,28,28},mid{ax+32,ay-10,76,28};
                 SDL_SetRenderDrawColor(ren,70,60,44,255);SDL_RenderFillRect(ren,&left);SDL_RenderFillRect(ren,&right);
@@ -1956,8 +1980,10 @@ int main(int argc,char**argv){
                     SDL_Rect r{x0+pad+(i%8)*(slot+pad),cy0+(i/8)*(slot+pad),slot,slot};
                     SDL_SetRenderDrawColor(ren,38,36,42,245);SDL_RenderFillRect(ren,&r);
                     SDL_SetRenderDrawColor(ren,104,92,70,255);SDL_RenderDrawRect(ren,&r);
+                    if(mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h){hov_id=ch->ids[i];hov_grade=ch->grades[i];}
                     if(ch->ids[i]>0){SDL_Rect ic{r.x+4,r.y+3,r.w-8,r.h-6};item_icon(ch->ids[i],ic);
-                        if(ch->counts[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",ch->counts[i]);draw5(ren,b,r.x+r.w-16,r.y+r.h-16,1,245,238,214);}}
+                        if(ch->counts[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",ch->counts[i]);draw5(ren,b,r.x+r.w-16,r.y+r.h-16,1,245,238,214);}
+                        if(ch->grades[i]>=0)draw5(ren,quality_letter(ch->grades[i]),r.x+2,r.y+2,1,250,220,120);}
                 }
                 int py=y0+22+filterH+chestH+12+22;
                 draw5(ren,"INVENTORY",x0+12,py-20,2,238,224,190);
@@ -1967,10 +1993,13 @@ int main(int argc,char**argv){
                     SDL_SetRenderDrawColor(ren,36,36,44,245);SDL_RenderFillRect(ren,&r);
                     SDL_SetRenderDrawColor(ren,104,92,70,255);SDL_RenderDrawRect(ren,&r);
                     int id=(i<8?hotbar[i]:inv[i-8]),cnt=(i<8?hotbar_count[i]:inv_count[i-8]);
+                    if(mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h){hov_id=id;hov_grade=(i<8?hotbar_grade[i]:inv_grade[i-8]);}
                     if(id>0){SDL_Rect ic{r.x+4,r.y+3,r.w-8,r.h-6};item_icon(id,ic);
-                        if(cnt>1){char b[12];std::snprintf(b,sizeof(b),"%d",cnt);draw5(ren,b,r.x+r.w-16,r.y+r.h-16,1,245,238,214);}}
+                        if(cnt>1){char b[12];std::snprintf(b,sizeof(b),"%d",cnt);draw5(ren,b,r.x+r.w-16,r.y+r.h-16,1,245,238,214);}
+                        int gg=(i<8?hotbar_grade[i]:inv_grade[i-8]);if(gg>=0)draw5(ren,quality_letter(gg),r.x+2,r.y+2,1,250,220,120);}
                 }
-                if(chest_held_count>0){SDL_Rect ic{mouse_x-18,mouse_y-18,36,36};item_icon(chest_held_id,ic);draw5(ren,std::to_string(chest_held_count),mouse_x+4,mouse_y+4,1,245,238,214);}
+                if(chest_held_count>0){SDL_Rect ic{mouse_x-18,mouse_y-18,36,36};item_icon(chest_held_id,ic);draw5(ren,std::to_string(chest_held_count),mouse_x+4,mouse_y+4,1,245,238,214);if(chest_held_grade>=0)draw5(ren,quality_letter(chest_held_grade),mouse_x-22,mouse_y-22,1,250,220,120);}
+                if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
                 draw5(ren,"E TO CLOSE",x0+100,y0+totalH-18,2,160,154,140);
             }
         }
@@ -1982,7 +2011,8 @@ int main(int argc,char**argv){
                 SDL_SetRenderDrawColor(ren,i==selected?74:38,i==selected?66:38,i==selected?52:42,230);SDL_RenderFillRect(ren,&s);
                 SDL_SetRenderDrawColor(ren,i==selected?214:74,i==selected?176:70,i==selected?92:62,255);SDL_RenderDrawRect(ren,&s);
                 if(hotbar[i]>0){SDL_Rect ic{s.x+8,s.y+4,s.w-16,s.h-8};item_icon(hotbar[i],ic);
-                    if(hotbar_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",hotbar_count[i]);draw5(ren,b,s.x+s.w-18,s.y+s.h-18,1,245,238,214);}}
+                    if(hotbar_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",hotbar_count[i]);draw5(ren,b,s.x+s.w-18,s.y+s.h-18,1,245,238,214);}
+                    if(hotbar_grade[i]>=0)draw5(ren,quality_letter(hotbar_grade[i]),s.x+2,s.y+2,1,250,220,120);}
             }
             draw5(ren,item_name(hotbar[selected]),x0,y0-16,2,238,224,190);
         }
@@ -2036,17 +2066,19 @@ int main(int argc,char**argv){
                 std::snprintf(line,sizeof(line),"%s LVL %d",skilln[i],lv);
                 draw5(ren,line,px+650,py+100+i*24,2,206,198,178);
             }
-            int step=44,slotpx=38;
+            int step=44,slotpx=38;int hov_id=0,hov_grade=-1;
             draw5(ren,"YOUR INVENTORY",px+40,py+220,2,238,224,190);
-            auto slot=[&](int x,int y,int id,int ct,bool npc){
+            auto slot=[&](int x,int y,int id,int ct,bool npc,int grade=-1){
                 SDL_Rect r{x,y,slotpx,slotpx};SDL_SetRenderDrawColor(ren,npc?42:36,npc?40:34,npc?34:30,240);SDL_RenderFillRect(ren,&r);
                 SDL_SetRenderDrawColor(ren,120,100,62,255);SDL_RenderDrawRect(ren,&r);
-                if(id>0){SDL_Rect ic{x+5,y+3,28,28};item_icon(id,ic);if(ct>1)draw5(ren,std::to_string(ct),x+24,y+24,1,245,238,214);}
+                if(mouse_x>=x&&mouse_x<x+slotpx&&mouse_y>=y&&mouse_y<y+slotpx){hov_id=id;hov_grade=grade;}
+                if(id>0){SDL_Rect ic{x+5,y+3,28,28};item_icon(id,ic);if(ct>1)draw5(ren,std::to_string(ct),x+24,y+24,1,245,238,214);if(grade>=0)draw5(ren,quality_letter(grade),x+2,y+2,1,250,220,120);}
             };
-            for(int i=0;i<32;i++)slot(px+40+(i%8)*step,py+245+(i/8)*step,inv[i],inv_count[i],false);
-            for(int i=0;i<8;i++)slot(px+40+i*step,py+430,hotbar[i],hotbar_count[i],false);
+            for(int i=0;i<32;i++)slot(px+40+(i%8)*step,py+245+(i/8)*step,inv[i],inv_count[i],false,inv_grade[i]);
+            for(int i=0;i<8;i++)slot(px+40+i*step,py+430,hotbar[i],hotbar_count[i],false,hotbar_grade[i]);
             draw5(ren,"THEIR INVENTORY",px+40,py+482,2,238,224,190);
-            for(int i=0;i<16;i++){int ct=0;int id=npcs.inv_item(open_npc,i,ct);slot(px+40+(i%8)*step,py+508+(i/8)*step,id,ct,true);}
+            for(int i=0;i<16;i++){int ct=0,gg=-1;int id=npcs.inv_item(open_npc,i,ct,&gg);slot(px+40+(i%8)*step,py+508+(i/8)*step,id,ct,true,gg);}
+            if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
             draw5(ren,"CLICK ITEMS TO TRANSFER   E/ESC CLOSE",px+250,py+570,2,170,160,140);
         }
         if(npc_menu){
@@ -2065,7 +2097,7 @@ int main(int argc,char**argv){
         if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<12;i++){pacc[i]=0;pmax[i]=0;}pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
-    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,blocks,workbenches,chests,farms,settlements,npcs);
+    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,blocks,workbenches,chests,farms,settlements,npcs);
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if(n>0){path[n]=0;SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();execl(path,path,(char*)nullptr);}
