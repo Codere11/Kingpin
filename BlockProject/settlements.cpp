@@ -218,10 +218,16 @@ void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,f
             if(fdepth>0.0f&&std::fabs(fside)>fdepth*1.05f+42.0f)continue;
             float dist=std::sqrt(dx*dx+dy*dy);
             if(dist>9000.0f)continue;
-            addBox(out,x,y,0,30,0.24f,30,64,42,28,cam,W,H);
-            soil_top(out,x,y,0.25f,30,30,soilTex,cam,W,H);
-            if(f.kind>=0&&dist<1800.0f){float age=std::min(180.0f,f.age),stage=age/60.0f;
-            crop(out,x,y,f.kind,stage,cam,W,H);}
+            if(f.tilled){
+                addBox(out,x,y,0,30,0.24f,30,64,42,28,cam,W,H);
+                soil_top(out,x,y,0.25f,30,30,soilTex,cam,W,H);
+                if(f.kind>=0&&dist<1800.0f){float age=std::min(180.0f,f.age),stage=age/60.0f;
+                crop(out,x,y,f.kind,stage,cam,W,H);}
+            } else {
+                // A designation is not a tilled bed.  Until the assigned NPC
+                // actually reaches this tile and works it, it stays raw ground.
+                addBox(out,x,y,0,30,0.05f,30,58,70,42,cam,W,H);
+            }
         }
         // The same Blender-authored campfire used by the placeable campfire.
         if(s.campfire)for(int i=0;i<STATION_VOXEL_COUNT;i++){
