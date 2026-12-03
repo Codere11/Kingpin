@@ -919,7 +919,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','P','1'};swrite(o,magic,6);uint32_t ver=1;wpod(o,ver);
+    const char magic[6]={'S','W','C','P','P','2'};swrite(o,magic,6);uint32_t ver=2;wpod(o,ver);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -935,7 +935,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
                       WeaponState&ws,int&captured,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
                       FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP1")return false;uint32_t ver;rpod(in,ver);
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP2")return false;uint32_t ver;rpod(in,ver);if(ver<2)return false;
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -1139,6 +1139,8 @@ int main(int argc,char**argv){
     int wb_scroll=0;
     bool chest_menu=false;
     int open_chest=-1;
+    bool npc_menu=false;
+    int open_npc=-1;
     int chest_held_id=0,chest_held_count=0,chest_from_zone=-1,chest_from_idx=-1;
     int inv[32]={0};
     int inv_count[32]={0};
@@ -1290,7 +1292,40 @@ int main(int argc,char**argv){
                 }
                 continue;
             }
+            if(npc_menu){
+                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(e.motion.x,0,W-1);mouse_y=std::clamp(e.motion.y,0,H-1);}
+                if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_e||e.key.keysym.sym==SDLK_ESCAPE)){
+                    npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;
+                }
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    int px=140,py=60;
+                    int ix0=px+40,iy0=py+310,step=56;
+                    // Player inventory: four rows of eight, then the hotbar.
+                    for(int i=0;i<32;i++){
+                        int sx=ix0+(i%8)*step,sy=iy0+(i/8)*step;
+                        if(mouse_x>=sx&&mouse_x<sx+48&&mouse_y>=sy&&mouse_y<sy+48&&inv[i]>0){
+                            if(npcs.inv_add(open_npc,inv[i],inv_count[i])){inv[i]=0;inv_count[i]=0;}
+                        }
+                    }
+                    for(int i=0;i<8;i++){
+                        int sx=ix0+i*step,sy=py+520;
+                        if(mouse_x>=sx&&mouse_x<sx+48&&mouse_y>=sy&&mouse_y<sy+48&&hotbar[i]>0){
+                            if(npcs.inv_add(open_npc,hotbar[i],hotbar_count[i])){hotbar[i]=0;hotbar_count[i]=0;}
+                        }
+                    }
+                    // NPC inventory: four by four.
+                    int nx0=px+650,ny0=py+330;
+                    for(int i=0;i<16;i++){
+                        int sx=nx0+(i%4)*step,sy=ny0+(i/4)*step;
+                        if(mouse_x>=sx&&mouse_x<sx+48&&mouse_y>=sy&&mouse_y<sy+48){
+                            int id,ct;if(npcs.inv_take(open_npc,i,id,ct))add_drop(id,ct);
+                        }
+                    }
+                }
+                continue;
+            }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
+                if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 paused=!paused;if(paused){worldmap.close();inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}}}capture=true;
                 continue;
             }
@@ -1359,6 +1394,7 @@ int main(int argc,char**argv){
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F7){int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);if(st){p.x=st->x;p.y=st->y;p.z=0.0f;}}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){
+                if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(chest_menu){
                     chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;
                     if(chest_held_count>0){add_drop(chest_held_id,chest_held_count);chest_held_count=0;chest_held_id=0;}
@@ -1375,7 +1411,7 @@ int main(int argc,char**argv){
                 if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,1);
                 else selected=(selected-e.wheel.y+8)%8;
             }
-            if((inventory||crafting||workbench_menu||chest_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
+            if((inventory||crafting||workbench_menu||chest_menu||npc_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
             if(crafting && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-330,py=H/2-190;
                 if(mouse_x>=px+40&&mouse_x<=px+430&&mouse_y>=py+210&&mouse_y<=py+270){
@@ -1458,6 +1494,12 @@ int main(int argc,char**argv){
             if(!FREEZE && e.type==SDL_MOUSEMOTION && capture && !crafting && !inventory && !workbench_menu && !chest_menu && !paused){
                 if(ghost){gc.yaw+=e.motion.xrel*0.0032f;gc.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,gc.pitch-e.motion.yrel*0.0028f));}
                 else {p.yaw+=e.motion.xrel*0.0032f;p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));}
+            }
+            // Left-click a CONQUERED person to open their card/inventory.
+            if(!npc_menu && !workbench_menu && !chest_menu && !inventory && !crafting && !paused &&
+               e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_LEFT && capture){
+                int ni=npcs.pick_conquered(NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
+                if(ni>=0){npc_menu=true;open_npc=ni;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);continue;}
             }
             bool farmAction=false;
             if(!workbench_menu && !chest_menu && !inventory && !crafting && !paused &&
@@ -1616,10 +1658,12 @@ int main(int argc,char**argv){
         if(naming_open){
             draw_naming_overlay(ren,W,H,naming_text,naming_placeholder);SDL_RenderPresent(ren);SDL_Delay(16);continue;
         }
-        SDL_SetRelativeMouseMode(SDL_TRUE);
-        SDL_CaptureMouse(SDL_TRUE);
-        SDL_SetWindowMouseGrab(win, SDL_TRUE);
-        SDL_ShowCursor(SDL_DISABLE);
+        if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!paused&&!game_over&&!naming_open){
+            SDL_SetRelativeMouseMode(SDL_TRUE);
+            SDL_CaptureMouse(SDL_TRUE);
+            SDL_SetWindowMouseGrab(win, SDL_TRUE);
+            SDL_ShowCursor(SDL_DISABLE);
+        }
         const Uint8*k=SDL_GetKeyboardState(nullptr);
         float dt=std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);last=SDL_GetTicks()/1000.0f;
         worldmap.update(p.x,p.y,dt);
@@ -1742,7 +1786,7 @@ int main(int argc,char**argv){
             }
             flush_batch();
             pmark(9,ps);
-            if(!inventory && !crafting && !workbench_menu && !chest_menu && !paused){
+            if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(is_ranged_weapon(hotbar[selected])){
                 int wsidx=hotbar[selected]==ITEM_MUSKET?0:(hotbar[selected]==ITEM_DOUBLE_SHOT?1:(hotbar[selected]==ITEM_RIFLE?2:3));
@@ -1954,7 +1998,7 @@ int main(int argc,char**argv){
             draw5(ren,"EXIT GAME",exitb.x+100,exitb.y+14,2,248,198,168);
             draw5(ren,"ESC TO RESUME",px+112,py+275,2,160,154,140);
         }
-        if(inventory||crafting||workbench_menu||chest_menu||paused){
+        if(inventory||crafting||workbench_menu||chest_menu||npc_menu||paused){
             // In-game mouse cursor.  Drawn by the game, while the real mouse
             // remains in relative mode so the camera can still move.
             SDL_SetRenderDrawColor(ren,245,240,220,255);
@@ -1970,7 +2014,39 @@ int main(int argc,char**argv){
             draw5(ren,"M CLOSE",30,H-40,2,238,224,190);
             draw5(ren,"WASD PAN  Q/E ZOOM  C CENTER",30,H-70,1,190,182,164);
         }
-        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !paused)
+        if(npc_menu){
+            SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(ren,8,8,12,215);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+            int px=140,py=60,pw=1000,ph=600;
+            SDL_Rect panel{px,py,pw,ph};SDL_SetRenderDrawColor(ren,28,28,36,245);SDL_RenderFillRect(ren,&panel);
+            SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
+            std::string nm=npcs.npc_name(open_npc);for(char&c:nm)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+            draw5(ren,nm.c_str(),px+40,py+32,3,238,224,190);
+            std::string role=npcs.npc_role(open_npc)==1?"WARRIOR":(npcs.npc_role(open_npc)==2?"ARCHER":"FARMER");
+            draw5(ren,role.c_str(),px+40,py+70,2,196,182,150);
+            char hb[64];std::snprintf(hb,sizeof(hb),"HUNGER %d",(int)npcs.npc_hunger(open_npc));draw5(ren,hb,px+40,py+96,2,206,198,178);
+            std::string sn=npcs.npc_settlement_name(open_npc);if(sn.empty())sn="SETTLEMENT "+std::to_string(npcs.npc_settlement_id(open_npc)+1);for(char&c:sn)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');draw5(ren,sn.c_str(),px+40,py+122,2,150,142,126);
+            draw5(ren,"CONQUERED NPC",px+40,py+148,2,226,150,112);
+            const char*skilln[]={"AXE","FARMING","SHOOTING","MOVEMENT","RESEARCH","SMITHING"};
+            for(int i=0;i<6;i++){
+                char line[64];int lv=(int)(npcs.npc_skill(open_npc,i)*8.0f);if(i==4)lv=(int)npcs.npc_skill(open_npc,i);
+                std::snprintf(line,sizeof(line),"%s LVL %d",skilln[i],lv);
+                draw5(ren,line,px+650,py+100+i*24,2,206,198,178);
+            }
+            int step=56;
+            draw5(ren,"YOUR INVENTORY",px+40,py+278,2,238,224,190);
+            auto slot=[&](int x,int y,int id,int ct,bool npc){
+                SDL_Rect r{x,y,48,48};SDL_SetRenderDrawColor(ren,npc?42:36,npc?40:34,npc?34:30,240);SDL_RenderFillRect(ren,&r);
+                SDL_SetRenderDrawColor(ren,120,100,62,255);SDL_RenderDrawRect(ren,&r);
+                if(id>0){SDL_Rect ic{x+6,y+4,36,36};item_icon(id,ic);if(ct>1)draw5(ren,std::to_string(ct),x+30,y+32,1,245,238,214);}
+            };
+            for(int i=0;i<32;i++)slot(px+40+(i%8)*step,py+310+(i/8)*step,inv[i],inv_count[i],false);
+            for(int i=0;i<8;i++)slot(px+40+i*step,py+520,hotbar[i],hotbar_count[i],false);
+            draw5(ren,"THEIR INVENTORY",px+650,py+278,2,238,224,190);
+            for(int i=0;i<16;i++){int ct=0;int id=npcs.inv_item(open_npc,i,ct);slot(px+650+(i%4)*step,py+330+(i/4)*step,id,ct,true);}
+            draw5(ren,"CLICK ITEMS TO TRANSFER   E/ESC CLOSE",px+250,py+570,2,170,160,140);
+        }
+        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !paused)
             {Uint64 mm=SDL_GetPerformanceCounter();worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);pmark(10,mm);}
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         SDL_RenderPresent(ren);

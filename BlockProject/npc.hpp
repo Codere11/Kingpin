@@ -20,7 +20,6 @@ public:
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
     void save(std::ostream&o) const;
     void load(std::istream&i);
-private:
     struct Npc {
         float x=0,y=0,z=0;
         float tx=0,ty=0;
@@ -32,22 +31,37 @@ private:
         float health=100.0f;
         float hunger=12.0f;
         float axe_skill=0.0f;
+        float farming_skill=0.0f,shooting_skill=0.0f,movement_skill=0.0f,research_skill=1.0f,smithing_skill=0.0f;
+        std::string name;
+        int inv[16]{};int inv_count[16]{};
+        float work_timer=0.0f;
         int food_si=-1;
         std::vector<int> fields;
         int next_field=0;
         int task_fi=-1;
-        float work_timer=0.0f;
         bool conquered=false;
         std::string settlement_name;
         int settlement_id=-1;
         float phase=0.0f;
         int variant=0;
         int home_settlement=0;
-        int role=0;             // 0 villager, 1 melee warrior, 2 archer
+        int role=0;
         int warrior_idx=0;
         float attack_cd=0.0f;
         float home_x=0,home_y=0,home_r=100;
     };
+    int pick_conquered(const NpcCamera& cam,float reach) const;
+    int count() const { return (int)list_.size(); }
+    int inv_item(int idx,int slot,int&count) const;
+    bool inv_take(int idx,int slot,int&id,int&count);
+    bool inv_add(int idx,int id,int count);
+    std::string npc_name(int idx) const;
+    int npc_role(int idx) const;
+    float npc_hunger(int idx) const;
+    float npc_skill(int idx,int skill) const;
+    int npc_settlement_id(int idx) const;
+    std::string npc_settlement_name(int idx) const;
+private:
     std::vector<Npc> list_;
     unsigned int rng_=20240501u;
     int war_alarms_=0, captures_=0;
