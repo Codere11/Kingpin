@@ -56,7 +56,7 @@ static void addHorseBox(std::vector<SceneTri>&out,const HorseBox&b,float gait,fl
     HVec corners[8];
     int n=0;
     for(int sx=-1;sx<=1;sx+=2)for(int sy=-1;sy<=1;sy+=2)for(int sz=-1;sz<=1;sz+=2){
-        corners[n++]=vadd(origin,vadd(vmul(ax,sx*hw*.5f),vadd(vmul(ay,sy*hd*.5f),vmul(az,sz*hh*.5f))));
+        corners[n++]=vadd(origin,vadd(vmul(ax,sx*hw),vadd(vmul(ay,sy*hd),vmul(az,sz*hh))));
     }
     // corners correspond to sx,sy,sz bits (x bit fastest)
     auto V=[&](int sx,int sy,int sz)->HVec{
