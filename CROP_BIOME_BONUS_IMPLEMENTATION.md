@@ -135,8 +135,8 @@ Every **conquered** settlement has a separate strain for each crop. Unconquered 
 
 Each conquered settlement/crop strain selects **2–3 targets** deterministically:
 
-- 1/3 of strains: 2 targets
-- 2/3 of strains: 3 targets
+- 1/3 of strains: 3 targets
+- 2/3 of strains: 2 targets
 
 The selection is fixed when the settlement is conquered and persists.
 
@@ -652,7 +652,7 @@ Do not call this complete until all of these are checked:
 - [ ] Farming 8 crop growth is exactly 60s.
 - [ ] Raw leaf grade base is A/5.
 - [ ] Quality targets only appear for the seven quality crops.
-- [ ] Strains select 2–3 targets, 1/3 two-target and 2/3 three-target.
+- [ ] Strains select 2–3 targets, 1/3 three-target and 2/3 two-target.
 - [ ] Only conquered settlements generate/advance strains.
 - [ ] Every harvest advances only the selected targets by 0.5%.
 - [ ] Local name appears at 0.50 average progress.

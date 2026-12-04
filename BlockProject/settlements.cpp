@@ -119,7 +119,7 @@ void SettlementSystem::ensure_crop_strains(int index){
         int pool=6+(crop_is_quality(kind)?3:0);
         int ids[9];for(int i=0;i<pool;i++)ids[i]=i;
         uint32_t h=crop_hash((uint32_t)(int)s.x,(uint32_t)(int)s.y,(uint32_t)kind,(uint32_t)seed_);
-        int count=(h%3u==0u)?2:3; // 1/3 have two targets, 2/3 have three
+        int count=(h%3u==0u)?3:2; // 1/3 have three targets, 2/3 have two
         for(int i=pool-1;i>0;i--){h=crop_hash(h,(uint32_t)i,0x9E3779B9u,kind);int j=(int)(h%(uint32_t)(i+1));std::swap(ids[i],ids[j]);}
         st.count=(uint8_t)count;
         for(int i=0;i<count;i++){st.targets[i]=(uint8_t)ids[i];st.progress[i]=0.0f;}
