@@ -12,6 +12,7 @@
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
 void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
+static const int NPC_ROWS=3;
 static const float NPC_SHEET_W=NPC_FRAME*NPC_DIRS*NPC_VARIANTS;
 static int crop_seed_item(int kind){
     switch(kind){case 0:return 33;case 1:return 9;case 2:return 10;case 3:return 11;case 4:return 12;case 5:return 13;case 6:return 15;case 7:return 17;case 8:return 19;case 9:return 21;case 10:return 22;case 11:return 23;case 17:return 24;case 16:return 26;default:return 0;}
@@ -603,7 +604,8 @@ void NpcSystem::draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float 
         float ang=std::atan2(n.dfy,n.dfx);if(ang<0)ang+=6.2831853f;
         int dir=(int)std::floor(ang/(6.2831853f/NPC_DIRS)+0.5f)%NPC_DIRS;
         int frame=n.variant*NPC_DIRS+dir;int sz=(int)(56*scale);
-        SDL_Rect src{frame*NPC_FRAME,0,NPC_FRAME,NPC_FRAME};
+        int toprow=n.sleeping?2:0;
+        SDL_Rect src{frame*NPC_FRAME,toprow*NPC_FRAME,NPC_FRAME,NPC_FRAME};
         SDL_Rect dst{(int)sx-sz/2,(int)sy-sz/2,sz,sz};
         SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
         // A visible shadow/body under every person: even if a sprite frame is
@@ -623,7 +625,7 @@ void NpcSystem::draw_zzz(SDL_Renderer*r,int W,int H,const NpcCamera&cam,float ti
     float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
     for(auto&n:list_){
         if(!n.sleeping)continue;
-        float dx=n.x-cam.x,dy=n.y-cam.y,dz=70.0f-cam.z;float d=fx*dx+fy*dy+fz*dz;if(d<1)continue;
+        float dx=n.x-cam.x,dy=n.y-cam.y,dz=42.0f-cam.z;float d=fx*dx+fy*dy+fz*dz;if(d<1)continue;
         int sx=(int)(W*.5f+f*(rx*dx+ry*dy)/d),sy=(int)(H*.5f-f*(ux*dx+uy*dy+uz*dz)/d);
         if(sx<-20||sx>W+20||sy<-20||sy>H+20)continue;
         float bob=std::sin(time*2.0f+n.phase)*4.0f;
@@ -651,10 +653,22 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
         int frame=n.variant*NPC_DIRS+dir;
         float u0=frame*(float)NPC_FRAME/NPC_SHEET_W+0.5f/NPC_SHEET_W;
         float u1=(frame+1)*(float)NPC_FRAME/NPC_SHEET_W-0.5f/NPC_SHEET_W;
-        int frame_row=n.hurt>0.0f?1:0;
-        float vtop=frame_row*0.5f+0.5f/NPC_FRAME, vbottom=(frame_row+1)*0.5f-0.5f/NPC_FRAME;
+        int frame_row=n.sleeping?2:(n.hurt>0.0f?1:0);
+        float vtop=(frame_row*NPC_FRAME+0.5f)/(NPC_FRAME*NPC_ROWS);
+        float vbottom=((frame_row+1)*NPC_FRAME-0.5f)/(NPC_FRAME*NPC_ROWS);
         float bob=std::sin(n.phase)*1.6f;
-        float z0=0.0f+bob,z1=(n.sleeping?32.0f:NPC_H)+bob;
+        float uv[4][2]={{u0,vbottom},{u1,vbottom},{u1,vtop},{u0,vtop}};
+        if(n.sleeping){
+            // Lying on the bedroll, face up: the closed-eyes sleep frame is
+            // projected as a flat world-space card on the ground.
+            float hw=NPC_W*.55f;
+            float z=3.0f;
+            float q[4][3]={{n.x-hw,n.y-hw,z},{n.x+hw,n.y-hw,z},
+                           {n.x+hw,n.y+hw,z},{n.x-hw,n.y+hw,z}};
+            addTexturedQuad(out,q,uv,sheet,cam,W,H,3);
+            continue;
+        }
+        float z0=0.0f+bob,z1=NPC_H+bob;
         // Camera-facing card.  The baked Python frame carries the real
         // silhouette; the black copy behind it is the extruded short side.
         float rightx=-syw,righty=cyw;
@@ -663,7 +677,6 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
                        {n.x+rightx*hw,n.y+righty*hw,z0},
                        {n.x+rightx*hw,n.y+righty*hw,z1},
                        {n.x-rightx*hw,n.y-righty*hw,z1}};
-        float uv[4][2]={{u0,vbottom},{u1,vbottom},{u1,vtop},{u0,vtop}};
         if(silhouette){
             float sw=hw+0.35f,sh=NPC_H+0.7f;
             float fwx=std::cos(cam.yaw),fwy=std::sin(cam.yaw);

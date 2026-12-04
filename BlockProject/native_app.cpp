@@ -1948,7 +1948,12 @@ int main(int argc,char**argv){
             }
         }
         farms.update(dt);
-        bool is_night=world_clock>=600.0f;SDL_SetRenderDrawColor(ren,is_night?12:92,is_night?18:132,is_night?42:172,255);SDL_RenderClear(ren);
+        float daylight=1.0f;
+        if(world_clock>=540.0f&&world_clock<660.0f)daylight=1.0f-(world_clock-540.0f)/120.0f;
+        else if(world_clock>=660.0f&&world_clock<840.0f)daylight=0.0f;
+        else if(world_clock>=840.0f)daylight=(world_clock-840.0f)/60.0f;
+        Uint8 skyR=(Uint8)(12+80*daylight),skyG=(Uint8)(18+114*daylight),skyB=(Uint8)(42+130*daylight);
+        SDL_SetRenderDrawColor(ren,skyR,skyG,skyB,255);SDL_RenderClear(ren);
         if(ghost){
             bp_draw_ground(ren, world, atlas, gc.x, gc.y, gc.yaw, gc.pitch,
                            gc.z, W, H, 28);
@@ -2014,6 +2019,13 @@ int main(int argc,char**argv){
                 }
             }
             flush_batch();
+            int nightAlpha=(int)((1.0f-daylight)*125.0f);
+            if(nightAlpha>0){
+                SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(ren,6,10,30,(Uint8)nightAlpha);
+                SDL_Rect nr{0,0,W,H};SDL_RenderFillRect(ren,&nr);
+            }
+            npcs.draw_zzz(ren,W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},world_clock);
             pmark(9,ps);
             if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
