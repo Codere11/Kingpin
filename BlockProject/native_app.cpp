@@ -1956,12 +1956,12 @@ int main(int argc,char**argv){
         SDL_SetRenderDrawColor(ren,skyR,skyG,skyB,255);SDL_RenderClear(ren);
         if(ghost){
             bp_draw_ground(ren, world, atlas, gc.x, gc.y, gc.yaw, gc.pitch,
-                           gc.z, W, H, 28);
+                           gc.z, W, H, 48, 320);
             debug_hand_cube(ren, gc, W, H, p.x + 240.0f, p.y, 80.0f);
         } else {
             Uint64 ps=SDL_GetPerformanceCounter();
             bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
-                           p.z + (p.crouch ? 38.0f : 56.0f), W, H, 28);
+                           p.z + (p.crouch ? 38.0f : 56.0f), W, H, 48, 320);
             pmark(0,ps);
             plants.draw(ren,W,H,PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,SDL_GetTicks()/1000.0f,680.0f);
             pmark(1,ps);
