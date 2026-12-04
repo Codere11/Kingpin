@@ -83,7 +83,7 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_HITCHING_POST:return "HITCHING POST";
         default:return "HAND";
     }
 }
@@ -936,7 +936,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','P','9'};swrite(o,magic,6);uint32_t ver=9;wpod(o,ver);
+    const char magic[6]={'S','W','C','P','1','0'};swrite(o,magic,6);uint32_t ver=10;wpod(o,ver);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -953,7 +953,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
                       WeaponState&ws,int&captured,float&world_clock,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
                       FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP9")return false;uint32_t ver;rpod(in,ver);if(ver<9)return false;
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP10")return false;uint32_t ver;rpod(in,ver);if(ver<10)return false;
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -1598,7 +1598,7 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}}crafting=!crafting;if(crafting){inventory=false;}capture=true;}
             if(e.type==SDL_MOUSEWHEEL){
-                if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,2);
+                if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,3);
                 else selected=(selected-e.wheel.y+8)%8;
             }
             if((inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||market_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
@@ -1659,9 +1659,9 @@ int main(int argc,char**argv){
             }
             if(workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-360,py=H/2-210;
-                int costs[6]={50,100,100,50,25,50};int items[6]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST};
+                int costs[7]={50,100,100,50,25,50,50};int items[7]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST};
                 for(int r=0;r<4;r++){
-                    int i=wb_scroll+r;if(i>=6)break;
+                    int i=wb_scroll+r;if(i>=7)break;
                     int by=py+108+r*70;
                     if(mouse_x>=px+500&&mouse_x<=px+660&&mouse_y>=by&&mouse_y<=by+48){
                         if(take_wood(costs[i]))add_drop(items[i],1);
@@ -1748,9 +1748,9 @@ int main(int argc,char**argv){
             if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
                e.button.button==SDL_BUTTON_RIGHT &&
                (hotbar[selected]==ITEM_WORKBENCH||hotbar[selected]==ITEM_ARTISAN_TABLE||
-                hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE||hotbar[selected]==ITEM_JOBS_POST) && hotbar_count[selected]>0){
+                hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE||hotbar[selected]==ITEM_JOBS_POST||hotbar[selected]==ITEM_HITCHING_POST) && hotbar_count[selected]>0){
                 int item=hotbar[selected];
-                int kind=item==ITEM_WORKBENCH?0:(item==ITEM_ARTISAN_TABLE?1:(item==ITEM_BREWER_TABLE?2:(item==ITEM_JOBS_POST?4:3)));
+                int kind=item==ITEM_WORKBENCH?0:(item==ITEM_ARTISAN_TABLE?1:(item==ITEM_BREWER_TABLE?2:(item==ITEM_JOBS_POST?4:(item==ITEM_HITCHING_POST?5:3))));
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};
                 BlockHit bh;
                 if(blocks.raycast(bc,6.0f*BLOCK,bh)){
@@ -1759,10 +1759,13 @@ int main(int argc,char**argv){
                     else tz=0;
                     int rot=(std::abs(std::cos(p.yaw))>=std::abs(std::sin(p.yaw)))?0:1;
                     bool free=true;
-                    int c[2][2];c[0][0]=tx;c[0][1]=ty;c[1][0]=(kind==3||kind==4?tx:(rot?tx:tx+1));c[1][1]=(kind==3||kind==4?ty:(rot?ty+1:ty));
+                    int c[2][2];c[0][0]=tx;c[0][1]=ty;c[1][0]=((kind==3||kind==4||kind==5)?tx:(rot?tx:tx+1));c[1][1]=((kind==3||kind==4||kind==5)?ty:(rot?ty+1:ty));
                     for(int i=0;i<2;i++)if(blocks.occupied(c[i][0],c[i][1],tz)||workbenches.occupied(c[i][0],c[i][1],tz))free=false;
                     if(tz>=0&&free&&!workbenches.overlaps_player(tx,ty,tz,rot,p.x,p.y,p.z,12.0f,58.0f,kind)){
-                        if(workbenches.place(tx,ty,tz,rot,kind)){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}}
+                        if(workbenches.place(tx,ty,tz,rot,kind)){
+                            hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
+                            if(kind==5)horses.hitch_nearest((tx+0.5f)*32.0f,(ty+0.5f)*32.0f,900.0f);
+                        }
                     }
                 }
             }
@@ -2157,11 +2160,11 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
             draw5(ren,"WORKBENCH",px+24,py+22,3,238,224,190);
             draw5(ren,"ONLY WORKBENCH RECIPES",px+24,py+70,1,160,154,140);
-            int items[6]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST};
-            const char*names[6]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL","JOBS POST"};
-            const int costs[6]={50,100,100,50,25,50};
+            int items[7]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST};
+            const char*names[7]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL","JOBS POST","HITCHING POST"};
+            const int costs[7]={50,100,100,50,25,50,50};
             for(int r=0;r<4;r++){
-                int i=wb_scroll+r;if(i>=6)break;
+                int i=wb_scroll+r;if(i>=7)break;
                 int ry=py+108+r*70;
                 SDL_Rect row{px+24,ry,672,70};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&row);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&row);
@@ -2175,7 +2178,7 @@ int main(int argc,char**argv){
             }
             draw5(ren,"E TO CLOSE",px+280,py+535,2,160,154,140);
             if(wb_scroll>0)draw5(ren,"^",px+680,py+90,2,238,224,190);
-            if(wb_scroll<2)draw5(ren,"V",px+680,py+485,2,238,224,190);
+            if(wb_scroll<3)draw5(ren,"V",px+680,py+485,2,238,224,190);
         }
         if(chest_menu){
             ChestEntity* ch=chests.get(open_chest);

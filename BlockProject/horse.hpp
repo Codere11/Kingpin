@@ -13,6 +13,7 @@ public:
     void dismount();
     bool is_mounted() const{return mounted_>=0;}
     bool mounted_position(float&x,float&y) const;
+    bool hitch_nearest(float post_x,float post_y,float distance=900.0f);
     void ride_move(float forward,float strafe,float yaw,float dt,bool sprint);
     void save(std::ostream&o) const;
     void load(std::istream&i);
@@ -22,6 +23,8 @@ private:
         float home_x=0,home_y=0;
         int waypoint=0;
         bool moving=false;
+        bool hitched=false;
+        float hitch_x=0,hitch_y=0;
     };
     std::vector<Horse> horses_;
     int mounted_=-1;

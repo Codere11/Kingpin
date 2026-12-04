@@ -96,6 +96,13 @@ void HorseSystem::update(float dt){
         // Keep every horse west of the shoreline, including loaded saves.
         float shore=bp_coast_at(h.y,20240501,0,0)-55.0f;
         if(h.x>shore)h.x=shore;
+        if(h.hitched){
+            float dx=h.hitch_x-h.x,dy=h.hitch_y-h.y,d=std::sqrt(dx*dx+dy*dy);
+            if(d>22.0f){float st=std::min(d-18.0f,HORSE_SPEED*0.5f*dt);h.x+=dx/d*st;h.y+=dy/d*st;h.yaw=std::atan2(dy,dx);h.phase+=dt*5.0f;h.moving=true;}
+            else {h.moving=false;h.phase+=dt*0.8f;}
+            float hs=bp_coast_at(h.y,20240501,0,0)-55.0f;if(h.x>hs)h.x=hs;
+            continue;
+        }
         if(h.wait>0.0f){h.wait=std::max(0.0f,h.wait-dt);h.moving=false;continue;}
         int wi=h.waypoint&3;
         float tx=h.home_x+HORSE_WAYPOINTS[wi][0];
@@ -119,9 +126,20 @@ int HorseSystem::nearest(float x,float y,float distance) const{
 }
 void HorseSystem::mount(int index){
     if(index<0||index>=(int)horses_.size())return;
-    mounted_=index;horses_[index].wait=0.0f;horses_[index].moving=false;
+    mounted_=index;horses_[index].wait=0.0f;horses_[index].moving=false;horses_[index].hitched=false;
 }
 void HorseSystem::dismount(){mounted_=-1;}
+bool HorseSystem::hitch_nearest(float post_x,float post_y,float distance){
+    int best=-1;float bd=distance;
+    for(size_t i=0;i<horses_.size();i++){
+        if((int)i==mounted_)continue;
+        float d=std::hypot(horses_[i].x-post_x,horses_[i].y-post_y);
+        if(d<bd){bd=d;best=(int)i;}
+    }
+    if(best<0)return false;
+    auto&h=horses_[best];h.hitched=true;h.hitch_x=post_x;h.hitch_y=post_y;h.wait=0;h.moving=false;
+    return true;
+}
 bool HorseSystem::mounted_position(float&x,float&y) const{
     if(mounted_<0||mounted_>=(int)horses_.size())return false;
     x=horses_[mounted_].x;y=horses_[mounted_].y;return true;
@@ -140,6 +158,22 @@ void HorseSystem::ride_move(float forward,float strafe,float yaw,float dt,bool s
     float shore=bp_coast_at(h.y,20240501,0,0)-55.0f;
     if(h.x>shore)h.x=shore;
 }
+static void addRope(std::vector<SceneTri>&out,HVec a,HVec b,const HorseCamera&cam,int W,int H){
+    // Thin camera-facing screen ribbon; a rope, not a second character.
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    auto P=[&](HVec p,float&sx,float&sy,float&d){float dx=p.x-cam.x,dy=p.y-cam.y,dz=p.z-cam.z;d=fx*dx+fy*dy+fz*dz;if(d<4)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;sx=W*.5f+f*xx/d;sy=H*.5f-f*yy/d;return true;};
+    float ax,ay,ad,bx,by,bd;if(!P(a,ax,ay,ad)||!P(b,bx,by,bd))return;
+    float dx=bx-ax,dy=by-ay,len=std::sqrt(dx*dx+dy*dy);if(len<0.01f)return;
+    float nx=-dy/len*1.4f,ny=dx/len*1.4f;
+    auto emit=[&](float x0,float y0,float x1,float y1,float x2,float y2,float d0,float d1,float d2){
+        SceneTri t;t.d=(d0+d1+d2)/3.0f;t.r=78;t.g=54;t.b=34;
+        t.x[0]=x0;t.y[0]=y0;t.x[1]=x1;t.y[1]=y1;t.x[2]=x2;t.y[2]=y2;out.push_back(t);
+    };
+    emit(ax+nx,ay+ny,ax-nx,ay-ny,bx+nx,by+ny,ad,ad,bd);
+    emit(ax+nx,ay+ny,bx+nx,by+ny,bx-nx,by-ny,ad,bd,bd);
+}
 void HorseSystem::collect(int W,int H,const HorseCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
     for(auto&h:horses_){
         if(std::hypot(h.x-px,h.y-py)>9000.0f)continue;
@@ -151,15 +185,22 @@ void HorseSystem::collect(int W,int H,const HorseCamera&cam,float px,float py,st
             a.x+=h.x;a.y+=h.y;b.x+=h.x;b.y+=h.y;c.x+=h.x;c.y+=h.y;
             addTri(out,a,b,c,t.r,t.g,t.b,cam,W,H);
         }
+        if(h.hitched){
+            float cy=std::cos(h.yaw),sy=std::sin(h.yaw);
+            float mx=105.0f*HORSE_SCALE,my=0.0f,mz=165.0f*HORSE_SCALE;
+            HVec mouth{h.x+mx*cy-my*sy,h.y+mx*sy+my*cy,mz};
+            HVec post{h.hitch_x,h.hitch_y,48.0f};
+            addRope(out,mouth,post,cam,W,H);
+        }
     }
 }
 void HorseSystem::save(std::ostream&o) const{
     wpod(o,(uint32_t)horses_.size());
-    for(auto&h:horses_){wpod(o,h.x);wpod(o,h.y);wpod(o,h.yaw);wpod(o,h.phase);wpod(o,h.wait);wpod(o,h.home_x);wpod(o,h.home_y);wpod(o,h.waypoint);wpod(o,h.moving);}
+    for(auto&h:horses_){wpod(o,h.x);wpod(o,h.y);wpod(o,h.yaw);wpod(o,h.phase);wpod(o,h.wait);wpod(o,h.home_x);wpod(o,h.home_y);wpod(o,h.waypoint);wpod(o,h.moving);wpod(o,h.hitched);wpod(o,h.hitch_x);wpod(o,h.hitch_y);}
 }
 void HorseSystem::load(std::istream&i){
     horses_.clear();uint32_t n=0;rpod(i,n);
     for(uint32_t k=0;k<n;k++){
-        Horse h;rpod(i,h.x);rpod(i,h.y);rpod(i,h.yaw);rpod(i,h.phase);rpod(i,h.wait);rpod(i,h.home_x);rpod(i,h.home_y);rpod(i,h.waypoint);rpod(i,h.moving);horses_.push_back(h);
+        Horse h;rpod(i,h.x);rpod(i,h.y);rpod(i,h.yaw);rpod(i,h.phase);rpod(i,h.wait);rpod(i,h.home_x);rpod(i,h.home_y);rpod(i,h.waypoint);rpod(i,h.moving);rpod(i,h.hitched);rpod(i,h.hitch_x);rpod(i,h.hitch_y);horses_.push_back(h);
     }
 }

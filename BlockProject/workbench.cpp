@@ -6,10 +6,10 @@
 #include <algorithm>
 
 static const float WB=32.0f, WV=7.5f, WZ=7.0f;
-static float wb_height(int kind){return (kind==0?5.0f:(kind==1?7.0f:(kind==3?5.0f:(kind==4?18.0f:11.0f))))*WZ;}
+static float wb_height(int kind){return (kind==0?5.0f:(kind==1?7.0f:(kind==3?5.0f:(kind==4?18.0f:(kind==5?8.0f:11.0f)))))*WZ;}
 void WorkbenchSystem::footprint(const Workbench&w,int cells[2][2]){
     cells[0][0]=w.bx;cells[0][1]=w.by;
-    if(w.kind==3||w.kind==4){cells[1][0]=w.bx;cells[1][1]=w.by;}
+    if(w.kind==3||w.kind==4||w.kind==5){cells[1][0]=w.bx;cells[1][1]=w.by;}
     else if(w.rot==0){cells[1][0]=w.bx+1;cells[1][1]=w.by;}
     else{cells[1][0]=w.bx;cells[1][1]=w.by+1;}
 }
@@ -48,7 +48,7 @@ void WorkbenchSystem::release_owner(int owner){for(auto&w:list_)if(w.owner==owne
 void WorkbenchSystem::npc_removed(int index){for(auto&w:list_){if(w.owner==index)w.owner=-1;else if(w.owner>index)--w.owner;}}
 bool WorkbenchSystem::near(float x,float y,float distance) const {
     for(auto &w:list_){
-        if(w.kind==3||w.kind==4)continue;
+        if(w.kind==3||w.kind==4||w.kind==5)continue;
         float cx=(w.rot==0?(w.bx+1):(w.bx+0.5f))*WB;
         float cy=(w.rot==0?(w.by+0.5f):(w.by+1))*WB;
         if(std::hypot(cx-x,cy-y)<=distance)return true;
@@ -127,7 +127,7 @@ WorkbenchStrike WorkbenchSystem::axe_hit(const WorkbenchCamera&cam,float reach){
     if(besti<0)return out;
     out.hit=true;out.broken=true;
     int k=list_[besti].kind;
-    out.item=(k==0?39:(k==1?42:(k==3?41:(k==4?53:43))));
+    out.item=(k==0?39:(k==1?42:(k==3?41:(k==4?53:(k==5?66:43)))));
     list_.erase(list_.begin()+besti);
     return out;
 }
@@ -175,6 +175,25 @@ void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,flo
             };
             tri(0,1,2,0,0,1,0,1,1);tri(0,2,3,0,0,1,1,0,1);
         };
+        if(w.kind==5){
+            auto postBox=[&](float lx,float ly,float z,float sx,float sy,float sz,Uint8 r,Uint8 g,Uint8 b){
+                float x0=cx+lx-sx/2,x1=cx+lx+sx/2,y0=cy+ly-sy/2,y1=cy+ly+sy/2;
+                float z0=w.bz*WB+z,z1=z0+sz;
+                addTri(out,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,r,g,b,cam,W,H);
+                addTri(out,x0,y0,z0,x0,y1,z0,x1,y1,z0,x1,y0,z0,r/2,g/2,b/2,cam,W,H);
+                addTri(out,x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,r*7/10,g*7/10,b*7/10,cam,W,H);
+                addTri(out,x1,y1,z0,x0,y1,z0,x0,y1,z1,x1,y1,z1,r*7/10,g*7/10,b*7/10,cam,W,H);
+                addTri(out,x0,y1,z0,x0,y0,z0,x0,y0,z1,x0,y1,z1,r*6/10,g*6/10,b*6/10,cam,W,H);
+                addTri(out,x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,r*8/10,g*8/10,b*8/10,cam,W,H);
+            };
+            postBox(-17,-1,0,7,7,52,104,66,36);
+            postBox( 17,-1,0,7,7,52,104,66,36);
+            postBox(  0,-1,48,42,5,5,154,104,56);
+            postBox(  0,-1,29,34,4,4,178,124,68);
+            postBox(-17,6,52,9,4,4,92,58,30);
+            postBox( 17,6,52,9,4,4,92,58,30);
+            continue;
+        }
         if(w.kind==1&&tobaccoLeaf&&tobaccoMask.w>0){
             // Extrude the exact Python tobacco sprite into a physical leaf:
             // alpha-shaped top/bottom, black silhouette walls, random scatter.
