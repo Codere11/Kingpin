@@ -54,9 +54,9 @@ static int npc_take_item(NpcSystem::Npc&n,int id,int amount,int*out_grade=nullpt
 static bool npc_is_food(int id){return id==8||id==5||id==29||id==30||id==18||id==28;}
 static bool npc_is_leaf(int id){return id==7||id==6||id==31||id==32||id==20||id==25||id==16;}
 static bool npc_is_seed(int id){return (id>=9&&id<=26)||id==33;}
-static bool npc_is_artisan_out(int id){return id>=54&&id<=58;}
-static bool npc_is_drink(int id){return id>=59&&id<=64;}
-static bool npc_is_good(int id){return id>=54&&id<=64;}
+static bool npc_is_artisan_out(int id){return (id>=54&&id<=58)||id==78||id==79||id==80;}
+static bool npc_is_drink(int id){return (id>=59&&id<=64)||(id>=67&&id<=73)||id==81||id==82;}
+static bool npc_is_good(int id){return (id>=54&&id<=64)||(id>=67&&id<=82);}
 static bool walk_to(NpcSystem::Npc&n,float x,float y,float stop,float dt){
     float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy);
     if(d<=stop+0.35f)return false;
