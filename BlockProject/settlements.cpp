@@ -6,6 +6,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
+#include <set>
 #include "soil.hpp"
 #include "plants_mask.hpp"
 static const float TS=32.0f, CLEAR=90.0f*TS;
@@ -58,6 +59,50 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
         float limit=bp_coast_at(y,seed_,0,0)-1000.0f;
         if(x>limit)continue;
         list_.push_back(make_starter(idx++,x,y));
+    }
+    // Keep the first ring to one camp per actual biome.  Lattice rolls can
+    // otherwise put two camps in the same opening biome and leave another
+    // opening biome unrepresented.
+    {
+        std::set<int> first_biomes;
+        for(size_t i=0;i<list_.size();){
+            Settlement&o=list_[i];
+            if(std::hypot(o.x,o.y)>=165000.0f){i++;continue;}
+            GroundSample g;bp_ground_sample(o.x,o.y,seed_,0,0,0,&g);
+            int b=g.biome;if(b<0){list_.erase(list_.begin()+i);continue;}
+            if(first_biomes.insert(b).second)i++;else list_.erase(list_.begin()+i);
+        }
+    }
+    // The first ring must contain at least one camp in each of its three
+    // opening biomes: snow, ordinary forest, and desert.  Lattice rolls can
+    // leave two camps in one band and none in another; these deterministic
+    // fallback camps fill the missing biome without changing the ring rules.
+    auto bucket=[](int b)->int{ if(b==0||b==2)return 0; if(b==6)return 2; return 1; };
+    for(int want=0;want<3;want++){
+        bool have=false;
+        for(auto &o:list_){
+            if(std::hypot(o.x,o.y)>=165000.0f)continue;
+            GroundSample g;bp_ground_sample(o.x,o.y,seed_,0,0,0,&g);
+            if(g.biome>=0&&bucket(g.biome)==want){have=true;break;}
+        }
+        if(have)continue;
+        bool placed=false;
+        for(int pass=0;pass<2&&!placed;pass++){
+            float sep=pass?12000.0f:26000.0f;
+            for(int r=18000;r<=150000&&!placed;r+=4500){
+                for(int ai=0;ai<48&&!placed;ai++){
+                    float a=ai*6.2831853f/48.0f;
+                    float x=std::cos(a)*r,y=std::sin(a)*r;
+                    if(std::hypot(x,y)>=158000.0f)continue;
+                    GroundSample g;bp_ground_sample(x,y,seed_,0,0,0,&g);
+                    if(g.biome<0||bucket(g.biome)!=want)continue;
+                    if(x>bp_coast_at(y,seed_,0,0)-300.0f)continue;
+                    bool clear=true;for(auto &o:list_)if(std::hypot(x-o.x,y-o.y)<sep){clear=false;break;}
+                    if(!clear)continue;
+                    list_.push_back(make_starter(idx++,x,y));placed=true;
+                }
+            }
+        }
     }
 }
 
