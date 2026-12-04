@@ -5,6 +5,7 @@
 #include "workbench.hpp"
 #include "chest.hpp"
 #include "trees.hpp"
+#include "biomes.hpp"
 #include <cmath>
 #include <algorithm>
 #include <map>
@@ -559,6 +560,9 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
                     if(task_action==1){
                         int leaf=crop_leaf_item(kind);int lg=leaf?leaf_grade(n.farming_skill):-1;
                         int yield=std::max(1,(int)std::round(2.0f*(1.0f+2.0f*n.farming_skill/8.0f)));
+                        // Barren ground gives half the normal harvest.
+                        GroundSample biome_gs;bp_ground_sample(n.x,n.y,20240501,0,0,0,&biome_gs);
+                        if(biome_gs.biome==9)yield=std::max(1,(int)std::round(yield*0.5f));
                         // Settlement strains advance ONLY on conquered soil, and
                         // ONLY the 2–3 targets chosen for that settlement/crop.
                         if(sm&&sm->conquered){

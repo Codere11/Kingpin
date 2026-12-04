@@ -1460,7 +1460,11 @@ int main(int argc,char**argv){
                                 // it into a crop field. Its tree icon is fixed.
                                 if(!multi&&found->type==1){field_drag=false;continue;}
                                 int gg=found->group;int target=field_tool==1?-1:field_crop;
-                                if(!multi){static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};int cur=found->target_kind;int pos=-1;for(int q=0;q<14;q++)if(crops[q]==cur)pos=q;target=crops[(pos+1)%14];}
+                                if(!multi){
+                                    static const int crops[14]={0,1,2,3,4,5,6,7,8,9,10,11,16,17};
+                                    int cur=found->target_kind;int pos=-1;for(int q=0;q<14;q++)if(crops[q]==cur)pos=q;
+                                    for(int step=1;step<14;step++){int cand=crops[(pos+step+14)%14];if(biome_allows_crop(cand,found->tx,found->ty)){target=cand;break;}}
+                                }
                                 for(auto&f2:sm->fields)if(f2.group==gg){
                                     f2.active=true;f2.type=field_tool;f2.target_kind=target;if(merge_group>=0)f2.group=merge_group;
                                     if(field_tool==1){f2.kind=-1;}
@@ -1709,7 +1713,7 @@ int main(int argc,char**argv){
                             add_farm_yield(cropKind,p.farming_skill);p.farming_skill=std::min(8.0f,p.farming_skill+0.01f);farmAction=true;
                         } else {
                             int kind=seed_kind(sel);
-                            if(kind>=0&&hotbar_count[selected]>0){
+                            if(kind>=0&&hotbar_count[selected]>0&&biome_allows_crop(kind,tx,ty)){
                                 bool ok=farms.plant(tx,ty,kind)||settlements.plant_at(tx,ty,kind);
                                 if(ok){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}p.farming_skill=std::min(8.0f,p.farming_skill+0.01f);farmAction=true;}
                             }
