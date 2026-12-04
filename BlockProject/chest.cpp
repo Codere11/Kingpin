@@ -63,6 +63,7 @@ static int chest_category(int id){
     if(id>=2&&id<=4)return 4;
     if(id==14||id==27||id==40)return 5;
     if(id>=54&&id<=64)return 6;
+    if(id>=67&&id<=82)return 6;
     return 7;
 }
 bool ChestSystem::accepts(int index,int item) const{
