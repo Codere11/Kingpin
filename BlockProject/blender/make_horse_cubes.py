@@ -61,15 +61,16 @@ def add_box_triangles(loc,size,rgb,group,rot=(0,0,0)):
 
 for ob in list(bpy.data.objects):bpy.data.objects.remove(ob,do_unlink=True)
 
-def box(name,loc,size,material,rot=(0,0,0)):
+def box(name,loc,size,material,rot=(0,0,0),export_box=True):
     bpy.ops.mesh.primitive_cube_add(size=1.0,location=loc)
     ob=bpy.context.object;ob.name=name;ob.scale=size;ob.rotation_euler=rot
     ob.data.materials.append(material)
-    c=material.diffuse_color
-    BOXES.append((float(loc[0]),float(loc[1]),float(loc[2]),
-                  float(size[0]),float(size[1]),float(size[2]),
-                  int(c[0]*255),int(c[1]*255),int(c[2]*255),CURRENT_GROUP))
-    add_box_triangles(loc,size,(int(c[0]*255),int(c[1]*255),int(c[2]*255)),CURRENT_GROUP,rot)
+    if export_box:
+        c=material.diffuse_color
+        BOXES.append((float(loc[0]),float(loc[1]),float(loc[2]),
+                      float(size[0]),float(size[1]),float(size[2]),
+                      int(c[0]*255),int(c[1]*255),int(c[2]*255),CURRENT_GROUP))
+        add_box_triangles(loc,size,(int(c[0]*255),int(c[1]*255),int(c[2]*255)),CURRENT_GROUP,rot)
     return ob
 
 # ---------------------------------------------------------------------------
@@ -180,7 +181,7 @@ for side in (-1,1):
 # ---------------------------------------------------------------------------
 # Ground plane.  Hooves touch z=0.
 # ---------------------------------------------------------------------------
-box('ground',(0,0,-2),(160,110,2),GROUND)
+box('ground',(0,0,-2),(160,110,2),GROUND,export_box=False)
 
 # ---------------------------------------------------------------------------
 # Camera and flat Minecraft-style lighting.
