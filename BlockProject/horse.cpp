@@ -1,6 +1,7 @@
 #include "horse.hpp"
 #include "horse_assets.hpp"
 #include "saveio.hpp"
+#include "biomes.hpp"
 #include <cmath>
 #include <algorithm>
 
@@ -8,7 +9,8 @@ static const float HORSE_SPEED=30.0f;
 // The Blender cuboids are authored at roughly 200 units tall.  Half-size
 // puts the horse at a believable in-world scale (~1.7 player heights).
 static const float HORSE_SCALE=0.55f;
-static const float HORSE_WAYPOINTS[4][2]={{300,-120},{360,-100},{350,-40},{290,-70}};
+// All four waypoints are west of the shoreline, on the warm coastal land.
+static const float HORSE_WAYPOINTS[4][2]={{-160,-60},{-220,-30},{-210,30},{-150,0}};
 
 struct HVec { float x,y,z; };
 
@@ -50,12 +52,20 @@ static void addTri(std::vector<SceneTri>&out,HVec a,HVec b,HVec c,uint8_t r,uint
 HorseSystem::HorseSystem(){horse_.x=HORSE_WAYPOINTS[0][0];horse_.y=HORSE_WAYPOINTS[0][1];horse_.yaw=0;}
 void HorseSystem::update(float dt){
     Horse&h=horse_;
+    // Apply the shoreline rule even before the first movement tick, so an
+    // existing save with the horse near the water is corrected immediately.
+    float shore=bp_coast_at(h.y,20240501,0,0)-45.0f;
+    if(h.x>shore)h.x=shore;
     if(h.wait>0.0f){h.wait=std::max(0.0f,h.wait-dt);h.moving=false;return;}
     int wi=h.waypoint%4;
     float tx=HORSE_WAYPOINTS[wi][0],ty=HORSE_WAYPOINTS[wi][1];
     float dx=tx-h.x,dy=ty-h.y,d=std::sqrt(dx*dx+dy*dy);
     if(d<8.0f){h.wait=1.4f;h.waypoint=(h.waypoint+1)%4;h.moving=false;return;}
     if(d>0.001f){h.x+=dx/d*HORSE_SPEED*dt;h.y+=dy/d*HORSE_SPEED*dt;h.yaw=std::atan2(dy,dx);}
+    // The horse stays on the land side of the shoreline.  This is the same
+    // coast function that keeps the player out of the ocean.
+    float coast=bp_coast_at(h.y,20240501,0,0)-45.0f;
+    if(h.x>coast)h.x=coast;
     h.phase+=dt*7.0f;h.moving=true;
 }
 void HorseSystem::collect(int W,int H,const HorseCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
