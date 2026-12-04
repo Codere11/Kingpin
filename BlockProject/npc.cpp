@@ -559,9 +559,18 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
                     if(task_action==1){
                         int leaf=crop_leaf_item(kind);int lg=leaf?leaf_grade(n.farming_skill):-1;
                         int yield=std::max(1,(int)std::round(2.0f*(1.0f+2.0f*n.farming_skill/8.0f)));
+                        // Settlement strains advance ONLY on conquered soil, and
+                        // ONLY the 2–3 targets chosen for that settlement/crop.
+                        if(sm&&sm->conquered){
+                            settlements_->advance_crop(n.food_si,kind);
+                            yield=std::max(1,(int)std::round(yield*(1.0f+settlements_->crop_yield_bonus(n.food_si,kind))));
+                            if(leaf)lg=settlements_->crop_quality_floor(n.food_si,kind,lg);
+                        }
                         add_npc_item(n,crop_food_item(kind),yield);
                         add_npc_item(n,leaf,yield,lg);
-                        add_npc_item(n,crop_seed_item(kind),1);
+                        int seed_n=1;
+                        if(sm&&sm->conquered)seed_n=std::max(1,(int)std::round(1.0f+settlements_->crop_seed_bonus(n.food_si,kind)));
+                        add_npc_item(n,crop_seed_item(kind),seed_n);
                         {int lvl=(int)n.farming_skill;float rate=(lvl<5?0.30f:0.01f);n.farming_skill=std::min(8.0f,n.farming_skill+rate);}
                         f.kind=-1;f.age=0.0f;
                     } else if(task_action==3){

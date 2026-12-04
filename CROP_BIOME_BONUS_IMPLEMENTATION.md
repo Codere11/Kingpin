@@ -129,15 +129,16 @@ These affect learning speed, not combat damage directly.
 
 # 3. Settlement crop strains
 
-Every settlement has a separate strain for each crop.
+Every **conquered** settlement has a separate strain for each crop. Unconquered settlements do not generate or advance strains.
 
 ## 3.1 Target count
 
-Each strain rolls **1–3 targets**:
+Each conquered settlement/crop strain selects **2–3 targets** deterministically:
 
-- 25%: 1 target
-- 55%: 2 targets
-- 20%: 3 targets
+- 1/3 of strains: 2 targets
+- 2/3 of strains: 3 targets
+
+The selection is fixed when the settlement is conquered and persists.
 
 The roll is deterministic from settlement identity + crop.
 
@@ -192,14 +193,16 @@ Quality targets:
 
 ## 3.4 Strain progression
 
-Every harvest advances **all targets** on that crop's strain:
+Every harvest by a farmer on that conquered settlement advances **only the selected targets** on that crop's strain:
 
 ```text
-progress[target] += 0.02
+progress[target] += 0.005
 progress[target] = min(1.0, progress[target])
 ```
 
-This is **2% per harvest per target**, not one target per harvest.
+This is **0.5% per harvest per selected target**, not one target per harvest and not every possible bonus.
+
+Targets that were not selected for that settlement/crop never progress.
 
 Track:
 
@@ -649,8 +652,9 @@ Do not call this complete until all of these are checked:
 - [ ] Farming 8 crop growth is exactly 60s.
 - [ ] Raw leaf grade base is A/5.
 - [ ] Quality targets only appear for the seven quality crops.
-- [ ] Strains roll 1–3 targets with 25/55/20 distribution.
-- [ ] Every harvest advances every target by 2%.
+- [ ] Strains select 2–3 targets, 1/3 two-target and 2/3 three-target.
+- [ ] Only conquered settlements generate/advance strains.
+- [ ] Every harvest advances only the selected targets by 0.5%.
 - [ ] Local name appears at 0.50 average progress.
 - [ ] Quality floor/cap calculations match Python.
 - [ ] Banana target is Speed; cocoa target is Stamina.
