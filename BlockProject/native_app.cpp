@@ -936,7 +936,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','P','8'};swrite(o,magic,6);uint32_t ver=8;wpod(o,ver);
+    const char magic[6]={'S','W','C','P','P','9'};swrite(o,magic,6);uint32_t ver=9;wpod(o,ver);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -953,7 +953,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
                       WeaponState&ws,int&captured,float&world_clock,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
                       FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP8")return false;uint32_t ver;rpod(in,ver);if(ver<8)return false;
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP9")return false;uint32_t ver;rpod(in,ver);if(ver<9)return false;
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);

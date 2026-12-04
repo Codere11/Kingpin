@@ -11,6 +11,12 @@ public:
     void save(std::ostream&o) const;
     void load(std::istream&i);
 private:
-    struct Horse { float x,y,yaw=0; float phase=0; float wait=0; int waypoint=0; bool moving=false; };
-    Horse horse_;
+    struct Horse {
+        float x,y,yaw=0,phase=0,wait=0;
+        float home_x=0,home_y=0;
+        int waypoint=0;
+        bool moving=false;
+    };
+    std::vector<Horse> horses_;
+    void add_horse(float x,float y,float home_x,float home_y,float phase_offset,float wait_offset);
 };
