@@ -38,7 +38,8 @@ def add_box_triangles(loc,size,rgb,group,rot=(0,0,0)):
     C=[]
     for sx,sy,sz in ((-1,-1,-1),(1,-1,-1),(1,1,-1),(-1,1,-1),
                      (-1,-1,1),(1,-1,1),(1,1,1),(-1,1,1)):
-        v=R @ Vector((sx*w/2,sy*d/2,sz*h/2))
+        # Blender's size tuple is (X, Y, Z), so h is Y and d is Z.
+        v=R @ Vector((sx*w/2,sy*h/2,sz*d/2))
         C.append((x+v.x,y+v.y,z+v.z))
     # six faces, with a simple baked directional shade so the export keeps its
     # readable volume when the game renderer has no Blender lighting.
