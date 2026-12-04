@@ -12,7 +12,7 @@ public:
     void mouse_move(int x,int y){mouse_x_=x;mouse_y_=y;}
     void click(int x,int y,int W,int H);
     bool logistics() const {return logistics_;}
-    void draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements);
+    void draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements,float ship_x,float ship_y);
     void draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements);
 private:
     uint32_t seed_=20240501u;

@@ -89,6 +89,8 @@ void ShipSystem::refresh_market(){
         visible_market_.push_back(id);
     }
 }
+float ShipSystem::anchor_x() const{return SHIP_X;}
+float ShipSystem::anchor_y() const{return SHIP_Y;}
 void ShipSystem::set_local_known(int id,bool known){
     if(!is_local_style_id(id))return;bool before=local_known_[id-67];if(before==known)return;
     local_known_[id-67]=known;refresh_market();

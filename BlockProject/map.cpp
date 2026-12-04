@@ -83,6 +83,29 @@ static const char* style_product_name(int id){
         "HONEY TOAST","BERRY TART","MEAT PIE","CHILI CHOCOLATE","HONEY CIGAR","HIGHFLOWER TEA","MELOMEL","CACTUS MEAD"};
     return (id>=67&&id<=82)?names[id-67]:"";
 }
+static void ship_icon(SDL_Renderer*r,int px,int py){
+    // Exact Python map._ship_icon: brown hull, mast, cream sail, grey edging.
+    auto tri=[&](float ax,float ay,float bx,float by,float cx,float cy,Uint8 cr,Uint8 cg,Uint8 cb){
+        SDL_Vertex v[3];
+        v[0].position={ax,ay};v[1].position={bx,by};v[2].position={cx,cy};
+        for(int i=0;i<3;i++){v[i].color={cr,cg,cb,255};v[i].tex_coord={0,0};}
+        SDL_RenderGeometry(r,nullptr,v,3,nullptr,0);
+    };
+    auto line2=[&](int x0,int y0,int x1,int y1,Uint8 cr,Uint8 cg,Uint8 cb){
+        SDL_SetRenderDrawColor(r,cr,cg,cb,255);
+        SDL_RenderDrawLine(r,x0,y0,x1,y1);SDL_RenderDrawLine(r,x0+1,y0,x1+1,y1);
+    };
+    // hull: (px-13,py+3) -> (px+13,py+3) -> (px+8,py+9) -> (px-8,py+9)
+    tri(px-13,py+3,px+13,py+3,px+8,py+9,116,86,56);
+    tri(px-13,py+3,px+8,py+9,px-8,py+9,116,86,56);
+    line2(px,py-12,px,py+4,70,54,38);
+    tri(px+2,py-12,px+13,py-2,px+2,py+3,238,234,218);
+    // thin edging on the sail
+    SDL_SetRenderDrawColor(r,170,160,140,255);
+    SDL_RenderDrawLine(r,px+2,py-12,px+13,py-2);
+    SDL_RenderDrawLine(r,px+13,py-2,px+2,py+3);
+    SDL_RenderDrawLine(r,px+2,py+3,px+2,py-12);
+}
 static void rock_icon(std::vector<Uint8>&p,int x,int y){const Uint8 d[3]={66,66,64},m[3]={116,116,112},l[3]={174,174,168};line(p,x-4,y+2,x-2,y-1,m);line(p,x-2,y-1,x+2,y-3,m);line(p,x+2,y-3,x+4,y,m);line(p,x+4,y,x+4,y+2,m);line(p,x-4,y+2,x+4,y+2,d);line(p,x-3,y-1,x-1,y-3,l);}
 static void player_marker(SDL_Renderer*r,int x,int y,float yaw,int scale){
     float fx=std::cos(yaw),fy=std::sin(yaw),px=-fy,py=fx;
@@ -169,7 +192,7 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
     }
 }
 
-void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements){
+void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements,float ship_x,float ship_y){
     if(!open_)return;
     if(!tex_||cache_cx_!=cx_||cache_cy_!=cy_||cache_half_!=half_){
         cache_cx_=cx_;cache_cy_=cy_;cache_half_=half_;
@@ -243,6 +266,13 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             for(int oy=-1;oy<=1;oy++)for(int ox=-1;ox<=1;ox++)if(ox||oy)draw5(r,nm,tx+ox,ty+oy,1,8,7,7);
             draw5(r,nm,tx,ty,1,245,241,228);
         }
+    }
+    // The ship is part of both the normal chart and the Logistics board.  It
+    // is deliberately drawn even when the settlement filter hides every camp.
+    {
+        int sx,sy;mapxy(ship_x,ship_y,sx,sy);
+        sx=std::clamp(sx,x0+14,x0+size-14);sy=std::clamp(sy,y0+14,y0+size-14);
+        ship_icon(r,sx,sy);
     }
     int bw=210,bh=40,bx=W/2-bw/2,by=H-58;
     bool button_hover=mouse_x_>=bx&&mouse_x_<bx+bw&&mouse_y_>=by&&mouse_y_<by+bh;

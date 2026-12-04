@@ -11,6 +11,8 @@ public:
     void refresh_market();
     ShipSystem(){for(int i=0;i<32;i++)hold_grades[i]=-1;refresh_market();}
     void set_local_known(int id,bool known);
+    float anchor_x() const;
+    float anchor_y() const;
     void collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
     void collide_player(float &x,float &y,float r) const;
     bool near(float x,float y,float distance=260.0f) const;

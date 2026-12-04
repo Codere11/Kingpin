@@ -2307,7 +2307,7 @@ int main(int argc,char**argv){
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
         if(worldmap.is_open()){
-            worldmap.draw(ren,W,H,p.x,p.y,p.yaw,settlements);
+            worldmap.draw(ren,W,H,p.x,p.y,p.yaw,settlements,ship.anchor_x(),ship.anchor_y());
             draw5(ren,"MAP",W/2-30,H/2-320,3,238,224,190);
             draw5(ren,"M CLOSE",30,H-40,2,238,224,190);
             draw5(ren,"WASD PAN  Q/E ZOOM  C CENTER",30,H-70,1,190,182,164);
