@@ -10,6 +10,9 @@
 #include <algorithm>
 #include <map>
 #include "quality.hpp"
+#include "delivery.hpp"
+#include "ship.hpp"
+#include "horse.hpp"
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
 void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
@@ -408,7 +411,11 @@ void NpcSystem::sync_jobs(int si,const int jobs[8]){
         if(n.home_settlement!=si||!n.conquered||n.role!=0)continue;
         while(ji<8&&left<=0){ji++;if(ji<8)left=jobs[ji];}
         if(ji>=8)break;int old=n.job;n.job=ji;left--;
-        if(old!=n.job){if(workbenches_)workbenches_->release_owner((int)ni);n.bench_idx=-1;n.produce_acc=0.0f;if(old==1)n.orchard_group=-1;}
+        if(old!=n.job){
+            if(workbenches_)workbenches_->release_owner((int)ni);
+            n.bench_idx=-1;n.produce_acc=0.0f;if(old==1)n.orchard_group=-1;
+            if(old==5){if(horses_&&n.delivery_horse>=0)horses_->release_delivery_horse(n.delivery_horse);if(delivery_&&!n.delivery_orders.empty())delivery_->release_trip(n.delivery_orders,15.0f);n.delivery_horse=-1;n.delivery_orders.clear();n.delivery_counts.clear();n.delivery_phase=0;n.delivery_cash=0;}
+        }
     }
     // Give each designated orchard to one logger after job assignment.
     if(Settlement* sm=settlements_?settlements_->get_mut(si):nullptr){
@@ -539,6 +546,118 @@ void NpcSystem::work_brewer(Npc&n,int idx,float dt){
     add_npc_item(n,out,5,og);
     n.farming_skill=std::min(8.0f,n.farming_skill+0.025f);
 }
+static bool delivery_move_to(NpcSystem::Npc&n,float tx,float ty,float stop,float dt){
+    float dx=tx-n.x,dy=ty-n.y,d=std::sqrt(dx*dx+dy*dy);
+    if(d<=stop)return false;
+    float step=std::min(d-stop,520.0f*dt);
+    if(step>0.0f){n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+    return true;
+}
+void NpcSystem::work_delivery(Npc&n,int idx,float dt){
+    if(!delivery_||!chests_||!horses_||!ship_||!settlements_)return;
+    Settlement*home=settlements_->get_mut(n.food_si);if(!home)return;
+    float radius=delivery_->source_radius(n.food_si);
+    auto sync_horse=[&](){
+        if(n.delivery_horse>=0&&n.delivery_horse<(int)1e9)
+            horses_->move_delivery_horse(n.delivery_horse,n.x,n.y,std::atan2(n.fy,n.fx));
+    };
+    auto clear_trip=[&](){
+        if(n.delivery_horse>=0)horses_->release_delivery_horse(n.delivery_horse);
+        n.delivery_horse=-1;n.delivery_orders.clear();n.delivery_counts.clear();
+        n.delivery_phase=0;n.delivery_cash=0;
+    };
+    if(n.delivery_phase==0){
+        std::vector<int> ids=delivery_->claim_trip(idx,n.food_si);
+        if(ids.empty()){delivery_move_to(n,home->x,home->y,80.0f,dt);return;}
+        // An order can only leave while an adult horse is free and hitched in
+        // the deliveryman's own settlement.
+        int h=horses_->reserve_hitched_for_delivery(home->x,home->y,radius,idx);
+        if(h<0){delivery_->release_trip(ids,4.0f);delivery_move_to(n,home->x,home->y,80.0f,dt);return;}
+        // Do not start a doomed trip if the source has no goods at all or the
+        // destination settlement has no Deliveries chest.
+        bool valid=true;
+        for(int id:ids){
+            const DeliveryOrder*o=delivery_->by_id(id);if(!o){valid=false;break;}
+            if(delivery_->count_in_source(n.food_si,o->item)<=0){valid=false;break;}
+            if(o->to>=0&&delivery_->delivery_chest_at(o->to)<0){valid=false;break;}
+        }
+        if(!valid){horses_->release_delivery_horse(h);delivery_->release_trip(ids,15.0f);delivery_move_to(n,home->x,home->y,80.0f,dt);return;}
+        n.delivery_orders=ids;n.delivery_counts.assign(ids.size(),0);n.delivery_horse=h;
+        n.delivery_phase=1;n.delivery_cash=0;
+    }
+    if(n.delivery_orders.empty()){clear_trip();return;}
+    sync_horse();
+    if(n.delivery_phase==1){
+        bool any_missing=false;
+        for(size_t k=0;k<n.delivery_orders.size();k++){
+            if(n.delivery_counts[k]>0)continue;
+            const DeliveryOrder*o=delivery_->by_id(n.delivery_orders[k]);
+            if(!o||!o->active){any_missing=true;break;}
+            int ci=chests_->find_with_radius(home->x,home->y,radius,o->item,1);
+            if(ci<0){any_missing=true;break;}
+            ChestEntity*c=chests_->get(ci);if(!c){any_missing=true;break;}
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            if(delivery_move_to(n,cx,cy,22.0f,dt)){sync_horse();return;}
+            int available=chests_->count_of(ci,o->item);
+            int want=o->amount<0?100:std::min(100,o->amount);
+            int take=std::min(want,available);
+            if(take<=0){any_missing=true;break;}
+            int grade=3;int got=chests_->take(ci,o->item,take,grade);
+            if(got<=0){any_missing=true;break;}
+            add_npc_item(n,o->item,got,grade);
+            n.delivery_counts[k]=got;
+        }
+        if(any_missing){
+            std::vector<int> failed=n.delivery_orders;
+            clear_trip();delivery_->release_trip(failed,20.0f);return;
+        }
+        n.delivery_phase=2;
+    }
+    if(n.delivery_phase==2){
+        const DeliveryOrder*first=delivery_->by_id(n.delivery_orders[0]);
+        if(!first){clear_trip();return;}
+        if(first->to<0){
+            if(delivery_move_to(n,ship_->anchor_x(),ship_->anchor_y(),240.0f,dt)){sync_horse();return;}
+            int cash=0;
+            for(size_t k=0;k<n.delivery_orders.size();k++){
+                const DeliveryOrder*o=delivery_->by_id(n.delivery_orders[k]);if(!o)continue;
+                int count=n.delivery_counts[k];if(count<=0)continue;
+                int grade=3;int got=npc_take_item(n,o->item,count,&grade);
+                if(got<=0)continue;
+                double unit=ship_->per_ten(o->item)/10.0;
+                cash+=(int)std::llround(unit*got*0.80*(1.0+0.05*(grade-4)));
+            }
+            n.delivery_cash+=cash;
+            delivery_->complete_trip(n.delivery_orders);
+            n.delivery_phase=3;
+        }else{
+            int ci=delivery_->delivery_chest_at(first->to);
+            if(ci<0){std::vector<int> failed=n.delivery_orders;clear_trip();delivery_->release_trip(failed,20.0f);return;}
+            ChestEntity*c=chests_->get(ci);if(!c){clear_trip();return;}
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            if(delivery_move_to(n,cx,cy,22.0f,dt)){sync_horse();return;}
+            bool all=true;
+            for(size_t k=0;k<n.delivery_orders.size();k++){
+                const DeliveryOrder*o=delivery_->by_id(n.delivery_orders[k]);if(!o)continue;
+                int count=n.delivery_counts[k];if(count<=0)continue;
+                int grade=3;int got=chests_->add(ci,o->item,count,grade);
+                if(got>0){npc_take_item(n,o->item,got);n.delivery_counts[k]-=got;}
+                if(n.delivery_counts[k]>0)all=false;
+            }
+            if(!all){sync_horse();return;}
+            delivery_->complete_trip(n.delivery_orders);
+            n.delivery_phase=3;
+        }
+    }
+    if(n.delivery_phase==3){
+        if(delivery_move_to(n,home->x,home->y,70.0f,dt)){sync_horse();return;}
+        if(n.delivery_cash>0){
+            int ci=delivery_->delivery_chest_at(n.food_si);
+            if(ci>=0){int got=chests_->add(ci,DELIVERY_ITEM_COIN,n.delivery_cash,-1);n.delivery_cash-=got;}
+        }
+        if(n.delivery_cash<=0)clear_trip();
+    }
+}
 bool NpcSystem::craft_bench_errand(Npc&n,int job,int idx,float dt){
     if(job==0){work_artisan(n,idx,dt);return true;}
     if(job==6){work_brewer(n,idx,dt);return true;}
@@ -590,6 +709,7 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
         if(n.job==1){work_logger(n,idx,dt);continue;}
         if(n.job==2){work_artisan(n,idx,dt);continue;}
         if(n.job==6){work_brewer(n,idx,dt);continue;}
+        if(n.job==5){work_delivery(n,idx,dt);continue;}
         if(n.job!=0){continue;}
         if(sm){
             // Farmers tend one tile at a time.  Pick a real task, walk to the
@@ -668,7 +788,11 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
             n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
         }
     }
-    for(int i=(int)list_.size()-1;i>=0;--i)if(list_[i].health<=0.0f){if(workbenches_)workbenches_->npc_removed(i);list_.erase(list_.begin()+i);}
+    for(int i=(int)list_.size()-1;i>=0;--i)if(list_[i].health<=0.0f){
+        if(horses_&&list_[i].delivery_horse>=0)horses_->release_delivery_horse(list_[i].delivery_horse);
+        if(delivery_&&!list_[i].delivery_orders.empty())delivery_->release_trip(list_[i].delivery_orders,20.0f);
+        if(workbenches_)workbenches_->npc_removed(i);list_.erase(list_.begin()+i);
+    }
 }
 void NpcSystem::collide_player(float &x,float &y,float r) const{
     for(auto&n:list_){float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy),need=r+NPC_R;if(d>0.0001f&&d<need){float push=(need-d);x+=dx/d*push;y+=dy/d*push;}}
@@ -812,6 +936,9 @@ void NpcSystem::save(std::ostream&o) const{
         wpod(o,n.conquered);wstr(o,n.settlement_name);wpod(o,n.settlement_id);wstr(o,n.name);
         wpod(o,n.farming_skill);wpod(o,n.shooting_skill);wpod(o,n.movement_skill);wpod(o,n.research_skill);wpod(o,n.smithing_skill);
         for(int j=0;j<16;j++){wpod(o,n.inv[j]);wpod(o,n.inv_count[j]);wpod(o,n.inv_grade[j]);}
+        wpod(o,(uint32_t)n.delivery_orders.size());for(int v:n.delivery_orders)wpod(o,v);
+        wpod(o,(uint32_t)n.delivery_counts.size());for(int v:n.delivery_counts)wpod(o,v);
+        wpod(o,n.delivery_horse);wpod(o,n.delivery_phase);wpod(o,n.delivery_cash);
         wpod(o,(uint32_t)n.fields.size());for(int v:n.fields)wpod(o,v);
     }
 }
@@ -825,6 +952,10 @@ void NpcSystem::load(std::istream&i){
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);
         for(int j=0;j<16;j++){rpod(i,x.inv[j]);rpod(i,x.inv_count[j]);rpod(i,x.inv_grade[j]);}
+        uint32_t dm=0;rpod(i,dm);x.delivery_orders.resize(dm);for(uint32_t j=0;j<dm;j++)rpod(i,x.delivery_orders[j]);
+        uint32_t cm=0;rpod(i,cm);x.delivery_counts.resize(cm);for(uint32_t j=0;j<cm;j++)rpod(i,x.delivery_counts[j]);
+        rpod(i,x.delivery_horse);rpod(i,x.delivery_phase);rpod(i,x.delivery_cash);
+        x.delivery_orders.clear();x.delivery_counts.clear();x.delivery_horse=-1;x.delivery_phase=0;x.delivery_cash=0;
         uint32_t m=0;rpod(i,m);x.fields.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,x.fields[j]);list_.push_back(x);
     }
 }

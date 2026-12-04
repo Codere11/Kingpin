@@ -17,6 +17,9 @@ public:
     bool is_mounted() const{return mounted_>=0;}
     bool mounted_position(float&x,float&y) const;
     bool hitch_nearest(float post_x,float post_y,float distance=900.0f);
+    int reserve_hitched_for_delivery(float x,float y,float radius,int npc);
+    void move_delivery_horse(int index,float x,float y,float yaw);
+    void release_delivery_horse(int index);
     void ride_move(float forward,float strafe,float yaw,float dt,bool sprint);
     void save(std::ostream&o) const;
     void load(std::istream&i);
@@ -30,6 +33,7 @@ private:
         float hitch_x=0,hitch_y=0;
         bool baby=false;
         float age=0.0f;
+        int reserved_by=-1;
         bool breeding=false;
     };
     std::vector<Horse> horses_;

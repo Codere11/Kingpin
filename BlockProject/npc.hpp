@@ -7,6 +7,9 @@
 class SettlementSystem;
 class WorkbenchSystem;
 class ChestSystem;
+class DeliverySystem;
+class ShipSystem;
+class HorseSystem;
 struct NpcCamera { float x,y,z,yaw,pitch; };
 class NpcSystem {
 public:
@@ -27,6 +30,9 @@ public:
     bool assign_orchard_group(int si,int group);
     void set_workbenches(WorkbenchSystem* wb){workbenches_=wb;}
     void set_chests(ChestSystem* ch){chests_=ch;}
+    void set_delivery(DeliverySystem* dl){delivery_=dl;}
+    void set_ship(ShipSystem* sh){ship_=sh;}
+    void set_horses(HorseSystem* hs){horses_=hs;}
     bool chat_active() const {return chat_timer>0.0f;}
     std::string chat_text() const {return chat_text_;}
     void draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float cx,float cy,float scale) const;
@@ -71,6 +77,11 @@ public:
         float bed_x=0,bed_y=0;
         int warrior_idx=0;
         float attack_cd=0.0f;
+        std::vector<int> delivery_orders;
+        std::vector<int> delivery_counts;
+        int delivery_horse=-1;
+        int delivery_phase=0;
+        int delivery_cash=0;
         float home_x=0,home_y=0,home_r=100;
     };
     int pick_conquered(const NpcCamera& cam,float reach) const;
@@ -92,6 +103,9 @@ private:
     SettlementSystem* settlements_=nullptr;
     WorkbenchSystem* workbenches_=nullptr;
     ChestSystem* chests_=nullptr;
+    DeliverySystem* delivery_=nullptr;
+    ShipSystem* ship_=nullptr;
+    HorseSystem* horses_=nullptr;
     std::string chat_text_;
     float clock_=0.0f;
     float chat_timer=0.0f;
@@ -100,5 +114,6 @@ private:
     void work_artisan(Npc&n,int idx,float dt);
     void work_brewer(Npc&n,int idx,float dt);
     void work_logger(Npc&n,int idx,float dt);
+    void work_delivery(Npc&n,int idx,float dt);
     bool craft_bench_errand(Npc&n,int job,int idx,float dt);
 };

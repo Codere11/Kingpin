@@ -1,6 +1,7 @@
 #include <cstdio>
 #include "map.hpp"
 #include "biomes.hpp"
+#include "delivery.hpp"
 #include <cmath>
 #include <algorithm>
 #include <vector>
@@ -118,7 +119,73 @@ static void player_marker(SDL_Renderer*r,int x,int y,float yaw,int scale){
     SDL_SetRenderDrawColor(r,16,14,12,255);
     SDL_RenderDrawLine(r,tx,ty,ax,ay);SDL_RenderDrawLine(r,ax,ay,bx,by);SDL_RenderDrawLine(r,bx,by,tx,ty);
 }
-void MapSystem::toggle(float px,float py){open_=!open_;if(open_){cx_=px;cy_=py;half_=120000.0f;}}
+static void map_geom(int W,int H,int&x0,int&y0,int&size){
+    size=std::min(W-120,H-120);x0=W/2-size/2;y0=H/2-size/2;
+}
+static void order_list_geom(int&ox,int&oy,int&ow,int&rowh){ox=18;oy=78;ow=300;rowh=28;}
+static void order_editor_geom(int W,int H,int&ex,int&ey,int&ew,int&eh){
+    ew=360;eh=294;ex=W-ew-18;ey=H-eh-78;
+}
+int MapSystem::hit_settlement(int x,int y,int W,int H,const SettlementSystem&settlements) const{
+    int x0,y0,size;map_geom(W,H,x0,y0,size);
+    if(x<x0||y<y0||x>x0+size||y>y0+size)return -1;
+    for(int i=0;i<settlements.count();i++){
+        const Settlement*s=settlements.get(i);if(!s)continue;
+        if(logistics_&&!s->conquered)continue;
+        int mx=x0+(int)((s->x-(cx_-half_))/(2*half_)*size);
+        int my=y0+(int)((s->y-(cy_-half_))/(2*half_)*size);
+        if(std::abs(x-mx)<=22&&std::abs(y-my)<=22)return i;
+    }
+    return -1;
+}
+bool MapSystem::hit_ship(int x,int y,int W,int H,float ship_x,float ship_y) const{
+    int x0,y0,size;map_geom(W,H,x0,y0,size);
+    int sx=x0+(int)((ship_x-(cx_-half_))/(2*half_)*size);
+    int sy=y0+(int)((ship_y-(cy_-half_))/(2*half_)*size);
+    sx=std::clamp(sx,x0+14,x0+size-14);sy=std::clamp(sy,y0+14,y0+size-14);
+    return std::abs(x-sx)<=22&&std::abs(y-sy)<=22;
+}
+void MapSystem::mouse_down(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y){
+    if(!open_)return;mouse_x_=x;mouse_y_=y;
+    int bw=210,bh=40,bx=W/2-bw/2,by=H-58;
+    if(x>=bx&&x<bx+bw&&y>=by&&y<by+bh){logistics_=!logistics_;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    if(!logistics_)return;
+    if(selected_order_>=0&&delivery_&&delivery_->get(selected_order_)){
+        int ex,ey,ew,eh;order_editor_geom(W,H,ex,ey,ew,eh);
+        int ty=ey+66,gy=ey+108,ay=ey+150;
+        if(x>=ex+16&&x<ex+166&&y>=ty&&y<ty+30){DeliveryOrder*oo=delivery_->get_mut(selected_order_);if(oo)oo->indefinite=false;return;}
+        if(x>=ex+174&&x<ex+344&&y>=ty&&y<ty+30){DeliveryOrder*oo=delivery_->get_mut(selected_order_);if(oo)oo->indefinite=true;return;}
+        if(x>=ex+16&&x<ex+50&&y>=gy&&y<gy+30){delivery_->cycle_item(selected_order_,-1);return;}
+        if(x>=ex+310&&x<ex+344&&y>=gy&&y<gy+30){delivery_->cycle_item(selected_order_,1);return;}
+        if(x>=ex+16&&x<ex+50&&y>=ay&&y<ay+30){delivery_->adjust_amount(selected_order_,-1);return;}
+        if(x>=ex+58&&x<ex+92&&y>=ay&&y<ay+30){delivery_->adjust_amount(selected_order_,1);return;}
+        if(x>=ex+100&&x<ex+162&&y>=ay&&y<ay+30){delivery_->set_max(selected_order_);return;}
+        if(x>=ex+100&&x<ex+260&&y>=ey+224&&y<ey+224+36){selected_order_=-1;return;}
+    }
+    int ox,oy,ow,rowh;order_list_geom(ox,oy,ow,rowh);
+    if(delivery_&&x>=ox&&x<ox+ow&&y>=oy+21&&y<oy+21+rowh*8){
+        int row=(y-(oy+21))/rowh;int shown=0;
+        for(int i=0;i<delivery_->count();i++){
+            const DeliveryOrder*o=delivery_->get(i);if(!o||!o->active)continue;
+            if(shown++==row){selected_order_=i;return;}
+        }
+        return;
+    }
+    int si=hit_settlement(x,y,W,H,settlements);
+    if(si>=0){drag_from_=si;dragging_=true;selected_order_=-1;}
+}
+void MapSystem::mouse_up(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y){
+    if(!open_||!dragging_)return;mouse_x_=x;mouse_y_=y;
+    int from=drag_from_;dragging_=false;drag_from_=-1;
+    if(!delivery_||from<0)return;
+    int si=hit_settlement(x,y,W,H,settlements);int to=-1;
+    if(si>=0){if(si==from)return;to=si;}
+    else if(!hit_ship(x,y,W,H,ship_x,ship_y))return;
+    int id=delivery_->create_order(from,to);
+    if(id<=0)return;
+    selected_order_=delivery_->count()-1;
+}
+void MapSystem::toggle(float px,float py){open_=!open_;if(!open_){dragging_=false;drag_from_=-1;}if(open_){cx_=px;cy_=py;half_=120000.0f;}}
 void MapSystem::click(int x,int y,int W,int H){
     if(!open_)return;mouse_x_=x;mouse_y_=y;
     int bw=210,bh=40,bx=W/2-bw/2,by=H-58;
@@ -250,6 +317,20 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     SDL_SetRenderDrawColor(r,logistics_?102:150,logistics_?106:116,logistics_?112:70,255);SDL_RenderDrawRect(r,&dst);
     auto mapxy=[&](float wx,float wy,int&mx,int&my){mx=x0+(int)((wx-(cx_-half_))/(2*half_)*size);my=y0+(int)((wy-(cy_-half_))/(2*half_)*size);};
     int mx,my;mapxy(px,py,mx,my);
+    if(delivery_&&logistics_){
+        for(int i=0;i<delivery_->count();i++){
+            const DeliveryOrder*o=delivery_->get(i);if(!o||!o->active)continue;
+            const Settlement*s=settlements.get(o->from);if(!s)continue;
+            int ax,ay,bx,by;mapxy(s->x,s->y,ax,ay);
+            mapxy(delivery_->target_x(*o),delivery_->target_y(*o),bx,by);
+            ax=std::clamp(ax,x0+8,x0+size-8);ay=std::clamp(ay,y0+8,y0+size-8);
+            bx=std::clamp(bx,x0+8,x0+size-8);by=std::clamp(by,y0+8,y0+size-8);
+            SDL_SetRenderDrawColor(r,o->indefinite?104:224,o->indefinite?190:172,o->indefinite?228:82,230);
+            SDL_RenderDrawLine(r,ax,ay,bx,by);
+            int hx=(ax+bx)/2,hy=(ay+by)/2;
+            draw5(r,"ORDER "+std::to_string(o->id),hx-14,hy-14,1,244,238,214);
+        }
+    }
     if(mx>=x0&&mx<=x0+size&&my>=y0&&my<=y0+size)player_marker(r,mx,my,yaw,10);
     static MapIcon camp=load_map_icon("campfire"),flag=load_map_icon("flag");
     int hover_si=-1;
@@ -274,9 +355,72 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         sx=std::clamp(sx,x0+14,x0+size-14);sy=std::clamp(sy,y0+14,y0+size-14);
         ship_icon(r,sx,sy);
     }
+    if(dragging_&&drag_from_>=0&&logistics_){
+        const Settlement*s=settlements.get(drag_from_);
+        if(s){int ax,ay;mapxy(s->x,s->y,ax,ay);SDL_SetRenderDrawColor(r,244,206,92,220);SDL_RenderDrawLine(r,ax,ay,mouse_x_,mouse_y_);}
+    }
+    bool ui_hover=false;
+    int ox,oy,ow,rowh;order_list_geom(ox,oy,ow,rowh);
+    int ex,ey,ew,eh;order_editor_geom(W,H,ex,ey,ew,eh);
+    if(delivery_&&logistics_){
+        // Order list. The drag path creates the first row; clicking a row opens
+        // its editor without losing the visual route on the board.
+        SDL_Rect lp{ox,oy,ow,rowh*8+22};SDL_SetRenderDrawColor(r,22,24,28,235);SDL_RenderFillRect(r,&lp);
+        SDL_SetRenderDrawColor(r,102,106,112,255);SDL_RenderDrawRect(r,&lp);
+        draw5(r,"DELIVERY ORDERS",ox+10,oy+5,1,206,184,122);
+        int row=0;
+        for(int i=0;i<delivery_->count()&&row<8;i++){
+            const DeliveryOrder*o=delivery_->get(i);if(!o||!o->active)continue;
+            std::string src=delivery_->settlement_label(o->from),dst=o->to<0?"SHIP":delivery_->settlement_label(o->to);
+            for(char&c:src)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');for(char&c:dst)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+            if(src.size()>12)src.resize(12);if(dst.size()>12)dst.resize(12);
+            std::string goods=delivery_->item_label(o->item);std::string amt=o->amount<0?"MAX":std::to_string(o->amount);
+            std::string line="ORDER "+std::to_string(o->id)+" "+src+" TO "+dst;
+            if((int)line.size()>44)line.resize(44);
+            int ry=oy+21+row*rowh;
+            if(i==selected_order_){SDL_Rect sel{ox+4,ry-2,ow-8,rowh-2};SDL_SetRenderDrawColor(r,44,70,98,255);SDL_RenderFillRect(r,&sel);}
+            draw5(r,line,ox+8,ry+2,1,232,226,208);
+            draw5(r,goods+"  "+amt,ox+8,ry+14,1,174,194,176);
+            row++;
+        }
+        if(row==0)draw5(r,"DRAG SETTLEMENT TO SETTLEMENT OR SHIP",ox+10,oy+34,1,170,164,148);
+        if(mouse_x_>=ox&&mouse_x_<ox+ow&&mouse_y_>=oy&&mouse_y_<oy+rowh*8+22)ui_hover=true;
+    }
+    if(delivery_&&logistics_&&selected_order_>=0){
+        DeliveryOrder*o=delivery_->get_mut(selected_order_);
+        if(o&&o->active){
+            ui_hover=true;
+            SDL_Rect ep{ex,ey,ew,eh};SDL_SetRenderDrawColor(r,28,30,35,248);SDL_RenderFillRect(r,&ep);
+            SDL_SetRenderDrawColor(r,214,176,92,255);SDL_RenderDrawRect(r,&ep);
+            char hb[32];std::snprintf(hb,sizeof(hb),"ORDER %d",o->id);draw5(r,hb,ex+14,ey+10,2,245,238,214);
+            std::string src=delivery_->settlement_label(o->from),dst=o->to<0?"SHIP":delivery_->settlement_label(o->to);
+            for(char&c:src)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');for(char&c:dst)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+            if(src.size()>28)src.resize(28);if(dst.size()>28)dst.resize(28);
+            draw5(r,"FROM: "+src,ex+14,ey+38,1,196,188,170);
+            draw5(r,"TO:   "+dst,ex+14,ey+52,1,196,188,170);
+            int ty=ey+66,gy=ey+108,ay=ey+150;
+            auto button=[&](int x,int y,int w,int h,const std::string&t,bool on){
+                SDL_SetRenderDrawColor(r,on?66:42,on?78:44,on?48:50,255);SDL_Rect b{x,y,w,h};SDL_RenderFillRect(r,&b);
+                SDL_SetRenderDrawColor(r,on?232:120,on?190:108,on?100:68,255);SDL_RenderDrawRect(r,&b);
+                draw5(r,t,x+8,y+8,1,238,230,210);
+            };
+            button(ex+16,ty,150,30,"ONCE",!o->indefinite);
+            button(ex+174,ty,170,30,"INDEFINITE",o->indefinite);
+            draw5(r,"GOODS:",ex+14,gy-18,1,206,184,122);
+            button(ex+16,gy,34,30,"<",false);button(ex+310,gy,34,30,">",false);
+            std::string gl=delivery_->item_label(o->item);if(o->item<=0)gl="NONE";
+            if(gl.size()>31)gl.resize(31);draw5(r,gl,ex+58,gy+8,1,238,230,210);
+            draw5(r,"AMOUNT:",ex+14,ay-18,1,206,184,122);
+            button(ex+16,ay,34,30,"-",false);button(ex+58,ay,34,30,"+",false);button(ex+100,ay,62,30,"MAX",o->amount<0);
+            std::string am=o->amount<0?"MAX":std::to_string(o->amount);
+            draw5(r,am,ex+176,ay+8,1,238,230,210);
+            button(ex+100,ey+224,160,36,"DONE",false);
+            draw5(r,"ONCE = ONE TRIP   INDEFINITE = REPEAT",ex+14,ey+270,1,158,154,142);
+        }else selected_order_=-1;
+    }
     int bw=210,bh=40,bx=W/2-bw/2,by=H-58;
     bool button_hover=mouse_x_>=bx&&mouse_x_<bx+bw&&mouse_y_>=by&&mouse_y_<by+bh;
-    if(hover_si>=0&&!button_hover){
+    if(hover_si>=0&&!button_hover&&!ui_hover){
         const Settlement*s=settlements.get(hover_si);
         std::vector<std::string> products;
         auto add_product=[&](int kind){

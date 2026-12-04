@@ -32,6 +32,7 @@
 #include "weapons.hpp"
 #include "ship.hpp"
 #include "horse.hpp"
+#include "delivery.hpp"
 #include "farming.hpp"
 #include "map.hpp"
 #include "held_items_assets.hpp"
@@ -747,6 +748,11 @@ static const std::map<char,std::array<const char*,7>>& font5(){
         {'Q',{"01110","10001","10001","10001","10101","10010","01101"}},
         {'J',{"00111","00010","00010","00010","10010","10010","01100"}},
         {'Z',{"11111","00001","00010","00100","01000","10000","11111"}},
+        {'+',{"00000","00100","00100","11111","00100","00100","00000"}},
+        {'-',{"00000","00000","00000","11111","00000","00000","00000"}},
+        {':',{"00000","00100","00100","00000","00100","00100","00000"}},
+        {'>',{"10000","01000","00100","00010","00100","01000","10000"}},
+        {'<',{"00001","00010","00100","01000","00100","00010","00001"}},
     };
     return F;
 }
@@ -937,7 +943,7 @@ static bool save_exists(int slot){return std::filesystem::exists(save_path(slot)
 struct MenuChoice { bool quit=false,load=false; int slot=-1; };
 static bool read_save_seed(const std::string&path,uint32_t&seed){
     std::ifstream in(path,std::ios::binary);if(!in)return false;char magic[6];sread(in,magic,6);
-    if(std::string(magic,6)!="SWCP14")return false;uint32_t ver=0;rpod(in,ver);if(ver<14)return false;rpod(in,seed);return true;
+    if(std::string(magic,6)!="SWCP15")return false;uint32_t ver=0;rpod(in,ver);if(ver<15)return false;rpod(in,seed);return true;
 }
 static uint32_t fresh_world_seed(){
     std::random_device rd;uint32_t s=((uint32_t)rd()^((uint32_t)std::time(nullptr)<<1));if(s==0)s=1;return s;
@@ -945,9 +951,9 @@ static uint32_t fresh_world_seed(){
 static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
                       const int inv[32],const int ic[32],const int hg[8],const int ig[32],int selected,const WeaponState&ws,int captured,float world_clock,uint32_t world_seed,
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
-                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses){
+                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','1','4'};swrite(o,magic,6);uint32_t ver=14;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','1','5'};swrite(o,magic,6);uint32_t ver=15;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -957,14 +963,14 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
     for(int i=0;i<8;i++)wpod(o,hg[i]);for(int i=0;i<32;i++)wpod(o,ig[i]);
     wpod(o,selected);wpod(o,captured);wpod(o,world_clock);
     for(int i=0;i<3;i++)wpod(o,ws.mags[i]);wpod(o,ws.reload);wpod(o,ws.reload_total);wpod(o,ws.reload_slot);wpod(o,ws.gun_cd);wpod(o,ws.bow_charge);wpod(o,ws.bow_holding);wpod(o,ws.aim);wpod(o,ws.aim_t);
-    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);horses.save(o);
+    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);horses.save(o);deliveries.save(o);
     return o.good();
 }
 static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],int inv[32],int ic[32],int&selected,
                       WeaponState&ws,int&captured,float&world_clock,uint32_t& world_seed,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
-                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,int hg[8],int ig[32]){
+                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP14")return false;uint32_t ver;rpod(in,ver);if(ver<14)return false;rpod(in,world_seed);
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP15")return false;uint32_t ver;rpod(in,ver);if(ver<15)return false;rpod(in,world_seed);
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -974,7 +980,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
     for(int i=0;i<8;i++)rpod(in,hg[i]);for(int i=0;i<32;i++)rpod(in,ig[i]);
     rpod(in,selected);rpod(in,captured);rpod(in,world_clock);
     for(int i=0;i<3;i++)rpod(in,ws.mags[i]);rpod(in,ws.reload);rpod(in,ws.reload_total);rpod(in,ws.reload_slot);rpod(in,ws.gun_cd);rpod(in,ws.bow_charge);rpod(in,ws.bow_holding);rpod(in,ws.aim);rpod(in,ws.aim_t);
-    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);ship.load(in);horses.load(in);
+    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);ship.load(in);horses.load(in);deliveries.load(in);
     return in.good();
 }
 static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
@@ -1200,7 +1206,13 @@ int main(int argc,char**argv){
     WorkbenchSystem workbenches;
     npcs.set_workbenches(&workbenches);
     ChestSystem chests(world_seed);
+    DeliverySystem deliveries;
+    deliveries.set_systems(&settlements,&chests,&ship,&horses);
+    worldmap.set_delivery(&deliveries);
     npcs.set_chests(&chests);
+    npcs.set_delivery(&deliveries);
+    npcs.set_ship(&ship);
+    npcs.set_horses(&horses);
     FarmingSystem farms;
     auto add_drop=[&](int id,int amount,int grade=-1){
         int left=amount;
@@ -1284,7 +1296,7 @@ int main(int argc,char**argv){
     bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
 
     if(choice.load){
-        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,hotbar_grade,inv_grade)){
+        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,hotbar_grade,inv_grade)){
             /* a corrupt slot falls back to a fresh world */
         }
     }
@@ -1587,7 +1599,8 @@ int main(int argc,char**argv){
                     worldmap.close();SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);
                 }
                 if(e.type==SDL_MOUSEMOTION)worldmap.mouse_move(e.motion.x,e.motion.y);
-                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT)worldmap.click(e.button.x,e.button.y,W,H);
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT)worldmap.mouse_down(e.button.x,e.button.y,W,H,settlements,ship.anchor_x(),ship.anchor_y());
+                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT)worldmap.mouse_up(e.button.x,e.button.y,W,H,settlements,ship.anchor_x(),ship.anchor_y());
                 if(e.type==SDL_MOUSEWHEEL){ worldmap.zoom(e.wheel.y>0?1.16f:1.0f/1.16f); }
                 continue;
             }
@@ -1602,7 +1615,7 @@ int main(int argc,char**argv){
                 world_clock=680.0f;npcs.set_clock(world_clock);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F9){
-                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses);
+                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);
@@ -1922,6 +1935,7 @@ int main(int argc,char**argv){
         world_clock=std::fmod(world_clock+dt,900.0f);npcs.set_clock(world_clock);
         for(int style_id=67;style_id<=82;style_id++)ship.set_local_known(style_id,settlements.style_known(style_id));
         worldmap.update(p.x,p.y,dt);
+        deliveries.update(dt);
         if(worldmap.is_open()||paused||market_menu)dt=0.0f;
         if(ghost){
             float sp=420.0f;
@@ -2256,7 +2270,8 @@ int main(int argc,char**argv){
                 SDL_SetRenderDrawColor(ren,70,60,44,255);SDL_RenderFillRect(ren,&left);SDL_RenderFillRect(ren,&right);
                 SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&left);SDL_RenderDrawRect(ren,&right);SDL_RenderDrawRect(ren,&mid);
                 draw5(ren,"<",left.x+8,left.y+4,2,238,224,190);draw5(ren,">",right.x+8,right.y+4,2,238,224,190);
-                draw5(ren,ch->filter?item_name(ch->filter):"ANY",mid.x+8,mid.y+4,1,238,224,190);
+                const char*flabel=ch->filter==CHEST_FILTER_DELIVERIES?"DELIVERIES":(ch->filter?item_name(ch->filter):"ANY");
+                draw5(ren,flabel,mid.x+8,mid.y+4,1,238,224,190);
                 int cy0=y0+22+filterH+pad;
                 for(int i=0;i<64;i++){
                     SDL_Rect r{x0+pad+(i%8)*(slot+pad),cy0+(i/8)*(slot+pad),slot,slot};
@@ -2548,7 +2563,7 @@ int main(int argc,char**argv){
         if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<12;i++){pacc[i]=0;pmax[i]=0;}pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
-    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses);
+    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries);
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if(n>0){path[n]=0;SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();execl(path,path,(char*)nullptr);}

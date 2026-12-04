@@ -24,7 +24,7 @@ bool ChestSystem::place(int bx,int by){
     GroundSample gs;bp_ground_sample(bx*CB+16,by*CB+16,(int)seed_,0,0,0,&gs);
     int b=gs.biome;
     // Python chest_filter_items: the biome's food, leaf, products and wood.
-    c.filter_items={0};
+    c.filter_items={0,CHEST_FILTER_DELIVERIES};
     auto add=[&](int id){if(std::find(c.filter_items.begin(),c.filter_items.end(),id)==c.filter_items.end())c.filter_items.push_back(id);};
     if(b==0){add(29);add(31);} // snow: berries / red mushroom
     else if(b==6){add(30);add(32);} // desert: cactus fruit / agave
@@ -69,6 +69,7 @@ static int chest_category(int id){
 bool ChestSystem::accepts(int index,int item) const{
     if(index<0||index>=(int)list_.size()||item<=0)return false;
     const ChestEntity&c=list_[index];
+    if(c.filter==CHEST_FILTER_DELIVERIES)return true;
     if(c.filter!=0&&c.filter!=item)return false;
     int cat=chest_category(item);
     for(int j=0;j<64;j++)if(c.ids[j]>0&&c.counts[j]>0)return chest_category(c.ids[j])==cat;
@@ -105,7 +106,7 @@ int ChestSystem::take(int index,int item,int count,int &grade){
 int ChestSystem::find_with(float x,float y,int item,int need,float maxdist) const{
     int best=-1;float bd=maxdist<0.0f?1e30f:maxdist;
     for(int i=0;i<(int)list_.size();i++){
-        const auto&c=list_[i];if(c.filter!=0&&c.filter!=item)continue;
+        const auto&c=list_[i];if(c.filter!=0&&c.filter!=CHEST_FILTER_DELIVERIES&&c.filter!=item)continue;
         if(count_of(i,item)<need)continue;
         float d=std::hypot((c.bx+.5f)*CB-x,(c.by+.5f)*CB-y);
         if(d<bd){bd=d;best=i;}
@@ -152,6 +153,31 @@ int ChestSystem::find_deposit(float x,float y,int item,float maxdist) const{
         bool empty=true;for(int j=0;j<64;j++)if(c.ids[j]>0&&c.counts[j]>0){empty=false;break;}
         if(!empty)continue;
         float d=std::hypot((c.bx+.5f)*CB-x,(c.by+.5f)*CB-y);if(d<bd){bd=d;best=i;}
+    }
+    return best;
+}
+std::vector<int> ChestSystem::items_in_radius(float x,float y,float radius) const{
+    std::vector<int> out;
+    for(const auto&c:list_){
+        float d=std::hypot((c.bx+.5f)*CB-x,(c.by+.5f)*CB-y);if(d>radius)continue;
+        for(int j=0;j<64;j++)if(c.ids[j]>0&&c.counts[j]>0&&std::find(out.begin(),out.end(),c.ids[j])==out.end())out.push_back(c.ids[j]);
+    }
+    return out;
+}
+int ChestSystem::find_with_radius(float x,float y,float radius,int item,int need) const{
+    int best=-1;float bd=radius;
+    for(int i=0;i<(int)list_.size();i++){
+        const auto&c=list_[i];if(c.filter!=0&&c.filter!=CHEST_FILTER_DELIVERIES&&c.filter!=item)continue;
+        if(count_of(i,item)<need)continue;
+        float d=std::hypot((c.bx+.5f)*CB-x,(c.by+.5f)*CB-y);if(d<bd){bd=d;best=i;}
+    }
+    return best;
+}
+int ChestSystem::find_delivery_chest(float x,float y,float radius) const{
+    int best=-1;float bd=radius;
+    for(int i=0;i<(int)list_.size();i++){
+        if(list_[i].filter!=CHEST_FILTER_DELIVERIES)continue;
+        float d=std::hypot((list_[i].bx+.5f)*CB-x,(list_[i].by+.5f)*CB-y);if(d<bd){bd=d;best=i;}
     }
     return best;
 }
@@ -244,6 +270,8 @@ void ChestSystem::load(std::istream&i){
     for(uint32_t k=0;k<n;k++){
         ChestEntity c;rpod(i,c.bx);rpod(i,c.by);rpod(i,c.want_open);rpod(i,c.open);rpod(i,c.filter);
         for(int j=0;j<64;j++){rpod(i,c.ids[j]);rpod(i,c.counts[j]);rpod(i,c.grades[j]);}
-        uint32_t m=0;rpod(i,m);c.filter_items.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,c.filter_items[j]);list_.push_back(c);
+        uint32_t m=0;rpod(i,m);c.filter_items.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,c.filter_items[j]);
+        if(std::find(c.filter_items.begin(),c.filter_items.end(),CHEST_FILTER_DELIVERIES)==c.filter_items.end())c.filter_items.push_back(CHEST_FILTER_DELIVERIES);
+        list_.push_back(c);
     }
 }

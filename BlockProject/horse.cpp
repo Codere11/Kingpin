@@ -151,6 +151,7 @@ void HorseSystem::update(float dt){
     for(size_t hi=0;hi<horses_.size();++hi){
         auto&h=horses_[hi];
         if((int)hi==mounted_)continue;
+        if(h.reserved_by>=0)continue;
         if(h.breeding)continue;
         // Keep every horse west of the shoreline, including loaded saves.
         float shore=bp_coast_at(h.y,(int)seed_,0,0)-55.0f;
@@ -181,7 +182,7 @@ void HorseSystem::update(float dt){
 int HorseSystem::nearest(float x,float y,float distance) const{
     int best=-1;float bd=distance;
     for(size_t i=0;i<horses_.size();i++){
-        if(horses_[i].baby||horses_[i].breeding)continue;
+        if(horses_[i].baby||horses_[i].breeding||horses_[i].reserved_by>=0)continue;
         float d=std::hypot(horses_[i].x-x,horses_[i].y-y);if(d<=bd){bd=d;best=(int)i;}
     }
     return best;
@@ -191,7 +192,7 @@ int HorseSystem::pick(float px,float py,float pz,float yaw,float pitch,float rea
     float dx=std::cos(yaw)*cp,dy=std::sin(yaw)*cp,dz=sp;
     int best=-1;float best_t=reach;
     for(size_t i=0;i<horses_.size();i++){
-        const Horse&h=horses_[i];if(h.baby||h.breeding)continue;
+        const Horse&h=horses_[i];if(h.baby||h.breeding||h.reserved_by>=0)continue;
         float sc=horse_scale_for(h.baby,h.age);
         float ox=h.x-px,oy=h.y-py,oz=100.0f*sc-pz;
         float tca=ox*dx+oy*dy+oz*dz;if(tca<0.0f)continue;
@@ -206,7 +207,7 @@ int HorseSystem::pick(float px,float py,float pz,float yaw,float pitch,float rea
 int HorseSystem::breed_click(int index,float px,float py,int wheat_in_hand){
     if(index<0||index>=(int)horses_.size())return 0;
     if(wheat_in_hand<3)return 0;
-    Horse&h=horses_[index];if(h.baby||h.breeding||index==mounted_)return 0;
+    Horse&h=horses_[index];if(h.baby||h.breeding||h.reserved_by>=0||index==mounted_)return 0;
     if(breed_a_>=0&&breed_timer_>0.0f)return 0;
     if(breed_first_<0||breed_first_>=(int)horses_.size()){
         breed_first_=index;breed_select_timer_=8.0f;return 2;
@@ -235,13 +236,33 @@ void HorseSystem::dismount(){mounted_=-1;}
 bool HorseSystem::hitch_nearest(float post_x,float post_y,float distance){
     int best=-1;float bd=distance;
     for(size_t i=0;i<horses_.size();i++){
-        if((int)i==mounted_)continue;
+        if((int)i==mounted_||horses_[i].reserved_by>=0)continue;
         float d=std::hypot(horses_[i].x-post_x,horses_[i].y-post_y);
         if(d<bd){bd=d;best=(int)i;}
     }
     if(best<0)return false;
     auto&h=horses_[best];h.hitched=true;h.hitch_x=post_x;h.hitch_y=post_y;h.wait=0;h.moving=false;
     return true;
+}
+int HorseSystem::reserve_hitched_for_delivery(float x,float y,float radius,int npc){
+    int best=-1;float bd=radius;
+    for(size_t i=0;i<horses_.size();i++){
+        Horse&h=horses_[i];
+        if(!h.hitched||h.baby||h.reserved_by>=0||(int)i==mounted_)continue;
+        float d=std::hypot(h.hitch_x-x,h.hitch_y-y);
+        if(d<bd){bd=d;best=(int)i;}
+    }
+    if(best<0)return -1;
+    horses_[best].reserved_by=npc;horses_[best].hitched=false;horses_[best].wait=0;horses_[best].moving=false;
+    return best;
+}
+void HorseSystem::move_delivery_horse(int index,float x,float y,float yaw){
+    if(index<0||index>=(int)horses_.size())return;Horse&h=horses_[index];if(h.reserved_by<0)return;
+    h.x=x;h.y=y;h.yaw=yaw;h.moving=true;h.phase+=0.2f;
+}
+void HorseSystem::release_delivery_horse(int index){
+    if(index<0||index>=(int)horses_.size())return;Horse&h=horses_[index];
+    if(h.reserved_by<0)return;h.reserved_by=-1;h.hitched=true;h.wait=0;h.moving=false;
 }
 bool HorseSystem::mounted_position(float&x,float&y) const{
     if(mounted_<0||mounted_>=(int)horses_.size())return false;

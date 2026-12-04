@@ -4,6 +4,7 @@
 #include <iosfwd>
 #include "scene.hpp"
 struct ChestCamera { float x,y,z,yaw,pitch; };
+static const int CHEST_FILTER_DELIVERIES=-2;
 struct ChestStrike { bool hit=false, broken=false; int item=0; };
 struct ChestEntity {
     int bx,by;
@@ -40,6 +41,9 @@ public:
     int find_accepting(float x,float y,int item,float maxdist=-1.0f) const;
     int find_deposit(float x,float y,int item,float maxdist=-1.0f) const;
     int category_of(int item) const;
+    std::vector<int> items_in_radius(float x,float y,float radius) const;
+    int find_with_radius(float x,float y,float radius,int item,int need) const;
+    int find_delivery_chest(float x,float y,float radius) const;
     int find_food(float x,float y,float maxdist=-1.0f) const;
     bool has_food(int index) const;
 private:
