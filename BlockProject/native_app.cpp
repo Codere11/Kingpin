@@ -28,6 +28,7 @@
 #include "npc.hpp"
 #include "weapons.hpp"
 #include "ship.hpp"
+#include "horse.hpp"
 #include "farming.hpp"
 #include "map.hpp"
 #include "held_items_assets.hpp"
@@ -933,9 +934,9 @@ struct MenuChoice { bool quit=false,load=false; int slot=-1; };
 static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
                       const int inv[32],const int ic[32],const int hg[8],const int ig[32],int selected,const WeaponState&ws,int captured,float world_clock,
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
-                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship){
+                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','P','7'};swrite(o,magic,6);uint32_t ver=7;wpod(o,ver);
+    const char magic[6]={'S','W','C','P','P','8'};swrite(o,magic,6);uint32_t ver=8;wpod(o,ver);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -945,14 +946,14 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
     for(int i=0;i<8;i++)wpod(o,hg[i]);for(int i=0;i<32;i++)wpod(o,ig[i]);
     wpod(o,selected);wpod(o,captured);wpod(o,world_clock);
     for(int i=0;i<3;i++)wpod(o,ws.mags[i]);wpod(o,ws.reload);wpod(o,ws.reload_total);wpod(o,ws.reload_slot);wpod(o,ws.gun_cd);wpod(o,ws.bow_charge);wpod(o,ws.bow_holding);wpod(o,ws.aim);wpod(o,ws.aim_t);
-    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);
+    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);horses.save(o);
     return o.good();
 }
 static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],int inv[32],int ic[32],int&selected,
                       WeaponState&ws,int&captured,float&world_clock,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
-                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,int hg[8],int ig[32]){
+                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP7")return false;uint32_t ver;rpod(in,ver);if(ver<7)return false;
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCPP8")return false;uint32_t ver;rpod(in,ver);if(ver<8)return false;
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -962,7 +963,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
     for(int i=0;i<8;i++)rpod(in,hg[i]);for(int i=0;i<32;i++)rpod(in,ig[i]);
     rpod(in,selected);rpod(in,captured);rpod(in,world_clock);
     for(int i=0;i<3;i++)rpod(in,ws.mags[i]);rpod(in,ws.reload);rpod(in,ws.reload_total);rpod(in,ws.reload_slot);rpod(in,ws.gun_cd);rpod(in,ws.bow_charge);rpod(in,ws.bow_holding);rpod(in,ws.aim);rpod(in,ws.aim_t);
-    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);ship.load(in);
+    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);ship.load(in);horses.load(in);
     return in.good();
 }
 static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
@@ -1043,6 +1044,7 @@ int main(int argc,char**argv){
     PlantSystem plants(20240501);
     SettlementSystem settlements(20240501);
     ShipSystem ship;
+    HorseSystem horses;
     NpcSystem npcs(settlements,20240501);
     MapSystem worldmap;
     trees.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
@@ -1266,7 +1268,7 @@ int main(int argc,char**argv){
     if(choice.quit){if(hand)SDL_DestroyTexture(hand);if(portrait)SDL_DestroyTexture(portrait);SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();return 0;}
     int game_slot=choice.slot;
     if(choice.load){
-        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship,hotbar_grade,inv_grade)){
+        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,hotbar_grade,inv_grade)){
             /* a corrupt slot falls back to a fresh world */
         }
     }
@@ -1559,7 +1561,7 @@ int main(int argc,char**argv){
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory && !crafting &&
                !(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8) && e.key.keysym.sym!=SDLK_c && e.key.keysym.sym!=SDLK_m) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){
-                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship);
+                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship,horses);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);
@@ -1907,6 +1909,7 @@ int main(int argc,char**argv){
         trees.update(SDL_GetTicks()/1000.0f);
         chests.update(dt);
         settlements.update(dt);
+        horses.update(dt);
         settlements.collide_player(p.x,p.y,12.0f);
         ship.collide_player(p.x,p.y,12.0f);
         npcs.update(dt,p.x,p.y,p.yaw,p.pitch);
@@ -1956,6 +1959,7 @@ int main(int argc,char**argv){
             pmark(5,ps);
             settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,soilTex,scene);
             ship.collect(W,H,ShipCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
+            horses.collect(W,H,HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             // Orchard trees are the SAME world-tree meshes as wild trees,
             // just scaled from sapling to full size over three minutes.
             for(int si=0;si<settlements.count();si++){
@@ -2456,7 +2460,7 @@ int main(int argc,char**argv){
         if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<12;i++){pacc[i]=0;pmax[i]=0;}pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
-    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship);
+    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship,horses);
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if(n>0){path[n]=0;SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();execl(path,path,(char*)nullptr);}
