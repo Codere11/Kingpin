@@ -5,21 +5,26 @@
 #include <algorithm>
 
 static const float HORSE_SPEED=30.0f;
-static const float HORSE_WAYPOINTS[4][2]={{175,-65},{235,-40},{225,15},{165,-10}};
+// The Blender cuboids are authored at roughly 200 units tall.  Half-size
+// puts the horse at a believable in-world scale (~1.7 player heights).
+static const float HORSE_SCALE=0.55f;
+static const float HORSE_WAYPOINTS[4][2]={{300,-120},{360,-100},{350,-40},{290,-70}};
 
 struct HVec { float x,y,z; };
 
 static HVec leg_transform(HVec p,float yaw,float gait,uint8_t group){
+    p.x*=HORSE_SCALE;p.y*=HORSE_SCALE;p.z*=HORSE_SCALE;
     // Rotate the EXACT exported vertex around the same hip pivot that Blender
     // uses.  The whole leg group shares one pivot, so no triangle can detach.
     if(group>0){
         const float* piv=HORSE_LEG_PIVOTS[group];
+        float px=piv[0]*HORSE_SCALE,pz=piv[2]*HORSE_SCALE;
         float off=(group==2||group==3)?3.14159265f:0.0f;
         float a=std::sin(gait+off)*0.34f;
-        float dx=p.x-piv[0],dz=p.z-piv[2];
+        float dx=p.x-px,dz=p.z-pz;
         float c=std::cos(a),s=std::sin(a);
-        p.x=piv[0]+dx*c+dz*s;
-        p.z=piv[2]-dx*s+dz*c;
+        p.x=px+dx*c+dz*s;
+        p.z=pz-dx*s+dz*c;
     }
     // Rotate the complete horse to its facing direction.
     float c=std::cos(yaw),s=std::sin(yaw);
