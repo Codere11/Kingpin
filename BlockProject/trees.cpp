@@ -256,6 +256,52 @@ void TreeSystem::collect(int W,int H,const TreeCamera&cam,float px,float py,floa
         }
     }
 }
+void TreeSystem::collect_far(int W,int H,const TreeCamera&cam,float px,float py,float now,
+                             float near_radius,float far_radius,std::vector<SceneTri>&out){
+    const int cell=128;
+    int x0=(int)std::floor((px-far_radius)/cell),x1=(int)std::ceil((px+far_radius)/cell);
+    int y0=(int)std::floor((py-far_radius)/cell),y1=(int)std::ceil((py+far_radius)/cell);
+    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float cy=std::cos(cam.yaw),sy=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cy*cp,fy=sy*cp,fz=sp,rx=-sy,ry=cy,ux=-sp*cy,uy=-sp*sy,uz=cp;
+    auto proj=[&](float wx,float wy,float wz,float&sx,float&syout,float&d){
+        float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;d=fx*dx+fy*dy+fz*dz;
+        if(d<8)return false;float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+        sx=W*.5f+f*xx/d;syout=H*.5f-f*yy/d;return true;
+    };
+    auto tri=[&](float x0,float y0,float x1,float y1,float x2,float y2,
+                Uint8 r,Uint8 g,Uint8 b,float d0,float d1,float d2){
+        SceneTri t;t.d=(d0+d1+d2)/3.0f;t.r=r;t.g=g;t.b=b;
+        t.x[0]=x0;t.y[0]=y0;t.x[1]=x1;t.y[1]=y1;t.x[2]=x2;t.y[2]=y2;out.push_back(t);
+    };
+    // Far trees are solid two-quad silhouettes: trunk + canopy.  This is a
+    // 4-triangle LOD, not a copy of the detailed voxel tree.
+    for(int gy=y0;gy<=y1;gy+=2)for(int gx=x0;gx<=x1;gx+=2){
+        TreeSpec t;if(!makeTree(gx,gy,t))continue;
+        float dist=std::hypot(t.x-px,t.y-py);
+        if(dist<=near_radius||dist>far_radius)continue;
+        State st=state_[key(gx,gy)];
+        if(st.stump_removed||st.felled)continue;
+        if(st.species_override>=0){t.species=(uint8_t)st.species_override;t.variant=st.variant_override;}
+        float h=t.r*2.1f,w=t.r*1.15f;
+        Uint8 tr=102,tg=76,tb=48,cr=64,cg=124,cb=58;
+        if(t.snowy){cr=226;cg=234;cb=244;}
+        if(t.species==9){tr=154;tg=154;tb=150;cr=88;cg=88;cb=84;}
+        else if(t.species==10){tr=30;tg=30;tb=34;cr=22;cg=20;cb=24;}
+        else if(t.species==5){cr=54;cg=142;cb=70;tr=54;tg=142;tb=70;}
+        float z0=0.0f,ztrunk=h*.58f,zcanopy0=h*.35f,z1=h;
+        auto quad=[&](float zlo,float zhi,float halfw,Uint8 r,Uint8 g,Uint8 b){
+            float ax=t.x-rx*halfw,ay=t.y-ry*halfw,bx=t.x+rx*halfw,by=t.y+ry*halfw;
+            float sx0,sy0,d0,sx1,sy1,d1,sx2,sy2,d2,sx3,sy3,d3;
+            if(!proj(ax,ay,zlo,sx0,sy0,d0)||!proj(bx,by,zlo,sx1,sy1,d1)||
+               !proj(bx,by,zhi,sx2,sy2,d2)||!proj(ax,ay,zhi,sx3,sy3,d3))return;
+            tri(sx0,sy0,sx1,sy1,sx2,sy2,r,g,b,d0,d1,d2);
+            tri(sx0,sy0,sx2,sy2,sx3,sy3,r,g,b,d0,d2,d3);
+        };
+        quad(z0,ztrunk,w*.16f,tr,tg,tb);
+        quad(zcanopy0,z1,w,cr,cg,cb);
+    }
+}
 TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
     TreeHitResult out;int best=-1;int bgx=0,bgy=0;float bestd=120.0f;
     int gx0=(int)std::floor((px-160)/128),gx1=(int)std::ceil((px+160)/128);

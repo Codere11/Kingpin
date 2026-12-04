@@ -142,7 +142,7 @@ void HorseSystem::ride_move(float forward,float strafe,float yaw,float dt,bool s
 }
 void HorseSystem::collect(int W,int H,const HorseCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
     for(auto&h:horses_){
-        if(std::hypot(h.x-px,h.y-py)>4200.0f)continue;
+        if(std::hypot(h.x-px,h.y-py)>9000.0f)continue;
         for(int i=0;i<HORSE_TRIANGLE_COUNT;i++){
             const HorseTriangle&t=HORSE_TRIANGLES[i];
             HVec a=leg_transform({t.ax,t.ay,t.az},h.yaw,h.phase,t.group);

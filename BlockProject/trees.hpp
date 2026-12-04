@@ -43,6 +43,8 @@ public:
               float px, float py, float now, float radius=760.0f);
     void collect(int W,int H,const TreeCamera &cam,float px,float py,float now,
                  float radius,std::vector<SceneTri>&out);
+    void collect_far(int W,int H,const TreeCamera &cam,float px,float py,float now,
+                     float near_radius,float far_radius,std::vector<SceneTri>&out);
     void append_tree(int W,int H,const TreeCamera&cam,float x,float y,float r,
                      uint8_t species,uint8_t variant,bool snowy,std::vector<SceneTri>&out) const;
     TreeHitResult hit(const TreeCamera &cam, float px, float py, float now);

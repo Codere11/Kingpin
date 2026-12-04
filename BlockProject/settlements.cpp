@@ -205,7 +205,7 @@ static void crop(std::vector<SceneTri>&out,float x,float y,int kind,float growth
 
 void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,float py,float now,SDL_Texture*soilTex,std::vector<SceneTri>&out) const {
     for(auto &s:list_){
-        if(std::hypot(s.x-px,s.y-py)>9000.0f)continue;
+        if(std::hypot(s.x-px,s.y-py)>13000.0f)continue;
         // Tilled field ground + crop stages.  Fields behind or far outside the
         // view do not contribute hundreds of tiny voxel triangles.
         float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
