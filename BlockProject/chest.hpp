@@ -37,6 +37,8 @@ public:
     int take(int index,int item,int count,int &grade);
     int find_with(float x,float y,int item,int need,float maxdist=-1.0f) const;
     int find_accepting(float x,float y,int item,float maxdist=-1.0f) const;
+    int find_deposit(float x,float y,int item,float maxdist=-1.0f) const;
+    int category_of(int item) const;
     int find_food(float x,float y,float maxdist=-1.0f) const;
     bool has_food(int index) const;
 private:

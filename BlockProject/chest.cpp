@@ -126,6 +126,35 @@ bool ChestSystem::has_food(int index) const{
     for(int j=0;j<64;j++)if(c.ids[j]>0&&c.counts[j]>0&&chest_category(c.ids[j])==1)return true;
     return false;
 }
+int ChestSystem::category_of(int item) const{return chest_category(item);}
+int ChestSystem::find_deposit(float x,float y,int item,float maxdist) const{
+    int best=-1;float bd=maxdist<0.0f?1e30f:maxdist;
+    int cat=chest_category(item);
+    // 1. A chest explicitly filtered to this item.
+    for(int i=0;i<(int)list_.size();i++){
+        const auto&c=list_[i];if(c.filter!=item||!accepts(i,item))continue;
+        float d=std::hypot((c.bx+.5f)*CB-x,(c.by+.5f)*CB-y);if(d<bd){bd=d;best=i;}
+    }
+    if(best>=0)return best;
+    // 2. An ANY chest already holding this category is the category chest.
+    bd=maxdist<0.0f?1e30f:maxdist;
+    for(int i=0;i<(int)list_.size();i++){
+        const auto&c=list_[i];if(c.filter!=0||!accepts(i,item))continue;
+        bool has=false,other=false;
+        for(int j=0;j<64;j++)if(c.ids[j]>0&&c.counts[j]>0){if(chest_category(c.ids[j])==cat)has=true;else other=true;}
+        if(!has||other)continue;
+        float d=std::hypot((c.bx+.5f)*CB-x,(c.by+.5f)*CB-y);if(d<bd){bd=d;best=i;}
+    }
+    if(best>=0)return best;
+    // 3. Any empty chest takes the leftovers that have no category chest.
+    for(int i=0;i<(int)list_.size();i++){
+        const auto&c=list_[i];if(c.filter!=0||!accepts(i,item))continue;
+        bool empty=true;for(int j=0;j<64;j++)if(c.ids[j]>0&&c.counts[j]>0){empty=false;break;}
+        if(!empty)continue;
+        float d=std::hypot((c.bx+.5f)*CB-x,(c.by+.5f)*CB-y);if(d<bd){bd=d;best=i;}
+    }
+    return best;
+}
 int ChestSystem::find_food(float x,float y,float maxdist) const{
     int best=-1;float bd=maxdist<0.0f?1e30f:maxdist;
     for(int i=0;i<(int)list_.size();i++){

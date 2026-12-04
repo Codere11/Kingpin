@@ -80,7 +80,7 @@ static bool chest_deposit_surplus(NpcSystem::Npc&n,ChestSystem*cs,float dt,int k
         else if(npc_is_seed(id)){amount=std::max(0,seed_total-keep_seed);}
         else continue;
         amount=std::min(amount,n.inv_count[i]);if(amount<=0)continue;
-        int ci=cs->find_accepting(n.x,n.y,id);if(ci<0)continue;
+        int ci=cs->find_deposit(n.x,n.y,id);if(ci<0)continue;
         if(chest_go(cs,ci,n,dt))return true;
         int g=n.inv_grade[i];int got=cs->add(ci,id,amount,g);
         if(got>0){npc_take_item(n,id,got);return true;}
@@ -113,7 +113,7 @@ static bool deposit_finished(NpcSystem::Npc&n,ChestSystem*cs,float dt,bool artis
     for(int i=0;i<16;i++){
         int id=n.inv[i];if(n.inv_count[i]<=0)continue;
         if(artisan?!npc_is_artisan_out(id):!npc_is_drink(id))continue;
-        int ci=cs->find_accepting(n.x,n.y,id);if(ci<0)continue;
+        int ci=cs->find_deposit(n.x,n.y,id);if(ci<0)continue;
         if(chest_go(cs,ci,n,dt))return true;
         int g=n.inv_grade[i];int got=cs->add(ci,id,n.inv_count[i],g);
         if(got>0){npc_take_item(n,id,got);return true;}
