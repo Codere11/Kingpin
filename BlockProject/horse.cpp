@@ -6,6 +6,7 @@
 #include <algorithm>
 
 static const float HORSE_SPEED=30.0f;
+static const float HORSE_RIDE_SPEED=360.0f;
 static const float HORSE_SCALE=0.55f;
 // local offsets around each horse's home; keeps herds loosely together
 static const float HORSE_WAYPOINTS[4][2]={{-45,-35},{55,-20},{45,55},{-25,40}};
@@ -88,7 +89,9 @@ HorseSystem::HorseSystem(){
 }
 
 void HorseSystem::update(float dt){
-    for(auto&h:horses_){
+    for(size_t hi=0;hi<horses_.size();++hi){
+        auto&h=horses_[hi];
+        if((int)hi==mounted_)continue;
         // Keep every horse west of the shoreline, including loaded saves.
         float shore=bp_coast_at(h.y,20240501,0,0)-55.0f;
         if(h.x>shore)h.x=shore;
@@ -107,6 +110,33 @@ void HorseSystem::update(float dt){
         }
         h.phase+=dt*7.0f;h.moving=true;
     }
+}
+int HorseSystem::nearest(float x,float y,float distance) const{
+    int best=-1;float bd=distance;
+    for(size_t i=0;i<horses_.size();i++){float d=std::hypot(horses_[i].x-x,horses_[i].y-y);if(d<=bd){bd=d;best=(int)i;}}
+    return best;
+}
+void HorseSystem::mount(int index){
+    if(index<0||index>=(int)horses_.size())return;
+    mounted_=index;horses_[index].wait=0.0f;horses_[index].moving=false;
+}
+void HorseSystem::dismount(){mounted_=-1;}
+bool HorseSystem::mounted_position(float&x,float&y) const{
+    if(mounted_<0||mounted_>=(int)horses_.size())return false;
+    x=horses_[mounted_].x;y=horses_[mounted_].y;return true;
+}
+void HorseSystem::ride_move(float forward,float strafe,float yaw,float dt){
+    if(mounted_<0||mounted_>=(int)horses_.size())return;
+    auto&h=horses_[mounted_];
+    float dx=std::cos(yaw)*forward-std::sin(yaw)*strafe;
+    float dy=std::sin(yaw)*forward+std::cos(yaw)*strafe;
+    float d=std::sqrt(dx*dx+dy*dy);
+    if(d>0.001f){
+        dx/=d;dy/=d;h.x+=dx*HORSE_RIDE_SPEED*dt;h.y+=dy*HORSE_RIDE_SPEED*dt;
+        h.yaw=std::atan2(dy,dx);h.phase+=dt*9.0f;h.moving=true;
+    } else h.moving=false;
+    float shore=bp_coast_at(h.y,20240501,0,0)-55.0f;
+    if(h.x>shore)h.x=shore;
 }
 void HorseSystem::collect(int W,int H,const HorseCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
     for(auto&h:horses_){

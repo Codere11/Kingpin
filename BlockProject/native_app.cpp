@@ -1260,6 +1260,7 @@ int main(int argc,char**argv){
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     float world_clock=0.0f;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false; bool paused=false;
+    bool riding=false;
     bool game_over=false,restart_game=false;
     bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
     MenuChoice choice;
@@ -1573,6 +1574,8 @@ int main(int argc,char**argv){
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F7){int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);if(st){p.x=st->x;p.y=st->y;p.z=0.0f;}}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){
                 if(market_menu){if(market_drag_count>0){add_drop(market_drag_id,market_drag_count,market_drag_grade);market_drag_count=0;}market_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                if(riding){float hx,hy;if(horses.mounted_position(hx,hy)){p.x=hx-28.0f;p.y=hy;}horses.dismount();riding=false;p.z=0.0f;p.vz=0.0f;continue;}
+                {int hi=horses.nearest(p.x,p.y,190.0f);if(hi>=0){horses.mount(hi);riding=true;float hx,hy;horses.mounted_position(hx,hy);p.x=hx;p.y=hy;p.z=62.0f;p.vz=0.0f;continue;}}
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(jobs_menu){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(ship.near(p.x,p.y,260.0f)){market_menu=true;market_selected=0;market_scroll=0;inventory=false;crafting=false;workbench_menu=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);continue;}
@@ -1885,11 +1888,20 @@ int main(int argc,char**argv){
         if(sprint)p.stamina=std::max(0.0f,p.stamina-14.0f*dt);
         else p.stamina=std::min(p.max_stamina,p.stamina+8.0f*dt);
         float fx=std::cos(p.yaw),fy=std::sin(p.yaw),rx=-fy,ry=fx;
-        if(!field_menu&&k[SDL_SCANCODE_W]){p.x+=fx*sp*dt;p.y+=fy*sp*dt;}
-        if(!field_menu&&k[SDL_SCANCODE_S]){p.x-=fx*sp*dt;p.y-=fy*sp*dt;}
-        if(!field_menu&&k[SDL_SCANCODE_D]){p.x+=rx*sp*dt;p.y+=ry*sp*dt;}
-        if(!field_menu&&k[SDL_SCANCODE_A]){p.x-=rx*sp*dt;p.y-=ry*sp*dt;}
-        bool walking=(k[SDL_SCANCODE_W]||k[SDL_SCANCODE_S]||k[SDL_SCANCODE_D]||k[SDL_SCANCODE_A]);
+        bool walking=false;
+        if(riding){
+            float forward=(k[SDL_SCANCODE_W]?1.0f:0.0f)-(k[SDL_SCANCODE_S]?1.0f:0.0f);
+            float strafe=(k[SDL_SCANCODE_D]?1.0f:0.0f)-(k[SDL_SCANCODE_A]?1.0f:0.0f);
+            horses.ride_move(forward,strafe,p.yaw,dt);
+            float hx,hy;if(horses.mounted_position(hx,hy)){p.x=hx;p.y=hy;p.z=62.0f;p.vz=0.0f;}
+            walking=(forward!=0.0f||strafe!=0.0f);
+        } else {
+            if(!field_menu&&k[SDL_SCANCODE_W]){p.x+=fx*sp*dt;p.y+=fy*sp*dt;}
+            if(!field_menu&&k[SDL_SCANCODE_S]){p.x-=fx*sp*dt;p.y-=fy*sp*dt;}
+            if(!field_menu&&k[SDL_SCANCODE_D]){p.x+=rx*sp*dt;p.y+=ry*sp*dt;}
+            if(!field_menu&&k[SDL_SCANCODE_A]){p.x-=rx*sp*dt;p.y-=ry*sp*dt;}
+            walking=(k[SDL_SCANCODE_W]||k[SDL_SCANCODE_S]||k[SDL_SCANCODE_D]||k[SDL_SCANCODE_A]);
+        }
         if(walking)p.movement_skill=std::min(1.0f,p.movement_skill+(sp*dt/200000.0f));
         }
         p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
@@ -1900,12 +1912,14 @@ int main(int argc,char**argv){
         }
         trees.collide(p.x, p.y, 12.0f);
         bool onGround=(p.z<=0.01f)||blocks.grounded(p.x,p.y,p.z,12.0f);
-        if(k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround){p.vz=190.0f;jumpLatch=true;}
+        if(!riding&&k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround){p.vz=190.0f;jumpLatch=true;}
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
-        p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
-        blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
-        workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
-        chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+        if(!riding){
+            p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
+            blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+            workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+            chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+        }
         trees.update(SDL_GetTicks()/1000.0f);
         chests.update(dt);
         settlements.update(dt);

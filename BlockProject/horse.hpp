@@ -8,6 +8,12 @@ public:
     HorseSystem();
     void update(float dt);
     void collect(int W,int H,const HorseCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
+    int nearest(float x,float y,float distance=140.0f) const;
+    void mount(int index);
+    void dismount();
+    bool is_mounted() const{return mounted_>=0;}
+    bool mounted_position(float&x,float&y) const;
+    void ride_move(float forward,float strafe,float yaw,float dt);
     void save(std::ostream&o) const;
     void load(std::istream&i);
 private:
@@ -18,5 +24,6 @@ private:
         bool moving=false;
     };
     std::vector<Horse> horses_;
+    int mounted_=-1;
     void add_horse(float x,float y,float home_x,float home_y,float phase_offset,float wait_offset);
 };
