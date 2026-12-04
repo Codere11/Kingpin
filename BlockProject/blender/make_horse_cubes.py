@@ -78,8 +78,8 @@ box('shoulder_r',(31,22,108),(14,7,28),COAT_L)
 box('haunch_l',(-39,-22,108),(16,7,28),COAT_L)
 box('haunch_r',(-39,22,108),(16,7,28),COAT_L)
 # flank highlights / blocky muscle planes
-box('flank_l',(-6,-23,104),(34,3,16),COAT_L)
-box('flank_r',(-6,23,104),(34,3,16),COAT_L)
+box('flank_l',(-6,-22,104),(34,3,16),COAT_L)
+box('flank_r',(-6,22,104),(34,3,16),COAT_L)
 
 # ---------------------------------------------------------------------------
 # Neck: rectangular stepped/angled cuboids from the chest up to the head.
@@ -136,8 +136,9 @@ def leg(name,x,y,hind=False,gid=1):
     box(name+'_fet',(x+(4 if not hind else -8),y,12),(12,13,7),SOCK)
     box(name+'_hoof',(x+(6 if not hind else -10),y,3),(14,15,6),HOOF)
     # blocky feathering
+    feather_x=(x+4) if not hind else (x-8)
     for j in range(3):
-        box(name+'_feather%d'%j,(x-2+j*3,y+(3 if y>0 else -3),18+j*3),(3,4,8),MANE)
+        box(name+'_feather%d'%j,(feather_x-3+j*3,y+(3 if y>0 else -3),18+j*3),(3,4,8),MANE)
     CURRENT_GROUP=0
 leg('front_l',34,-18,False,1);leg('front_r',34,18,False,2)
 leg('rear_l',-35,-20,True,3);leg('rear_r',-35,20,True,4)
@@ -155,17 +156,17 @@ for i in range(9):
 # ---------------------------------------------------------------------------
 # Saddle, blanket, girth, stirrups, reins.
 # ---------------------------------------------------------------------------
-box('blanket',(-3,0,129),(58,47,3),BLANKET)
+box('blanket',(-3,0,128),(58,47,4),BLANKET)
 box('blanket_edge_l',(-3,-23,132),(58,3,6),TRIM)
 box('blanket_edge_r',(-3,23,132),(58,3,6),TRIM)
-box('saddle_seat',(-4,0,137),(34,27,10),SADDLE)
-box('saddle_pommel',(11,0,144),(6,16,8),SADDLE)
-box('saddle_cantle',(-21,0,143),(6,18,8),SADDLE)
-box('girth_l',(-3,-24,106),(4,3,34),SADDLE)
-box('girth_r',(-3,24,106),(4,3,34),SADDLE)
+box('saddle_seat',(-4,0,134),(34,27,10),SADDLE)
+box('saddle_pommel',(11,0,142),(6,16,8),SADDLE)
+box('saddle_cantle',(-21,0,141),(6,18,8),SADDLE)
+box('girth_l',(-3,-22,106),(4,3,34),SADDLE)
+box('girth_r',(-3,22,106),(4,3,34),SADDLE)
 for side in (-1,1):
-    box('stirrup_strap_%d'%side,(-3,side*29,116),(5,3,30),SADDLE)
-    box('stirrup_%d'%side,(-3,side*31,101),(8,8,3),TRIM)
+    box('stirrup_strap_%d'%side,(-3,side*23,116),(5,3,30),SADDLE)
+    box('stirrup_%d'%side,(-3,side*25,101),(8,8,3),TRIM)
     # rein from bit to saddle
     box('rein_%d'%side,(55,side*12,151),(77,2,2),SADDLE,rot=(0,math.radians(-13),0))
 
@@ -218,4 +219,8 @@ with open(OUT_H,'w') as f:
         p=PIVOTS.get(g,(0,0,93))
         f.write('  {%.3ff,%.3ff,%.3ff},\n'%(p[0],p[1],p[2]))
     f.write('};\n')
+# Also write a plain box audit alongside the render for coordinate checks.
+import json
+with open(os.path.join(ROOT,'blender','horse_boxes.json'),'w') as jf:
+    json.dump([{'x':b[0],'y':b[1],'z':b[2],'w':b[3],'h':b[4],'d':b[5],'group':b[9]} for b in BOXES],jf,indent=1)
 print('cuboid horse preview:',OUT_PNG, 'boxes:',len(BOXES))
