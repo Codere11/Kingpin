@@ -1562,6 +1562,9 @@ int main(int argc,char**argv){
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory && !crafting &&
                !(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8) && e.key.keysym.sym!=SDLK_c && e.key.keysym.sym!=SDLK_m) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){
+                world_clock=680.0f;npcs.set_clock(world_clock);
+            }
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F9){
                 save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,blocks,workbenches,chests,farms,settlements,npcs,ship,horses);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
@@ -1569,7 +1572,6 @@ int main(int argc,char**argv){
                 if(st){p.x=st->x+96.0f;p.y=st->y;p.z=0.0f;p.yaw=3.14159265f;p.pitch=-0.18f;}
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F4){p.x=100000.0f;p.y=-395000.0f;p.z=0.0f;}
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){p.x=150000.0f;p.y=-445000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F7){int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);if(st){p.x=st->x;p.y=st->y;p.z=0.0f;}}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){

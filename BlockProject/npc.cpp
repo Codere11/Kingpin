@@ -12,7 +12,7 @@
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
 void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
-static const int NPC_ROWS=3;
+static const int NPC_ROWS=4;
 static const float NPC_SHEET_W=NPC_FRAME*NPC_DIRS*NPC_VARIANTS;
 static int crop_seed_item(int kind){
     switch(kind){case 0:return 33;case 1:return 9;case 2:return 10;case 3:return 11;case 4:return 12;case 5:return 13;case 6:return 15;case 7:return 17;case 8:return 19;case 9:return 21;case 10:return 22;case 11:return 23;case 17:return 24;case 16:return 26;default:return 0;}
@@ -604,7 +604,7 @@ void NpcSystem::draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float 
         float ang=std::atan2(n.dfy,n.dfx);if(ang<0)ang+=6.2831853f;
         int dir=(int)std::floor(ang/(6.2831853f/NPC_DIRS)+0.5f)%NPC_DIRS;
         int frame=n.variant*NPC_DIRS+dir;int sz=(int)(56*scale);
-        int toprow=n.sleeping?2:0;
+        int toprow=n.sleeping?2:(n.role>0?3:0);
         SDL_Rect src{frame*NPC_FRAME,toprow*NPC_FRAME,NPC_FRAME,NPC_FRAME};
         SDL_Rect dst{(int)sx-sz/2,(int)sy-sz/2,sz,sz};
         SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
@@ -653,7 +653,7 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
         int frame=n.variant*NPC_DIRS+dir;
         float u0=frame*(float)NPC_FRAME/NPC_SHEET_W+0.5f/NPC_SHEET_W;
         float u1=(frame+1)*(float)NPC_FRAME/NPC_SHEET_W-0.5f/NPC_SHEET_W;
-        int frame_row=n.sleeping?2:(n.hurt>0.0f?1:0);
+        int frame_row=n.sleeping?2:(n.hurt>0.0f?1:(n.role>0?3:0));
         float vtop=(frame_row*NPC_FRAME+0.5f)/(NPC_FRAME*NPC_ROWS);
         float vbottom=((frame_row+1)*NPC_FRAME-0.5f)/(NPC_FRAME*NPC_ROWS);
         float bob=std::sin(n.phase)*1.6f;
