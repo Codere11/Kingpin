@@ -259,6 +259,14 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
             list_.push_back(n);
         }
     }
+    // SettlementSystem marks the three opening-ring camps conquered before
+    // this system exists.  Apply that state to their villagers now that the
+    // complete NPC list is available (this also assigns starting jobs).
+    for(int si=0;si<settlements.count();si++){
+        const Settlement*s=settlements.get(si);if(!s||!s->conquered)continue;
+        std::string nm=s->name.empty()?("Settlement "+std::to_string(si+1)):s->name;
+        mark_settlement_conquered(si,nm);
+    }
 }
 static float npc_dist2(float ax,float ay,float bx,float by){float x=ax-bx,y=ay-by;return x*x+y*y;}
 float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& settlements){

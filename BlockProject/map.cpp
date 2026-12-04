@@ -209,10 +209,22 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(r,20,19,18,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
     int size=std::min(W-120,H-120),x0=W/2-size/2,y0=H/2-size/2;
-    SDL_Rect panel{x0-10,y0-10,size+20,size+20};SDL_SetRenderDrawColor(r,58,50,38,255);SDL_RenderFillRect(r,&panel);
-    SDL_SetRenderDrawColor(r,150,116,70,255);SDL_RenderDrawRect(r,&panel);
-    SDL_Rect src{0,0,N,N},dst{x0,y0,size,size};SDL_RenderCopy(r,tex_,&src,&dst);
-    SDL_SetRenderDrawColor(r,150,116,70,255);SDL_RenderDrawRect(r,&dst);
+    SDL_Rect panel{x0-10,y0-10,size+20,size+20};
+    SDL_SetRenderDrawColor(r,logistics_?36:58,logistics_?38:50,logistics_?43:38,255);SDL_RenderFillRect(r,&panel);
+    SDL_SetRenderDrawColor(r,logistics_?102:150,logistics_?106:116,logistics_?112:70,255);SDL_RenderDrawRect(r,&panel);
+    SDL_Rect src{0,0,N,N},dst{x0,y0,size,size};
+    if(logistics_){
+        // Logistics is a planning board, not a second terrain map.  A clean
+        // charcoal field keeps flags, names and hover cards readable without
+        // drawing the old biome chart underneath them.
+        SDL_SetRenderDrawColor(r,30,32,36,255);SDL_RenderFillRect(r,&dst);
+        SDL_SetRenderDrawColor(r,43,46,52,255);
+        for(int gx=x0;gx<=x0+size;gx+=32)SDL_RenderDrawLine(r,gx,y0,gx,y0+size);
+        for(int gy=y0;gy<=y0+size;gy+=32)SDL_RenderDrawLine(r,x0,gy,x0+size,gy);
+    }else{
+        SDL_RenderCopy(r,tex_,&src,&dst);
+    }
+    SDL_SetRenderDrawColor(r,logistics_?102:150,logistics_?106:116,logistics_?112:70,255);SDL_RenderDrawRect(r,&dst);
     auto mapxy=[&](float wx,float wy,int&mx,int&my){mx=x0+(int)((wx-(cx_-half_))/(2*half_)*size);my=y0+(int)((wy-(cy_-half_))/(2*half_)*size);};
     int mx,my;mapxy(px,py,mx,my);
     if(mx>=x0&&mx<=x0+size&&my>=y0&&my<=y0+size)player_marker(r,mx,my,yaw,10);

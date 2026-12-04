@@ -104,6 +104,30 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
             }
         }
     }
+    // The opening ring is deliberately exactly three camps, one in each
+    // opening biome.  The map/logistics screen calls them Settlement 1..3 and
+    // they begin conquered so the first logistics view is immediately useful.
+    {
+        std::set<int> kept_buckets;
+        std::vector<Settlement> kept;
+        for(auto &o:list_){
+            if(std::hypot(o.x,o.y)>=165000.0f){kept.push_back(o);continue;}
+            GroundSample g;bp_ground_sample(o.x,o.y,seed_,0,0,0,&g);
+            if(g.biome<0)continue;
+            int bk=bucket(g.biome);
+            if(kept_buckets.count(bk)||kept_buckets.size()>=3)continue;
+            kept_buckets.insert(bk);kept.push_back(o);
+        }
+        list_.swap(kept);
+    }
+    int opening_number=0;
+    for(size_t i=0;i<list_.size();i++){
+        Settlement&o=list_[i];
+        if(std::hypot(o.x,o.y)>=165000.0f)continue;
+        o.conquered=true;
+        o.name="Settlement "+std::to_string(++opening_number);
+        ensure_crop_strains((int)i);
+    }
 }
 
 Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
