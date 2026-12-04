@@ -93,7 +93,9 @@ for i in range(4):
 def leg(name,x,y,hind=False):
     hipz=93; knee=55; lowz=12
     # thighs are broader, front legs straighter
-    box(name+'_upper',(x,y,hipz),(16 if hind else 13,17,38),COAT)
+    # The thigh reaches all the way from inside the barrel down to the knee.
+    # The old 38-high block stopped well above the knee, leaving a visible gap.
+    box(name+'_upper',(x,y,85),(16 if hind else 13,17,50),COAT)
     box(name+'_knee',(x+(3 if not hind else -6),y,knee),(13,14,13),COAT_L)
     box(name+'_cannon',(x+(4 if not hind else -8),y,34),(9,11,40),COAT_D)
     box(name+'_sock',(x+(4 if not hind else -8),y,15),(10,12,26),SOCK)
