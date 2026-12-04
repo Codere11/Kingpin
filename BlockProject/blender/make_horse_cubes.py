@@ -4,7 +4,7 @@ Every part is an axis-aligned or simply rotated cube/rectangular prism.
 No smooth spheres. This is still preview-only; it is not wired into the game.
 """
 import bpy, os, math
-from mathutils import Vector
+from mathutils import Vector, Euler
 
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_PNG=os.path.join(ROOT,'blender','horse_cubes_preview.png')
@@ -29,11 +29,17 @@ GROUND=mat('Ground',(72,82,60));NOSTRIL=mat('Nostril',(28,19,14))
 # 1..4 are the four legs, whose boxes rotate around a shared hip pivot.
 BOXES=[]; HORSE_TRIS=[]; CURRENT_GROUP=0; PIVOTS={}
 
-def add_box_triangles(loc,size,rgb,group):
-    x,y,z=loc;w,h,d=size;x0=x-w/2;x1=x+w/2;y0=y-d/2;y1=y+d/2;z0=z-h/2;z1=z+h/2
-    # corners in the same centre-based coordinates Blender uses for the cubes
-    C=[(x0,y0,z0),(x1,y0,z0),(x1,y1,z0),(x0,y1,z0),
-       (x0,y0,z1),(x1,y0,z1),(x1,y1,z1),(x0,y1,z1)]
+def add_box_triangles(loc,size,rgb,group,rot=(0,0,0)):
+    x,y,z=loc;w,h,d=size
+    # Local half-extents.  Apply the SAME Euler rotation the Blender object
+    # has, around the object's centre.  The old exporter ignored rotation,
+    # which is why the game did not match the Blender preview.
+    R=Euler(rot,'XYZ').to_matrix()
+    C=[]
+    for sx,sy,sz in ((-1,-1,-1),(1,-1,-1),(1,1,-1),(-1,1,-1),
+                     (-1,-1,1),(1,-1,1),(1,1,1),(-1,1,1)):
+        v=R @ Vector((sx*w/2,sy*d/2,sz*h/2))
+        C.append((x+v.x,y+v.y,z+v.z))
     # six faces, with a simple baked directional shade so the export keeps its
     # readable volume when the game renderer has no Blender lighting.
     faces=[
@@ -62,7 +68,7 @@ def box(name,loc,size,material,rot=(0,0,0)):
     BOXES.append((float(loc[0]),float(loc[1]),float(loc[2]),
                   float(size[0]),float(size[1]),float(size[2]),
                   int(c[0]*255),int(c[1]*255),int(c[2]*255),CURRENT_GROUP))
-    add_box_triangles(loc,size,(int(c[0]*255),int(c[1]*255),int(c[2]*255)),CURRENT_GROUP)
+    add_box_triangles(loc,size,(int(c[0]*255),int(c[1]*255),int(c[2]*255)),CURRENT_GROUP,rot)
     return ob
 
 # ---------------------------------------------------------------------------
