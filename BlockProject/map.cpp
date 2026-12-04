@@ -110,7 +110,7 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
         std::vector<Uint8> p(MN*MN*4,0);std::vector<int> c(MN*MN);
         for(int j=0;j<MN;j++)for(int i=0;i<MN;i++){
             float wx=px-half+(i+.5f)*2*half/MN,wy=py-half+(j+.5f)*2*half/MN;
-            GroundSample g;bp_ground_sample(wx,wy,20240501,0,0,0,&g);Uint8 rgb[3];biome_col(g.biome,rgb);
+            GroundSample g;bp_ground_sample(wx,wy,(int)seed_,0,0,0,&g);Uint8 rgb[3];biome_col(g.biome,rgb);
             c[j*MN+i]=g.biome;int o=(j*MN+i)*4;p[o]=rgb[0];p[o+1]=rgb[1];p[o+2]=rgb[2];p[o+3]=255;
         }
         static MapIcon sn=load_map_icon("snowtree"),fr=load_map_icon("forest"),bt=load_map_icon("blacktree"),ca=load_map_icon("cactus"),ac=load_map_icon("acacia"),pa=load_map_icon("palm"),fl=load_map_icon("flower"),ro=load_map_icon("rock");
@@ -166,7 +166,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         float step=2*half_/N,x0=cx_-half_,y0=cy_-half_;
         for(int cj=0;cj<CN;cj++)for(int ci=0;ci<CN;ci++){
             float wx=x0+(ci*CH+CH*.5f)*step,wy=y0+(cj*CH+CH*.5f)*step;
-            GroundSample g;bp_ground_sample(wx,wy,20240501,0,0,0,&g);coarse[cj*CN+ci]=cls(g);
+            GroundSample g;bp_ground_sample(wx,wy,(int)seed_,0,0,0,&g);coarse[cj*CN+ci]=cls(g);
         }
         for(int j=0;j<N;j++)for(int i=0;i<N;i++){
             int ci=(i/CH),cj=(j/CH);int cc=coarse[cj*CN+ci];c[j*N+i]=cc;Uint8 rgb[3];biome_col(cc,rgb);put(p,i,j,rgb);

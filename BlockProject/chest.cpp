@@ -21,7 +21,7 @@ static void addTri(std::vector<SceneTri>&out,float ax,float ay,float az,float bx
 bool ChestSystem::place(int bx,int by){
     if(occupied(bx,by))return false;
     ChestEntity c;c.bx=bx;c.by=by;for(int i=0;i<64;i++)c.grades[i]=-1;
-    GroundSample gs;bp_ground_sample(bx*CB+16,by*CB+16,20240501,0,0,0,&gs);
+    GroundSample gs;bp_ground_sample(bx*CB+16,by*CB+16,(int)seed_,0,0,0,&gs);
     int b=gs.biome;
     // Python chest_filter_items: the biome's food, leaf, products and wood.
     c.filter_items={0};

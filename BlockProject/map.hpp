@@ -3,6 +3,7 @@
 #include "settlements.hpp"
 class MapSystem {
 public:
+    explicit MapSystem(uint32_t seed=20240501u):seed_(seed){}
     void toggle(float px,float py);
     bool is_open() const { return open_; }
     void close(){open_=false;}
@@ -11,6 +12,7 @@ public:
     void draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements);
     void draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements);
 private:
+    uint32_t seed_=20240501u;
     bool open_=false;
     float cx_=0,cy_=0,half_=120000.0f;
     SDL_Texture*tex_=nullptr;

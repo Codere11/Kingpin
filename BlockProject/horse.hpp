@@ -5,7 +5,7 @@
 struct HorseCamera { float x,y,z,yaw,pitch; };
 class HorseSystem {
 public:
-    HorseSystem();
+    explicit HorseSystem(uint32_t seed=20240501u);
     void update(float dt);
     void collect(int W,int H,const HorseCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
     int nearest(float x,float y,float distance=140.0f) const;
@@ -27,6 +27,7 @@ private:
         float hitch_x=0,hitch_y=0;
     };
     std::vector<Horse> horses_;
+    uint32_t seed_=20240501u;
     int mounted_=-1;
     void add_horse(float x,float y,float home_x,float home_y,float phase_offset,float wait_offset);
 };

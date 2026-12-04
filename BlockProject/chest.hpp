@@ -17,6 +17,7 @@ struct ChestEntity {
 };
 class ChestSystem {
 public:
+    explicit ChestSystem(uint32_t seed=20240501u):seed_(seed){}
     bool place(int bx,int by);
     bool occupied(int bx,int by) const;
     bool overlaps_player(int bx,int by,float x,float y,float z,float r,float h) const;
@@ -42,5 +43,6 @@ public:
     int find_food(float x,float y,float maxdist=-1.0f) const;
     bool has_food(int index) const;
 private:
+    uint32_t seed_=20240501u;
     std::vector<ChestEntity> list_;
 };

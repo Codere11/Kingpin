@@ -202,7 +202,7 @@ void NpcSystem::retarget(Npc&n,float cx,float cy,float radius){
     n.tx=cx+std::cos(a)*r;n.ty=cy+std::sin(a)*r;
 }
 
-NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed),settlements_(&settlements){
+NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed),seed_((uint32_t)seed),settlements_(&settlements){
     for(int si=0;si<settlements.count();si++){
         const Settlement*s=settlements.get(si);if(!s)continue;
         int count=std::max(3,std::min(12,s->people));
@@ -617,7 +617,7 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
                         int leaf=crop_leaf_item(kind);int lg=leaf?leaf_grade(n.farming_skill):-1;
                         int yield=std::max(1,(int)std::round(2.0f*(1.0f+2.0f*n.farming_skill/8.0f)));
                         // Barren ground gives half the normal harvest.
-                        GroundSample biome_gs;bp_ground_sample(n.x,n.y,20240501,0,0,0,&biome_gs);
+                        GroundSample biome_gs;bp_ground_sample(n.x,n.y,(int)seed_,0,0,0,&biome_gs);
                         if(biome_gs.biome==9)yield=std::max(1,(int)std::round(yield*0.5f));
                         // Settlement strains advance ONLY on conquered soil, and
                         // ONLY the 2–3 targets chosen for that settlement/crop.

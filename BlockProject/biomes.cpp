@@ -46,14 +46,14 @@ static void first_ring(float x,float y,float &t,float &h){float d=std::hypot(x-S
     static const float tt[3]={.20f,.55f,1.00f},hh[3]={.20f,.65f,.20f};
     float edge=std::clamp((d-R1*.88f)/(R1*.12f),0.f,1.f);float w=1.f-edge*edge*(3-2*edge);
     t=t*(1-w)+tt[band]*w;h=h*(1-w)+hh[band]*w;}
-static uint32_t outer_hash(float x,float y,int64_t seed){float w=F(x*.000018f,y*.000018f,71113,2);int64_t gx=(int64_t)std::floor((x+(w-.5f)*60000.f)/OUT),gy=(int64_t)std::floor((y+(w-.5f)*60000.f)/OUT);uint32_t h=(uint32_t)((gx*73856093)^(gy*19349663)^(71113u*2654435761u));h=(h^(h>>13))*1274126177u;h^=h>>16;return h;}
+static uint32_t outer_hash(float x,float y,int64_t seed){float w=F(x*.000018f,y*.000018f,71113+seed,2);int64_t gx=(int64_t)std::floor((x+(w-.5f)*60000.f)/OUT),gy=(int64_t)std::floor((y+(w-.5f)*60000.f)/OUT);uint32_t h=(uint32_t)((gx*73856093)^(gy*19349663)^((uint32_t)seed*2654435761u)^(71113u*2654435761u));h=(h^(h>>13))*1274126177u;h^=h>>16;return h;}
 static int outer_cat(float x,float y,int64_t seed){return (int)((outer_hash(x,y,seed)>>24)&3);}
 static int outer_old(float x,float y,int64_t seed){return (int)((outer_hash(x,y,seed)>>16)&3);}
-static bool barren_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,0);if(d<R2)return cat==0;if(cat==3)return outer_old(x,y,0)==0;return false;}
-static bool tropics_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,0);if(d<R2)return cat==1;if(cat==3)return outer_old(x,y,0)==1;return false;}
-static bool flower_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,0);if(d<R2)return cat==2;if(cat==3)return outer_old(x,y,0)==2;return false;}
-static bool black_at(float x,float y){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R2)return false;return outer_cat(x,y,0)!=3;}
-static int biome_id(float x,float y,int s){if(barren_at(x,y))return BARREN;if(tropics_at(x,y))return TROPICS;if(flower_at(x,y))return FLOWER;if(black_at(x,y))return BLACK;float t,h,qx,qy;biome_climate(x,y,s,t,h,qx,qy);int ti=(int)std::min(2.0f,t*2.f),hi=(int)std::min(2.0f,h*2.f);static const int G[3][3]={{TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE}};return G[ti][hi];}
+static bool barren_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,s);if(d<R2)return cat==0;if(cat==3)return outer_old(x,y,s)==0;return false;}
+static bool tropics_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,s);if(d<R2)return cat==1;if(cat==3)return outer_old(x,y,s)==1;return false;}
+static bool flower_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,s);if(d<R2)return cat==2;if(cat==3)return outer_old(x,y,s)==2;return false;}
+static bool black_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R2)return false;return outer_cat(x,y,s)!=3;}
+static int biome_id(float x,float y,int s){if(barren_at(x,y,s))return BARREN;if(tropics_at(x,y,s))return TROPICS;if(flower_at(x,y,s))return FLOWER;if(black_at(x,y,s))return BLACK;float t,h,qx,qy;biome_climate(x,y,s,t,h,qx,qy);int ti=(int)std::min(2.0f,t*2.f),hi=(int)std::min(2.0f,h*2.f);static const int G[3][3]={{TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE}};return G[ti][hi];}
 void bp_biome_rgb(int biome,uint8_t*rgb){if(biome<0||biome>12){rgb[0]=202;rgb[1]=178;rgb[2]=130;return;}for(int k=0;k<3;k++)rgb[k]=(P[biome][0][k]*.72f+P[biome][1][k]*.28f);}
 void bp_set_spawn(float x,float y){SPAWN_X=x;SPAWN_Y=y;}
 float bp_coast_at(float y,int seed,float edge,float anchor_y){return coast_at(y,seed,edge,anchor_y);}

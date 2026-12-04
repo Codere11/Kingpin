@@ -88,6 +88,7 @@ private:
     std::vector<Npc> list_;
     unsigned int rng_=20240501u;
     int war_alarms_=0, captures_=0;
+    uint32_t seed_=20240501u;
     SettlementSystem* settlements_=nullptr;
     WorkbenchSystem* workbenches_=nullptr;
     ChestSystem* chests_=nullptr;

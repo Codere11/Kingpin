@@ -15,9 +15,9 @@ static const float HORSE_WAYPOINTS[4][2]={{-45,-35},{55,-20},{45,55},{-25,40}};
 struct HVec { float x,y,z; };
 static uint32_t hh(uint32_t x,uint32_t y,uint32_t s){uint32_t h=x*374761393u+y*668265263u+s*1013904223u;h=(h^(h>>13))*1274126177u;return h^(h>>16);}
 static float hf(uint32_t h){return (h&0xFFFFFF)/16777216.0f;}
-static bool horse_land(float x,float y){
-    GroundSample gs;bp_ground_sample(x,y,20240501,0,0,0,&gs);
-    return gs.biome>=0 && x < bp_coast_at(y,20240501,0,0)-55.0f;
+static bool horse_land(float x,float y,uint32_t seed){
+    GroundSample gs;bp_ground_sample(x,y,(int)seed,0,0,0,&gs);
+    return gs.biome>=0 && x < bp_coast_at(y,(int)seed,0,0)-55.0f;
 }
 
 static HVec leg_transform(HVec p,float yaw,float gait,uint8_t group){
@@ -57,12 +57,16 @@ void HorseSystem::add_horse(float x,float y,float home_x,float home_y,float phas
     h.waypoint=0;h.moving=false;horses_.push_back(h);
 }
 
-HorseSystem::HorseSystem(){
+HorseSystem::HorseSystem(uint32_t seed):seed_(seed){
     // The original spawn horse stays close to the player's beach spawn.
-    add_horse(-150,-60,-150,-60,0.0f,0.2f);
+    float phx=-150,phy=-60;
+    if(!horse_land(phx,phy,seed_)){
+        for(int i=0;i<12;i++){phx-=180.0f;if(horse_land(phx,phy,seed_))break;}
+    }
+    add_horse(phx,phy,phx,phy,0.0f,0.2f);
 
     // A guaranteed small herd nearby, so horses are not too rare.
-    if(horse_land(-850,-250)){
+    if(horse_land(-850,-250,seed_)){
         add_horse(-820,-230,-850,-250,1.1f,0.0f);
         add_horse(-875,-220,-850,-250,2.3f,0.8f);
         add_horse(-840,-285,-850,-250,4.1f,1.2f);
@@ -77,13 +81,13 @@ HorseSystem::HorseSystem(){
         float cx=gx*cell+(hf(hs*1664525u+1013904223u)-0.5f)*cell*0.55f;
         float cy=gy*cell+(hf(hs*22695477u+1u)-0.5f)*cell*0.55f;
         if(std::hypot(cx+150.0f,cy+60.0f)<700.0f)continue;
-        if(!horse_land(cx,cy))continue;
+        if(!horse_land(cx,cy,seed_))continue;
         int count=2+(int)(hs%3u);
         for(int i=0;i<count;i++){
             float a=hf(hs+ (uint32_t)i*0x9E3779B9u)*6.2831853f;
             float r=40.0f+hf(hs+(uint32_t)i*0x85EBCA6Bu)*100.0f;
             float hx=cx+std::cos(a)*r,hy=cy+std::sin(a)*r;
-            if(!horse_land(hx,hy)){hx=cx;hy=cy;}
+            if(!horse_land(hx,hy,seed_)){hx=cx;hy=cy;}
             add_horse(hx,hy,cx,cy,hf(hs+(uint32_t)i*0xC2B2AE35u)*6.28f,hf(hs+(uint32_t)i*0x27D4EB2Fu)*1.5f);
         }
     }
@@ -94,26 +98,26 @@ void HorseSystem::update(float dt){
         auto&h=horses_[hi];
         if((int)hi==mounted_)continue;
         // Keep every horse west of the shoreline, including loaded saves.
-        float shore=bp_coast_at(h.y,20240501,0,0)-55.0f;
+        float shore=bp_coast_at(h.y,(int)seed_,0,0)-55.0f;
         if(h.x>shore)h.x=shore;
         if(h.hitched){
             float dx=h.hitch_x-h.x,dy=h.hitch_y-h.y,d=std::sqrt(dx*dx+dy*dy);
             if(d>22.0f){float st=std::min(d-18.0f,HORSE_SPEED*0.5f*dt);h.x+=dx/d*st;h.y+=dy/d*st;h.yaw=std::atan2(dy,dx);h.phase+=dt*5.0f;h.moving=true;}
             else {h.moving=false;h.phase+=dt*0.8f;}
-            float hs=bp_coast_at(h.y,20240501,0,0)-55.0f;if(h.x>hs)h.x=hs;
+            float hs=bp_coast_at(h.y,(int)seed_,0,0)-55.0f;if(h.x>hs)h.x=hs;
             continue;
         }
         if(h.wait>0.0f){h.wait=std::max(0.0f,h.wait-dt);h.moving=false;continue;}
         int wi=h.waypoint&3;
         float tx=h.home_x+HORSE_WAYPOINTS[wi][0];
         float ty=h.home_y+HORSE_WAYPOINTS[wi][1];
-        float limit=bp_coast_at(ty,20240501,0,0)-55.0f;
+        float limit=bp_coast_at(ty,(int)seed_,0,0)-55.0f;
         if(tx>limit)tx=limit;
         float dx=tx-h.x,dy=ty-h.y,d=std::sqrt(dx*dx+dy*dy);
         if(d<10.0f){h.wait=1.4f;h.waypoint=(h.waypoint+1)&3;h.moving=false;continue;}
         if(d>0.001f){
             h.x+=dx/d*HORSE_SPEED*dt;h.y+=dy/d*HORSE_SPEED*dt;h.yaw=std::atan2(dy,dx);
-            float hs=bp_coast_at(h.y,20240501,0,0)-55.0f;
+            float hs=bp_coast_at(h.y,(int)seed_,0,0)-55.0f;
             if(h.x>hs)h.x=hs;
         }
         h.phase+=dt*7.0f;h.moving=true;
@@ -155,7 +159,7 @@ void HorseSystem::ride_move(float forward,float strafe,float yaw,float dt,bool s
         h.x+=dx*speed*dt;h.y+=dy*speed*dt;
         h.yaw=std::atan2(dy,dx);h.phase+=dt*(sprint?20.0f:12.0f);h.moving=true;
     } else h.moving=false;
-    float shore=bp_coast_at(h.y,20240501,0,0)-55.0f;
+    float shore=bp_coast_at(h.y,(int)seed_,0,0)-55.0f;
     if(h.x>shore)h.x=shore;
 }
 static void addRope(std::vector<SceneTri>&out,HVec a,HVec b,const HorseCamera&cam,int W,int H){
