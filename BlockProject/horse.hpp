@@ -13,7 +13,7 @@ public:
     void dismount();
     bool is_mounted() const{return mounted_>=0;}
     bool mounted_position(float&x,float&y) const;
-    void ride_move(float forward,float strafe,float yaw,float dt);
+    void ride_move(float forward,float strafe,float yaw,float dt,bool sprint);
     void save(std::ostream&o) const;
     void load(std::istream&i);
 private:

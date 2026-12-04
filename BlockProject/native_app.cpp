@@ -1892,7 +1892,8 @@ int main(int argc,char**argv){
         if(riding){
             float forward=(k[SDL_SCANCODE_W]?1.0f:0.0f)-(k[SDL_SCANCODE_S]?1.0f:0.0f);
             float strafe=(k[SDL_SCANCODE_D]?1.0f:0.0f)-(k[SDL_SCANCODE_A]?1.0f:0.0f);
-            horses.ride_move(forward,strafe,p.yaw,dt);
+            bool horse_sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT]);
+            horses.ride_move(forward,strafe,p.yaw,dt,horse_sprint);
             float hx,hy;if(horses.mounted_position(hx,hy)){p.x=hx;p.y=hy;p.z=62.0f;p.vz=0.0f;}
             walking=(forward!=0.0f||strafe!=0.0f);
         } else {
