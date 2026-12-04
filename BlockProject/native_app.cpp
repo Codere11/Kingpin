@@ -1514,7 +1514,7 @@ int main(int argc,char**argv){
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
                     Settlement* sm=settlements.get_mut(jobs_si);
                     if(sm){
-                        static const char*keys[8]={"farmers","loggers","artisans","researchers","doctors","traders","brewers","miners"};
+                        static const char*keys[8]={"farmers","loggers","artisans","researchers","doctors","deliverymen","brewers","miners"};
                         int total=npcs.conquered_workers(jobs_si);
                         int used=0;for(int j=0;j<8;j++)used+=sm->jobs[j];
                         int px=W/2-310,py=H/2-180;
@@ -1572,11 +1572,22 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_m && !paused){
                 worldmap.toggle(p.x,p.y);
-                if(worldmap.is_open()){inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;}}
+                if(worldmap.is_open()){
+                    inventory=false;crafting=false;workbench_menu=false;
+                    if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;}
+                    SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);
+                    int gmx=0,gmy=0;SDL_GetMouseState(&gmx,&gmy);worldmap.mouse_move(gmx,gmy);
+                }else{
+                    SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);
+                }
                 capture=true;
             }
             if(worldmap.is_open()){
-                if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE)worldmap.close();
+                if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
+                    worldmap.close();SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);
+                }
+                if(e.type==SDL_MOUSEMOTION)worldmap.mouse_move(e.motion.x,e.motion.y);
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT)worldmap.click(e.button.x,e.button.y,W,H);
                 if(e.type==SDL_MOUSEWHEEL){ worldmap.zoom(e.wheel.y>0?1.16f:1.0f/1.16f); }
                 continue;
             }
@@ -1879,7 +1890,7 @@ int main(int argc,char**argv){
         if(naming_open){
             draw_naming_overlay(ren,W,H,naming_text,naming_placeholder);SDL_RenderPresent(ren);SDL_Delay(16);continue;
         }
-        if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!paused&&!game_over&&!naming_open){
+        if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!paused&&!game_over&&!naming_open&&!worldmap.is_open()){
             SDL_SetRelativeMouseMode(SDL_TRUE);
             SDL_CaptureMouse(SDL_TRUE);
             SDL_SetWindowMouseGrab(win, SDL_TRUE);
@@ -2424,7 +2435,7 @@ int main(int argc,char**argv){
                 SDL_SetRenderDrawColor(ren,26,25,31,248);SDL_RenderFillRect(ren,&panel);
                 SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
                 draw5(ren,"JOBS",px+282,py+18,3,238,224,190);
-                static const char*labels[8]={"FARMERS","LOGGERS","ARTISANS","RESEARCHERS","DOCTORS","TRADERS","BREWERS","MINERS"};
+                static const char*labels[8]={"FARMERS","LOGGERS","ARTISANS","RESEARCHERS","DOCTORS","DELIVERYMEN","BREWERS","MINERS"};
                 int total=npcs.conquered_workers(jobs_si),used=0;for(int j=0;j<8;j++)used+=sm->jobs[j];
                 for(int i=0;i<8;i++){
                     int col=i/4,row=i%4;int lx=px+22+col*316,ry=py+66+row*52;int val=sm->jobs[i];

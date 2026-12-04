@@ -73,6 +73,16 @@ static void cactus(std::vector<Uint8>&p,int x,int y){put(p,x,y-3,CACTUS);put(p,x
 static void acacia(std::vector<Uint8>&p,int x,int y){put(p,x,y+1,TRUNK);put(p,x+1,y+1,TRUNK);line(p,x-4,y+1,x+5,y+1,ACACIA);line(p,x-2,y-2,x+3,y-2,ACACIA);line(p,x-3,y,x+4,y,const_cast<Uint8*>(SNOW));}
 static void banana_icon(std::vector<Uint8>&p,int x,int y){put(p,x-3,y,BANANA);put(p,x-2,y-1,BANANA);put(p,x-1,y-2,BANANA);put(p,x,y-2,BANANA);put(p,x+1,y-1,BANANA);put(p,x+2,y,BANANA);}
 static void flower_icon(std::vector<Uint8>&p,int x,int y){put(p,x,y,FLOWER_P);put(p,x-2,y-1,FLOWER_P);put(p,x+2,y-1,FLOWER_P);put(p,x-1,y+1,FLOWER_P);put(p,x+1,y+1,FLOWER_P);put(p,x,y-2,FLOWER_L);}
+static const char* crop_product_name(int k){
+    static const char*names[18]={"WHEAT","TOBACCO","BERRIES","MUSHROOM","CACTUS","AGAVE","COTTON","CHILI","HARDBERRY","PIPELEAF","BANANA","COCOA","","","","","HIGHFLOWER","HONEYFLOWER"};
+    return (k>=0&&k<18)?names[k]:"";
+}
+static const char* style_product_name(int id){
+    static const char*names[16]={
+        "CHILI BEER","CHILI MEZCAL","STEEL ALE","STEELWORM","BANANALE","BRAGGOT","CHOCOLATE STOUT","BANANA BREAD",
+        "HONEY TOAST","BERRY TART","MEAT PIE","CHILI CHOCOLATE","HONEY CIGAR","HIGHFLOWER TEA","MELOMEL","CACTUS MEAD"};
+    return (id>=67&&id<=82)?names[id-67]:"";
+}
 static void rock_icon(std::vector<Uint8>&p,int x,int y){const Uint8 d[3]={66,66,64},m[3]={116,116,112},l[3]={174,174,168};line(p,x-4,y+2,x-2,y-1,m);line(p,x-2,y-1,x+2,y-3,m);line(p,x+2,y-3,x+4,y,m);line(p,x+4,y,x+4,y+2,m);line(p,x-4,y+2,x+4,y+2,d);line(p,x-3,y-1,x-1,y-3,l);}
 static void player_marker(SDL_Renderer*r,int x,int y,float yaw,int scale){
     float fx=std::cos(yaw),fy=std::sin(yaw),px=-fy,py=fx;
@@ -86,6 +96,11 @@ static void player_marker(SDL_Renderer*r,int x,int y,float yaw,int scale){
     SDL_RenderDrawLine(r,tx,ty,ax,ay);SDL_RenderDrawLine(r,ax,ay,bx,by);SDL_RenderDrawLine(r,bx,by,tx,ty);
 }
 void MapSystem::toggle(float px,float py){open_=!open_;if(open_){cx_=px;cy_=py;half_=120000.0f;}}
+void MapSystem::click(int x,int y,int W,int H){
+    if(!open_)return;mouse_x_=x;mouse_y_=y;
+    int bw=210,bh=40,bx=W/2-bw/2,by=H-58;
+    if(x>=bx&&x<bx+bw&&y>=by&&y<by+bh)logistics_=!logistics_;
+}
 void MapSystem::zoom(float factor){
     if(!open_)return;
     half_=std::clamp(half_/factor,MIN_HALF,MAX_HALF);
@@ -202,14 +217,76 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     int mx,my;mapxy(px,py,mx,my);
     if(mx>=x0&&mx<=x0+size&&my>=y0&&my<=y0+size)player_marker(r,mx,my,yaw,10);
     static MapIcon camp=load_map_icon("campfire"),flag=load_map_icon("flag");
-    for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;mapxy(s->x,s->y,mx,my);
+    int hover_si=-1;
+    for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;
+        if(logistics_&&!s->conquered)continue;
+        mapxy(s->x,s->y,mx,my);
         if(mx<x0+12||mx>x0+size-12||my<y0+12||my>y0+size-12)continue;
         screen_icon_outlined(r,s->conquered?flag:camp,mx,my,2);
-        if(s->conquered&&!s->name.empty()){
-            std::string nm=s->name;for(char&c:nm)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+        if(logistics_&&s->conquered&&std::abs(mouse_x_-mx)<=18&&std::abs(mouse_y_-my)<=18)hover_si=i;
+        if(s->conquered){
+            std::string nm=s->name;if(nm.empty())nm="SETTLEMENT "+std::to_string(i+1);
+            for(char&c:nm)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
             int tw=(int)nm.size()*6-1;int tx=mx-tw/2,ty=my+14;
             for(int oy=-1;oy<=1;oy++)for(int ox=-1;ox<=1;ox++)if(ox||oy)draw5(r,nm,tx+ox,ty+oy,1,8,7,7);
             draw5(r,nm,tx,ty,1,245,241,228);
         }
     }
+    int bw=210,bh=40,bx=W/2-bw/2,by=H-58;
+    bool button_hover=mouse_x_>=bx&&mouse_x_<bx+bw&&mouse_y_>=by&&mouse_y_<by+bh;
+    if(hover_si>=0&&!button_hover){
+        const Settlement*s=settlements.get(hover_si);
+        std::vector<std::string> products;
+        auto add_product=[&](int kind){
+            const char*n=crop_product_name(kind);if(!n[0])return;
+            std::string v=n;for(char&c:v)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+            if(std::find(products.begin(),products.end(),v)==products.end())products.push_back(v);
+        };
+        if(s)for(const auto&f:s->fields){
+            if(!f.active)continue;
+            int k=f.target_kind>=0?f.target_kind:f.kind;add_product(k);
+        }
+        if(s){add_product(s->food_kind);add_product(s->leaf_kind);
+            for(int id=67;id<=82;id++)if(s->known_styles&(1u<<(id-67))){
+                const char*n=style_product_name(id);if(n[0]){std::string v=n;if(std::find(products.begin(),products.end(),v)==products.end())products.push_back(v);}
+            }
+        }
+        int cols=products.size()>8?2:1;int rows=std::max(1,(int)((products.size()+cols-1)/cols));
+        int tw=cols==2?390:300,th=84+rows*14;
+        int tx=mouse_x_+24,ty=mouse_y_+22;
+        if(tx+tw>W-12)tx=mouse_x_-tw-24;if(ty+th>H-76)ty=mouse_y_-th-22;
+        tx=std::max(12,std::min(tx,W-tw-12));ty=std::max(12,std::min(ty,H-th-76));
+        SDL_Rect shadow{tx+5,ty+5,tw,th};SDL_SetRenderDrawColor(r,8,7,7,225);SDL_RenderFillRect(r,&shadow);
+        SDL_Rect tip{tx,ty,tw,th};SDL_SetRenderDrawColor(r,34,30,24,248);SDL_RenderFillRect(r,&tip);
+        SDL_SetRenderDrawColor(r,214,176,92,255);SDL_RenderDrawRect(r,&tip);
+        std::string nm=s?s->name:"SETTLEMENT";if(nm.empty())nm="SETTLEMENT "+std::to_string(hover_si+1);for(char&c:nm)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+        draw5(r,nm,tx+12,ty+10,2,245,238,214);
+        draw5(r,"PRODUCES:",tx+12,ty+34,1,206,184,122);
+        if(products.empty())draw5(r,"NONE RECORDED",tx+20,ty+50,1,178,168,148);
+        else{
+            int colw=cols==2?190:0;int rowh=14;
+            for(size_t j=0;j<products.size();j++){
+                int c=(int)j/rows,rr=(int)j%rows;
+                draw5(r,"- "+products[j],tx+20+c*colw,ty+50+rr*rowh,1,226,216,192);
+            }
+        }
+        int dy=ty+50+rows*14+5;
+        SDL_SetRenderDrawColor(r,120,100,62,255);SDL_RenderDrawLine(r,tx+12,dy,tx+tw-12,dy);
+        char dm[64];std::snprintf(dm,sizeof(dm),"DELIVERYMEN: %d",s?s->jobs[5]:0);
+        draw5(r,dm,tx+12,dy+8,2,238,224,190);
+    }
+    // Lower-screen Logistics toggle.  This is only a view filter for now;
+    // delivery routes and their configuration will be added later.
+    SDL_Rect bshadow{bx+4,by+4,bw,bh};SDL_SetRenderDrawColor(r,8,7,7,220);SDL_RenderFillRect(r,&bshadow);
+    SDL_SetRenderDrawColor(r,button_hover?54:40,button_hover?58:38,button_hover?40:30,255);SDL_Rect bb{bx,by,bw,bh};SDL_RenderFillRect(r,&bb);
+    SDL_SetRenderDrawColor(r,button_hover?238:176,button_hover?204:144,button_hover?110:82,255);SDL_RenderDrawRect(r,&bb);
+    draw5(r,"LOGISTICS",bx+16,by+13,2,238,224,190);
+    draw5(r,logistics_?"ON":"OFF",bx+150,by+13,2,logistics_?126:158,logistics_?218:150,logistics_?112:132);
+    // custom cursor
+    SDL_SetRenderDrawColor(r,245,240,220,255);
+    SDL_RenderDrawLine(r,mouse_x_,mouse_y_,mouse_x_+16,mouse_y_+5);
+    SDL_RenderDrawLine(r,mouse_x_+16,mouse_y_+5,mouse_x_+7,mouse_y_+14);
+    SDL_RenderDrawLine(r,mouse_x_+7,mouse_y_+14,mouse_x_,mouse_y_);
+    SDL_SetRenderDrawColor(r,20,20,24,255);
+    SDL_RenderDrawLine(r,mouse_x_+2,mouse_y_+2,mouse_x_+12,mouse_y_+6);
 }
