@@ -936,7 +936,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','1','1'};swrite(o,magic,6);uint32_t ver=11;wpod(o,ver);
+    const char magic[6]={'S','W','C','P','1','2'};swrite(o,magic,6);uint32_t ver=12;wpod(o,ver);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -953,7 +953,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
                       WeaponState&ws,int&captured,float&world_clock,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
                       FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP11")return false;uint32_t ver;rpod(in,ver);if(ver<11)return false;
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP12")return false;uint32_t ver;rpod(in,ver);if(ver<12)return false;
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -1871,6 +1871,7 @@ int main(int argc,char**argv){
         }
         float dt=std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);last=SDL_GetTicks()/1000.0f;
         world_clock=std::fmod(world_clock+dt,900.0f);npcs.set_clock(world_clock);
+        for(int style_id=67;style_id<=82;style_id++)ship.set_local_known(style_id,settlements.style_known(style_id));
         worldmap.update(p.x,p.y,dt);
         if(worldmap.is_open()||paused||market_menu)dt=0.0f;
         if(ghost){

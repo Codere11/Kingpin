@@ -30,6 +30,7 @@ struct Settlement {
     // only conquered settlements use crop strains; indexed by the native crop
     // kind (0..17)
     std::array<CropStrain,18> crop_strains{};
+    uint32_t known_styles=0;
 };
 class SettlementSystem {
 public:
@@ -56,6 +57,8 @@ public:
     float crop_seed_bonus(int index,int kind) const;
     int crop_quality_floor(int index,int kind,int grade) const;
     std::string crop_strain_name(int index,int kind) const;
+    bool style_known(int item_id) const;
+    void learn_style(int index,int item_id);
     const Settlement* get(int i) const;
     Settlement* get_mut(int i);
     int count() const { return (int)list_.size(); }

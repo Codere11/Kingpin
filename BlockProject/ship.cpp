@@ -61,7 +61,10 @@ static const MarketEntry MARKET[]={
     {ITEM_BANANA_LIQUEUR,10.0},{ITEM_MEAD,7.0},{ITEM_COCOA,1.8},
     {ITEM_HIGHFLOWER,0.7},{ITEM_CHILI,1.2},{ITEM_RAW_HONEY,1.4},
     {ITEM_HONEYCOMB,1.8},{ITEM_ROSE,0.45},{ITEM_TULIP,0.45},
-    {ITEM_VIOLET,0.45},{ITEM_DAISY,0.45},{ITEM_POPPY,0.45}
+    {ITEM_VIOLET,0.45},{ITEM_DAISY,0.45},{ITEM_POPPY,0.45},
+    {67,14.0},{68,18.0},{69,12.0},{70,14.0},{71,12.0},{72,13.0},
+    {73,16.0},{74,6.0},{75,6.0},{76,6.0},{77,8.0},{78,14.0},
+    {79,10.0},{80,7.0},{81,13.0},{82,12.0}
 };
 static const int MARKET_COUNT=(int)(sizeof(MARKET)/sizeof(MARKET[0]));
 static double market_base(int id){for(auto&e:MARKET)if(e.id==id)return e.base;return 0.0;}
@@ -75,8 +78,23 @@ bool ShipSystem::hold_add(int id,int count,int grade){
     for(int i=0;i<32&&left>0;i++)if(hold_ids[i]==0||hold_counts[i]<=0){int n=std::min(left,100);hold_ids[i]=id;hold_counts[i]=n;hold_grades[i]=grade;left-=n;}
     return left==0;
 }
-int ShipSystem::sellables() const{return MARKET_COUNT;}
-int ShipSystem::sellable_id(int index) const{return index>=0&&index<MARKET_COUNT?MARKET[index].id:0;}
+static bool is_local_style_id(int id){return id>=67&&id<=82;}
+void ShipSystem::refresh_market(){
+    visible_market_.clear();
+    for(int i=0;i<MARKET_COUNT;i++){
+        int id=MARKET[i].id;
+        if(is_local_style_id(id)){
+            if(!local_known_[id-67])continue;
+        }
+        visible_market_.push_back(id);
+    }
+}
+void ShipSystem::set_local_known(int id,bool known){
+    if(!is_local_style_id(id))return;bool before=local_known_[id-67];if(before==known)return;
+    local_known_[id-67]=known;refresh_market();
+}
+int ShipSystem::sellables() const{return (int)visible_market_.size();}
+int ShipSystem::sellable_id(int index) const{return index>=0&&index<(int)visible_market_.size()?visible_market_[index]:0;}
 int ShipSystem::per_ten(int id) const{double b=market_base(id);return (int)std::llround(b*10.0);}
 int ShipSystem::sell_all(int id){
     double b=market_base(id);if(b<=0.0)return 0;double total=0.0;

@@ -165,6 +165,15 @@ std::string SettlementSystem::crop_strain_name(int index,int kind) const{
     static const char*names[18]={"Wheat","Tobacco","Berries","Mushroom","Cactus","Agave","Cotton","Chili","Hardberry","Pipeleaf","Banana","Cocoa","","","","","Highflower","Honeyflower"};
     return s.name+" "+names[kind];
 }
+bool SettlementSystem::style_known(int item_id) const{
+    if(item_id<67||item_id>82)return false;int bit=item_id-67;
+    for(auto&s:list_)if(s.known_styles&(1u<<bit))return true;
+    return false;
+}
+void SettlementSystem::learn_style(int index,int item_id){
+    if(index<0||index>=(int)list_.size()||item_id<67||item_id>82)return;
+    list_[index].known_styles|=(1u<<(item_id-67));
+}
 void SettlementSystem::mark_conquered(int i){if(i>=0&&i<(int)list_.size()){list_[i].conquered=true;ensure_crop_strains(i);}}
 void SettlementSystem::set_name(int i,const std::string&name){if(i>=0&&i<(int)list_.size())list_[i].name=name;}
 bool SettlementSystem::blocked(float x,float y) const {
@@ -337,6 +346,7 @@ void SettlementSystem::save(std::ostream&o) const{
         wpod(o,(uint32_t)s.beds.size());for(auto&b:s.beds){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
         wpod(o,(uint32_t)s.fields.size());for(auto&f:s.fields){wpod(o,f.tx);wpod(o,f.ty);wpod(o,f.kind);wpod(o,f.span);wpod(o,f.age);wpod(o,f.group);wpod(o,f.target_kind);wpod(o,f.active);wpod(o,f.type);wpod(o,f.tilled);}
         for(int j=0;j<18;j++){wpod(o,s.crop_strains[j].count);for(int k=0;k<3;k++){wpod(o,s.crop_strains[j].targets[k]);wpod(o,s.crop_strains[j].progress[k]);}}
+        wpod(o,s.known_styles);
     }
     wpod(o,(uint32_t)loose_beds_.size());for(auto&b:loose_beds_){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
 }
@@ -349,6 +359,7 @@ void SettlementSystem::load(std::istream&i){
         rpod(i,m);s.beds.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.beds[j].x);rpod(i,s.beds[j].y);rpod(i,s.beds[j].occupied);}
         rpod(i,m);s.fields.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.fields[j].tx);rpod(i,s.fields[j].ty);rpod(i,s.fields[j].kind);rpod(i,s.fields[j].span);rpod(i,s.fields[j].age);rpod(i,s.fields[j].group);rpod(i,s.fields[j].target_kind);rpod(i,s.fields[j].active);rpod(i,s.fields[j].type);rpod(i,s.fields[j].tilled);}
         for(int j=0;j<18;j++){rpod(i,s.crop_strains[j].count);for(int k=0;k<3;k++){rpod(i,s.crop_strains[j].targets[k]);rpod(i,s.crop_strains[j].progress[k]);}}
+        rpod(i,s.known_styles);
         list_.push_back(s);
     }
     rpod(i,n);loose_beds_.resize(n);for(uint32_t j=0;j<n;j++){rpod(i,loose_beds_[j].x);rpod(i,loose_beds_[j].y);rpod(i,loose_beds_[j].occupied);}

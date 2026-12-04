@@ -52,6 +52,7 @@ public:
         float produce_acc=0.0f;
         int bench_idx=-1;
         int orchard_group=-1;
+        int known_style=-1;
         int food_si=-1;
         std::vector<int> fields;
         int next_field=0;

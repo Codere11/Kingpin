@@ -126,6 +126,19 @@ static int artisan_leaf_for(int product){
 static int artisan_product_for(int leaf){
     switch(leaf){case 7:return 54;case 31:return 55;case 20:return 56;case 6:return 57;case 25:return 58;default:return 0;}
 }
+static int local_style_variant(int base,int extra){
+    if(base==57&&extra==16)return 78; // chocolate + chili
+    if(base==54&&extra==28)return 79; // cigar + honey
+    if(base==58&&extra==28)return 80; // highflower joint + honey
+    if(base==59&&extra==18)return 69; // beer + hardberries
+    if(base==59&&extra==5)return 71;  // beer + bananas
+    if(base==59&&extra==28)return 72; // beer + honey
+    if(base==59&&extra==6)return 73;  // beer + cocoa
+    if(base==61&&extra==18)return 70; // mezcal + hardberries
+    if(base==64&&extra==29)return 81; // mead + berries
+    if(base==64&&extra==30)return 82; // mead + cactus fruit
+    return 0;
+}
 static int brew_product_for(int mash){
     switch(mash){case 40:return 59;case 29:return 60;case 32:return 61;case 18:return 62;case 5:return 63;case 28:return 64;default:return 0;}
 }
@@ -448,6 +461,25 @@ void NpcSystem::work_artisan(Npc&n,int idx,float dt){
     n.produce_acc=0.0f;
     int lg=3;if(npc_take_item(n,leaf,10,&lg)!=10)return;
     int out=artisan_product_for(leaf);if(!out)return;
+    // A master may invent one local style.  The roll is the Python 25%
+    // chance and a recipe already known by a living master is not repeated.
+    int variant=0;
+    if(n.farming_skill>=6.4f){
+        int extra=(out==57?16:(out==54||out==58?28:0));
+        variant=local_style_variant(out,extra);
+        if(extra&&variant){
+            bool made=false;
+            if(n.known_style<0&&!settlements_->style_known(variant)&&chests_->find_with(n.x,n.y,extra,1,140.0f)>=0&&(std::rand()%100)<25){
+                int g=3;int ci=chests_->find_with(n.x,n.y,extra,1,140.0f);
+                if(ci>=0&&chests_->take(ci,extra,1,g)>0){n.known_style=variant;settlements_->learn_style(n.food_si,variant);made=true;}
+            }
+            if(!made&&n.known_style==variant){
+                int ci=chests_->find_with(n.x,n.y,extra,1,140.0f);int g=3;
+                if(ci>=0&&chests_->take(ci,extra,1,g)>0)made=true;
+            }
+            if(made)out=variant;
+        }
+    }
     int hands=leaf_grade(n.farming_skill);int og=quality_clamp((int)std::llround((hands+lg)/2.0));
     add_npc_item(n,out,10,og);
     n.farming_skill=std::min(8.0f,n.farming_skill+0.05f);
@@ -471,6 +503,30 @@ void NpcSystem::work_brewer(Npc&n,int idx,float dt){
     n.produce_acc=0.0f;
     int mg=3;if(npc_take_item(n,mash,5,&mg)!=5)return;
     int out=brew_product_for(mash);if(!out)return;
+    int variant=0;
+    if(n.farming_skill>=6.4f){
+        int extra=0;
+        if(out==59){extra=(mash==40?0:0);}
+        // The base beer styles are keyed by the extra in a chest.  Try them
+        // in the Python order: hardberries, bananas, honey, cocoa.
+        int candidates[4][2]={{0,0},{0,0},{0,0},{0,0}};
+        if(out==59){candidates[0][0]=18;candidates[0][1]=69;candidates[1][0]=5;candidates[1][1]=71;candidates[2][0]=28;candidates[2][1]=72;candidates[3][0]=6;candidates[3][1]=73;}
+        else if(out==61){candidates[0][0]=18;candidates[0][1]=70;}
+        else if(out==64){candidates[0][0]=29;candidates[0][1]=81;candidates[1][0]=30;candidates[1][1]=82;}
+        for(int i=0;i<4;i++)if(candidates[i][0]&&chests_->find_with(n.x,n.y,candidates[i][0],1,140.0f)>=0){extra=candidates[i][0];variant=candidates[i][1];break;}
+        if(extra&&variant){
+            bool made=false;
+            if(n.known_style<0&&!settlements_->style_known(variant)&&(std::rand()%100)<25){
+                int g=3;int ci=chests_->find_with(n.x,n.y,extra,1,140.0f);
+                if(ci>=0&&chests_->take(ci,extra,1,g)>0){n.known_style=variant;settlements_->learn_style(n.food_si,variant);made=true;}
+            }
+            if(!made&&n.known_style==variant){
+                int ci=chests_->find_with(n.x,n.y,extra,1,140.0f);int g=3;
+                if(ci>=0&&chests_->take(ci,extra,1,g)>0)made=true;
+            }
+            if(made)out=variant;
+        }
+    }
     int hands=leaf_grade(n.farming_skill);int og=quality_clamp((int)std::llround((hands+mg)/2.0));
     add_npc_item(n,out,5,og);
     n.farming_skill=std::min(8.0f,n.farming_skill+0.025f);
@@ -743,7 +799,7 @@ void NpcSystem::save(std::ostream&o) const{
     for(auto&n:list_){
         wpod(o,n.x);wpod(o,n.y);wpod(o,n.z);wpod(o,n.tx);wpod(o,n.ty);wpod(o,n.fx);wpod(o,n.fy);wpod(o,n.dfx);wpod(o,n.dfy);
         wpod(o,n.speed);wpod(o,n.wait);wpod(o,n.hurt);wpod(o,n.health);wpod(o,n.hunger);wpod(o,n.axe_skill);
-        wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.produce_acc);wpod(o,n.bench_idx);wpod(o,n.orchard_group);wpod(o,n.phase);wpod(o,n.variant);
+        wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.produce_acc);wpod(o,n.bench_idx);wpod(o,n.orchard_group);wpod(o,n.known_style);wpod(o,n.phase);wpod(o,n.variant);
         wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.job);wpod(o,n.chat_cd);wpod(o,n.sleeping);wpod(o,n.bed_x);wpod(o,n.bed_y);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
         wpod(o,n.conquered);wstr(o,n.settlement_name);wpod(o,n.settlement_id);wstr(o,n.name);
         wpod(o,n.farming_skill);wpod(o,n.shooting_skill);wpod(o,n.movement_skill);wpod(o,n.research_skill);wpod(o,n.smithing_skill);
@@ -756,7 +812,7 @@ void NpcSystem::load(std::istream&i){
     for(uint32_t k=0;k<n;k++){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
         rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);
-        rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.produce_acc);rpod(i,x.bench_idx);rpod(i,x.orchard_group);rpod(i,x.phase);rpod(i,x.variant);
+        rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.produce_acc);rpod(i,x.bench_idx);rpod(i,x.orchard_group);rpod(i,x.known_style);rpod(i,x.phase);rpod(i,x.variant);
         rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.sleeping);rpod(i,x.bed_x);rpod(i,x.bed_y);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);

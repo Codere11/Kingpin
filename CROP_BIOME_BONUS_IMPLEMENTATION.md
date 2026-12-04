@@ -485,12 +485,15 @@ special local-strain multiplier.
 Local styles are extra products made when the producer is good and the local
 ingredient is available.
 
-Requirements for artisan, brewer and bread styles:
+Requirements for artisan and brewer styles:
 
 - producer farming/artisan skill **≥ 6.4**
 - extra ingredient must be in a chest within **140 units**
 - **25% chance** per eligible extra ingredient
 - consume that extra ingredient when the variant is produced
+- a master may know only **one invented style at a time**
+- a style can be discovered by only one living master; settlements store the known style
+- the ship market must hide the local-style combination until a master has invented it
 
 Do not make a style if the extra ingredient is unavailable.
 

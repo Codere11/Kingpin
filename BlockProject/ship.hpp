@@ -6,7 +6,11 @@ struct ShipCamera { float x,y,z,yaw,pitch; };
 class ShipSystem {
 public:
     int hold_ids[32]{};int hold_counts[32]{};int hold_grades[32];
-    ShipSystem(){for(int i=0;i<32;i++)hold_grades[i]=-1;}
+    std::vector<int> visible_market_;
+    bool local_known_[16]{};
+    void refresh_market();
+    ShipSystem(){for(int i=0;i<32;i++)hold_grades[i]=-1;refresh_market();}
+    void set_local_known(int id,bool known);
     void collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
     void collide_player(float &x,float &y,float r) const;
     bool near(float x,float y,float distance=260.0f) const;
