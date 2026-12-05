@@ -753,6 +753,7 @@ static const std::map<char,std::array<const char*,7>>& font5(){
         {':',{"00000","00100","00100","00000","00100","00100","00000"}},
         {'>',{"10000","01000","00100","00010","00100","01000","10000"}},
         {'<',{"00001","00010","00100","01000","00100","00010","00001"}},
+        {'%',{"11001","11010","00100","00100","01000","01011","10011"}},
     };
     return F;
 }
@@ -1056,6 +1057,18 @@ int main(int argc,char**argv){
     if(win)SDL_RaiseWindow(win);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"0");
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED);
+    SDL_RenderSetLogicalSize(ren,W,H);
+    bool fullscreen=false;
+    auto set_fullscreen=[&](bool fs){
+        fullscreen=fs;
+        SDL_SetWindowFullscreen(win,fs?SDL_WINDOW_FULLSCREEN_DESKTOP:0);
+        if(!fs){SDL_SetWindowSize(win,W,H);SDL_SetWindowPosition(win,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);}
+    };
+    auto logical_point=[&](int wx,int wy,int&lx,int&ly){
+        float fx=(float)wx,fy=(float)wy;
+        SDL_RenderWindowToLogical(ren,wx,wy,&fx,&fy);
+        lx=std::clamp((int)std::lround(fx),0,W-1);ly=std::clamp((int)std::lround(fy),0,H-1);
+    };
     MenuChoice choice;
     if(cli_slot>=0){choice.slot=cli_slot;choice.load=cli_load;choice.quit=false;}
     else choice=show_cpp_menu(win,ren);
@@ -1291,6 +1304,7 @@ int main(int argc,char**argv){
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     float world_clock=0.0f;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false; bool paused=false;
+    int pause_page=0,pause_hover=-1;bool volume_drag=false;float master_volume=1.0f;
     bool riding=false;
     bool game_over=false,restart_game=false;
     bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
@@ -1330,9 +1344,10 @@ int main(int argc,char**argv){
             if(e.type==SDL_QUIT) run=false;
             if(game_over){
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);
                     int rx=W/2-170,ry=H/2+20,rw=340,rh=54;
-                    if(e.button.x>=rx&&e.button.x<=rx+rw&&e.button.y>=ry&&e.button.y<=ry+rh){restart_game=true;run=false;}
-                    else if(e.button.x>=rx&&e.button.x<=rx+rw&&e.button.y>=ry+84&&e.button.y<=ry+84+rh)run=false;
+                    if(gx>=rx&&gx<=rx+rw&&gy>=ry&&gy<=ry+rh){restart_game=true;run=false;}
+                    else if(gx>=rx&&gx<=rx+rw&&gy>=ry+84&&gy<=ry+84+rh)run=false;
                 }
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_r||e.key.keysym.sym==SDLK_RETURN)){restart_game=true;run=false;}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_q||e.key.keysym.sym==SDLK_ESCAPE))run=false;
@@ -1363,7 +1378,7 @@ int main(int argc,char**argv){
                 continue;
             }
             if(npc_menu){
-                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(e.motion.x,0,W-1);mouse_y=std::clamp(e.motion.y,0,H-1);}
+                if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);mouse_x=gx;mouse_y=gy;}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_e||e.key.keysym.sym==SDLK_ESCAPE)){
                     if(npc_drag_count>0){
                         if(npc_drag_zone==0)npcs.inv_add(open_npc,npc_drag_id,npc_drag_count,npc_drag_grade);
@@ -1456,7 +1471,7 @@ int main(int argc,char**argv){
                 continue;
             }
             if(field_menu){
-                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(e.motion.x,0,W-1);mouse_y=std::clamp(e.motion.y,0,H-1);}
+                if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);mouse_x=gx;mouse_y=gy;}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_b||e.key.keysym.sym==SDLK_ESCAPE)){field_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(e.type==SDL_MOUSEWHEEL){field_zoom=std::clamp(field_zoom*(e.wheel.y>0?1.15f:1.0f/1.15f),0.45f,2.8f);continue;}
                 Settlement* sm=settlements.get_mut(field_si);
@@ -1521,7 +1536,7 @@ int main(int argc,char**argv){
                 continue;
             }
             if(jobs_menu){
-                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(e.motion.x,0,W-1);mouse_y=std::clamp(e.motion.y,0,H-1);}
+                if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);mouse_x=gx;mouse_y=gy;}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_e||e.key.keysym.sym==SDLK_ESCAPE)){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
                     Settlement* sm=settlements.get_mut(jobs_si);
@@ -1540,18 +1555,56 @@ int main(int argc,char**argv){
                 }
                 continue;
             }
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F11){set_fullscreen(!fullscreen);continue;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(jobs_menu){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
-                paused=!paused;if(paused){worldmap.close();inventory=false;crafting=false;workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}}}capture=true;
+                if(paused){
+                    if(pause_page==1){pause_page=0;continue;}
+                    paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;
+                }
+                paused=!paused;
+                if(paused){
+                    worldmap.close();inventory=false;crafting=false;workbench_menu=false;
+                    if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}}
+                    pause_page=0;pause_hover=-1;volume_drag=false;
+                    SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);
+                    int gmx=0,gmy=0;SDL_GetMouseState(&gmx,&gmy);logical_point(gmx,gmy,mouse_x,mouse_y);
+                }else{
+                    SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);
+                }
+                capture=true;
                 continue;
             }
             if(paused){
-                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
-                if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
-                    int px=W/2-220,py=H/2-160;
-                    if(mouse_x>=px+40&&mouse_x<=px+400&&mouse_y>=py+115&&mouse_y<=py+169)paused=false;
-                    else if(mouse_x>=px+40&&mouse_x<=px+400&&mouse_y>=py+185&&mouse_y<=py+239)run=false;
+                int lx,ly;logical_point(e.type==SDL_MOUSEMOTION?e.motion.x:(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP?e.button.x:mouse_x),
+                                        e.type==SDL_MOUSEMOTION?e.motion.y:(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP?e.button.y:mouse_y),lx,ly);
+                if(e.type==SDL_MOUSEMOTION||e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){mouse_x=lx;mouse_y=ly;}
+                int mpx=W/2-160,mpy=H/2-146,opx=W/2-180,opy=H/2-123;
+                SDL_Rect main_rects[4]={{mpx+40,mpy+62,240,40},{mpx+40,mpy+110,240,40},{mpx+40,mpy+158,240,40},{mpx+40,mpy+206,240,40}};
+                SDL_Rect volume{opx+36,opy+68,288,40},full_btn{opx+36,opy+116,288,40},back_btn{opx+36,opy+174,288,40};
+                pause_hover=-1;
+                if(pause_page==0){for(int i=0;i<4;i++)if(mouse_x>=main_rects[i].x&&mouse_x<main_rects[i].x+main_rects[i].w&&mouse_y>=main_rects[i].y&&mouse_y<main_rects[i].y+main_rects[i].h)pause_hover=i;}
+                else{if(mouse_x>=volume.x&&mouse_x<volume.x+volume.w&&mouse_y>=volume.y&&mouse_y<volume.y+volume.h)pause_hover=0;else if(mouse_x>=full_btn.x&&mouse_x<full_btn.x+full_btn.w&&mouse_y>=full_btn.y&&mouse_y<full_btn.y+full_btn.h)pause_hover=1;else if(mouse_x>=back_btn.x&&mouse_x<back_btn.x+back_btn.w&&mouse_y>=back_btn.y&&mouse_y<back_btn.y+back_btn.h)pause_hover=2;}
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    if(pause_page==0){
+                        if(pause_hover==0){paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                        else if(pause_hover==1)pause_page=1;
+                        else if(pause_hover==2){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                        else if(pause_hover==3)run=false;
+                    }else{
+                        if(pause_hover==0){volume_drag=true;master_volume=std::clamp((mouse_x-volume.x)/(float)volume.w,0.0f,1.0f);}
+                        else if(pause_hover==1)set_fullscreen(!fullscreen);
+                        else if(pause_hover==2)pause_page=0;
+                    }
+                }
+                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT)volume_drag=false;
+                if(e.type==SDL_MOUSEMOTION&&volume_drag&&pause_page==1)master_volume=std::clamp((mouse_x-volume.x)/(float)volume.w,0.0f,1.0f);
+                if(e.type==SDL_KEYDOWN){
+                    if(e.key.keysym.sym==SDLK_ESCAPE){if(pause_page==1)pause_page=0;else{paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}}
+                    else if(pause_page==0&&e.key.keysym.sym==SDLK_o)pause_page=1;
+                    else if(pause_page==0&&e.key.keysym.sym==SDLK_r){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                    else if(pause_page==0&&e.key.keysym.sym==SDLK_q)run=false;
                 }
                 continue;
             }            // Ranged weapons use the raw mouse directly: right button holds
@@ -1598,9 +1651,9 @@ int main(int argc,char**argv){
                 if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
                     worldmap.close();SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);
                 }
-                if(e.type==SDL_MOUSEMOTION)worldmap.mouse_move(e.motion.x,e.motion.y);
-                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT)worldmap.mouse_down(e.button.x,e.button.y,W,H,settlements,ship.anchor_x(),ship.anchor_y());
-                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT)worldmap.mouse_up(e.button.x,e.button.y,W,H,settlements,ship.anchor_x(),ship.anchor_y());
+                if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);worldmap.mouse_move(gx,gy);}
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);worldmap.mouse_down(gx,gy,W,H,settlements,ship.anchor_x(),ship.anchor_y());}
+                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT){int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);worldmap.mouse_up(gx,gy,W,H,settlements,ship.anchor_x(),ship.anchor_y());}
                 if(e.type==SDL_MOUSEWHEEL){ worldmap.zoom(e.wheel.y>0?1.16f:1.0f/1.16f); }
                 continue;
             }
@@ -1913,7 +1966,7 @@ int main(int argc,char**argv){
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
         }
         if(game_over){
-            int mx,my;SDL_GetMouseState(&mx,&my);
+            int wmx,wmy, mx,my;SDL_GetMouseState(&wmx,&wmy);logical_point(wmx,wmy,mx,my);
             draw_game_over(ren,W,H,mx,my);SDL_RenderPresent(ren);SDL_Delay(16);continue;
         }
         if(naming_open){
@@ -2315,18 +2368,48 @@ int main(int argc,char**argv){
         }
         if(paused){
             SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(ren,8,8,12,185);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
-            int px=W/2-220,py=H/2-160;
-            SDL_Rect panel{px,py,440,320};SDL_SetRenderDrawColor(ren,30,28,34,248);SDL_RenderFillRect(ren,&panel);
-            SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
-            draw5(ren,"PAUSED",px+132,py+34,3,238,224,190);
-            SDL_Rect resume{px+40,py+115,360,54};SDL_SetRenderDrawColor(ren,64,54,38,255);SDL_RenderFillRect(ren,&resume);
-            SDL_SetRenderDrawColor(ren,224,184,92,255);SDL_RenderDrawRect(ren,&resume);
-            draw5(ren,"RESUME",resume.x+128,resume.y+14,2,255,232,160);
-            SDL_Rect exitb{px+40,py+185,360,54};SDL_SetRenderDrawColor(ren,58,38,36,255);SDL_RenderFillRect(ren,&exitb);
-            SDL_SetRenderDrawColor(ren,214,122,92,255);SDL_RenderDrawRect(ren,&exitb);
-            draw5(ren,"EXIT GAME",exitb.x+100,exitb.y+14,2,248,198,168);
-            draw5(ren,"ESC TO RESUME",px+112,py+275,2,160,154,140);
+            SDL_SetRenderDrawColor(ren,0,0,0,175);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+            int mpx=W/2-160,mpy=H/2-146;
+            if(pause_page==0){
+                SDL_Rect panel{mpx,mpy,320,292};SDL_SetRenderDrawColor(ren,20,20,24,246);SDL_RenderFillRect(ren,&panel);
+                SDL_SetRenderDrawColor(ren,72,72,80,255);SDL_RenderDrawRect(ren,&panel);SDL_Rect inner{mpx+1,mpy+1,318,290};SDL_RenderDrawRect(ren,&inner);
+                auto ctext=[&](const std::string&txt,int y,int sc,Uint8 cr,Uint8 cg,Uint8 cb){int tw=(int)txt.size()*6*sc;draw5(ren,txt,W/2-tw/2,y,sc,cr,cg,cb);};
+                ctext("PAUSED",mpy+14,3,216,216,222);
+                const char*names[4]={"RESUME","OPTIONS","RESPAWN","EXIT GAME"};
+                Uint8 cols[4][3]={{58,104,62},{58,74,104},{96,76,48},{124,58,58}};
+                for(int i=0;i<4;i++){
+                    SDL_Rect r{mpx+40,mpy+62+i*48,240,40};
+                    bool hov=pause_hover==i;Uint8 cr=cols[i][0],cg=cols[i][1],cb=cols[i][2];
+                    if(hov){cr=(Uint8)std::min(255,cr+26);cg=(Uint8)std::min(255,cg+26);cb=(Uint8)std::min(255,cb+26);}
+                    SDL_SetRenderDrawColor(ren,cr,cg,cb,255);SDL_RenderFillRect(ren,&r);
+                    SDL_SetRenderDrawColor(ren,hov?222:72,hov?176:72,hov?88:80,255);SDL_RenderDrawRect(ren,&r);
+                    int tw=(int)std::string(names[i]).size()*6*2;draw5(ren,names[i],r.x+(r.w-tw)/2,r.y+13,2,216,216,222);
+                }
+                ctext("ESC TO RESUME",mpy+270,1,138,138,148);
+            }else{
+                int opx=W/2-180,opy=H/2-123;
+                SDL_Rect panel{opx,opy,360,246};SDL_SetRenderDrawColor(ren,20,20,24,246);SDL_RenderFillRect(ren,&panel);
+                SDL_SetRenderDrawColor(ren,72,72,80,255);SDL_RenderDrawRect(ren,&panel);SDL_Rect inner{opx+1,opy+1,358,244};SDL_RenderDrawRect(ren,&inner);
+                auto ctext=[&](const std::string&txt,int y,int sc,Uint8 cr,Uint8 cg,Uint8 cb){int tw=(int)txt.size()*6*sc;draw5(ren,txt,W/2-tw/2,y,sc,cr,cg,cb);};
+                ctext("OPTIONS",opy+14,3,216,216,222);
+                SDL_Rect volume{opx+36,opy+68,288,40};
+                SDL_SetRenderDrawColor(ren,46,46,52,255);SDL_RenderFillRect(ren,&volume);
+                SDL_Rect fill{volume.x,volume.y,(int)(volume.w*std::clamp(master_volume,0.0f,1.0f)),volume.h};
+                SDL_SetRenderDrawColor(ren,86,138,74,255);SDL_RenderFillRect(ren,&fill);
+                SDL_SetRenderDrawColor(ren,pause_hover==0?222:72,pause_hover==0?176:72,pause_hover==0?88:80,255);SDL_RenderDrawRect(ren,&volume);
+                std::string vt="MASTER SOUND: "+std::to_string((int)std::lround(master_volume*100.0f))+"%";
+                int vtw=(int)vt.size()*6*2;draw5(ren,vt,volume.x+(volume.w-vtw)/2,volume.y+13,2,216,216,222);
+                SDL_Rect fullbtn{opx+36,opy+116,288,40};
+                SDL_SetRenderDrawColor(ren,46,46,52,255);SDL_RenderFillRect(ren,&fullbtn);
+                SDL_SetRenderDrawColor(ren,pause_hover==1?222:72,pause_hover==1?176:72,pause_hover==1?88:80,255);SDL_RenderDrawRect(ren,&fullbtn);
+                std::string ft="FULLSCREEN: "+(fullscreen?std::string("YES"):std::string("NO"));
+                int ftw=(int)ft.size()*6*2;draw5(ren,ft,fullbtn.x+(fullbtn.w-ftw)/2,fullbtn.y+13,2,216,216,222);
+                SDL_Rect back{opx+36,opy+174,288,40};
+                SDL_SetRenderDrawColor(ren,58,54,48,255);SDL_RenderFillRect(ren,&back);
+                SDL_SetRenderDrawColor(ren,pause_hover==2?222:72,pause_hover==2?176:72,pause_hover==2?88:80,255);SDL_RenderDrawRect(ren,&back);
+                draw5(ren,"BACK",back.x+120,back.y+13,2,216,216,222);
+                ctext("CHANGES APPLY IMMEDIATELY",opy+224,1,138,138,148);
+            }
         }
         if(inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||field_menu||paused){
             // In-game mouse cursor.  Drawn by the game, while the real mouse
