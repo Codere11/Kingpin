@@ -33,7 +33,7 @@ bool ChestSystem::place(int bx,int by){
     else if(b==11){add(27);add(28);} // flowers: honeycomb / honey
     else if(b==12){add(84);add(85);add(86);} // Black Forest: blackberry / resin / blackwood
     else if(b==13){add(89);add(90);add(91);} // Blast Forest: boom berry / pomegranate / redwood
-    else if(b==14){add(99);add(100);add(101);add(102);} // Colorful Forest: four wood types
+    else if(b==14){for(int id=99;id<=118;id++)add(id);} // Colorful Forest: all 20 wood types
     else if(b==7){add(8);add(7);add(14);add(16);} // savanna
     else {add(8);add(7);} // temperate: bread / tobacco
     add(2); // wood
@@ -63,7 +63,7 @@ static int chest_category(int id){
     if(id==8||id==5||id==29||id==30||id==18||id==28||id==84||id==89)return 1;
     if(id==7||id==6||id==31||id==32||id==20||id==25||id==16||id==85||id==90)return 2;
     if((id>=9&&id<=26)||id==33||id==87||id==88||id==92||id==93)return 3;
-    if((id>=2&&id<=4)||id==86||id==91||id==99||id==100||id==101||id==102)return 4;
+    if((id>=2&&id<=4)||id==86||id==91||(id>=99&&id<=118))return 4;
     if(id==94||id==95||id==96)return 6;
     if(id==14||id==27||id==40)return 5;
     if(id>=54&&id<=64)return 6;

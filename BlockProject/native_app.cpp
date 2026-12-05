@@ -69,6 +69,7 @@ static void gain_axe(Player &p){
     p.axe_skill=std::min(1.0f,p.axe_skill+rate*0.20f);
 }
 static const char* item_name(int id){
+    if(const char*wn=wood_item_name(id))return wn;
     switch(id){
         case ITEM_AXE:return "AXE"; case ITEM_WOOD:return "WOOD"; case ITEM_IRONWOOD:return "IRON";
         case ITEM_TROPICAL_WOOD:return "TROPICAL"; case ITEM_BANANAS:return "BANANAS"; case ITEM_COCOA:return "COCOA";
@@ -1107,15 +1108,14 @@ int main(int argc,char**argv){
     SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
     SDL_Texture *orchardIcon = load(ren,"map_icons/orchard.bmp");
     SDL_Texture *cocoaIcon = load(ren,"cocoa32.bmp");
-    SDL_Texture *woodBlockTex = bp_make_item_texture(ren,ITEM_WOOD);
-    SDL_Texture *ironBlockTex = bp_make_item_texture(ren,ITEM_IRONWOOD);
-    SDL_Texture *tropicalBlockTex = bp_make_item_texture(ren,ITEM_TROPICAL_WOOD);
-    SDL_Texture *blackwoodBlockTex = bp_make_item_texture(ren,ITEM_BLACKWOOD);
-    SDL_Texture *redwoodBlockTex = bp_make_item_texture(ren,ITEM_REDWOOD);
-    SDL_Texture *blossomBlockTex = bp_make_item_texture(ren,ITEM_BLOSSOMWOOD);
-    SDL_Texture *lilacBlockTex = bp_make_item_texture(ren,ITEM_LILACWOOD);
-    SDL_Texture *goldenBlockTex = bp_make_item_texture(ren,ITEM_GOLDENWOOD);
-    SDL_Texture *tealBlockTex = bp_make_item_texture(ren,ITEM_TEALWOOD);
+    std::map<int,SDL_Texture*> blockTex;
+    for(int id:{ITEM_WOOD,ITEM_IRONWOOD,ITEM_TROPICAL_WOOD,ITEM_BLACKWOOD,ITEM_REDWOOD,
+                ITEM_BLOSSOMWOOD,ITEM_LILACWOOD,ITEM_GOLDENWOOD,ITEM_TEALWOOD,
+                ITEM_MEADOWWOOD,ITEM_EVERGREENWOOD,ITEM_AMBERWOOD,ITEM_SUNWOOD,
+                ITEM_SKYWOOD,ITEM_NIGHTWOOD,ITEM_DARK_OAK,ITEM_DARK_REDWOOD,
+                ITEM_LIGHT_BIRCH,ITEM_APRICOTWOOD,ITEM_COPPERWOOD,ITEM_WISTERIAWOOD,
+                ITEM_ROSEWOOD,ITEM_IVORYWOOD,ITEM_WALNUT,ITEM_CORALWOOD})
+        blockTex[id]=bp_make_item_texture(ren,id);
     IconMask tobaccoMask=load_icon_mask("item_icons/7.bmp");
     SDL_Texture *portrait = nullptr;
     SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
@@ -2128,8 +2128,7 @@ int main(int argc,char**argv){
             trees.collect_far(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,10000.0f,scene);
             pmark(2,ps);
             blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
-                           woodBlockTex,ironBlockTex,tropicalBlockTex,blackwoodBlockTex,redwoodBlockTex,
-                           blossomBlockTex,lilacBlockTex,goldenBlockTex,tealBlockTex,p.x,p.y,nowr,scene);
+                           blockTex,p.x,p.y,nowr,scene);
             pmark(3,ps);
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
             pmark(4,ps);

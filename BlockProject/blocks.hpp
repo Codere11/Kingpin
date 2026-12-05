@@ -2,6 +2,7 @@
 #include <SDL2/SDL.h>
 #include <cstdint>
 #include <unordered_map>
+#include <map>
 #include <vector>
 #include <iosfwd>
 #include "scene.hpp"
@@ -26,12 +27,10 @@ public:
     bool place(int bx,int by,int bz,int type);
     bool occupied(int bx,int by,int bz) const;
     void draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
-              SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,SDL_Texture *blackwood,SDL_Texture *redwood,
-              SDL_Texture *blossomwood,SDL_Texture *lilacwood,SDL_Texture *goldenwood,SDL_Texture *tealwood,
+              const std::map<int,SDL_Texture*> &textures,
               float px,float py,float now) const;
     void collect(int W,int H,const BlockCamera &cam,
-                 SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,SDL_Texture *blackwood,SDL_Texture *redwood,
-                 SDL_Texture *blossomwood,SDL_Texture *lilacwood,SDL_Texture *goldenwood,SDL_Texture *tealwood,
+                 const std::map<int,SDL_Texture*> &textures,
                  float px,float py,float now,std::vector<SceneTri>&out) const;
     void collide_player(float &x,float &y,float &z,float &vz,
                         float radius,float height) const;
@@ -55,5 +54,5 @@ private:
                (((uint64_t)((uint32_t)y)&m)<<21)|
                ((uint64_t)((uint32_t)z)&m);
     }
-    static bool blockType(int id){return id==2||id==3||id==4||id==86||id==91||id==99||id==100||id==101||id==102;}
+    static bool blockType(int id){return id==2||id==3||id==4||id==86||id==91||(id>=99&&id<=118);}
 };

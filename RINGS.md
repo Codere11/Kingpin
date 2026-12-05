@@ -133,14 +133,30 @@ Each species gives its **own wood type**:
 - logs
 - planks
 
-Implemented wood types:
+Implemented wood types (20):
 
-- Blossomwood — rose/pink canopy and wood
-- Lilacwood — lilac/purple canopy and wood
-- Goldenwood — honey/gold canopy and wood
-- Tealwood — teal/blue-green canopy and wood
+- Blossomwood — rose/pink
+- Lilacwood — lilac/purple
+- Goldenwood — honey/gold
+- Tealwood — teal/blue-green
+- Meadowwood — light green
+- Evergreenwood — dark green
+- Amberwood — dark yellow
+- Sunwood — light yellow
+- Skywood — light blue
+- Nightwood — dark blue
+- Dark Oak — dark oak brown
+- Dark Redwood — dark red-brown
+- Light Birch — pale birch
+- Apricotwood — light orange
+- Copperwood — dark orange
+- Wisteriawood — light purple
+- Rosewood — dark pink
+- Ivorywood — cream
+- Walnut — dark brown
+- Coralwood — coral
 
-Wood types must be visually distinct, not just the same plank texture tinted.
+All twenty use authored 64x64 plank textures with board seams, wavy grain, pores and knots. The same texture is used for the inventory icon, held wood cube and placed plank block; the colour is the wood tone, not a flat painted fill.
 
 Map icon:
 
@@ -520,8 +536,8 @@ Implemented:
 - Rings 1–3
 - Ring 4 Colorful Forest
   - wood-only biome
-  - four distinct wood species
-  - Blossomwood, Lilacwood, Goldenwood and Tealwood
+  - 20 distinct wood species
+  - grained plank textures reused by inventory, held cubes and placed blocks
   - RGB tree map icon
 - Black Forest
 - Blast Forest inside Ring 3

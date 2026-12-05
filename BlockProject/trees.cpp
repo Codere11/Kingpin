@@ -9,6 +9,34 @@
 static uint32_t th(uint32_t x,uint32_t y,uint32_t s){uint32_t h=x*374761393u+y*668265263u+s*1013904223u;h=(h^(h>>13))*1274126177u;return h^(h>>16);}
 static float fr(uint32_t h){return (h&0xFFFFFF)/16777216.0f;}
 
+// Ring 4 Colorful Forest wood/canopy palette.  Species 12..31 map to item
+// IDs 99..118 and use five canopy silhouettes, so colour is not the only
+// difference between the trees.
+struct ColorTreePalette { uint8_t trunk[3], canopy[3], dark[3], light[3], shape; };
+static const ColorTreePalette COLOR_TREES[20]={
+    {{92,58,72},  {232,142,174},{214,112,150},{246,174,198},0},
+    {{70,50,84},  {176,136,218},{142,96,190}, {202,164,238},1},
+    {{102,70,36}, {230,182,82}, {204,146,48},{246,206,112},0},
+    {{44,74,70},  {102,194,168},{78,170,150},{134,214,186},2},
+    {{78,86,48},  {158,210,112},{116,174,82},{196,230,146},0},
+    {{52,54,38},  {54,124,74},  {34,92,58},  {86,158,96}, 2},
+    {{88,62,32},  {196,148,44}, {154,106,28},{230,184,80}, 3},
+    {{120,94,48}, {244,224,124},{210,182,78},{255,242,172},0},
+    {{70,82,96},  {132,188,230},{92,146,198},{178,218,246},1},
+    {{44,44,62},  {58,82,146},  {38,56,108}, {88,116,178},4},
+    {{48,36,28},  {78,94,54},   {52,64,38},  {108,124,72},0},
+    {{68,28,24},  {128,46,38},  {94,30,30},  {164,68,48}, 2},
+    {{222,214,190},{204,224,146},{166,190,110},{230,240,180},3},
+    {{104,70,46}, {246,182,112},{216,144,72},{255,210,156},0},
+    {{76,44,28},  {190,100,42}, {146,64,26}, {222,134,58},3},
+    {{74,58,82},  {196,166,228},{156,124,194},{224,198,246},4},
+    {{70,34,42},  {170,62,108}, {128,40,80}, {206,94,136},1},
+    {{108,94,68}, {238,228,194},{204,190,150},{252,244,220},0},
+    {{66,44,30},  {112,86,54},  {80,58,38},  {146,114,72},3},
+    {{88,52,48},  {242,130,108},{202,92,74}, {255,168,142},4},
+};
+static const ColorTreePalette* color_tree(int sp){return (sp>=12&&sp<=31)?&COLOR_TREES[sp-12]:nullptr;}
+
 TreeSystem::TreeSystem(int seed):seed_(seed){}
 bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     uint32_t hs=th((uint32_t)gx,(uint32_t)gy,(uint32_t)seed_);
@@ -33,7 +61,7 @@ bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     else if(b==9){sp=9;var=0;}
     else if(b==12){sp=10;var=(fr(hs*11u)<0.38f?1:0);}
     else if(b==13){sp=11;var=(fr(hs*13u)<0.06f?1:0);}
-    else if(b==14){sp=(uint8_t)(12+(int)(fr(hs*17u)*4.0f));var=0;}
+    else if(b==14){sp=(uint8_t)(12+(int)(fr(hs*17u)*20.0f));var=0;}
     else if(b==10){float q=fr(hs*5u);sp=8;var=(q<.06f?2:(q<.12f?1:0));}
     o={x,y,38.0f+fr(hs*7u)*30.0f,sp,var,gs.weights[2]>.5f};
     return true;
@@ -87,10 +115,7 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
         if(sp==8){sr=222;sg=216;sb=198;}
         else if(sp==9){sr=154;sg=154;sb=150;}
         else if(sp==10){sr=30;sg=30;sb=34;}
-        else if(sp==12){sr=94;sg=62;sb=72;}
-        else if(sp==13){sr=62;sg=46;sb=78;}
-        else if(sp==14){sr=98;sg=68;sb=38;}
-        else if(sp==15){sr=42;sg=76;sb=70;}
+        else if(const ColorTreePalette*ct=color_tree(sp)){sr=ct->trunk[0];sg=ct->trunk[1];sb=ct->trunk[2];}
         else if(sp==5){sr=52;sg=120;sb=62;}
         addBox(v,c,x+shake,y,0,r*.30f,r*.16f,r*.30f,sr,sg,sb);
         return;
@@ -98,10 +123,7 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
     uint8_t wr=102,wg=76,wb=48;
     if(sp==9){wr=154;wg=154;wb=150;}
     else if(sp==10){wr=30;wg=30;wb=34;}
-    else if(sp==12){wr=94;wg=62;wb=72;}
-    else if(sp==13){wr=62;wg=46;wb=78;}
-    else if(sp==14){wr=98;wg=68;wb=38;}
-    else if(sp==15){wr=42;wg=76;wb=70;}
+    else if(const ColorTreePalette*ct=color_tree(sp)){wr=ct->trunk[0];wg=ct->trunk[1];wb=ct->trunk[2];}
     if(sp!=8&&sp!=5) addBox(v,c,x+shake,y,0,tr*2,h*.72f,tr*2,wr,wg,wb);
     if(sp==8){
         // one continuous tapered palm trunk, then a crown that the fronds
@@ -216,33 +238,42 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
         }
         return;
     }
-    if(sp>=12&&sp<=15){
-        // Ring 4 Colorful Forest species.  Each has its own canopy shape and
-        // palette; the trunk colour matches the wood item it drops.
-        if(sp==12){
-            // Blossomwood: broad pink cloud with a high crown.
-            addBox(v,c,x+shake,y,h*.70f,r*.92f,r*.48f,r*.92f,232,142,174);
-            addBox(v,c,x+shake-r*.44f,y,h*.60f,r*.56f,r*.40f,r*.56f,214,112,150);
-            addBox(v,c,x+shake+r*.44f,y,h*.60f,r*.56f,r*.40f,r*.56f,246,174,198);
-            addBox(v,c,x+shake,y,h*.87f,r*.34f,r*.15f,r*.34f,250,194,212);
-        } else if(sp==13){
-            // Lilacwood: tall, narrow, softly layered purple canopy.
-            addBox(v,c,x+shake,y,h*.68f,r*.72f,r*.74f,r*.72f,176,136,218);
-            addBox(v,c,x+shake,y,h*.86f,r*.62f,r*.30f,r*.62f,202,164,238);
-            addBox(v,c,x+shake-r*.44f,y,h*.60f,r*.34f,r*.38f,r*.34f,142,96,190);
-            addBox(v,c,x+shake+r*.40f,y,h*.74f,r*.28f,r*.32f,r*.28f,158,112,204);
-        } else if(sp==14){
-            // Goldenwood: wide, warm crown with a rounded top.
-            addBox(v,c,x+shake,y,h*.70f,r*1.02f,r*.46f,r*1.02f,230,182,82);
-            addBox(v,c,x+shake-r*.48f,y,h*.62f,r*.48f,r*.36f,r*.48f,204,146,48);
-            addBox(v,c,x+shake+r*.48f,y,h*.62f,r*.48f,r*.36f,r*.48f,246,206,112);
-            addBox(v,c,x+shake,y,h*.88f,r*.44f,r*.18f,r*.44f,252,220,138);
+    if(const ColorTreePalette*ct=color_tree(sp)){
+        uint8_t cr=ct->canopy[0],cg=ct->canopy[1],cb=ct->canopy[2];
+        uint8_t dr=ct->dark[0],dg=ct->dark[1],db=ct->dark[2];
+        uint8_t lr=ct->light[0],lg=ct->light[1],lb=ct->light[2];
+        if(ct->shape==0){
+            // Broad blossom crown.
+            addBox(v,c,x+shake,y,h*.70f,r*.96f,r*.48f,r*.96f,cr,cg,cb);
+            addBox(v,c,x+shake-r*.45f,y,h*.60f,r*.54f,r*.38f,r*.54f,dr,dg,db);
+            addBox(v,c,x+shake+r*.45f,y,h*.60f,r*.54f,r*.38f,r*.54f,lr,lg,lb);
+            addBox(v,c,x+shake,y,h*.87f,r*.34f,r*.15f,r*.34f,lr,lg,lb);
+        } else if(ct->shape==1){
+            // Tall, narrow crown.
+            addBox(v,c,x+shake,y,h*.69f,r*.72f,r*.72f,r*.72f,cr,cg,cb);
+            addBox(v,c,x+shake,y,h*.88f,r*.58f,r*.28f,r*.58f,lr,lg,lb);
+            addBox(v,c,x+shake-r*.43f,y,h*.59f,r*.30f,r*.36f,r*.30f,dr,dg,db);
+            addBox(v,c,x+shake+r*.38f,y,h*.74f,r*.26f,r*.28f,r*.26f,dr,dg,db);
+        } else if(ct->shape==2){
+            // Conical, layered crown.
+            addBox(v,c,x+shake,y,h*.52f,r*1.08f,r*.27f,r*1.08f,dr,dg,db);
+            addBox(v,c,x+shake,y,h*.68f,r*.84f,r*.26f,r*.84f,cr,cg,cb);
+            addBox(v,c,x+shake,y,h*.83f,r*.58f,r*.23f,r*.58f,lr,lg,lb);
+            addBox(v,c,x+shake,y,h*.95f,r*.28f,r*.13f,r*.28f,lr,lg,lb);
+        } else if(ct->shape==3){
+            // Round, heavy crown.
+            addBox(v,c,x+shake,y,h*.69f,r*1.04f,r*.52f,r*1.04f,cr,cg,cb);
+            addBox(v,c,x+shake-r*.48f,y,h*.58f,r*.50f,r*.36f,r*.50f,dr,dg,db);
+            addBox(v,c,x+shake+r*.48f,y,h*.58f,r*.50f,r*.36f,r*.50f,dr,dg,db);
+            addBox(v,c,x+shake,y,h*.88f,r*.44f,r*.19f,r*.44f,lr,lg,lb);
         } else {
-            // Tealwood: conical, blue-green tiered canopy.
-            addBox(v,c,x+shake,y,h*.55f,r*1.04f,r*.28f,r*1.04f,78,170,150);
-            addBox(v,c,x+shake,y,h*.72f,r*.78f,r*.26f,r*.78f,102,194,168);
-            addBox(v,c,x+shake,y,h*.86f,r*.50f,r*.22f,r*.50f,134,214,186);
-            addBox(v,c,x+shake,y,h*.96f,r*.24f,r*.12f,r*.24f,170,232,206);
+            // Weeping crown: a high top with hanging side curtains.
+            addBox(v,c,x+shake,y,h*.82f,r*.72f,r*.34f,r*.72f,cr,cg,cb);
+            addBox(v,c,x+shake,y,h*.94f,r*.44f,r*.17f,r*.44f,lr,lg,lb);
+            addBox(v,c,x+shake-r*.52f,y,h*.66f,r*.31f,r*.52f,r*.31f,dr,dg,db);
+            addBox(v,c,x+shake+r*.52f,y,h*.69f,r*.31f,r*.46f,r*.31f,dr,dg,db);
+            addBox(v,c,x+shake-r*.35f,y,h*.52f,r*.24f,r*.38f,r*.24f,cr,cg,cb);
+            addBox(v,c,x+shake+r*.35f,y,h*.55f,r*.24f,r*.34f,r*.24f,cr,cg,cb);
         }
         return;
     }
@@ -411,7 +442,7 @@ TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
         st.felled=true;st.felled_at=now;out.felled=true;
         TreeSpec t;makeTree(bgx,bgy,t);
         if(best==8)out.drop_id=ITEM_TROPICAL_WOOD; else if(best==9)out.drop_id=ITEM_IRONWOOD; else if(best==10)out.drop_id=ITEM_BLACKWOOD; else if(best==11)out.drop_id=ITEM_REDWOOD;
-        else if(best==12)out.drop_id=ITEM_BLOSSOMWOOD; else if(best==13)out.drop_id=ITEM_LILACWOOD; else if(best==14)out.drop_id=ITEM_GOLDENWOOD; else if(best==15)out.drop_id=ITEM_TEALWOOD; else out.drop_id=ITEM_WOOD;
+        else if(best>=12&&best<=31)out.drop_id=wood_item_for_species(best); else out.drop_id=ITEM_WOOD;
         out.drop_amount=10+(int)(t.r*0.25f);
         uint8_t fv=t.variant;
         if(st.species_override==8) fv=st.variant_override;
@@ -430,14 +461,14 @@ void TreeSystem::cycleNearest(float px,float py){
         TreeSpec t;if(!makeTree(gx,gy,t))continue;float d=std::hypot(t.x-px,t.y-py);if(d>900)continue;
         if(n<3){near[n++]={d,gx,gy};}else{int worst=0;for(int i=1;i<3;i++)if(near[i].d>near[worst].d)worst=i;if(d<near[worst].d)near[worst]={d,gx,gy};}
     }
-    static const char* names[]={"BARE","BROADLEAF","CONIFER","ACACIA","BROADLEAF","CACTUS","JUNGLE","PALM","IRONWOOD","BLACKWOOD","BLASTWOOD","","BLOSSOMWOOD","LILACWOOD","GOLDENWOOD","TEALWOOD"};
+    static const char* names[]={"BARE","BROADLEAF","CONIFER","ACACIA","BROADLEAF","CACTUS","JUNGLE","PALM","IRONWOOD","BLACKWOOD","BLASTWOOD","","BLOSSOMWOOD","LILACWOOD","GOLDENWOOD","TEALWOOD","MEADOWWOOD","EVERGREENWOOD","AMBERWOOD","SUNWOOD","SKYWOOD","NIGHTWOOD","DARK OAK","DARK REDWOOD","LIGHT BIRCH","APRICOTWOOD","COPPERWOOD","WISTERIAWOOD","ROSEWOOD","IVORYWOOD","WALNUT","CORALWOOD"};
     (void)names;
     for(int i=0;i<n;i++){
         State &st=state_[key(near[i].gx,near[i].gy)];
         if(st.species_override<0){
             TreeSpec t;makeTree(near[i].gx,near[i].gy,t);st.species_override=t.species;
         }
-        st.species_override=(st.species_override+1)%16;
+        st.species_override=(st.species_override+1)%32;
         st.variant_override=0;
         // palms cycle through plain/banana/cocoa on subsequent F3 presses
         if(st.species_override==8)st.variant_override=(st.variant_override+1)%3;

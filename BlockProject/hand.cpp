@@ -2,6 +2,7 @@
 #include <SDL2/SDL.h>
 #include <vector>
 #include <algorithm>
+#include <cstdio>
 static void rect(std::vector<uint8_t>&p,int w,int x0,int y0,int ww,int hh,uint8_t r,uint8_t g,uint8_t b,uint8_t a=255){for(int y=y0;y<y0+hh;y++)for(int x=x0;x<x0+ww;x++){if(x<0||y<0||x>=w||y>=w)continue;int o=(y*w+x)*4;p[o]=r;p[o+1]=g;p[o+2]=b;p[o+3]=a;}}
 SDL_Texture *bp_make_hand_texture(SDL_Renderer *ren){
     const int S=256; std::vector<uint8_t> px(S*S*4,0);
@@ -102,6 +103,14 @@ SDL_Texture *bp_make_player_topdown(SDL_Renderer *ren){
     return t;
 }
 SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
+    // Colorful Forest species use the authored plank textures.  This keeps
+    // the placed block, held cube and inventory icon on the same wood grain.
+    if(id>=99&&id<=118){
+        char path[64];std::snprintf(path,sizeof(path),"item_icons/%d.bmp",id);
+        SDL_Surface*raw=SDL_LoadBMP(path);
+        if(raw){SDL_Texture*t=SDL_CreateTextureFromSurface(ren,raw);SDL_FreeSurface(raw);
+            if(t){SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);return t;}}
+    }
     const int S=64; std::vector<uint8_t> p(S*S*4);
     // Detailed, pixel-art plank texture.  Board seams run horizontally in
     // texture space, so the side faces of a placed block show the same grain
