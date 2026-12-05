@@ -3,6 +3,7 @@
 #include "saveio.hpp"
 #include "trees.hpp"
 #include "quality.hpp"
+#include "settlements.hpp"
 #include <cmath>
 #include <algorithm>
 
@@ -55,6 +56,9 @@ void ShipSystem::collide_player(float&x,float&y,float r) const{
 
 struct MarketEntry { int id; double base; };
 static const MarketEntry MARKET[]={
+    {ITEM_BANANAS,1.5},{ITEM_TOBACCO,0.8},{ITEM_BREAD,0.6},{ITEM_COTTON,1.8},
+    {ITEM_HARDBERRIES,1.0},{ITEM_PIPELEAF,0.9},{ITEM_BERRIES,1.0},{ITEM_CACTUS_FRUIT,1.0},
+    {ITEM_RED_MUSHROOM,0.8},{ITEM_AGAVE,1.1},
     {ITEM_CIGAR,0.9},{ITEM_DRIED_MUSHROOM,0.7},{ITEM_CRUSHED_PIPELEAF,1.2},
     {ITEM_CHOCOLATE,12.0},{ITEM_HIGHFLOWER_JOINT,8.0},{ITEM_BEER,0.9},
     {ITEM_LIQUEUR,8.0},{ITEM_MEZCAL,8.0},{ITEM_STEELKA,1.2},
@@ -80,27 +84,49 @@ bool ShipSystem::hold_add(int id,int count,int grade){
     return left==0;
 }
 static bool is_local_style_id(int id){return id>=67&&id<=82;}
+static bool is_initial_market(int id){return id==ITEM_CIGAR||id==ITEM_MEZCAL||id==ITEM_LIQUEUR||id==ITEM_BEER||id==ITEM_DRIED_MUSHROOM;}
+static bool item_in_market(int id){for(int i=0;i<MARKET_COUNT;i++)if(MARKET[i].id==id)return true;return false;}
 void ShipSystem::refresh_market(){
     visible_market_.clear();
+    // The homeland starts with exactly these five goods.  Everything else
+    // has to become accessible through conquest or an NPC discovery.
+    for(int id:{ITEM_CIGAR,ITEM_MEZCAL,ITEM_LIQUEUR,ITEM_BEER,ITEM_DRIED_MUSHROOM})visible_market_.push_back(id);
     for(int i=0;i<MARKET_COUNT;i++){
         int id=MARKET[i].id;
+        if(is_initial_market(id))continue;
+        if(!item_in_market(id))continue;
         if(is_local_style_id(id)){
-            if(!local_known_[id-67])continue;
-        }
+            if(!local_known_[id-67]&&!unlocked_.count(id))continue;
+        }else if(!unlocked_.count(id))continue;
         visible_market_.push_back(id);
     }
+}
+void ShipSystem::unlock_item(int id){
+    if(id<=0||!item_in_market(id))return;
+    if(unlocked_.insert(id).second)refresh_market();
+}
+bool ShipSystem::item_unlocked(int id) const{return is_initial_market(id)||unlocked_.count(id)>0;}
+static int crop_market_item(int k){
+    static const int a[22]={8,7,29,31,30,32,14,16,18,20,5,6,0,0,0,0,25,28,84,85,89,90};
+    return (k>=0&&k<22)?a[k]:0;
+}
+void ShipSystem::unlock_settlement(const SettlementSystem& settlements,int index){
+    const Settlement*s=settlements.get(index);if(!s)return;
+    unlock_item(crop_market_item(s->food_kind));
+    unlock_item(crop_market_item(s->leaf_kind));
+    for(const auto&f:s->fields)if(f.active)unlock_item(crop_market_item(f.target_kind>=0?f.target_kind:f.kind));
 }
 float ShipSystem::anchor_x() const{return SHIP_X;}
 float ShipSystem::anchor_y() const{return SHIP_Y;}
 void ShipSystem::set_local_known(int id,bool known){
     if(!is_local_style_id(id))return;bool before=local_known_[id-67];if(before==known)return;
-    local_known_[id-67]=known;refresh_market();
+    local_known_[id-67]=known;if(known)unlocked_.insert(id);refresh_market();
 }
 int ShipSystem::sellables() const{return (int)visible_market_.size();}
 int ShipSystem::sellable_id(int index) const{return index>=0&&index<(int)visible_market_.size()?visible_market_[index]:0;}
-int ShipSystem::per_ten(int id) const{double b=market_base(id);return (int)std::llround(b*10.0);}
+int ShipSystem::per_ten(int id) const{if(!item_unlocked(id))return 0;double b=market_base(id);return (int)std::llround(b*10.0);}
 int ShipSystem::sell_all(int id){
-    double b=market_base(id);if(b<=0.0)return 0;double total=0.0;
+    if(!item_unlocked(id))return 0;double b=market_base(id);if(b<=0.0)return 0;double total=0.0;
     for(int i=0;i<32;i++)if(hold_ids[i]==id&&hold_counts[i]>0){
         int g=hold_grades[i]>=0?hold_grades[i]:4;
         total+=b*(1.0+0.05*(g-4))*hold_counts[i];
@@ -108,8 +134,8 @@ int ShipSystem::sell_all(int id){
     }
     return (int)std::llround(total);
 }
-void ShipSystem::save(std::ostream&o) const{for(int i=0;i<32;i++){wpod(o,hold_ids[i]);wpod(o,hold_counts[i]);wpod(o,hold_grades[i]);}}
-void ShipSystem::load(std::istream&i){for(int j=0;j<32;j++){rpod(i,hold_ids[j]);rpod(i,hold_counts[j]);rpod(i,hold_grades[j]);}}
+void ShipSystem::save(std::ostream&o) const{for(int i=0;i<32;i++){wpod(o,hold_ids[i]);wpod(o,hold_counts[i]);wpod(o,hold_grades[i]);}wpod(o,(uint32_t)unlocked_.size());for(int id:unlocked_)wpod(o,id);}
+void ShipSystem::load(std::istream&i){unlocked_.clear();for(int j=0;j<32;j++){rpod(i,hold_ids[j]);rpod(i,hold_counts[j]);rpod(i,hold_grades[j]);}uint32_t n=0;rpod(i,n);for(uint32_t j=0;j<n;j++){int id=0;rpod(i,id);unlocked_.insert(id);}refresh_market();}
 void ShipSystem::collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
     if(std::hypot(SHIP_X-px,SHIP_Y-py)>5200.0f)return;
     for(int i=0;i<SHIP_BOX_COUNT;i++){

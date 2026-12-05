@@ -1,16 +1,22 @@
 #pragma once
 #include <vector>
+#include <set>
 #include <iosfwd>
 #include "scene.hpp"
 struct ShipCamera { float x,y,z,yaw,pitch; };
+class SettlementSystem;
 class ShipSystem {
 public:
     int hold_ids[32]{};int hold_counts[32]{};int hold_grades[32];
     std::vector<int> visible_market_;
     bool local_known_[16]{};
+    std::set<int> unlocked_;
     void refresh_market();
     ShipSystem(){for(int i=0;i<32;i++)hold_grades[i]=-1;refresh_market();}
     void set_local_known(int id,bool known);
+    void unlock_item(int id);
+    bool item_unlocked(int id) const;
+    void unlock_settlement(const SettlementSystem& settlements,int index);
     float anchor_x() const;
     float anchor_y() const;
     void collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const;

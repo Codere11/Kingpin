@@ -479,7 +479,7 @@ void NpcSystem::work_artisan(Npc&n,int idx,float dt){
         if(walk_to(n,bx,by,26.0f,dt))return;
         n.produce_acc+=dt;if(n.produce_acc<4.0f)return;n.produce_acc=0.0f;
         int g1=3,g2=3;int a=npc_take_item(n,ITEM_BLACK_DUST,10,&g1);int b=npc_take_item(n,ITEM_BOOM_DUST,10,&g2);
-        if(a==10&&b==10){int grade=(int)std::llround((g1+g2)/2.0);add_npc_item(n,ITEM_GUNPOWDER,10,grade);}
+        if(a==10&&b==10){int grade=(int)std::llround((g1+g2)/2.0);add_npc_item(n,ITEM_GUNPOWDER,10,grade);if(ship_)ship_->unlock_item(ITEM_GUNPOWDER);}
         else{if(a)add_npc_item(n,ITEM_BLACK_DUST,a,g1);if(b)add_npc_item(n,ITEM_BOOM_DUST,b,g2);}
         n.farming_skill=std::min(8.0f,n.farming_skill+0.02f);
         return;
@@ -519,6 +519,7 @@ void NpcSystem::work_artisan(Npc&n,int idx,float dt){
     }
     int hands=leaf_grade(n.farming_skill);int og=quality_clamp((int)std::llround((hands+lg)/2.0));
     add_npc_item(n,out,10,og);
+    if(ship_)ship_->unlock_item(out);
     n.farming_skill=std::min(8.0f,n.farming_skill+0.05f);
 }
 void NpcSystem::work_brewer(Npc&n,int idx,float dt){
@@ -566,6 +567,7 @@ void NpcSystem::work_brewer(Npc&n,int idx,float dt){
     }
     int hands=leaf_grade(n.farming_skill);int og=quality_clamp((int)std::llround((hands+mg)/2.0));
     add_npc_item(n,out,5,og);
+    if(ship_)ship_->unlock_item(out);
     n.farming_skill=std::min(8.0f,n.farming_skill+0.025f);
 }
 static bool delivery_move_to(NpcSystem::Npc&n,float tx,float ty,float stop,float dt){
