@@ -20,6 +20,23 @@ static float horse_scale_for(bool baby,float age){
     float t=std::clamp(age/HORSE_GROW_TIME,0.0f,1.0f);
     return HORSE_SCALE*(0.55f+0.45f*t);
 }
+static float closest_on_segment(float px,float py,float ax,float ay,float bx,float by,float&qx,float&qy){
+    float vx=bx-ax,vy=by-ay,len2=vx*vx+vy*vy;
+    float t=len2>0.000001f?std::clamp(((px-ax)*vx+(py-ay)*vy)/len2,0.0f,1.0f):0.0f;
+    qx=ax+vx*t;qy=ay+vy*t;float dx=px-qx,dy=py-qy;return dx*dx+dy*dy;
+}
+static float closest_between_segments(float ax,float ay,float bx,float by,float cx,float cy,float dx,float dy,float&pax,float&pay,float&pcx,float&pcy){
+    float best=1e30f;
+    for(int i=0;i<=24;i++){
+        float t=i/24.0f;float px=ax+(bx-ax)*t,py=ay+(by-ay)*t,qx,qy;
+        float d=closest_on_segment(px,py,cx,cy,dx,dy,qx,qy);
+        if(d<best){best=d;pax=px;pay=py;pcx=qx;pcy=qy;}
+        float rx=cx+(dx-cx)*t,ry=cy+(dy-cy)*t,sx,sy;
+        d=closest_on_segment(rx,ry,ax,ay,bx,by,sx,sy);
+        if(d<best){best=d;pax=sx;pay=sy;pcx=rx;pcy=ry;}
+    }
+    return std::sqrt(std::max(0.0f,best));
+}
 // local offsets around each horse's home; keeps herds loosely together
 static const float HORSE_WAYPOINTS[4][2]={{-45,-35},{55,-20},{45,55},{-25,40}};
 
@@ -191,6 +208,34 @@ void HorseSystem::update(float dt){
             if(h.x>hs)h.x=hs;
         }
         h.phase+=dt*7.0f;h.moving=true;
+    }
+    // Horse bodies are physical capsules.  Resolve herd overlap after all
+    // movement, including hitched and delivery-ridden horses, so two horses
+    // cannot occupy the same body space.  Heads remain free to lean together
+    // during breeding because the capsule covers only the barrel/legs.
+    for(int pass=0;pass<3;pass++){
+        for(size_t i=0;i<horses_.size();i++)for(size_t j=i+1;j<horses_.size();j++){
+            Horse&a=horses_[i];Horse&b=horses_[j];
+            float sa=horse_scale_for(a.baby,a.age)/HORSE_SCALE;
+            float sb=horse_scale_for(b.baby,b.age)/HORSE_SCALE;
+            float halfa=38.0f*sa,halfb=38.0f*sb;
+            float ra=18.0f*sa,rb=18.0f*sb,rsum=ra+rb;
+            float fax=std::cos(a.yaw)*halfa,fay=std::sin(a.yaw)*halfa;
+            float fbx=std::cos(b.yaw)*halfb,fby=std::sin(b.yaw)*halfb;
+            float ax=a.x+fax,ay=a.y+fay,bx=a.x-fax,by=a.y-fay;
+            float cx=b.x+fbx,cy=b.y+fby,dx=b.x-fbx,dy=b.y-fby;
+            float pax,pay,pcx,pcy;
+            float d=closest_between_segments(ax,ay,bx,by,cx,cy,dx,dy,pax,pay,pcx,pcy);
+            if(d>=rsum-0.01f)continue;
+            float nx=pcx-pax,ny=pcy-pay,nd=std::sqrt(nx*nx+ny*ny);
+            if(nd<0.001f){nx=b.x-a.x;ny=b.y-a.y;nd=std::sqrt(nx*nx+ny*ny);}
+            if(nd<0.001f){nx=1.0f;ny=0.0f;nd=1.0f;}
+            nx/=nd;ny/=nd;
+            float push=(rsum-d)*0.5f+0.01f;
+            a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
+            float as=bp_coast_at(a.y,(int)seed_,0,0)-55.0f;if(a.x>as)a.x=as;
+            float bs=bp_coast_at(b.y,(int)seed_,0,0)-55.0f;if(b.x>bs)b.x=bs;
+        }
     }
 }
 void HorseSystem::update_look(const HorseCamera& cam,float dt){
