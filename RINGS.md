@@ -104,9 +104,9 @@ The enemies here grow out of the previous ring's explosives:
 
 Biome count: **at least four**, with randomized layout inside the ring.
 
-### Confirmed: Colorful Forest
+### Biome 1 — Colorful Forest (confirmed)
 
-A bright, deliberately curated forest biome. It should feel whimsical without using harsh or ugly colours.
+Purpose: **wood only**. This biome exists to provide multiple visually distinct wood types. It is not a furniture, masonry, crop, or construction biome.
 
 Palette direction:
 
@@ -132,66 +132,74 @@ Each species gives its **own wood type**:
 
 - logs
 - planks
-- stairs
-- slabs
-- doors
-- fences and railings
-- furniture
 
 Wood types must be visually distinct, not just the same plank texture tinted.
 
-Crops:
+Explicitly not part of this biome:
 
-- wheat
-- tobacco
+- wheat or tobacco farming
+- furniture production
+- masonry
+- glass or clayworking
+- a special settlement style
+- biome-specific ambush rules
 
-Tobacco chain:
+Ring 4's IED and ambush pressure is ring-wide, not a feature of the Colorful Forest.
 
-```text
-tobacco leaf -> cured tobacco -> cigars
-```
+### Biome 2 — Masonry (confirmed role)
 
-Tobacco should be a real crop with harvesting and curing, not a decorative plant. Cigars remain the existing trade good, with quality carried through the chain.
+The second Ring 4 biome is the stone/masonry biome. Its final name is TBD.
 
-Settlement style:
+It provides:
 
-- painted wooden houses
-- porches
-- shutters
-- carved trim
-- bright but tasteful wood accents
-- plaster-and-timber construction
+- reliable rock acquisition
+- stone types suitable for building
+- quarry faces and exposed rock
+- masonry materials
 
-Ambush role:
+Masonry as a profession and construction branch is unlocked through **research**, not automatically by entering the biome.
 
-The Colorful Forest is beautiful but not safe. Its dense, varied canopy and bright colours can hide ambushers, making it a good place for Ring 4's IED and ambush tactics to appear.
+### Biome 3 — Glass and Clayworking (confirmed role)
 
-### Remaining biome roles
+The third Ring 4 biome is the glass and clayworking biome. Its final name is TBD.
 
-The other three biomes are proposed by role, not locked names:
+It provides:
 
-1. **Quarry/stone highlands**
-   - reliable rock acquisition
-   - slate, limestone, marble or similar stone types
-   - exposed cliffs and quarry faces
-   - masonry and stone foundations
+- clay
+- sand suitable for glass
+- raw materials for glassworking and clayworking
 
-2. **Clay/wetland biome**
-   - clay
-   - sand for glass
-   - reeds and thatch
-   - mudbrick and plaster materials
-   - a softer, more organic building style
+Glassworking and clayworking as professions and construction branches are unlocked through **research**, not automatically by entering the biome.
 
-3. **Ruined/salvage biome**
-   - old brick and burnt timber
-   - salvaged metal and building parts
-   - strongest IED and ambush pressure in the ring
-   - direct visual continuity from the previous ring's explosive warfare
+### Biome 4 — TBD
 
-These roles cover the three construction needs that the Colorful Forest does not: stone, alternative materials, and the dangerous salvage/ambush layer.
+The fourth biome is not yet defined. It must be decided before Ring 4 content work begins.
 
-### Shared Ring 4 building content
+A ruined/salvage biome remains a candidate because it would carry Ring 4's IED/ambush pressure and provide salvaged brick/timber, but it is **not confirmed**.
+
+### Research and professions
+
+These are research unlocks, separate from the Colorful Forest biome:
+
+- furnishings/furniture
+- masonry
+- glassworking
+- clayworking
+
+Biome resources supply the raw materials. Research unlocks what can be made from them.
+
+Working profession concepts:
+
+- carpenter
+- mason
+- furnisher/joiner
+- glassworker
+- clayworker
+- quarry worker
+
+Final names and exact research-tree placement are TBD.
+
+### Shared Ring 4 building content (research-gated)
 
 - stairs
 - slabs
@@ -202,16 +210,8 @@ These roles cover the three construction needs that the Colorful Forest does not
 - floors
 - furniture
 - decorative building pieces
-- new professions for producing building materials and furniture
 
-Working profession concepts:
-
-- carpenter
-- mason
-- furnisher/joiner
-- quarry worker
-
-Final names are TBD.
+These are unlocked through research rather than being tied to the Colorful Forest.
 
 Construction progression:
 
@@ -219,6 +219,8 @@ Construction progression:
 - stone and brick construction
 - wooden interior design
 - mixed-material buildings
+- furnishings unlocked through research
+- glass and clay building pieces unlocked through research
 - player-built bases that are visually distinct by biome
 
 No boss.
@@ -506,6 +508,6 @@ Implemented:
 
 Design only:
 
-- Ring 4: Colorful Forest confirmed; other three biome roles proposed
+- Ring 4: Colorful Forest confirmed as wood-only; Masonry and Glass/Clayworking biome roles confirmed; fourth biome TBD
 - Rings 5–10
 - final boss identity
