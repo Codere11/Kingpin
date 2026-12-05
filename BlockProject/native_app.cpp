@@ -1328,6 +1328,7 @@ int main(int argc,char**argv){
     SDL_CaptureMouse(SDL_TRUE);
     SDL_SetWindowMouseGrab(win, SDL_TRUE);
     SDL_ShowCursor(SDL_DISABLE);
+    float pigeon_last_x=p.x,pigeon_last_y=p.y;
     GhostCam gc{p.x,p.y,56.0f,0.0f,-0.18f};
     bool ghost=false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
@@ -2050,7 +2051,15 @@ int main(int argc,char**argv){
             chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
         }
         trees.update(SDL_GetTicks()/1000.0f);
-        pigeons.update(p.x,p.y,dt,SDL_GetTicks()/1000.0f);
+        bool player_moving=std::hypot(p.x-pigeon_last_x,p.y-pigeon_last_y)>0.8f;
+        pigeon_last_x=p.x;pigeon_last_y=p.y;
+        bool bread_held=hotbar[selected]==ITEM_BREAD&&hotbar_count[selected]>0;
+        pigeons.update(p.x,p.y,p.z,p.yaw,player_moving,bread_held,hotbar_count[selected],dt,SDL_GetTicks()/1000.0f);
+        int fed=pigeons.take_fed_count();
+        if(fed>0&&hotbar[selected]==ITEM_BREAD){
+            int n=std::min(fed,hotbar_count[selected]);hotbar_count[selected]-=n;
+            if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
+        }
         chests.update(dt);
         settlements.update(dt);
         horses.update(dt);
@@ -2159,6 +2168,7 @@ int main(int argc,char**argv){
             }
             npcs.draw_zzz(ren,W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},world_clock);
             horses.draw_hearts(ren,W,H,HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},SDL_GetTicks()/1000.0f);
+            pigeons.draw_hearts(ren,W,H,PigeonCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},SDL_GetTicks()/1000.0f);
             pmark(9,ps);
             if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
