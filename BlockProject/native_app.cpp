@@ -2051,6 +2051,7 @@ int main(int argc,char**argv){
         chests.update(dt);
         settlements.update(dt);
         horses.update(dt);
+        horses.update_look(HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},dt);
         settlements.collide_player(p.x,p.y,12.0f);
         ship.collide_player(p.x,p.y,12.0f);
         npcs.update(dt,p.x,p.y,p.yaw,p.pitch);

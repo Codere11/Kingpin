@@ -90,8 +90,11 @@ box('flank_l',(-6,-22,104),(34,3,16),COAT_L)
 box('flank_r',(-6,22,104),(34,3,16),COAT_L)
 
 # ---------------------------------------------------------------------------
-# Neck: rectangular stepped/angled cuboids from the chest up to the head.
+# Neck and head: one animated group (5) pivoting at the base of the neck.
 # ---------------------------------------------------------------------------
+HEAD_PIVOT=(38.0,0.0,120.0)
+PIVOTS[5]=HEAD_PIVOT
+CURRENT_GROUP=5
 box('neck_low',(46,0,132),(27,30,44),COAT,rot=(0,math.radians(-14),0))
 box('neck_high',(60,0,158),(24,26,36),COAT_L,rot=(0,math.radians(-20),0))
 box('neck_side_l',(57,-14,146),(17,4,42),COAT_D,rot=(0,math.radians(-18),0))
@@ -126,6 +129,7 @@ for i in range(14):
         rot=(0,math.radians(-18),math.radians(side*4)))
 for i in range(4):
     box('forelock_%d'%i,(77-i*1.5,-3+i*1.8,195-i*3),(5,5,10),MANE,rot=(0,math.radians(-12),0))
+CURRENT_GROUP=0
 
 # ---------------------------------------------------------------------------
 # Four cuboid legs: upper, cannon, fetlock sock, hoof.
@@ -227,6 +231,7 @@ with open(OUT_H,'w') as f:
         p=PIVOTS.get(g,(0,0,93))
         f.write('  {%.3ff,%.3ff,%.3ff},\n'%(p[0],p[1],p[2]))
     f.write('};\n')
+    f.write('static const float HORSE_HEAD_PIVOT[3]={%.3ff,%.3ff,%.3ff};\n'%(HEAD_PIVOT[0],HEAD_PIVOT[1],HEAD_PIVOT[2]))
 # Also write a plain box audit alongside the render for coordinate checks.
 import json
 with open(os.path.join(ROOT,'blender','horse_boxes.json'),'w') as jf:

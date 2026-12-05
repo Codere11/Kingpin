@@ -7,6 +7,7 @@ class HorseSystem {
 public:
     explicit HorseSystem(uint32_t seed=20240501u);
     void update(float dt);
+    void update_look(const HorseCamera& cam,float dt);
     void collect(int W,int H,const HorseCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
     int nearest(float x,float y,float distance=140.0f) const;
     int pick(float px,float py,float pz,float yaw,float pitch,float reach) const;
@@ -35,6 +36,7 @@ private:
         float age=0.0f;
         int reserved_by=-1;
         bool breeding=false;
+        float head_yaw=0.0f,head_pitch=0.0f;
     };
     std::vector<Horse> horses_;
     uint32_t seed_=20240501u;

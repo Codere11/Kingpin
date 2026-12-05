@@ -13,6 +13,8 @@ static const float HORSE_GROW_TIME=900.0f; // one full game day
 static const float BREED_RADIUS=450.0f;
 static const float BREED_TOUCH_DIST=112.0f;
 static const float BREED_DURATION=2.4f;
+static const float HEAD_TURN_LIMIT=1.30f;
+static const float HEAD_PITCH_LIMIT=0.65f;
 static float horse_scale_for(bool baby,float age){
     if(!baby)return HORSE_SCALE;
     float t=std::clamp(age/HORSE_GROW_TIME,0.0f,1.0f);
@@ -45,6 +47,18 @@ static HVec leg_transform(HVec p,float yaw,float gait,uint8_t group,float scale)
     return {p.x*c-p.y*s,p.x*s+p.y*c,p.z};
 }
 
+static HVec head_transform(HVec p,float head_yaw,float head_pitch,float body_yaw,float scale){
+    p.x*=scale;p.y*=scale;p.z*=scale;
+    float px=HORSE_HEAD_PIVOT[0]*scale,pz=HORSE_HEAD_PIVOT[2]*scale;
+    float x=p.x-px,y=p.y,z=p.z-pz;
+    float cy=std::cos(head_yaw),sy=std::sin(head_yaw);
+    float x1=x*cy-y*sy,y1=x*sy+y*cy;
+    float cp=std::cos(head_pitch),sp=std::sin(head_pitch);
+    float x2=x1*cp-z*sp,z2=x1*sp+z*cp;
+    p.x=x2+px;p.y=y1;p.z=z2+pz;
+    float cb=std::cos(body_yaw),sb=std::sin(body_yaw);
+    return {p.x*cb-p.y*sb,p.x*sb+p.y*cb,p.z};
+}
 static void addTri(std::vector<SceneTri>&out,HVec a,HVec b,HVec c,uint8_t r,uint8_t g,uint8_t bl,
                    const HorseCamera&cam,int W,int H){
     float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
@@ -179,6 +193,16 @@ void HorseSystem::update(float dt){
         h.phase+=dt*7.0f;h.moving=true;
     }
 }
+void HorseSystem::update_look(const HorseCamera& cam,float dt){
+    float k=std::min(1.0f,std::max(0.0f,dt)*8.0f);
+    for(auto&h:horses_){
+        float desired=std::atan2(std::sin(cam.yaw-h.yaw),std::cos(cam.yaw-h.yaw));
+        desired=std::clamp(desired,-HEAD_TURN_LIMIT,HEAD_TURN_LIMIT);
+        float pitch=std::clamp(cam.pitch,-HEAD_PITCH_LIMIT,HEAD_PITCH_LIMIT);
+        h.head_yaw+=(desired-h.head_yaw)*k;
+        h.head_pitch+=(pitch-h.head_pitch)*k;
+    }
+}
 int HorseSystem::nearest(float x,float y,float distance) const{
     int best=-1;float bd=distance;
     for(size_t i=0;i<horses_.size();i++){
@@ -304,9 +328,16 @@ void HorseSystem::collect(int W,int H,const HorseCamera&cam,float px,float py,st
         float scale=horse_scale_for(h.baby,h.age);
         for(int i=0;i<HORSE_TRIANGLE_COUNT;i++){
             const HorseTriangle&t=HORSE_TRIANGLES[i];
-            HVec a=leg_transform({t.ax,t.ay,t.az},h.yaw,h.phase,t.group,scale);
-            HVec b=leg_transform({t.bx,t.by,t.bz},h.yaw,h.phase,t.group,scale);
-            HVec c=leg_transform({t.cx,t.cy,t.cz},h.yaw,h.phase,t.group,scale);
+            HVec a,b,c;
+            if(t.group==5){
+                a=head_transform({t.ax,t.ay,t.az},h.head_yaw,h.head_pitch,h.yaw,scale);
+                b=head_transform({t.bx,t.by,t.bz},h.head_yaw,h.head_pitch,h.yaw,scale);
+                c=head_transform({t.cx,t.cy,t.cz},h.head_yaw,h.head_pitch,h.yaw,scale);
+            }else{
+                a=leg_transform({t.ax,t.ay,t.az},h.yaw,h.phase,t.group,scale);
+                b=leg_transform({t.bx,t.by,t.bz},h.yaw,h.phase,t.group,scale);
+                c=leg_transform({t.cx,t.cy,t.cz},h.yaw,h.phase,t.group,scale);
+            }
             a.x+=h.x;a.y+=h.y;b.x+=h.x;b.y+=h.y;c.x+=h.x;c.y+=h.y;
             addTri(out,a,b,c,t.r,t.g,t.b,cam,W,H);
         }
