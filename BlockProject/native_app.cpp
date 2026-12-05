@@ -1436,7 +1436,8 @@ int main(int argc,char**argv){
                 continue;
             }
             if(market_menu){
-                if(e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);continue;}
+                if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);mouse_x=gx;mouse_y=gy;continue;}
+                if(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);mouse_x=gx;mouse_y=gy;}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_e||e.key.keysym.sym==SDLK_ESCAPE)){if(market_drag_count>0){add_drop(market_drag_id,market_drag_count,market_drag_grade);market_drag_count=0;}market_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(e.type==SDL_MOUSEWHEEL){market_scroll=std::clamp(market_scroll-e.wheel.y,0,std::max(0,ship.sellables()-10));continue;}
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
