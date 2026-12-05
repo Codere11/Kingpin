@@ -9,7 +9,7 @@ inline int quality_merge(int q1,int c1,int q2,int c2){
     return quality_clamp((q1*c1+q2*c2 + (c1+c2)/2)/(c1+c2));
 }
 inline bool is_leaf_item(int id){
-    return id==7||id==31||id==32||id==16||id==20||id==6||id==25;
+    return id==7||id==31||id==32||id==16||id==20||id==6||id==25||id==85;
 }
 inline int leaf_grade(float farming_skill){
     int base=std::min(8,(int)farming_skill);

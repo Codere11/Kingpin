@@ -11,7 +11,7 @@ struct TreeSpec { float x,y,r; uint8_t species, variant; bool snowy; };
 struct TreeHitResult {
     bool hit=false, felled=false;
     int drop_id=0, drop_amount=0;
-    int extra_id=0, extra_amount=0;
+    int extra_id=0, extra_amount=0, extra_grade=-1;
 };
 // item ids used only by the native placeholder inventory
 enum { ITEM_AXE=1, ITEM_WOOD=2, ITEM_IRONWOOD=3,
@@ -37,6 +37,8 @@ enum { ITEM_AXE=1, ITEM_WOOD=2, ITEM_IRONWOOD=3,
        ITEM_BANANA_LIQUEUR=63, ITEM_MEAD=64, ITEM_COIN=65,
        ITEM_HITCHING_POST=66,
        ITEM_PIGEON_COOP=83,
+       ITEM_BLACKBERRY=84, ITEM_BLACK_RESIN=85, ITEM_BLACKWOOD=86,
+       ITEM_BLACKBERRY_SEED=87, ITEM_BLACK_RESIN_SEED=88,
        ITEM_CHILI_BEER=67, ITEM_CHILI_MEZCAL=68, ITEM_STEEL_ALE=69,
        ITEM_STEELWORM=70, ITEM_BANANALE=71, ITEM_BRAGGOT=72,
        ITEM_CHOCOLATE_STOUT=73, ITEM_BANANA_BREAD=74, ITEM_HONEY_TOAST=75,

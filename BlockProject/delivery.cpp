@@ -75,8 +75,8 @@ int DeliverySystem::count_in_source(int si,int item) const{
     return ci>=0?chests_->count_of(ci,item):0;
 }
 static int crop_item(int k){
-    static const int a[18]={8,7,29,31,30,32,14,16,18,20,5,6,0,0,0,0,25,28};
-    return (k>=0&&k<18)?a[k]:0;
+    static const int a[20]={8,7,29,31,30,32,14,16,18,20,5,6,0,0,0,0,25,28,84,85};
+    return (k>=0&&k<20)?a[k]:0;
 }
 std::vector<int> DeliverySystem::source_items(int from) const{
     std::vector<int> out;
@@ -92,7 +92,9 @@ std::vector<int> DeliverySystem::source_items(int from) const{
 std::string DeliverySystem::item_label(int item) const{
     switch(item){
         case 0:return "NONE";
-        case 2:return "WOOD";case 3:return "IRONWOOD";case 4:return "TROPICAL WOOD";
+        case 2:return "WOOD";
+        case 84:return "BLACKBERRY";case 85:return "BLACK RESIN";case 86:return "BLACKWOOD";
+        case 87:return "BLACKBERRY SEEDS";case 88:return "BLACK RESIN SEEDS";case 3:return "IRONWOOD";case 4:return "TROPICAL WOOD";
         case 5:return "BANANAS";case 6:return "COCOA";case 7:return "TOBACCO";case 8:return "WHEAT";
         case 9:return "TOBACCO SEEDS";case 10:return "BERRY SEEDS";case 11:return "MUSHROOM SPORES";
         case 12:return "CACTUS SEEDS";case 13:return "AGAVE SEEDS";case 14:return "COTTON";

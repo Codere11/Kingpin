@@ -31,7 +31,7 @@ bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     else if(b==7)sp=7;
     else if(b==8)sp=1;
     else if(b==9){sp=9;var=0;}
-    else if(b==12){sp=10;var=0;}
+    else if(b==12){sp=10;var=(fr(hs*11u)<0.38f?1:0);}
     else if(b==10){float q=fr(hs*5u);sp=8;var=(q<.06f?2:(q<.12f?1:0));}
     o={x,y,38.0f+fr(hs*7u)*30.0f,sp,var,gs.weights[2]>.5f};
     return true;
@@ -176,6 +176,15 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
             addBox(v,c,x+shake,y,h*.68f,r*.85f,r*.40f,r*.80f,cr,cg,cb);
             addBox(v,c,x+shake-r*.32f,y,h*.58f,r*.42f,r*.30f,r*.42f,20,20,24);
             addBox(v,c,x+shake+r*.32f,y,h*.60f,r*.42f,r*.30f,r*.42f,20,20,24);
+            if(var==1){
+                // Bright resin cuts on some blackwoods.  The orange is
+                // deliberately much brighter than the charcoal bark.
+                addBox(v,c,x+shake-r*.18f,y,h*.38f,r*.20f,r*.08f,r*.24f,242,108,24);
+                addBox(v,c,x+shake-r*.16f,y,h*.44f,r*.26f,r*.10f,r*.30f,255,150,42);
+                addBox(v,c,x+shake-r*.14f,y,h*.46f,r*.12f,r*.06f,r*.14f,255,198,82);
+                addBox(v,c,x+shake+r*.19f,y,h*.31f,r*.16f,r*.07f,r*.20f,226,92,20);
+                addBox(v,c,x+shake+r*.17f,y,h*.35f,r*.12f,r*.06f,r*.14f,255,164,48);
+            }
         }
         return;
     }
@@ -343,12 +352,13 @@ TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
     if(st.strikes>=need){
         st.felled=true;st.felled_at=now;out.felled=true;
         TreeSpec t;makeTree(bgx,bgy,t);
-        if(best==8)out.drop_id=ITEM_TROPICAL_WOOD; else if(best==9)out.drop_id=ITEM_IRONWOOD; else out.drop_id=ITEM_WOOD;
+        if(best==8)out.drop_id=ITEM_TROPICAL_WOOD; else if(best==9)out.drop_id=ITEM_IRONWOOD; else if(best==10)out.drop_id=ITEM_BLACKWOOD; else out.drop_id=ITEM_WOOD;
         out.drop_amount=10+(int)(t.r*0.25f);
         uint8_t fv=t.variant;
         if(st.species_override==8) fv=st.variant_override;
         if(best==8&&fv==1){out.extra_id=ITEM_BANANAS;out.extra_amount=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+9)%6);}
         if(best==8&&fv==2){out.extra_id=ITEM_COCOA;out.extra_amount=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+19)%6);}
+        if(best==10&&fv==1){out.extra_id=ITEM_BLACK_RESIN;out.extra_amount=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+31)%5);out.extra_grade=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+41)%3);}
     }
     return out;
 }

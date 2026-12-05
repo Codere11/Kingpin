@@ -253,6 +253,25 @@ def build():
         if kind == 17:
             add(kind, 0, 0, 10, (255, 238, 130))
 
+    # 18 blackberry: low bramble, green leaves and clusters of dark fruit.
+    BB_D=(38,76,42); BB=(58,116,54); BB_L=(91,154,66); BB_B=(64,26,76); BB_BL=(118,52,132)
+    for x in range(-2,3):
+        for y in range(-2,3):
+            if abs(x)+abs(y)<=3:
+                add(18,x,y,1,BB)
+                add(18,x,y,2,BB_D if (x+y)%2 else BB_L)
+    for x,y,z in ((-2,1,2),(2,-1,2),(-1,-2,2),(1,2,3),(0,0,3),(2,1,1),(-2,-1,3)):
+        add(18,x,y,z,BB_B); add(18,x,y,z+1,BB_BL)
+    # 19 black resin: dark sapling with bright orange cuts.
+    BR_D=(24,21,23); BR=(42,35,37); BR_L=(70,56,48); RES=(246,112,20); RES_L=(255,184,70)
+    column(19,0,0,0,8,BR_D)
+    for z in (3,5,7):
+        add(19,1,0,z,BR_L);add(19,-1,0,z,BR);add(19,0,1,z,BR);add(19,0,-1,z,BR_L)
+    for x,y,z in ((1,0,2),(-1,0,4),(0,1,5),(0,-1,3),(0,0,6)):
+        add(19,x,y,z,RES);add(19,x,y,z+1,RES_L)
+    for x,y,z in ((-2,0,6),(2,0,7),(0,2,7),(0,-2,6)):
+        add(19,x,y,z,BR_L)
+
 build()
 
 # ----------------------------- Blender scene -----------------------------

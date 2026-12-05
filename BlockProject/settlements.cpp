@@ -60,6 +60,23 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
         if(x>limit)continue;
         list_.push_back(make_starter(idx++,x,y));
     }
+    // Blackwood camps: the old lattice stopped at ring 2, leaving the Black
+    // Forest with nobody growing its crops.  These deterministic ring-3 camps
+    // are spaced far apart and use the normal Blackwood starter fields.
+    for(int i=0;i<12;i++){
+        float a=i*6.2831853f/12.0f+0.31f;
+        float r=560000.0f+(i%3)*170000.0f;
+        uint32_t h=h32((uint32_t)i,0xB1ACu,(uint32_t)seed_);
+        float x=std::cos(a)*r+(rr(h)-.5f)*24000.0f;
+        float y=std::sin(a)*r+(rr(h*1664525u+1013904223u)-.5f)*24000.0f;
+        if(std::hypot(x,y)>=985000.0f)continue;
+        if(std::hypot(x,y)<520000.0f)continue;
+        GroundSample gs;bp_ground_sample(x,y,seed_,0,0,0,&gs);
+        if(gs.biome!=12)continue;
+        if(x>bp_coast_at(y,seed_,0,0)-1000.0f)continue;
+        bool clear=true;for(auto&o:list_)if(std::hypot(x-o.x,y-o.y)<80000.0f*.58f){clear=false;break;}
+        if(clear)list_.push_back(make_starter(idx++,x,y));
+    }
     // Keep the first ring to one camp per actual biome.  Lattice rolls can
     // otherwise put two camps in the same opening biome and leave another
     // opening biome unrepresented.
@@ -142,6 +159,7 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     else if(b==6){s.food_kind=4;s.leaf_kind=5;}
     else if(b==0){s.food_kind=2;s.leaf_kind=3;}
     else if(b==11){s.food_kind=17;s.leaf_kind=1;}
+    else if(b==12){s.food_kind=18;s.leaf_kind=19;}
     else {s.food_kind=0;s.leaf_kind=1;}
     float chord=7.0f*TS;
     s.ring=std::max(8.0f,chord/(2.0f*std::sin(3.14159265f/s.teepees))/TS);
@@ -151,12 +169,13 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
         s.beds.push_back(bed);
     }
     int n_leaf=1+(int)(h*5u%2u);
+    int leaf_type=(b==12?0:1);
     float field_ring=(s.ring+7.0f)*TS;
     static const float fa[3]={2.0943951f,3.14159265f,4.1887902f};
     for(int i=0;i<3;i++){int tx=(int)std::floor((s.x+std::cos(fa[i])*field_ring)/TS);int ty=(int)std::floor((s.y+std::sin(fa[i])*field_ring)/TS);
         for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++){float age=180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h))*0.55f);if(dx==-2&&dy==-2)age=181.0f;s.fields.push_back({tx+dx,ty+dy,s.food_kind,2,age,i,s.food_kind,true,0});}}
     for(int i=0;i<n_leaf;i++){float a=1.5707963f+3.14159265f*i;int tx=(int)std::floor((s.x+std::cos(a)*field_ring)/TS);int ty=(int)std::floor((s.y+std::sin(a)*field_ring)/TS);
-        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){float age=180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h+7))*0.55f);if(dx==-1&&dy==-1)age=181.0f;s.fields.push_back({tx+dx,ty+dy,s.leaf_kind,1,age,3+i,s.leaf_kind,true,0});}}
+        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){float age=180.0f*(0.5f+rr(h32(tx+dx,ty+dy,h+7))*0.55f);if(dx==-1&&dy==-1)age=181.0f;s.fields.push_back({tx+dx,ty+dy,s.leaf_kind,1,age,3+i,s.leaf_kind,true,leaf_type});}}
     float maxr=TS;
     for(auto &bed:s.beds)maxr=std::max(maxr,std::hypot(bed.x-s.x,bed.y-s.y)+TS/2);
     for(auto &f:s.fields)maxr=std::max(maxr,std::hypot(f.tx*TS+16-s.x,f.ty*TS+16-s.y)+f.span*TS);
@@ -172,7 +191,7 @@ int SettlementSystem::conquered_area_index(float x,float y) const{
 }
 void SettlementSystem::trigger_conflict(int i){if(i>=0&&i<(int)list_.size()){list_[i].conflict=true;list_[i].smoke=14.0f;}}
 static bool crop_is_quality(int kind){
-    return kind==1||kind==3||kind==5||kind==7||kind==9||kind==11||kind==16;
+    return kind==1||kind==3||kind==5||kind==7||kind==9||kind==11||kind==16||kind==19;
 }
 static const float CROP_BONUS_CAP[9]={0.35f,0.50f,0.35f,2.0f,0.50f,0.50f,6.0f,7.0f,8.0f};
 static uint32_t crop_hash(uint32_t a,uint32_t b,uint32_t c,uint32_t d){
@@ -182,7 +201,7 @@ static uint32_t crop_hash(uint32_t a,uint32_t b,uint32_t c,uint32_t d){
 void SettlementSystem::ensure_crop_strains(int index){
     if(index<0||index>=(int)list_.size())return;
     Settlement&s=list_[index];if(!s.conquered)return;
-    for(int kind=0;kind<18;kind++){
+    for(int kind=0;kind<20;kind++){
         CropStrain&st=s.crop_strains[kind];
         if(st.count>0)continue;
         int pool=6+(crop_is_quality(kind)?3:0);
@@ -195,7 +214,7 @@ void SettlementSystem::ensure_crop_strains(int index){
     }
 }
 void SettlementSystem::advance_crop(int index,int kind){
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=18)return;
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return;
     Settlement&s=list_[index];if(!s.conquered)return;
     ensure_crop_strains(index);
     CropStrain&st=s.crop_strains[kind];
@@ -206,17 +225,17 @@ static float crop_bonus(const CropStrain&st,int target){
     return 0.0f;
 }
 float SettlementSystem::crop_yield_bonus(int index,int kind) const{
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=18)return 0.0f;
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return 0.0f;
     const Settlement&s=list_[index];if(!s.conquered)return 0.0f;
     return crop_bonus(s.crop_strains[kind],0);
 }
 float SettlementSystem::crop_seed_bonus(int index,int kind) const{
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=18)return 0.0f;
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return 0.0f;
     const Settlement&s=list_[index];if(!s.conquered)return 0.0f;
     return crop_bonus(s.crop_strains[kind],2);
 }
 int SettlementSystem::crop_quality_floor(int index,int kind,int grade) const{
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=18)return grade;
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return grade;
     const Settlement&s=list_[index];if(!s.conquered)return grade;
     const CropStrain&st=s.crop_strains[kind];int out=std::min(5,std::max(0,grade));
     for(int i=0;i<st.count;i++)if(st.targets[i]>=6){
@@ -227,11 +246,11 @@ int SettlementSystem::crop_quality_floor(int index,int kind,int grade) const{
     return std::min(8,out);
 }
 std::string SettlementSystem::crop_strain_name(int index,int kind) const{
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=18)return "";
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return "";
     const Settlement&s=list_[index];if(!s.conquered||s.crop_strains[kind].count==0)return "";
     float avg=0;const CropStrain&st=s.crop_strains[kind];for(int i=0;i<st.count;i++)avg+=st.progress[i];avg/=st.count;
     if(avg<0.5f)return "";
-    static const char*names[18]={"Wheat","Tobacco","Berries","Mushroom","Cactus","Agave","Cotton","Chili","Hardberry","Pipeleaf","Banana","Cocoa","","","","","Highflower","Honeyflower"};
+    static const char*names[20]={"Wheat","Tobacco","Berries","Mushroom","Cactus","Agave","Cotton","Chili","Hardberry","Pipeleaf","Banana","Cocoa","","","","","Highflower","Honeyflower","Blackberry","Black resin"};
     return s.name+" "+names[kind];
 }
 bool SettlementSystem::style_known(int item_id) const{
@@ -414,7 +433,7 @@ void SettlementSystem::save(std::ostream&o) const{
         wpod(o,(uint32_t)s.field_owner.size());for(int v:s.field_owner)wpod(o,v);
         wpod(o,(uint32_t)s.beds.size());for(auto&b:s.beds){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
         wpod(o,(uint32_t)s.fields.size());for(auto&f:s.fields){wpod(o,f.tx);wpod(o,f.ty);wpod(o,f.kind);wpod(o,f.span);wpod(o,f.age);wpod(o,f.group);wpod(o,f.target_kind);wpod(o,f.active);wpod(o,f.type);wpod(o,f.tilled);}
-        for(int j=0;j<18;j++){wpod(o,s.crop_strains[j].count);for(int k=0;k<3;k++){wpod(o,s.crop_strains[j].targets[k]);wpod(o,s.crop_strains[j].progress[k]);}}
+        for(int j=0;j<20;j++){wpod(o,s.crop_strains[j].count);for(int k=0;k<3;k++){wpod(o,s.crop_strains[j].targets[k]);wpod(o,s.crop_strains[j].progress[k]);}}
         wpod(o,s.known_styles);
     }
     wpod(o,(uint32_t)loose_beds_.size());for(auto&b:loose_beds_){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
@@ -427,7 +446,7 @@ void SettlementSystem::load(std::istream&i){
         uint32_t m=0;rpod(i,m);s.field_owner.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,s.field_owner[j]);
         rpod(i,m);s.beds.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.beds[j].x);rpod(i,s.beds[j].y);rpod(i,s.beds[j].occupied);}
         rpod(i,m);s.fields.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.fields[j].tx);rpod(i,s.fields[j].ty);rpod(i,s.fields[j].kind);rpod(i,s.fields[j].span);rpod(i,s.fields[j].age);rpod(i,s.fields[j].group);rpod(i,s.fields[j].target_kind);rpod(i,s.fields[j].active);rpod(i,s.fields[j].type);rpod(i,s.fields[j].tilled);}
-        for(int j=0;j<18;j++){rpod(i,s.crop_strains[j].count);for(int k=0;k<3;k++){rpod(i,s.crop_strains[j].targets[k]);rpod(i,s.crop_strains[j].progress[k]);}}
+        for(int j=0;j<20;j++){rpod(i,s.crop_strains[j].count);for(int k=0;k<3;k++){rpod(i,s.crop_strains[j].targets[k]);rpod(i,s.crop_strains[j].progress[k]);}}
         rpod(i,s.known_styles);
         list_.push_back(s);
     }

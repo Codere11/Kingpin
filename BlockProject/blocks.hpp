@@ -26,10 +26,10 @@ public:
     bool place(int bx,int by,int bz,int type);
     bool occupied(int bx,int by,int bz) const;
     void draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
-              SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,
+              SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,SDL_Texture *blackwood,
               float px,float py,float now) const;
     void collect(int W,int H,const BlockCamera &cam,
-                 SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,
+                 SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,SDL_Texture *blackwood,
                  float px,float py,float now,std::vector<SceneTri>&out) const;
     void collide_player(float &x,float &y,float &z,float &vz,
                         float radius,float height) const;
@@ -53,5 +53,5 @@ private:
                (((uint64_t)((uint32_t)y)&m)<<21)|
                ((uint64_t)((uint32_t)z)&m);
     }
-    static bool blockType(int id){return id==2||id==3||id==4;}
+    static bool blockType(int id){return id==2||id==3||id==4||id==86;}
 };
