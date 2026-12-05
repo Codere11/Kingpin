@@ -59,6 +59,8 @@ public:
     int crop_quality_floor(int index,int kind,int grade) const;
     std::string crop_strain_name(int index,int kind) const;
     bool style_known(int item_id) const;
+    bool gunpowder_known() const {return gunpowder_known_;}
+    void learn_gunpowder(){gunpowder_known_=true;}
     void learn_style(int index,int item_id);
     const Settlement* get(int i) const;
     Settlement* get_mut(int i);
@@ -67,6 +69,7 @@ public:
     void load(std::istream&i);
 private:
     int seed_;
+    bool gunpowder_known_=false;
     std::vector<Settlement> list_;
     std::vector<SettlementBed> loose_beds_;
     Settlement make_starter(int index,float ax,float ay) const;

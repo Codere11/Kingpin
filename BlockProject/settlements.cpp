@@ -431,6 +431,7 @@ void SettlementSystem::collect(int W,int H,const SettlementCamera&cam,float px,f
 
 #include "saveio.hpp"
 void SettlementSystem::save(std::ostream&o) const{
+    wpod(o,gunpowder_known_);
     wpod(o,(uint32_t)list_.size());
     for(auto&s:list_){
         wpod(o,s.x);wpod(o,s.y);wpod(o,s.clear_radius);wpod(o,s.ring);wpod(o,s.people);wpod(o,s.teepees);
@@ -444,7 +445,7 @@ void SettlementSystem::save(std::ostream&o) const{
     wpod(o,(uint32_t)loose_beds_.size());for(auto&b:loose_beds_){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
 }
 void SettlementSystem::load(std::istream&i){
-    list_.clear();loose_beds_.clear();uint32_t n=0;rpod(i,n);
+    list_.clear();loose_beds_.clear();rpod(i,gunpowder_known_);uint32_t n=0;rpod(i,n);
     for(uint32_t k=0;k<n;k++){
         Settlement s;rpod(i,s.x);rpod(i,s.y);rpod(i,s.clear_radius);rpod(i,s.ring);rpod(i,s.people);rpod(i,s.teepees);
         rpod(i,s.food_kind);rpod(i,s.leaf_kind);rpod(i,s.campfire);rpod(i,s.conflict);rpod(i,s.conquered);rpod(i,s.smoke);s.name=rstr(i);rpod(i,s.food);for(int j=0;j<8;j++)rpod(i,s.jobs[j]);

@@ -473,14 +473,24 @@ void NpcSystem::work_artisan(Npc&n,int idx,float dt){
         int ci=chests_->find_with(n.x,n.y,ITEM_BOOM_DUST,10);
         if(ci>=0){chest_fetch(n,chests_,ITEM_BOOM_DUST,10,dt);return;}
     }
-    // Two dusts make gunpowder at the artisan table.  This is checked before
-    // the normal output deposit so the pair is not accidentally separated.
+    // Black Dust and Boom Dust are ordinary artisan recipes.  Only their
+    // combination is an invention: an artisan master must discover gunpowder
+    // (25% on an attempt) before any artisan can make it normally.
     if(npc_item_count(n,ITEM_BLACK_DUST)>=10&&npc_item_count(n,ITEM_BOOM_DUST)>=10){
         if(walk_to(n,bx,by,26.0f,dt))return;
+        bool known=settlements_&&settlements_->gunpowder_known();
+        if(!known){
+            if(n.farming_skill<6.4f)return;
+            if((std::rand()%100)>=25)return;
+        }
         n.produce_acc+=dt;if(n.produce_acc<4.0f)return;n.produce_acc=0.0f;
         int g1=3,g2=3;int a=npc_take_item(n,ITEM_BLACK_DUST,10,&g1);int b=npc_take_item(n,ITEM_BOOM_DUST,10,&g2);
-        if(a==10&&b==10){int grade=(int)std::llround((g1+g2)/2.0);add_npc_item(n,ITEM_GUNPOWDER,10,grade);if(ship_)ship_->unlock_item(ITEM_GUNPOWDER);}
-        else{if(a)add_npc_item(n,ITEM_BLACK_DUST,a,g1);if(b)add_npc_item(n,ITEM_BOOM_DUST,b,g2);}
+        if(a==10&&b==10){
+            int grade=(int)std::llround((g1+g2)/2.0);
+            add_npc_item(n,ITEM_GUNPOWDER,10,grade);
+            if(!known&&settlements_)settlements_->learn_gunpowder();
+            if(ship_)ship_->unlock_item(ITEM_GUNPOWDER);
+        }else{if(a)add_npc_item(n,ITEM_BLACK_DUST,a,g1);if(b)add_npc_item(n,ITEM_BOOM_DUST,b,g2);}
         n.farming_skill=std::min(8.0f,n.farming_skill+0.02f);
         return;
     }
