@@ -29,8 +29,9 @@ struct Settlement {
     std::vector<SettlementField> fields;
     // only conquered settlements use crop strains; indexed by the native crop
     // kind (0..17)
-    std::array<CropStrain,20> crop_strains{};
+    std::array<CropStrain,22> crop_strains{};
     uint32_t known_styles=0;
+    float explosiveness=0.0f;
 };
 class SettlementSystem {
 public:

@@ -272,6 +272,25 @@ def build():
     for x,y,z in ((-2,0,6),(2,0,7),(0,2,7),(0,-2,6)):
         add(19,x,y,z,BR_L)
 
+    # 20 boom berry: hot orange-red berry bush.
+    BO_D=(122,42,24); BO=(190,68,28); BO_L=(246,104,34); BO_B=(220,42,26); BO_X=(255,158,62)
+    for x in range(-2,3):
+        for y in range(-2,3):
+            if abs(x)+abs(y)<=3:
+                add(20,x,y,1,BO);add(20,x,y,2,BO_D if (x+y)%2 else BO_L)
+    for x,y,z in ((-2,1,2),(2,-1,2),(-1,-2,2),(1,2,3),(0,0,3),(2,1,1),(-2,-1,3),(1,1,2)):
+        add(20,x,y,z,BO_B);add(20,x,y,z+1,BO_X)
+    # 21 pomegranate sapling with red fruit and green crown.
+    PO_D=(74,34,26); PO=(118,46,32); PO_G=(56,116,48); PO_R=(190,38,40); PO_X=(248,112,76)
+    column(21,0,0,0,7,PO_D)
+    for x,y,z in ((-1,0,2),(1,0,3),(0,1,4),(0,-1,5),(-1,-1,6),(1,1,6)):
+        add(21,x,y,z,PO);add(21,x,y,z+1,PO_G)
+    for x,y,z in ((1,0,3),(-1,1,4),(0,-1,5),(1,-1,2),(-1,-1,2)):
+        add(21,x,y,z,PO_R);add(21,x,y,z+1,PO_X)
+    for x,y in ((-1,0),(1,0),(0,-1),(0,1)):
+        add(21,x,y,7,PO_G)
+    add(21,0,0,8,(92,168,62))
+
 build()
 
 # ----------------------------- Blender scene -----------------------------

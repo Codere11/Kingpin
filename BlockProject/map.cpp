@@ -12,7 +12,7 @@ static const int N=280;
 static const float MIN_HALF=1200.0f,MAX_HALF=2400000.0f;
 static const Uint8 PAPER[3]={72,66,54},OCEAN[3]={30,92,150},BORDER[3]={18,16,20};
 static const Uint8 SNOW[3]={236,246,255},DESERT[3]={246,214,132},FOREST[3]={104,184,96},SAVANNA[3]={232,198,92};
-static const Uint8 BARREN[3]={158,158,150},TROPICS[3]={42,178,96},FLOWER[3]={190,120,214},BLACK[3]={52,44,66};
+static const Uint8 BARREN[3]={158,158,150},TROPICS[3]={42,178,96},FLOWER[3]={190,120,214},BLACK[3]={52,44,66},BLAST[3]={184,78,48};
 static const Uint8 TREE[3]={58,156,78},TRUNK[3]={126,88,50},CACTUS[3]={64,178,94},BANANA[3]={255,218,64},ACACIA[3]={190,174,78};
 static const Uint8 FLOWER_P[3]={142,74,196},FLOWER_L[3]={204,142,240};
 static void put(std::vector<Uint8>&p,int x,int y,const Uint8 c[3]){if(x<0||y<0||x>=N||y>=N)return;int o=(y*N+x)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;}
@@ -21,13 +21,13 @@ static int cls(const GroundSample&g){return g.biome;}
 static void biome_col(int b,Uint8*c){
     if(b==-1){c[0]=30;c[1]=92;c[2]=150;return;}
     if(b==-2){c[0]=236;c[1]=210;c[2]=158;return;}
-    static const Uint8 p[13][3]={
+    static const Uint8 p[14][3]={
         {228,240,252},{150,174,104},{192,220,240},{128,198,82},{84,174,74},
         {66,144,84},{246,212,132},{232,198,92},{42,170,82},{158,158,150},
-        {34,184,104},{196,128,222},{52,44,66}};
+        {34,184,104},{196,128,222},{52,44,66},{184,78,48}};
     c[0]=p[b][0];c[1]=p[b][1];c[2]=p[b][2];
 }
-static const Uint8* stroke(int b){if(b==0||b==2)return SNOW;if(b==6)return DESERT;if(b==7)return SAVANNA;if(b==9)return BARREN;if(b==10)return TROPICS;if(b==11)return FLOWER;if(b==12)return BLACK;return FOREST;}
+static const Uint8* stroke(int b){if(b==0||b==2)return SNOW;if(b==6)return DESERT;if(b==7)return SAVANNA;if(b==9)return BARREN;if(b==10)return TROPICS;if(b==11)return FLOWER;if(b==12)return BLACK;if(b==13)return BLAST;return FOREST;}
 struct MapIcon { int w=0,h=0; std::vector<uint8_t> px; };
 static MapIcon load_map_icon(const char*name){
     MapIcon o;char path[128];std::snprintf(path,sizeof(path),"map_icons/%s.bmp",name);
@@ -75,8 +75,8 @@ static void acacia(std::vector<Uint8>&p,int x,int y){put(p,x,y+1,TRUNK);put(p,x+
 static void banana_icon(std::vector<Uint8>&p,int x,int y){put(p,x-3,y,BANANA);put(p,x-2,y-1,BANANA);put(p,x-1,y-2,BANANA);put(p,x,y-2,BANANA);put(p,x+1,y-1,BANANA);put(p,x+2,y,BANANA);}
 static void flower_icon(std::vector<Uint8>&p,int x,int y){put(p,x,y,FLOWER_P);put(p,x-2,y-1,FLOWER_P);put(p,x+2,y-1,FLOWER_P);put(p,x-1,y+1,FLOWER_P);put(p,x+1,y+1,FLOWER_P);put(p,x,y-2,FLOWER_L);}
 static const char* crop_product_name(int k){
-    static const char*names[18]={"WHEAT","TOBACCO","BERRIES","MUSHROOM","CACTUS","AGAVE","COTTON","CHILI","HARDBERRY","PIPELEAF","BANANA","COCOA","","","","","HIGHFLOWER","HONEYFLOWER"};
-    return (k>=0&&k<18)?names[k]:"";
+    static const char*names[22]={"WHEAT","TOBACCO","BERRIES","MUSHROOM","CACTUS","AGAVE","COTTON","CHILI","HARDBERRY","PIPELEAF","BANANA","COCOA","","","","","HIGHFLOWER","HONEYFLOWER","BLACKBERRY","BLACK RESIN","BOOM BERRY","POMEGRENADE"};
+    return (k>=0&&k<22)?names[k]:"";
 }
 static const char* style_product_name(int id){
     static const char*names[16]={
@@ -218,7 +218,7 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
             GroundSample g;bp_ground_sample(wx,wy,(int)seed_,0,0,0,&g);Uint8 rgb[3];biome_col(g.biome,rgb);
             c[j*MN+i]=g.biome;int o=(j*MN+i)*4;p[o]=rgb[0];p[o+1]=rgb[1];p[o+2]=rgb[2];p[o+3]=255;
         }
-        static MapIcon sn=load_map_icon("snowtree"),fr=load_map_icon("forest"),bt=load_map_icon("blacktree"),ca=load_map_icon("cactus"),ac=load_map_icon("acacia"),pa=load_map_icon("palm"),fl=load_map_icon("flower"),ro=load_map_icon("rock");
+        static MapIcon sn=load_map_icon("snowtree"),fr=load_map_icon("forest"),bt=load_map_icon("blacktree"),bl=load_map_icon("blasttree"),ca=load_map_icon("cactus"),ac=load_map_icon("acacia"),pa=load_map_icon("palm"),fl=load_map_icon("flower"),ro=load_map_icon("rock");
         auto blitMini=[&](const MapIcon&ic,int x,int y){
             for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
                 const Uint8*q=&ic.px[(j*ic.w+i)*4];if(q[3]<24)continue;
@@ -228,7 +228,7 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
         };
         for(int j=8;j<MN;j+=14)for(int i=8;i<MN;i+=14){
             int b=c[j*MN+i];if(b<0)continue;const MapIcon*ic=&fr;
-            if(b==0||b==2)ic=&sn;else if(b==6)ic=&ca;else if(b==7)ic=&ac;else if(b==9)ic=&ro;else if(b==10)ic=&pa;else if(b==11)ic=&fl;else if(b==12)ic=&bt;
+            if(b==0||b==2)ic=&sn;else if(b==6)ic=&ca;else if(b==7)ic=&ac;else if(b==9)ic=&ro;else if(b==10)ic=&pa;else if(b==11)ic=&fl;else if(b==12)ic=&bt;else if(b==13)ic=&bl;
             blitMini(*ic,i,j);
         }
         // round alpha mask
@@ -286,10 +286,10 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             if(k>=0)line(p,i,j,i+2,j,cc);
         }
         // exact Python map icons
-        static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ipalm=load_map_icon("palm"),iflower=load_map_icon("flower"),irock=load_map_icon("rock");
+        static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),iblast=load_map_icon("blasttree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ipalm=load_map_icon("palm"),iflower=load_map_icon("flower"),irock=load_map_icon("rock");
         for(int j=8;j<N;j+=24)for(int i=8;i<N;i+=24){
             int k=c[j*N+i];if(k<0)continue;const MapIcon*ic=nullptr;
-            if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ipalm;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else ic=&iforest;
+            if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ipalm;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else if(k==13)ic=&iblast;else ic=&iforest;
             if(ic)blit_icon(p,*ic,i,j);
         }
         if(!tex_)tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,N,N);
@@ -438,7 +438,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             }
         }
         int cols=products.size()>8?2:1;int rows=std::max(1,(int)((products.size()+cols-1)/cols));
-        int tw=cols==2?390:300,th=84+rows*14;
+        int tw=cols==2?390:300,th=98+rows*14;
         int tx=mouse_x_+24,ty=mouse_y_+22;
         if(tx+tw>W-12)tx=mouse_x_-tw-24;if(ty+th>H-76)ty=mouse_y_-th-22;
         tx=std::max(12,std::min(tx,W-tw-12));ty=std::max(12,std::min(ty,H-th-76));
@@ -460,6 +460,8 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         SDL_SetRenderDrawColor(r,120,100,62,255);SDL_RenderDrawLine(r,tx+12,dy,tx+tw-12,dy);
         char dm[64];std::snprintf(dm,sizeof(dm),"DELIVERYMEN: %d",s?s->jobs[5]:0);
         draw5(r,dm,tx+12,dy+8,2,238,224,190);
+        char ex[64];std::snprintf(ex,sizeof(ex),"EXPLOSIVENESS +%d%%",s?(int)std::lround(s->explosiveness*100.0f):0);
+        draw5(r,ex,tx+12,dy+24,1,(s&&s->explosiveness>0.0f)?248:150,(s&&s->explosiveness>0.0f)?152:148,(s&&s->explosiveness>0.0f)?56:132);
     }
     // Lower-screen Logistics toggle.  This is only a view filter for now;
     // delivery routes and their configuration will be added later.

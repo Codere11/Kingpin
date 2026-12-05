@@ -32,6 +32,7 @@ bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     else if(b==8)sp=1;
     else if(b==9){sp=9;var=0;}
     else if(b==12){sp=10;var=(fr(hs*11u)<0.38f?1:0);}
+    else if(b==13){sp=11;var=(fr(hs*13u)<0.06f?1:0);}
     else if(b==10){float q=fr(hs*5u);sp=8;var=(q<.06f?2:(q<.12f?1:0));}
     o={x,y,38.0f+fr(hs*7u)*30.0f,sp,var,gs.weights[2]>.5f};
     return true;
@@ -184,6 +185,24 @@ void TreeSystem::addTree(std::vector<float>&v,std::vector<uint8_t>&c,float x,flo
                 addBox(v,c,x+shake-r*.14f,y,h*.46f,r*.12f,r*.06f,r*.14f,255,198,82);
                 addBox(v,c,x+shake+r*.19f,y,h*.31f,r*.16f,r*.07f,r*.20f,226,92,20);
                 addBox(v,c,x+shake+r*.17f,y,h*.35f,r*.12f,r*.06f,r*.14f,255,164,48);
+            }
+        }
+        return;
+    }
+    if(sp==11){
+        // Blastwood: red-ochre trunk, hot orange canopy; selected trees carry pomegranate fruit.
+        addBox(v,c,x+shake-r*.22f,y,h*.47f,r*.16f,h*.25f,r*.16f,124,48,34);
+        addBox(v,c,x+shake+r*.22f,y,h*.49f,r*.16f,h*.23f,r*.16f,104,40,30);
+        addBox(v,c,x+shake,y,h*.68f,r*.92f,r*.42f,r*.86f,158,65,40);
+        addBox(v,c,x+shake-r*.35f,y,h*.58f,r*.46f,r*.32f,r*.46f,192,82,38);
+        addBox(v,c,x+shake+r*.35f,y,h*.60f,r*.46f,r*.32f,r*.46f,142,52,34);
+        addBox(v,c,x+shake,y,h*.84f,r*.50f,r*.20f,r*.50f,228,116,38);
+        if(var==1){
+            for(int k=0;k<3;k++){
+                float a=k*2.0943951f+0.4f;float bx=x+shake+std::cos(a)*r*.34f,by=y+std::sin(a)*r*.34f;
+                addBox(v,c,bx,by,h*.61f,r*.12f,r*.16f,r*.12f,86,132,54);
+                addBox(v,c,bx,by,h*.65f,r*.18f,r*.26f,r*.18f,220,132,44);
+                addBox(v,c,bx,by,h*.73f,r*.14f,r*.18f,r*.14f,252,178,80);
             }
         }
         return;
@@ -352,13 +371,14 @@ TreeHitResult TreeSystem::hit(const TreeCamera&cam,float px,float py,float now){
     if(st.strikes>=need){
         st.felled=true;st.felled_at=now;out.felled=true;
         TreeSpec t;makeTree(bgx,bgy,t);
-        if(best==8)out.drop_id=ITEM_TROPICAL_WOOD; else if(best==9)out.drop_id=ITEM_IRONWOOD; else if(best==10)out.drop_id=ITEM_BLACKWOOD; else out.drop_id=ITEM_WOOD;
+        if(best==8)out.drop_id=ITEM_TROPICAL_WOOD; else if(best==9)out.drop_id=ITEM_IRONWOOD; else if(best==10)out.drop_id=ITEM_BLACKWOOD; else if(best==11)out.drop_id=ITEM_REDWOOD; else out.drop_id=ITEM_WOOD;
         out.drop_amount=10+(int)(t.r*0.25f);
         uint8_t fv=t.variant;
         if(st.species_override==8) fv=st.variant_override;
         if(best==8&&fv==1){out.extra_id=ITEM_BANANAS;out.extra_amount=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+9)%6);}
         if(best==8&&fv==2){out.extra_id=ITEM_COCOA;out.extra_amount=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+19)%6);}
         if(best==10&&fv==1){out.extra_id=ITEM_BLACK_RESIN;out.extra_amount=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+31)%5);out.extra_grade=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+41)%3);}
+        if(best==11&&fv==1){out.extra_id=ITEM_POMEGRENADE;out.extra_amount=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+51)%5);out.extra_grade=3+(int)(th((uint32_t)bgx,(uint32_t)bgy,(uint32_t)seed_+61)%3);}
     }
     return out;
 }
@@ -370,7 +390,7 @@ void TreeSystem::cycleNearest(float px,float py){
         TreeSpec t;if(!makeTree(gx,gy,t))continue;float d=std::hypot(t.x-px,t.y-py);if(d>900)continue;
         if(n<3){near[n++]={d,gx,gy};}else{int worst=0;for(int i=1;i<3;i++)if(near[i].d>near[worst].d)worst=i;if(d<near[worst].d)near[worst]={d,gx,gy};}
     }
-    static const char* names[]={"BARE","BROADLEAF","CONIFER","ACACIA","BROADLEAF","CACTUS","JUNGLE","PALM","IRONWOOD","BLACKWOOD"};
+    static const char* names[]={"BARE","BROADLEAF","CONIFER","ACACIA","BROADLEAF","CACTUS","JUNGLE","PALM","IRONWOOD","BLACKWOOD","BLASTWOOD"};
     (void)names;
     for(int i=0;i<n;i++){
         State &st=state_[key(near[i].gx,near[i].gy)];

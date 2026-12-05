@@ -72,7 +72,7 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
         if(std::hypot(x,y)>=985000.0f)continue;
         if(std::hypot(x,y)<520000.0f)continue;
         GroundSample gs;bp_ground_sample(x,y,seed_,0,0,0,&gs);
-        if(gs.biome!=12)continue;
+        if(gs.biome!=12&&gs.biome!=13)continue;
         if(x>bp_coast_at(y,seed_,0,0)-1000.0f)continue;
         bool clear=true;for(auto&o:list_)if(std::hypot(x-o.x,y-o.y)<80000.0f*.58f){clear=false;break;}
         if(clear)list_.push_back(make_starter(idx++,x,y));
@@ -160,6 +160,7 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     else if(b==0){s.food_kind=2;s.leaf_kind=3;}
     else if(b==11){s.food_kind=17;s.leaf_kind=1;}
     else if(b==12){s.food_kind=18;s.leaf_kind=19;}
+    else if(b==13){s.food_kind=20;s.leaf_kind=21;}
     else {s.food_kind=0;s.leaf_kind=1;}
     float chord=7.0f*TS;
     s.ring=std::max(8.0f,chord/(2.0f*std::sin(3.14159265f/s.teepees))/TS);
@@ -169,7 +170,7 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
         s.beds.push_back(bed);
     }
     int n_leaf=1+(int)(h*5u%2u);
-    int leaf_type=(b==12?0:1);
+    int leaf_type=((b==12||b==13)?0:1);
     float field_ring=(s.ring+7.0f)*TS;
     static const float fa[3]={2.0943951f,3.14159265f,4.1887902f};
     for(int i=0;i<3;i++){int tx=(int)std::floor((s.x+std::cos(fa[i])*field_ring)/TS);int ty=(int)std::floor((s.y+std::sin(fa[i])*field_ring)/TS);
@@ -182,6 +183,10 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     s.clear_radius=maxr+CLEAR;
     s.field_owner.assign(s.fields.size(),-1);
     s.food=6;
+    if(b==12||b==13){
+        uint32_t eh=h32((uint32_t)(int)ax,(uint32_t)(int)ay,(uint32_t)seed_^0x0B1A57u);
+        s.explosiveness=(float)((eh>>8)%101)/100.0f;
+    }
     return s;
 }
 void SettlementSystem::update(float dt){for(auto &s:list_){for(auto &f:s.fields)if(f.kind>=0){f.age+=dt;if(f.type==1&&f.kind==0&&f.age>=180.0f)f.kind=1;}s.smoke=std::max(0.0f,s.smoke-dt);}}
@@ -191,7 +196,7 @@ int SettlementSystem::conquered_area_index(float x,float y) const{
 }
 void SettlementSystem::trigger_conflict(int i){if(i>=0&&i<(int)list_.size()){list_[i].conflict=true;list_[i].smoke=14.0f;}}
 static bool crop_is_quality(int kind){
-    return kind==1||kind==3||kind==5||kind==7||kind==9||kind==11||kind==16||kind==19;
+    return kind==1||kind==3||kind==5||kind==7||kind==9||kind==11||kind==16||kind==19||kind==21;
 }
 static const float CROP_BONUS_CAP[9]={0.35f,0.50f,0.35f,2.0f,0.50f,0.50f,6.0f,7.0f,8.0f};
 static uint32_t crop_hash(uint32_t a,uint32_t b,uint32_t c,uint32_t d){
@@ -201,7 +206,7 @@ static uint32_t crop_hash(uint32_t a,uint32_t b,uint32_t c,uint32_t d){
 void SettlementSystem::ensure_crop_strains(int index){
     if(index<0||index>=(int)list_.size())return;
     Settlement&s=list_[index];if(!s.conquered)return;
-    for(int kind=0;kind<20;kind++){
+    for(int kind=0;kind<22;kind++){
         CropStrain&st=s.crop_strains[kind];
         if(st.count>0)continue;
         int pool=6+(crop_is_quality(kind)?3:0);
@@ -214,7 +219,7 @@ void SettlementSystem::ensure_crop_strains(int index){
     }
 }
 void SettlementSystem::advance_crop(int index,int kind){
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return;
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=22)return;
     Settlement&s=list_[index];if(!s.conquered)return;
     ensure_crop_strains(index);
     CropStrain&st=s.crop_strains[kind];
@@ -225,17 +230,17 @@ static float crop_bonus(const CropStrain&st,int target){
     return 0.0f;
 }
 float SettlementSystem::crop_yield_bonus(int index,int kind) const{
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return 0.0f;
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=22)return 0.0f;
     const Settlement&s=list_[index];if(!s.conquered)return 0.0f;
     return crop_bonus(s.crop_strains[kind],0);
 }
 float SettlementSystem::crop_seed_bonus(int index,int kind) const{
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return 0.0f;
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=22)return 0.0f;
     const Settlement&s=list_[index];if(!s.conquered)return 0.0f;
     return crop_bonus(s.crop_strains[kind],2);
 }
 int SettlementSystem::crop_quality_floor(int index,int kind,int grade) const{
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return grade;
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=22)return grade;
     const Settlement&s=list_[index];if(!s.conquered)return grade;
     const CropStrain&st=s.crop_strains[kind];int out=std::min(5,std::max(0,grade));
     for(int i=0;i<st.count;i++)if(st.targets[i]>=6){
@@ -246,11 +251,11 @@ int SettlementSystem::crop_quality_floor(int index,int kind,int grade) const{
     return std::min(8,out);
 }
 std::string SettlementSystem::crop_strain_name(int index,int kind) const{
-    if(index<0||index>=(int)list_.size()||kind<0||kind>=20)return "";
+    if(index<0||index>=(int)list_.size()||kind<0||kind>=22)return "";
     const Settlement&s=list_[index];if(!s.conquered||s.crop_strains[kind].count==0)return "";
     float avg=0;const CropStrain&st=s.crop_strains[kind];for(int i=0;i<st.count;i++)avg+=st.progress[i];avg/=st.count;
     if(avg<0.5f)return "";
-    static const char*names[20]={"Wheat","Tobacco","Berries","Mushroom","Cactus","Agave","Cotton","Chili","Hardberry","Pipeleaf","Banana","Cocoa","","","","","Highflower","Honeyflower","Blackberry","Black resin"};
+    static const char*names[22]={"Wheat","Tobacco","Berries","Mushroom","Cactus","Agave","Cotton","Chili","Hardberry","Pipeleaf","Banana","Cocoa","","","","","Highflower","Honeyflower","Blackberry","Black resin","Boom berry","Pomegrenade"};
     return s.name+" "+names[kind];
 }
 bool SettlementSystem::style_known(int item_id) const{
@@ -433,8 +438,8 @@ void SettlementSystem::save(std::ostream&o) const{
         wpod(o,(uint32_t)s.field_owner.size());for(int v:s.field_owner)wpod(o,v);
         wpod(o,(uint32_t)s.beds.size());for(auto&b:s.beds){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
         wpod(o,(uint32_t)s.fields.size());for(auto&f:s.fields){wpod(o,f.tx);wpod(o,f.ty);wpod(o,f.kind);wpod(o,f.span);wpod(o,f.age);wpod(o,f.group);wpod(o,f.target_kind);wpod(o,f.active);wpod(o,f.type);wpod(o,f.tilled);}
-        for(int j=0;j<20;j++){wpod(o,s.crop_strains[j].count);for(int k=0;k<3;k++){wpod(o,s.crop_strains[j].targets[k]);wpod(o,s.crop_strains[j].progress[k]);}}
-        wpod(o,s.known_styles);
+        for(int j=0;j<22;j++){wpod(o,s.crop_strains[j].count);for(int k=0;k<3;k++){wpod(o,s.crop_strains[j].targets[k]);wpod(o,s.crop_strains[j].progress[k]);}}
+        wpod(o,s.known_styles);wpod(o,s.explosiveness);
     }
     wpod(o,(uint32_t)loose_beds_.size());for(auto&b:loose_beds_){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
 }
@@ -446,8 +451,8 @@ void SettlementSystem::load(std::istream&i){
         uint32_t m=0;rpod(i,m);s.field_owner.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,s.field_owner[j]);
         rpod(i,m);s.beds.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.beds[j].x);rpod(i,s.beds[j].y);rpod(i,s.beds[j].occupied);}
         rpod(i,m);s.fields.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.fields[j].tx);rpod(i,s.fields[j].ty);rpod(i,s.fields[j].kind);rpod(i,s.fields[j].span);rpod(i,s.fields[j].age);rpod(i,s.fields[j].group);rpod(i,s.fields[j].target_kind);rpod(i,s.fields[j].active);rpod(i,s.fields[j].type);rpod(i,s.fields[j].tilled);}
-        for(int j=0;j<20;j++){rpod(i,s.crop_strains[j].count);for(int k=0;k<3;k++){rpod(i,s.crop_strains[j].targets[k]);rpod(i,s.crop_strains[j].progress[k]);}}
-        rpod(i,s.known_styles);
+        for(int j=0;j<22;j++){rpod(i,s.crop_strains[j].count);for(int k=0;k<3;k++){rpod(i,s.crop_strains[j].targets[k]);rpod(i,s.crop_strains[j].progress[k]);}}
+        rpod(i,s.known_styles);rpod(i,s.explosiveness);
         list_.push_back(s);
     }
     rpod(i,n);loose_beds_.resize(n);for(uint32_t j=0;j<n;j++){rpod(i,loose_beds_[j].x);rpod(i,loose_beds_[j].y);rpod(i,loose_beds_[j].occupied);}

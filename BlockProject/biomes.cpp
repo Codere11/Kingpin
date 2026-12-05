@@ -4,13 +4,13 @@
 #include <cstdint>
 static float SPAWN_X=0,SPAWN_Y=0;
 static const float R1=165000.f,R2=495000.f,R3=990000.f,OUT=180000.f;
-enum {TUNDRA,STEPPE,TAIGA,PRAIRIE,WOODLAND,MARSH,DESERT,SAVANNA,JUNGLE,BARREN,TROPICS,FLOWER,BLACK};
-static const int P[13][2][3]={
+enum {TUNDRA,STEPPE,TAIGA,PRAIRIE,WOODLAND,MARSH,DESERT,SAVANNA,JUNGLE,BARREN,TROPICS,FLOWER,BLACK,BLAST};
+static const int P[14][2][3]={
 {{198,208,218},{236,242,249}},{{112,132,76},{170,184,112}},{{186,198,210},{224,232,242}},
 {{126,134,68},{188,184,104}},{{74,112,56},{136,166,86}},{{64,90,58},{112,138,82}},
 {{206,184,128},{240,224,168}},{{150,138,72},{198,184,108}},{{44,90,52},{96,152,72}},
 {{88,88,86},{142,142,138}},{{46,104,64},{98,156,82}},{{92,116,68},{164,176,98}},
-{{18,18,20},{46,44,48}}};
+{{18,18,20},{46,44,48}},{{132,54,34},{210,112,62}}};
 static uint32_t H(int64_t x,int64_t y,int64_t s){uint64_t h=(uint64_t)x*374761393ULL+(uint64_t)y*668265263ULL+(uint64_t)s*1013904223ULL;h=(h^(h>>13))*1274126177ULL;h^=h>>16;return (uint32_t)(h&0xFFFFFFULL);}
 static float N(float x,float y,int64_t s){int64_t x0=(int64_t)std::floor(x),y0=(int64_t)std::floor(y);float xf=x-x0,yf=y-y0,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);float a=H(x0,y0,s)/16777216.f,b=H(x0+1,y0,s)/16777216.f,c=H(x0,y0+1,s)/16777216.f,d=H(x0+1,y0+1,s)/16777216.f;float t=a+(b-a)*u,bo=c+(d-c)*u;return t+(bo-t)*v;}
 static float F(float x,float y,int64_t s,int o){float t=0,a=1,f=1,n=0;for(int i=0;i<o;i++){t+=a*N(x*f,y*f,s+i*131);n+=a;a*=.5f;f*=2;}return t/n;}
@@ -52,9 +52,10 @@ static int outer_old(float x,float y,int64_t seed){return (int)((outer_hash(x,y,
 static bool barren_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,s);if(d<R2)return cat==0;if(cat==3)return outer_old(x,y,s)==0;return false;}
 static bool tropics_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,s);if(d<R2)return cat==1;if(cat==3)return outer_old(x,y,s)==1;return false;}
 static bool flower_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1)return false;int cat=outer_cat(x,y,s);if(d<R2)return cat==2;if(cat==3)return outer_old(x,y,s)==2;return false;}
+static bool blast_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R2||d>=R3)return false;float n=F(x*.000013f,y*.000013f,s+6199,3)+F(x*.000031f,y*.000031f,s+211,2)*.28f;return n>.56f;}
 static bool black_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R2)return false;return outer_cat(x,y,s)!=3;}
-static int biome_id(float x,float y,int s){if(barren_at(x,y,s))return BARREN;if(tropics_at(x,y,s))return TROPICS;if(flower_at(x,y,s))return FLOWER;if(black_at(x,y,s))return BLACK;float t,h,qx,qy;biome_climate(x,y,s,t,h,qx,qy);int ti=(int)std::min(2.0f,t*2.f),hi=(int)std::min(2.0f,h*2.f);static const int G[3][3]={{TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE}};return G[ti][hi];}
-void bp_biome_rgb(int biome,uint8_t*rgb){if(biome<0||biome>12){rgb[0]=202;rgb[1]=178;rgb[2]=130;return;}for(int k=0;k<3;k++)rgb[k]=(P[biome][0][k]*.72f+P[biome][1][k]*.28f);}
+static int biome_id(float x,float y,int s){if(barren_at(x,y,s))return BARREN;if(tropics_at(x,y,s))return TROPICS;if(flower_at(x,y,s))return FLOWER;if(blast_at(x,y,s))return BLAST;if(black_at(x,y,s))return BLACK;float t,h,qx,qy;biome_climate(x,y,s,t,h,qx,qy);int ti=(int)std::min(2.0f,t*2.f),hi=(int)std::min(2.0f,h*2.f);static const int G[3][3]={{TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE}};return G[ti][hi];}
+void bp_biome_rgb(int biome,uint8_t*rgb){if(biome<0||biome>13){rgb[0]=202;rgb[1]=178;rgb[2]=130;return;}for(int k=0;k<3;k++)rgb[k]=(P[biome][0][k]*.72f+P[biome][1][k]*.28f);}
 void bp_set_spawn(float x,float y){SPAWN_X=x;SPAWN_Y=y;}
 float bp_coast_at(float y,int seed,float edge,float anchor_y){return coast_at(y,seed,edge,anchor_y);}
 void bp_ground_sample(float wx,float wy,int seed,float edge,float ay,float ash,GroundSample*o){
@@ -81,7 +82,7 @@ void bp_ground_sample(float wx,float wy,int seed,float edge,float ay,float ash,G
         for(int k=0;k<3;k++) col[k]+=w*(P[id][0][k]*.72f+P[id][1][k]*.28f);
     }
     // Outer regions use their own palette, still smoothly tinted.
-    if(b==BARREN||b==TROPICS||b==FLOWER||b==BLACK){
+    if(b==BARREN||b==TROPICS||b==FLOWER||b==BLACK||b==BLAST){
         for(int k=0;k<3;k++) col[k]=(P[b][0][k]*.72f+P[b][1][k]*.28f);
     }
     for(int k=0;k<3;k++) o->rgb[k]=(uint8_t)std::clamp((int)col[k],0,255);

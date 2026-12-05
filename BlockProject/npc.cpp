@@ -19,16 +19,16 @@ void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
 static const int NPC_ROWS=4;
 static const float NPC_SHEET_W=NPC_FRAME*NPC_DIRS*NPC_VARIANTS;
 static int crop_seed_item(int kind){
-    switch(kind){case 0:return 33;case 1:return 9;case 2:return 10;case 3:return 11;case 4:return 12;case 5:return 13;case 6:return 15;case 7:return 17;case 8:return 19;case 9:return 21;case 10:return 22;case 11:return 23;case 17:return 24;case 16:return 26;case 18:return 87;case 19:return 88;default:return 0;}
+    switch(kind){case 0:return 33;case 1:return 9;case 2:return 10;case 3:return 11;case 4:return 12;case 5:return 13;case 6:return 15;case 7:return 17;case 8:return 19;case 9:return 21;case 10:return 22;case 11:return 23;case 17:return 24;case 16:return 26;case 18:return 87;case 19:return 88;case 20:return 92;case 21:return 93;default:return 0;}
 }
 static int crop_food_item(int kind){
-    switch(kind){case 0:return 8;case 2:return 29;case 4:return 30;case 8:return 18;case 10:return 5;case 7:return 16;case 18:return 84;default:return 0;}
+    switch(kind){case 0:return 8;case 2:return 29;case 4:return 30;case 8:return 18;case 10:return 5;case 7:return 16;case 18:return 84;case 20:return 89;default:return 0;}
 }
-static bool is_food_id(int id){return id==8||id==29||id==30||id==18||id==5||id==28||id==84;}
+static bool is_food_id(int id){return id==8||id==29||id==30||id==18||id==5||id==28||id==84||id==89;}
 static bool take_npc_item(NpcSystem::Npc&n,int id,int amount){
     int left=amount;for(int i=0;i<16&&left>0;i++)if(n.inv[i]==id){int k=std::min(left,n.inv_count[i]);n.inv_count[i]-=k;left-=k;if(n.inv_count[i]<=0){n.inv[i]=0;n.inv_count[i]=0;}}return left==0;
 }
-static int crop_leaf_item(int kind){switch(kind){case 1:return 7;case 3:return 31;case 5:return 32;case 7:return 16;case 9:return 20;case 11:return 6;case 16:return 25;case 19:return 85;default:return 0;}}
+static int crop_leaf_item(int kind){switch(kind){case 1:return 7;case 3:return 31;case 5:return 32;case 7:return 16;case 9:return 20;case 11:return 6;case 16:return 25;case 19:return 85;case 21:return 90;default:return 0;}}
 static bool add_npc_item(NpcSystem::Npc&n,int id,int amount,int grade=-1){
     if(id<=0||amount<=0)return false;
     for(int i=0;i<16&&amount>0;i++)if(n.inv[i]==id&&n.inv_count[i]<100){
@@ -54,12 +54,12 @@ static int npc_take_item(NpcSystem::Npc&n,int id,int amount,int*out_grade=nullpt
     if(out_grade)*out_grade=got>0?(int)std::llround((double)gs/got):3;
     return got;
 }
-static bool npc_is_food(int id){return id==8||id==5||id==29||id==30||id==18||id==28||id==84;}
-static bool npc_is_leaf(int id){return id==7||id==6||id==31||id==32||id==20||id==25||id==16||id==85;}
-static bool npc_is_seed(int id){return (id>=9&&id<=26)||id==33||id==87||id==88;}
-static bool npc_is_artisan_out(int id){return (id>=54&&id<=58)||id==78||id==79||id==80;}
-static bool npc_is_drink(int id){return (id>=59&&id<=64)||(id>=67&&id<=73)||id==81||id==82;}
-static bool npc_is_good(int id){return (id>=54&&id<=64)||(id>=67&&id<=82);}
+static bool npc_is_food(int id){return id==8||id==5||id==29||id==30||id==18||id==28||id==84||id==89;}
+static bool npc_is_leaf(int id){return id==7||id==6||id==31||id==32||id==20||id==25||id==16||id==85||id==90;}
+static bool npc_is_seed(int id){return (id>=9&&id<=26)||id==33||id==87||id==88||id==92||id==93;}
+static bool npc_is_artisan_out(int id){return (id>=54&&id<=58)||id==78||id==79||id==80||id==94||id==95||id==96;}
+static bool npc_is_drink(int id){return (id>=59&&id<=64)||(id>=67&&id<=73)||id==81||id==82||id==97||id==98;}
+static bool npc_is_good(int id){return (id>=54&&id<=64)||(id>=67&&id<=82)||id==94||id==95||id==96||id==97||id==98;}
 static bool walk_to(NpcSystem::Npc&n,float x,float y,float stop,float dt){
     float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy);
     if(d<=stop+0.35f)return false;
@@ -124,10 +124,10 @@ static bool deposit_finished(NpcSystem::Npc&n,ChestSystem*cs,float dt,bool artis
     return false;
 }
 static int artisan_leaf_for(int product){
-    switch(product){case 54:return 7;case 55:return 31;case 56:return 20;case 57:return 6;case 58:return 25;default:return 0;}
+    switch(product){case 54:return 7;case 55:return 31;case 56:return 20;case 57:return 6;case 58:return 25;case 94:return 85;case 95:return 89;default:return 0;}
 }
 static int artisan_product_for(int leaf){
-    switch(leaf){case 7:return 54;case 31:return 55;case 20:return 56;case 6:return 57;case 25:return 58;default:return 0;}
+    switch(leaf){case 7:return 54;case 31:return 55;case 20:return 56;case 6:return 57;case 25:return 58;case 85:return 94;case 89:return 95;default:return 0;}
 }
 static int local_style_variant(int base,int extra){
     if(base==57&&extra==16)return 78; // chocolate + chili
@@ -143,9 +143,9 @@ static int local_style_variant(int base,int extra){
     return 0;
 }
 static int brew_product_for(int mash){
-    switch(mash){case 40:return 59;case 29:return 60;case 32:return 61;case 18:return 62;case 5:return 63;case 28:return 64;default:return 0;}
+    switch(mash){case 40:return 59;case 29:return 60;case 32:return 61;case 18:return 62;case 5:return 63;case 28:return 64;case 84:return 97;case 89:return 98;default:return 0;}
 }
-static const int MASH_ITEMS[6]={40,29,32,18,5,28};
+static const int MASH_ITEMS[8]={40,29,32,18,5,28,84,89};
 static void addQuadRaw(std::vector<SceneTri>&out,
                             const float q[4][3],const float uv[4][2],
                             SDL_Texture*tex,const NpcCamera&cam,int W,int H){
@@ -462,12 +462,34 @@ void NpcSystem::work_artisan(Npc&n,int idx,float dt){
     if(n.bench_idx<0||workbenches_->owner_of(n.bench_idx)!=idx)n.bench_idx=workbenches_->claim(1,idx,n.x,n.y);
     if(n.bench_idx<0)return;
     float bx,by;if(!workbenches_->bench_pos(n.bench_idx,bx,by)){n.bench_idx=-1;return;}
+    // Pull missing dusts from the artisan chest before deciding whether this
+    // is a gunpowder batch.  Without this, finished dust is deposited first
+    // and the two halves never meet.
+    if(npc_item_count(n,ITEM_BLACK_DUST)<10){
+        int ci=chests_->find_with(n.x,n.y,ITEM_BLACK_DUST,10);
+        if(ci>=0){chest_fetch(n,chests_,ITEM_BLACK_DUST,10,dt);return;}
+    }
+    if(npc_item_count(n,ITEM_BOOM_DUST)<10){
+        int ci=chests_->find_with(n.x,n.y,ITEM_BOOM_DUST,10);
+        if(ci>=0){chest_fetch(n,chests_,ITEM_BOOM_DUST,10,dt);return;}
+    }
+    // Two dusts make gunpowder at the artisan table.  This is checked before
+    // the normal output deposit so the pair is not accidentally separated.
+    if(npc_item_count(n,ITEM_BLACK_DUST)>=10&&npc_item_count(n,ITEM_BOOM_DUST)>=10){
+        if(walk_to(n,bx,by,26.0f,dt))return;
+        n.produce_acc+=dt;if(n.produce_acc<4.0f)return;n.produce_acc=0.0f;
+        int g1=3,g2=3;int a=npc_take_item(n,ITEM_BLACK_DUST,10,&g1);int b=npc_take_item(n,ITEM_BOOM_DUST,10,&g2);
+        if(a==10&&b==10){int grade=(int)std::llround((g1+g2)/2.0);add_npc_item(n,ITEM_GUNPOWDER,10,grade);}
+        else{if(a)add_npc_item(n,ITEM_BLACK_DUST,a,g1);if(b)add_npc_item(n,ITEM_BOOM_DUST,b,g2);}
+        n.farming_skill=std::min(8.0f,n.farming_skill+0.02f);
+        return;
+    }
     bool has_out=false;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_artisan_out(n.inv[i]))has_out=true;
     if(has_out){deposit_finished(n,chests_,dt,true);return;}
     int leaf=0;
-    for(int id:{7,31,20,6,25})if(npc_item_count(n,id)>=10){leaf=id;break;}
+    for(int id:{7,31,20,6,25,85,89})if(npc_item_count(n,id)>=10){leaf=id;break;}
     if(!leaf){
-        for(int id:{7,31,20,6,25})if(chests_->find_with(n.x,n.y,id,10)>=0){chest_fetch(n,chests_,id,10,dt);return;}
+        for(int id:{7,31,20,6,25,85,89})if(chests_->find_with(n.x,n.y,id,10)>=0){chest_fetch(n,chests_,id,10,dt);return;}
         walk_to(n,bx,by,26.0f,dt);return;
     }
     if(walk_to(n,bx,by,26.0f,dt))return;

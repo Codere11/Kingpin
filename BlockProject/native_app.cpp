@@ -89,13 +89,13 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_HITCHING_POST:return "HITCHING POST"; case ITEM_PIGEON_COOP:return "PIGEON COOP"; case ITEM_BLACKBERRY:return "BLACKBERRY"; case ITEM_BLACK_RESIN:return "BLACK RESIN"; case ITEM_BLACKWOOD:return "BLACKWOOD"; case ITEM_BLACKBERRY_SEED:return "BLACKBERRY SEEDS"; case ITEM_BLACK_RESIN_SEED:return "BLACK RESIN SEEDS"; case ITEM_CHILI_BEER:return "CHILI BEER"; case ITEM_CHILI_MEZCAL:return "CHILI MEZCAL"; case ITEM_STEEL_ALE:return "STEEL ALE"; case ITEM_STEELWORM:return "STEELWORM"; case ITEM_BANANALE:return "BANANALE"; case ITEM_BRAGGOT:return "BRAGGOT"; case ITEM_CHOCOLATE_STOUT:return "CHOCOLATE STOUT"; case ITEM_BANANA_BREAD:return "BANANA BREAD"; case ITEM_HONEY_TOAST:return "HONEY TOAST"; case ITEM_BERRY_TART:return "BERRY TART"; case ITEM_MEAT_PIE:return "MEAT PIE"; case ITEM_CHILI_CHOCOLATE:return "CHILI CHOCOLATE"; case ITEM_HONEY_CIGAR:return "HONEY CIGAR"; case ITEM_HIGHFLOWER_TEA:return "HIGHFLOWER TEA"; case ITEM_MELOMEL:return "MELOMEL"; case ITEM_CACTUS_MEAD:return "CACTUS MEAD";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_HITCHING_POST:return "HITCHING POST"; case ITEM_PIGEON_COOP:return "PIGEON COOP"; case ITEM_BLACKBERRY:return "BLACKBERRY"; case ITEM_BLACK_RESIN:return "BLACK RESIN"; case ITEM_BLACKWOOD:return "BLACKWOOD"; case ITEM_BOOM_BERRY:return "BOOM BERRY"; case ITEM_POMEGRENADE:return "POMEGRENADE"; case ITEM_REDWOOD:return "REDWOOD"; case ITEM_BOOM_BERRY_SEED:return "BOOM BERRY SEEDS"; case ITEM_POMEGRENADE_SEED:return "POMEGRENADE SEEDS"; case ITEM_BLACK_DUST:return "BLACK DUST"; case ITEM_BOOM_DUST:return "BOOM DUST"; case ITEM_GUNPOWDER:return "GUNPOWDER"; case ITEM_BLACKBERRY_LIQUEUR:return "BLACKBERRY LIQUEUR"; case ITEM_BOOM_LIQUEUR:return "BOOM LIQUEUR"; case ITEM_BLACKBERRY_SEED:return "BLACKBERRY SEEDS"; case ITEM_BLACK_RESIN_SEED:return "BLACK RESIN SEEDS"; case ITEM_CHILI_BEER:return "CHILI BEER"; case ITEM_CHILI_MEZCAL:return "CHILI MEZCAL"; case ITEM_STEEL_ALE:return "STEEL ALE"; case ITEM_STEELWORM:return "STEELWORM"; case ITEM_BANANALE:return "BANANALE"; case ITEM_BRAGGOT:return "BRAGGOT"; case ITEM_CHOCOLATE_STOUT:return "CHOCOLATE STOUT"; case ITEM_BANANA_BREAD:return "BANANA BREAD"; case ITEM_HONEY_TOAST:return "HONEY TOAST"; case ITEM_BERRY_TART:return "BERRY TART"; case ITEM_MEAT_PIE:return "MEAT PIE"; case ITEM_CHILI_CHOCOLATE:return "CHILI CHOCOLATE"; case ITEM_HONEY_CIGAR:return "HONEY CIGAR"; case ITEM_HIGHFLOWER_TEA:return "HIGHFLOWER TEA"; case ITEM_MELOMEL:return "MELOMEL"; case ITEM_CACTUS_MEAD:return "CACTUS MEAD";
         default:return "HAND";
     }
 }
 
-static int field_crop_item(int k){static const int a[20]={8,7,29,31,30,32,14,16,18,20,5,6,0,0,0,0,25,28,84,85};return k>=0&&k<20?a[k]:0;}
-static const char* field_crop_name(int k){static const char*n[20]={"WHEAT","TOBACCO","BERRIES","MUSHROOM","CACTUS","AGAVE","COTTON","CHILI","HARDBERRY","PIPELEAF","BANANA","COCOA","","","","","HIGHFLOWER","HONEYFLOWER","BLACKBERRY","BLACK RESIN"};return k>=0&&k<20?n[k]:"?";}
+static int field_crop_item(int k){static const int a[22]={8,7,29,31,30,32,14,16,18,20,5,6,0,0,0,0,25,28,84,85,89,90};return k>=0&&k<22?a[k]:0;}
+static const char* field_crop_name(int k){static const char*n[22]={"WHEAT","TOBACCO","BERRIES","MUSHROOM","CACTUS","AGAVE","COTTON","CHILI","HARDBERRY","PIPELEAF","BANANA","COCOA","","","","","HIGHFLOWER","HONEYFLOWER","BLACKBERRY","BLACK RESIN","BOOM BERRY","POMEGRENADE"};return k>=0&&k<22?n[k]:"?";}
 static int seed_kind(int id){
     switch(id){
         case ITEM_SEED_BAG:return 1; case ITEM_WHEAT_SEED:return 0; case ITEM_BERRY_SEED:return 2;
@@ -104,6 +104,7 @@ static int seed_kind(int id){
         case ITEM_PIPELEAF_SEED:return 9; case ITEM_BANANA_SEED:return 10; case ITEM_COCOA_SEED:return 11;
         case ITEM_HONEYFLOWER_SEED:return 17; case ITEM_HIGHFLOWER_SEED:return 16;
         case ITEM_BLACKBERRY_SEED:return 18; case ITEM_BLACK_RESIN_SEED:return 19;
+        case ITEM_BOOM_BERRY_SEED:return 20; case ITEM_POMEGRENADE_SEED:return 21;
         default:return -1;
     }
 }
@@ -115,13 +116,14 @@ static bool biome_allows_crop(int kind,int tx,int ty){
     if(kind==2||kind==3)return b==0;
     if(kind==17||kind==16)return b==11;
     if(kind==18||kind==19)return b==12;
+    if(kind==20||kind==21)return b==13;
     if(kind==6)return b==7;
     if(kind==7)return b==7||b==4||b==3;
     return kind==0||kind==1;
 }
 static bool is_food_item(int id){
     // Python economy.FOOD items that exist in this native inventory.
-    return id==ITEM_BREAD||id==ITEM_BERRIES||id==ITEM_CACTUS_FRUIT||id==ITEM_BLACKBERRY||
+    return id==ITEM_BREAD||id==ITEM_BERRIES||id==ITEM_CACTUS_FRUIT||id==ITEM_BLACKBERRY||id==ITEM_BOOM_BERRY||
            id==ITEM_HARDBERRIES||id==ITEM_BANANAS||id==ITEM_RAW_HONEY;
 }
 
@@ -947,7 +949,7 @@ static bool save_exists(int slot){return std::filesystem::exists(save_path(slot)
 struct MenuChoice { bool quit=false,load=false; int slot=-1; };
 static bool read_save_seed(const std::string&path,uint32_t&seed){
     std::ifstream in(path,std::ios::binary);if(!in)return false;char magic[6];sread(in,magic,6);
-    if(std::string(magic,6)!="SWCP16")return false;uint32_t ver=0;rpod(in,ver);if(ver<16)return false;rpod(in,seed);return true;
+    if(std::string(magic,6)!="SWCP17")return false;uint32_t ver=0;rpod(in,ver);if(ver<17)return false;rpod(in,seed);return true;
 }
 static uint32_t fresh_world_seed(){
     std::random_device rd;uint32_t s=((uint32_t)rd()^((uint32_t)std::time(nullptr)<<1));if(s==0)s=1;return s;
@@ -957,7 +959,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','1','6'};swrite(o,magic,6);uint32_t ver=16;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','1','7'};swrite(o,magic,6);uint32_t ver=17;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -974,7 +976,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
                       WeaponState&ws,int&captured,float&world_clock,uint32_t& world_seed,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
                       FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP16")return false;uint32_t ver;rpod(in,ver);if(ver<16)return false;rpod(in,world_seed);
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP17")return false;uint32_t ver;rpod(in,ver);if(ver<17)return false;rpod(in,world_seed);
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -1108,6 +1110,7 @@ int main(int argc,char**argv){
     SDL_Texture *ironBlockTex = bp_make_item_texture(ren,ITEM_IRONWOOD);
     SDL_Texture *tropicalBlockTex = bp_make_item_texture(ren,ITEM_TROPICAL_WOOD);
     SDL_Texture *blackwoodBlockTex = bp_make_item_texture(ren,ITEM_BLACKWOOD);
+    SDL_Texture *redwoodBlockTex = bp_make_item_texture(ren,ITEM_REDWOOD);
     IconMask tobaccoMask=load_icon_mask("item_icons/7.bmp");
     SDL_Texture *portrait = nullptr;
     SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
@@ -1121,7 +1124,7 @@ int main(int argc,char**argv){
             SDL_Texture*t=item_icon_tex(ren,id);
             if(t){SDL_RenderCopy(ren,t,nullptr,&r);return;}
         }
-        if(id==ITEM_WOOD||id==ITEM_TROPICAL_WOOD||id==ITEM_IRONWOOD||id==ITEM_BLACKWOOD){
+        if(id==ITEM_WOOD||id==ITEM_TROPICAL_WOOD||id==ITEM_IRONWOOD||id==ITEM_BLACKWOOD||id==ITEM_REDWOOD){
             static std::map<int,SDL_Texture*> woodIcons;
             auto it=woodIcons.find(id);
             if(it==woodIcons.end()){SDL_Texture*t=bp_make_item_texture(ren,id);woodIcons[id]=t;it=woodIcons.find(id);}
@@ -1278,8 +1281,8 @@ int main(int argc,char**argv){
     };
     auto add_farm_yield=[&](int kind,float farming_skill){
         auto A=[&](int id,int n){if(id&&n>0)add_drop(id,n,is_leaf_item(id)?leaf_grade(farming_skill):-1);};
-        int seed=0;static const int seeds[20]={33,9,10,11,12,13,15,17,19,21,22,23,0,0,0,0,26,24,87,88};
-        if(kind>=0&&kind<20)seed=seeds[kind];
+        int seed=0;static const int seeds[22]={33,9,10,11,12,13,15,17,19,21,22,23,0,0,0,0,26,24,87,88,92,93};
+        if(kind>=0&&kind<22)seed=seeds[kind];
         if(kind==6){A(ITEM_COTTON,5+(std::rand()%6));A(ITEM_COTTON_SEED,1+(std::rand()%3));return;}
         if(kind==1){A(ITEM_TOBACCO,3+(std::rand()%4));A(seed,2+(std::rand()%4));return;}
         if(kind==3){A(ITEM_RED_MUSHROOM,3+(std::rand()%4));A(seed,2+(std::rand()%4));return;}
@@ -1294,19 +1297,21 @@ int main(int argc,char**argv){
         if(kind==4){A(ITEM_CACTUS_FRUIT,1+(std::rand()%2));A(seed,1+(std::rand()%3));return;}
         if(kind==18){A(ITEM_BLACKBERRY,2+(std::rand()%4));A(seed,1+(std::rand()%3));return;}
         if(kind==19){A(ITEM_BLACK_RESIN,2+(std::rand()%3));A(seed,1+(std::rand()%3));return;}
+        if(kind==20){A(ITEM_BOOM_BERRY,2+(std::rand()%4));A(seed,1+(std::rand()%3));return;}
+        if(kind==21){A(ITEM_POMEGRENADE,2+(std::rand()%3));A(seed,1+(std::rand()%3));return;}
         if(kind==16||kind==17){if(seed)A(seed,1+(std::rand()%3));}
     };
     auto wood_total=[&](){
         int total=0;
-        for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD)total+=hotbar_count[i];
-        for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD)total+=inv_count[i];
+        for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD)total+=hotbar_count[i];
+        for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD)total+=inv_count[i];
         return total;
     };
     auto take_wood=[&](int need){
         if(wood_total()<need)return false;
         int left=need;
-        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
-        for(int i=0;i<32&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
+        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
+        for(int i=0;i<32&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
         return true;
     };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
@@ -1519,9 +1524,9 @@ int main(int argc,char**argv){
                                 if(!multi&&found->type==1){field_drag=false;continue;}
                                 int gg=found->group;int target=field_tool==1?-1:field_crop;
                                 if(!multi){
-                                    static const int crops[16]={0,1,2,3,4,5,6,7,8,9,10,11,16,17,18,19};
-                                    int cur=found->target_kind;int pos=-1;for(int q=0;q<16;q++)if(crops[q]==cur)pos=q;
-                                    for(int step=1;step<16;step++){int cand=crops[(pos+step+16)%16];if(biome_allows_crop(cand,found->tx,found->ty)){target=cand;break;}}
+                                    static const int crops[18]={0,1,2,3,4,5,6,7,8,9,10,11,16,17,18,19,20,21};
+                                    int cur=found->target_kind;int pos=-1;for(int q=0;q<18;q++)if(crops[q]==cur)pos=q;
+                                    for(int step=1;step<18;step++){int cand=crops[(pos+step+18)%18];if(biome_allows_crop(cand,found->tx,found->ty)){target=cand;break;}}
                                 }
                                 for(auto&f2:sm->fields)if(f2.group==gg){
                                     f2.active=true;f2.type=field_tool;f2.target_kind=target;if(merge_group>=0)f2.group=merge_group;
@@ -1720,12 +1725,12 @@ int main(int argc,char**argv){
                 int px=W/2-330,py=H/2-190;
                 if(mouse_x>=px+40&&mouse_x<=px+430&&mouse_y>=py+210&&mouse_y<=py+270){
                     int total=0;
-                    for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD)total+=hotbar_count[i];
-                    for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD)total+=inv_count[i];
+                    for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD)total+=hotbar_count[i];
+                    for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD)total+=inv_count[i];
                     if(total>=100){
                         int left=100;
-                        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
-                        for(int i=0;i<32&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
+                        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
+                        for(int i=0;i<32&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
                         add_drop(ITEM_WORKBENCH,1);
                     }
                 }
@@ -1910,10 +1915,10 @@ int main(int argc,char**argv){
             if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_RIGHT ||
                 (e.button.button==SDL_BUTTON_LEFT &&
-                 (hotbar[selected]==ITEM_WOOD||hotbar[selected]==ITEM_IRONWOOD||hotbar[selected]==ITEM_TROPICAL_WOOD||hotbar[selected]==ITEM_BLACKWOOD)))){
+                 (hotbar[selected]==ITEM_WOOD||hotbar[selected]==ITEM_IRONWOOD||hotbar[selected]==ITEM_TROPICAL_WOOD||hotbar[selected]==ITEM_BLACKWOOD||hotbar[selected]==ITEM_REDWOOD)))){
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};
                 BlockHit bh; int id=hotbar[selected];
-                bool wood=(id==ITEM_WOOD||id==ITEM_IRONWOOD||id==ITEM_TROPICAL_WOOD||id==ITEM_BLACKWOOD);
+                bool wood=(id==ITEM_WOOD||id==ITEM_IRONWOOD||id==ITEM_TROPICAL_WOOD||id==ITEM_BLACKWOOD||id==ITEM_REDWOOD);
                 if(wood&&hotbar_count[selected]>0&&blocks.raycast(bc,6.0f*BLOCK,bh)){
                     int tx=bh.bx,ty=bh.by,tz=bh.bz;
                     if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}
@@ -2117,7 +2122,7 @@ int main(int argc,char**argv){
             trees.collect_far(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,10000.0f,scene);
             pmark(2,ps);
             blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
-                           woodBlockTex,ironBlockTex,tropicalBlockTex,blackwoodBlockTex,p.x,p.y,nowr,scene);
+                           woodBlockTex,ironBlockTex,tropicalBlockTex,blackwoodBlockTex,redwoodBlockTex,p.x,p.y,nowr,scene);
             pmark(3,ps);
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
             pmark(4,ps);
@@ -2292,8 +2297,8 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,72,58,38,255);SDL_RenderFillRect(ren,&btn);
             SDL_SetRenderDrawColor(ren,224,184,92,255);SDL_RenderDrawRect(ren,&btn);
             draw5(ren,"CRAFT",btn.x+116,btn.y+14,3,255,232,160);
-            int total=0;for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD)total+=hotbar_count[i];
-            for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD)total+=inv_count[i];
+            int total=0;for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD)total+=hotbar_count[i];
+            for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD)total+=inv_count[i];
             draw5(ren,total>=100?"READY":"NEED 100 WOOD",px+40,py+300,2,total>=100?112:196,total>=100?190:64,total>=100?100:52);
             draw5(ren,"C TO CLOSE",px+270,py+340,2,160,154,140);
         }
