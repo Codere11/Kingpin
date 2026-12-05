@@ -110,6 +110,7 @@ void BlockWorld::collide_player(float &x,float &y,float &z,float &vz,
 }
 void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
                       SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,SDL_Texture *blackwood,SDL_Texture *redwood,
+                      SDL_Texture *blossomwood,SDL_Texture *lilacwood,SDL_Texture *goldenwood,SDL_Texture *tealwood,
                       float px,float py,float now) const {
     struct Face{float x[4],y[4],u[4],v[4],d;int type;int shade;};
     std::vector<Face> faces;
@@ -179,7 +180,7 @@ void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
     }
     std::sort(faces.begin(),faces.end(),[](const Face&a,const Face&b){return a.d>b.d;});
     for(auto &fc:faces){
-        SDL_Texture*t=fc.type==3?ironwood:(fc.type==4?tropical:(fc.type==86?blackwood:(fc.type==91?redwood:wood)));
+        SDL_Texture*t=fc.type==3?ironwood:(fc.type==4?tropical:(fc.type==86?blackwood:(fc.type==91?redwood:(fc.type==99?blossomwood:(fc.type==100?lilacwood:(fc.type==101?goldenwood:(fc.type==102?tealwood:wood)))))));
         if(!t)continue;
         SDL_SetTextureColorMod(t,fc.shade,fc.shade,fc.shade);
         SDL_Vertex v[6];int tri[6]={0,1,2,0,2,3};
@@ -191,6 +192,7 @@ void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
 
 void BlockWorld::collect(int W,int H,const BlockCamera &cam,
                          SDL_Texture *wood,SDL_Texture *ironwood,SDL_Texture *tropical,SDL_Texture *blackwood,SDL_Texture *redwood,
+                         SDL_Texture *blossomwood,SDL_Texture *lilacwood,SDL_Texture *goldenwood,SDL_Texture *tealwood,
                          float px,float py,float now,std::vector<SceneTri>&out) const {
     struct Face{float x[4],y[4],u[4],v[4],d;int type;int shade;};
     std::vector<Face> faces;
@@ -255,7 +257,7 @@ void BlockWorld::collect(int W,int H,const BlockCamera &cam,
         }
     }
     for(auto &fc:faces){
-        SDL_Texture*t=fc.type==3?ironwood:(fc.type==4?tropical:(fc.type==86?blackwood:(fc.type==91?redwood:wood)));
+        SDL_Texture*t=fc.type==3?ironwood:(fc.type==4?tropical:(fc.type==86?blackwood:(fc.type==91?redwood:(fc.type==99?blossomwood:(fc.type==100?lilacwood:(fc.type==101?goldenwood:(fc.type==102?tealwood:wood)))))));
         if(!t)continue;
         Uint8 sh=fc.shade;
         SceneTri a; a.tex=t;a.d=fc.d;a.r=sh;a.g=sh;a.b=sh;

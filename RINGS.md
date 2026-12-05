@@ -133,7 +133,26 @@ Each species gives its **own wood type**:
 - logs
 - planks
 
+Implemented wood types:
+
+- Blossomwood — rose/pink canopy and wood
+- Lilacwood — lilac/purple canopy and wood
+- Goldenwood — honey/gold canopy and wood
+- Tealwood — teal/blue-green canopy and wood
+
 Wood types must be visually distinct, not just the same plank texture tinted.
+
+Map icon:
+
+- **RGB tree**
+- 16x16 pixel-art tree
+- four canopy quadrants, each a different colour:
+  - rose
+  - lilac
+  - gold
+  - teal
+- one shared trunk
+- used on both the full map and minimap
 
 Explicitly not part of this biome:
 
@@ -499,6 +518,11 @@ A ring is not complete until it has:
 Implemented:
 
 - Rings 1–3
+- Ring 4 Colorful Forest
+  - wood-only biome
+  - four distinct wood species
+  - Blossomwood, Lilacwood, Goldenwood and Tealwood
+  - RGB tree map icon
 - Black Forest
 - Blast Forest inside Ring 3
 - first three conquered settlements
@@ -508,6 +532,6 @@ Implemented:
 
 Design only:
 
-- Ring 4: Colorful Forest confirmed as wood-only; Masonry and Glass/Clayworking biome roles confirmed; fourth biome TBD
+- Ring 4 remaining content: Masonry and Glass/Clayworking biome roles confirmed; fourth biome TBD
 - Rings 5–10
 - final boss identity

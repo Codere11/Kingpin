@@ -89,7 +89,7 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_HITCHING_POST:return "HITCHING POST"; case ITEM_PIGEON_COOP:return "PIGEON COOP"; case ITEM_BLACKBERRY:return "BLACKBERRY"; case ITEM_BLACK_RESIN:return "BLACK RESIN"; case ITEM_BLACKWOOD:return "BLACKWOOD"; case ITEM_BOOM_BERRY:return "BOOM BERRY"; case ITEM_POMEGRENADE:return "POMEGRENADE"; case ITEM_REDWOOD:return "REDWOOD"; case ITEM_BOOM_BERRY_SEED:return "BOOM BERRY SEEDS"; case ITEM_POMEGRENADE_SEED:return "POMEGRENADE SEEDS"; case ITEM_BLACK_DUST:return "BLACK DUST"; case ITEM_BOOM_DUST:return "BOOM DUST"; case ITEM_GUNPOWDER:return "GUNPOWDER"; case ITEM_BLACKBERRY_LIQUEUR:return "BLACKBERRY LIQUEUR"; case ITEM_BOOM_LIQUEUR:return "BOOM LIQUEUR"; case ITEM_BLACKBERRY_SEED:return "BLACKBERRY SEEDS"; case ITEM_BLACK_RESIN_SEED:return "BLACK RESIN SEEDS"; case ITEM_CHILI_BEER:return "CHILI BEER"; case ITEM_CHILI_MEZCAL:return "CHILI MEZCAL"; case ITEM_STEEL_ALE:return "STEEL ALE"; case ITEM_STEELWORM:return "STEELWORM"; case ITEM_BANANALE:return "BANANALE"; case ITEM_BRAGGOT:return "BRAGGOT"; case ITEM_CHOCOLATE_STOUT:return "CHOCOLATE STOUT"; case ITEM_BANANA_BREAD:return "BANANA BREAD"; case ITEM_HONEY_TOAST:return "HONEY TOAST"; case ITEM_BERRY_TART:return "BERRY TART"; case ITEM_MEAT_PIE:return "MEAT PIE"; case ITEM_CHILI_CHOCOLATE:return "CHILI CHOCOLATE"; case ITEM_HONEY_CIGAR:return "HONEY CIGAR"; case ITEM_HIGHFLOWER_TEA:return "HIGHFLOWER TEA"; case ITEM_MELOMEL:return "MELOMEL"; case ITEM_CACTUS_MEAD:return "CACTUS MEAD";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_HITCHING_POST:return "HITCHING POST"; case ITEM_PIGEON_COOP:return "PIGEON COOP"; case ITEM_BLACKBERRY:return "BLACKBERRY"; case ITEM_BLACK_RESIN:return "BLACK RESIN"; case ITEM_BLACKWOOD:return "BLACKWOOD"; case ITEM_BOOM_BERRY:return "BOOM BERRY"; case ITEM_POMEGRENADE:return "POMEGRENADE"; case ITEM_REDWOOD:return "REDWOOD"; case ITEM_BOOM_BERRY_SEED:return "BOOM BERRY SEEDS"; case ITEM_POMEGRENADE_SEED:return "POMEGRENADE SEEDS"; case ITEM_BLACK_DUST:return "BLACK DUST"; case ITEM_BOOM_DUST:return "BOOM DUST"; case ITEM_GUNPOWDER:return "GUNPOWDER"; case ITEM_BLACKBERRY_LIQUEUR:return "BLACKBERRY LIQUEUR"; case ITEM_BOOM_LIQUEUR:return "BOOM LIQUEUR"; case ITEM_BLACKBERRY_SEED:return "BLACKBERRY SEEDS"; case ITEM_BLACK_RESIN_SEED:return "BLACK RESIN SEEDS"; case ITEM_CHILI_BEER:return "CHILI BEER"; case ITEM_CHILI_MEZCAL:return "CHILI MEZCAL"; case ITEM_STEEL_ALE:return "STEEL ALE"; case ITEM_STEELWORM:return "STEELWORM"; case ITEM_BANANALE:return "BANANALE"; case ITEM_BRAGGOT:return "BRAGGOT"; case ITEM_CHOCOLATE_STOUT:return "CHOCOLATE STOUT"; case ITEM_BANANA_BREAD:return "BANANA BREAD"; case ITEM_HONEY_TOAST:return "HONEY TOAST"; case ITEM_BERRY_TART:return "BERRY TART"; case ITEM_MEAT_PIE:return "MEAT PIE"; case ITEM_CHILI_CHOCOLATE:return "CHILI CHOCOLATE"; case ITEM_HONEY_CIGAR:return "HONEY CIGAR"; case ITEM_HIGHFLOWER_TEA:return "HIGHFLOWER TEA"; case ITEM_MELOMEL:return "MELOMEL"; case ITEM_CACTUS_MEAD:return "CACTUS MEAD"; case ITEM_BLOSSOMWOOD:return "BLOSSOMWOOD"; case ITEM_LILACWOOD:return "LILACWOOD"; case ITEM_GOLDENWOOD:return "GOLDENWOOD"; case ITEM_TEALWOOD:return "TEALWOOD";
         default:return "HAND";
     }
 }
@@ -117,6 +117,7 @@ static bool biome_allows_crop(int kind,int tx,int ty){
     if(kind==17||kind==16)return b==11;
     if(kind==18||kind==19)return b==12;
     if(kind==20||kind==21)return b==13;
+    if(b==14)return false;
     if(kind==6)return b==7;
     if(kind==7)return b==7||b==4||b==3;
     return kind==0||kind==1;
@@ -604,7 +605,7 @@ static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
         SDL_RenderDrawLine(r,(int)cx-30,(int)cy+58,(int)cx+30,(int)cy+22);
         return;
     }
-    if(id>=ITEM_TOBACCO){
+    if(id>=ITEM_TOBACCO && !is_wood_item(id)){
         draw_held_crop_item(r,W,H,id);
         return;
     }
@@ -1111,6 +1112,10 @@ int main(int argc,char**argv){
     SDL_Texture *tropicalBlockTex = bp_make_item_texture(ren,ITEM_TROPICAL_WOOD);
     SDL_Texture *blackwoodBlockTex = bp_make_item_texture(ren,ITEM_BLACKWOOD);
     SDL_Texture *redwoodBlockTex = bp_make_item_texture(ren,ITEM_REDWOOD);
+    SDL_Texture *blossomBlockTex = bp_make_item_texture(ren,ITEM_BLOSSOMWOOD);
+    SDL_Texture *lilacBlockTex = bp_make_item_texture(ren,ITEM_LILACWOOD);
+    SDL_Texture *goldenBlockTex = bp_make_item_texture(ren,ITEM_GOLDENWOOD);
+    SDL_Texture *tealBlockTex = bp_make_item_texture(ren,ITEM_TEALWOOD);
     IconMask tobaccoMask=load_icon_mask("item_icons/7.bmp");
     SDL_Texture *portrait = nullptr;
     SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
@@ -1124,7 +1129,7 @@ int main(int argc,char**argv){
             SDL_Texture*t=item_icon_tex(ren,id);
             if(t){SDL_RenderCopy(ren,t,nullptr,&r);return;}
         }
-        if(id==ITEM_WOOD||id==ITEM_TROPICAL_WOOD||id==ITEM_IRONWOOD||id==ITEM_BLACKWOOD||id==ITEM_REDWOOD){
+        if(is_wood_item(id)){
             static std::map<int,SDL_Texture*> woodIcons;
             auto it=woodIcons.find(id);
             if(it==woodIcons.end()){SDL_Texture*t=bp_make_item_texture(ren,id);woodIcons[id]=t;it=woodIcons.find(id);}
@@ -1303,15 +1308,15 @@ int main(int argc,char**argv){
     };
     auto wood_total=[&](){
         int total=0;
-        for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD)total+=hotbar_count[i];
-        for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD)total+=inv_count[i];
+        for(int i=0;i<8;i++)if(is_wood_item(hotbar[i]))total+=hotbar_count[i];
+        for(int i=0;i<32;i++)if(is_wood_item(inv[i]))total+=inv_count[i];
         return total;
     };
     auto take_wood=[&](int need){
         if(wood_total()<need)return false;
         int left=need;
-        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
-        for(int i=0;i<32&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
+        for(int i=0;i<8&&left>0;i++)if(is_wood_item(hotbar[i])){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
+        for(int i=0;i<32&&left>0;i++)if(is_wood_item(inv[i])){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
         return true;
     };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
@@ -1726,12 +1731,12 @@ int main(int argc,char**argv){
                 int px=W/2-330,py=H/2-190;
                 if(mouse_x>=px+40&&mouse_x<=px+430&&mouse_y>=py+210&&mouse_y<=py+270){
                     int total=0;
-                    for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD)total+=hotbar_count[i];
-                    for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD)total+=inv_count[i];
+                    for(int i=0;i<8;i++)if(is_wood_item(hotbar[i]))total+=hotbar_count[i];
+                    for(int i=0;i<32;i++)if(is_wood_item(inv[i]))total+=inv_count[i];
                     if(total>=100){
                         int left=100;
-                        for(int i=0;i<8&&left>0;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
-                        for(int i=0;i<32&&left>0;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
+                        for(int i=0;i<8&&left>0;i++)if(is_wood_item(hotbar[i])){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
+                        for(int i=0;i<32&&left>0;i++)if(is_wood_item(inv[i])){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
                         add_drop(ITEM_WORKBENCH,1);
                     }
                 }
@@ -1916,10 +1921,10 @@ int main(int argc,char**argv){
             if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_RIGHT ||
                 (e.button.button==SDL_BUTTON_LEFT &&
-                 (hotbar[selected]==ITEM_WOOD||hotbar[selected]==ITEM_IRONWOOD||hotbar[selected]==ITEM_TROPICAL_WOOD||hotbar[selected]==ITEM_BLACKWOOD||hotbar[selected]==ITEM_REDWOOD)))){
+                 (is_wood_item(hotbar[selected]))))){
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};
                 BlockHit bh; int id=hotbar[selected];
-                bool wood=(id==ITEM_WOOD||id==ITEM_IRONWOOD||id==ITEM_TROPICAL_WOOD||id==ITEM_BLACKWOOD||id==ITEM_REDWOOD);
+                bool wood=is_wood_item(id);
                 if(wood&&hotbar_count[selected]>0&&blocks.raycast(bc,6.0f*BLOCK,bh)){
                     int tx=bh.bx,ty=bh.by,tz=bh.bz;
                     if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}
@@ -2123,7 +2128,8 @@ int main(int argc,char**argv){
             trees.collect_far(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,10000.0f,scene);
             pmark(2,ps);
             blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
-                           woodBlockTex,ironBlockTex,tropicalBlockTex,blackwoodBlockTex,redwoodBlockTex,p.x,p.y,nowr,scene);
+                           woodBlockTex,ironBlockTex,tropicalBlockTex,blackwoodBlockTex,redwoodBlockTex,
+                           blossomBlockTex,lilacBlockTex,goldenBlockTex,tealBlockTex,p.x,p.y,nowr,scene);
             pmark(3,ps);
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
             pmark(4,ps);
@@ -2298,8 +2304,8 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,72,58,38,255);SDL_RenderFillRect(ren,&btn);
             SDL_SetRenderDrawColor(ren,224,184,92,255);SDL_RenderDrawRect(ren,&btn);
             draw5(ren,"CRAFT",btn.x+116,btn.y+14,3,255,232,160);
-            int total=0;for(int i=0;i<8;i++)if(hotbar[i]==ITEM_WOOD||hotbar[i]==ITEM_IRONWOOD||hotbar[i]==ITEM_TROPICAL_WOOD||hotbar[i]==ITEM_BLACKWOOD||hotbar[i]==ITEM_REDWOOD)total+=hotbar_count[i];
-            for(int i=0;i<32;i++)if(inv[i]==ITEM_WOOD||inv[i]==ITEM_IRONWOOD||inv[i]==ITEM_TROPICAL_WOOD||inv[i]==ITEM_BLACKWOOD||inv[i]==ITEM_REDWOOD)total+=inv_count[i];
+            int total=0;for(int i=0;i<8;i++)if(is_wood_item(hotbar[i]))total+=hotbar_count[i];
+            for(int i=0;i<32;i++)if(is_wood_item(inv[i]))total+=inv_count[i];
             draw5(ren,total>=100?"READY":"NEED 100 WOOD",px+40,py+300,2,total>=100?112:196,total>=100?190:64,total>=100?100:52);
             draw5(ren,"C TO CLOSE",px+270,py+340,2,160,154,140);
         }
@@ -2622,7 +2628,7 @@ int main(int argc,char**argv){
                     int sx=(int)(W*.5f+(tx*32-field_cam_x)*sc),sy=(int)(H*.5f+(ty*32-field_cam_y)*sc);
                     int sz=(int)(32*sc)+1;Uint8 rr=60,gg=70,bb=50;if(gs.biome>=0&&gs.biome<13){rr=pal[gs.biome][0];gg=pal[gs.biome][1];bb=pal[gs.biome][2];}
                     SDL_Rect r{sx,sy,sz,sz};SDL_SetRenderDrawColor(ren,rr,gg,bb,255);SDL_RenderFillRect(ren,&r);
-                    if(gs.biome>=0&&gs.biome<14&&atlas.layer[gs.biome]){
+                    if(gs.biome>=0&&gs.biome<15&&atlas.layer[gs.biome]){
                         int sox=(int)((tx*37)%480),soy=(int)((ty*53)%480);SDL_Rect src{sox,soy,32,32};SDL_SetTextureAlphaMod(atlas.layer[gs.biome],80);SDL_RenderCopy(ren,atlas.layer[gs.biome],&src,&r);SDL_SetTextureAlphaMod(atlas.layer[gs.biome],255);
                     }
                     SDL_SetRenderDrawColor(ren,245,245,238,110);SDL_RenderDrawRect(ren,&r);

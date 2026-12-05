@@ -112,6 +112,12 @@ SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
     uint8_t seam_r=48,seam_g=30,seam_b=18;
     if(id==3){base_r=92;base_g=94;base_b=98;dark_r=48;dark_g=50;dark_b=56;lite_r=132;lite_g=136;lite_b=142;seam_r=26;seam_g=28;seam_b=34;}
     else if(id==4){base_r=194;base_g=166;base_b=112;dark_r=128;dark_g=98;dark_b=54;lite_r=230;lite_g=206;lite_b=154;seam_r=84;seam_g=58;seam_b=28;}
+    else if(id==86){base_r=72;base_g=58;base_b=50;dark_r=31;dark_g=27;dark_b=28;lite_r=111;lite_g=88;lite_b=68;seam_r=16;seam_g=14;seam_b=16;}
+    else if(id==91){base_r=184;base_g=74;base_b=46;dark_r=102;dark_g=36;dark_b=28;lite_r=194;lite_g=86;lite_b=54;seam_r=52;seam_g=22;seam_b=20;}
+    else if(id==99){base_r=222;base_g=148;base_b=174;dark_r=188;dark_g=104;dark_b=132;lite_r=244;lite_g=186;lite_b=202;seam_r=92;seam_g=58;seam_b=72;}
+    else if(id==100){base_r=184;base_g=154;base_b=224;dark_r=142;dark_g=106;dark_b=188;lite_r=216;lite_g=190;lite_b=246;seam_r=70;seam_g=50;seam_b=84;}
+    else if(id==101){base_r=230;base_g=190;base_b=94;dark_r=190;dark_g=138;dark_b=48;lite_r=250;lite_g=222;lite_b=132;seam_r=102;seam_g=70;seam_b=36;}
+    else if(id==102){base_r=112;base_g=196;base_b=174;dark_r=58;dark_g=142;dark_b=122;lite_r=152;lite_g=224;lite_b=202;seam_r=44;seam_g=74;seam_b=70;}
     for(int y=0;y<S;y++)for(int x=0;x<S;x++){
         int o=(y*S+x)*4;
         int board=y/16, local=y%16, joint=(board*19+11)%48;
