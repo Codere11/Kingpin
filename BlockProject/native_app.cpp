@@ -89,7 +89,7 @@ static const char* item_name(int id){
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_HITCHING_POST:return "HITCHING POST"; case ITEM_CHILI_BEER:return "CHILI BEER"; case ITEM_CHILI_MEZCAL:return "CHILI MEZCAL"; case ITEM_STEEL_ALE:return "STEEL ALE"; case ITEM_STEELWORM:return "STEELWORM"; case ITEM_BANANALE:return "BANANALE"; case ITEM_BRAGGOT:return "BRAGGOT"; case ITEM_CHOCOLATE_STOUT:return "CHOCOLATE STOUT"; case ITEM_BANANA_BREAD:return "BANANA BREAD"; case ITEM_HONEY_TOAST:return "HONEY TOAST"; case ITEM_BERRY_TART:return "BERRY TART"; case ITEM_MEAT_PIE:return "MEAT PIE"; case ITEM_CHILI_CHOCOLATE:return "CHILI CHOCOLATE"; case ITEM_HONEY_CIGAR:return "HONEY CIGAR"; case ITEM_HIGHFLOWER_TEA:return "HIGHFLOWER TEA"; case ITEM_MELOMEL:return "MELOMEL"; case ITEM_CACTUS_MEAD:return "CACTUS MEAD";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_HITCHING_POST:return "HITCHING POST"; case ITEM_PIGEON_COOP:return "PIGEON COOP"; case ITEM_CHILI_BEER:return "CHILI BEER"; case ITEM_CHILI_MEZCAL:return "CHILI MEZCAL"; case ITEM_STEEL_ALE:return "STEEL ALE"; case ITEM_STEELWORM:return "STEELWORM"; case ITEM_BANANALE:return "BANANALE"; case ITEM_BRAGGOT:return "BRAGGOT"; case ITEM_CHOCOLATE_STOUT:return "CHOCOLATE STOUT"; case ITEM_BANANA_BREAD:return "BANANA BREAD"; case ITEM_HONEY_TOAST:return "HONEY TOAST"; case ITEM_BERRY_TART:return "BERRY TART"; case ITEM_MEAT_PIE:return "MEAT PIE"; case ITEM_CHILI_CHOCOLATE:return "CHILI CHOCOLATE"; case ITEM_HONEY_CIGAR:return "HONEY CIGAR"; case ITEM_HIGHFLOWER_TEA:return "HIGHFLOWER TEA"; case ITEM_MELOMEL:return "MELOMEL"; case ITEM_CACTUS_MEAD:return "CACTUS MEAD";
         default:return "HAND";
     }
 }
@@ -1219,6 +1219,7 @@ int main(int argc,char**argv){
     RangedSystem ranged;WeaponState wstate;
     BlockWorld blocks;
     WorkbenchSystem workbenches;
+    pigeons.set_workbenches(&workbenches);
     npcs.set_workbenches(&workbenches);
     ChestSystem chests(world_seed);
     DeliverySystem deliveries;
@@ -1706,7 +1707,7 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}}crafting=!crafting;if(crafting){inventory=false;}capture=true;}
             if(e.type==SDL_MOUSEWHEEL){
-                if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,3);
+                if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,4);
                 else selected=(selected-e.wheel.y+8)%8;
             }
             if((inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||market_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
@@ -1767,9 +1768,9 @@ int main(int argc,char**argv){
             }
             if(workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-360,py=H/2-210;
-                int costs[7]={50,100,100,50,25,50,50};int items[7]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST};
+                int costs[8]={50,100,100,50,25,50,50,75};int items[8]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST,ITEM_PIGEON_COOP};
                 for(int r=0;r<4;r++){
-                    int i=wb_scroll+r;if(i>=7)break;
+                    int i=wb_scroll+r;if(i>=8)break;
                     int by=py+108+r*70;
                     if(mouse_x>=px+500&&mouse_x<=px+660&&mouse_y>=by&&mouse_y<=by+48){
                         if(take_wood(costs[i]))add_drop(items[i],1);
@@ -1872,9 +1873,9 @@ int main(int argc,char**argv){
             if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
                e.button.button==SDL_BUTTON_RIGHT &&
                (hotbar[selected]==ITEM_WORKBENCH||hotbar[selected]==ITEM_ARTISAN_TABLE||
-                hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE||hotbar[selected]==ITEM_JOBS_POST||hotbar[selected]==ITEM_HITCHING_POST) && hotbar_count[selected]>0){
+                hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE||hotbar[selected]==ITEM_JOBS_POST||hotbar[selected]==ITEM_HITCHING_POST||hotbar[selected]==ITEM_PIGEON_COOP) && hotbar_count[selected]>0){
                 int item=hotbar[selected];
-                int kind=item==ITEM_WORKBENCH?0:(item==ITEM_ARTISAN_TABLE?1:(item==ITEM_BREWER_TABLE?2:(item==ITEM_JOBS_POST?4:(item==ITEM_HITCHING_POST?5:3))));
+                int kind=item==ITEM_WORKBENCH?0:(item==ITEM_ARTISAN_TABLE?1:(item==ITEM_BREWER_TABLE?2:(item==ITEM_JOBS_POST?4:(item==ITEM_HITCHING_POST?5:(item==ITEM_PIGEON_COOP?6:3)))));
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};
                 BlockHit bh;
                 if(blocks.raycast(bc,6.0f*BLOCK,bh)){
@@ -2299,11 +2300,11 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
             draw5(ren,"WORKBENCH",px+24,py+22,3,238,224,190);
             draw5(ren,"ONLY WORKBENCH RECIPES",px+24,py+70,1,160,154,140);
-            int items[7]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST};
-            const char*names[7]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL","JOBS POST","HITCHING POST"};
-            const int costs[7]={50,100,100,50,25,50,50};
+            int items[8]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST,ITEM_PIGEON_COOP};
+            const char*names[8]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL","JOBS POST","HITCHING POST","PIGEON COOP"};
+            const int costs[8]={50,100,100,50,25,50,50,75};
             for(int r=0;r<4;r++){
-                int i=wb_scroll+r;if(i>=7)break;
+                int i=wb_scroll+r;if(i>=8)break;
                 int ry=py+108+r*70;
                 SDL_Rect row{px+24,ry,672,70};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&row);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&row);
@@ -2317,7 +2318,7 @@ int main(int argc,char**argv){
             }
             draw5(ren,"E TO CLOSE",px+280,py+535,2,160,154,140);
             if(wb_scroll>0)draw5(ren,"^",px+680,py+90,2,238,224,190);
-            if(wb_scroll<3)draw5(ren,"V",px+680,py+485,2,238,224,190);
+            if(wb_scroll<4)draw5(ren,"V",px+680,py+485,2,238,224,190);
         }
         if(chest_menu){
             ChestEntity* ch=chests.get(open_chest);

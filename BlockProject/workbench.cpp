@@ -2,11 +2,12 @@
 #include "workbench_assets.hpp"
 #include "stations_assets.hpp"
 #include "jobs_post_assets.hpp"
+#include "pigeon_coop_assets.hpp"
 #include <cmath>
 #include <algorithm>
 
 static const float WB=32.0f, WV=7.5f, WZ=7.0f;
-static float wb_height(int kind){return (kind==0?5.0f:(kind==1?7.0f:(kind==3?5.0f:(kind==4?18.0f:(kind==5?8.0f:11.0f)))))*WZ;}
+static float wb_height(int kind){return (kind==0?5.0f:(kind==1?7.0f:(kind==3?5.0f:(kind==4?18.0f:(kind==5?8.0f:(kind==6?12.0f:11.0f))))))*WZ;}
 void WorkbenchSystem::footprint(const Workbench&w,int cells[2][2]){
     cells[0][0]=w.bx;cells[0][1]=w.by;
     if(w.kind==3||w.kind==4||w.kind==5){cells[1][0]=w.bx;cells[1][1]=w.by;}
@@ -57,6 +58,9 @@ bool WorkbenchSystem::near(float x,float y,float distance) const {
 }
 int WorkbenchSystem::jobs_post_near(float x,float y,float distance) const{
     for(size_t i=0;i<list_.size();i++){auto&w=list_[i];if(w.kind!=4)continue;float cx=(w.bx+.5f)*WB,cy=(w.by+.5f)*WB;if(std::hypot(cx-x,cy-y)<=distance)return (int)i;}return -1;
+}
+std::vector<Workbench> WorkbenchSystem::pigeon_coops() const{
+    std::vector<Workbench> out;for(const auto&w:list_)if(w.kind==6)out.push_back(w);return out;
 }
 bool WorkbenchSystem::has_kind_near(float x,float y,int kind,float distance) const{
     for(auto&w:list_)if(w.kind==kind){float cx=(w.bx+.5f)*WB,cy=(w.by+.5f)*WB;if(std::hypot(cx-x,cy-y)<=distance)return true;}return false;
@@ -127,7 +131,7 @@ WorkbenchStrike WorkbenchSystem::axe_hit(const WorkbenchCamera&cam,float reach){
     if(besti<0)return out;
     out.hit=true;out.broken=true;
     int k=list_[besti].kind;
-    out.item=(k==0?39:(k==1?42:(k==3?41:(k==4?53:(k==5?66:43)))));
+    out.item=(k==0?39:(k==1?42:(k==3?41:(k==4?53:(k==5?66:(k==6?83:43))))));
     list_.erase(list_.begin()+besti);
     return out;
 }
@@ -175,6 +179,22 @@ void WorkbenchSystem::collect(int W,int H,const WorkbenchCamera&cam,float px,flo
             };
             tri(0,1,2,0,0,1,0,1,1);tri(0,2,3,0,0,1,1,0,1);
         };
+        if(w.kind==6){
+            for(int i=0;i<PIGEON_COOP_BOX_COUNT;i++){
+                const PigeonCoopBox&b=PIGEON_COOP_BOXES[i];
+                float lx=b.x,ly=b.y,lz=b.z,sx=b.sx,sy=b.sy,sz=b.sz;
+                if(w.rot){float t=lx;lx=-ly;ly=t;t=sx;sx=sy;sy=t;}
+                float x0=cx+lx-sx/2,x1=cx+lx+sx/2,y0=cy+ly-sy/2,y1=cy+ly+sy/2;
+                float z0=w.bz*WB+lz,z1=z0+sz;
+                addTri(out,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,b.r,b.g,b.b,cam,W,H);
+                addTri(out,x0,y0,z0,x0,y1,z0,x1,y1,z0,x1,y0,z0,b.r/2,b.g/2,b.b/2,cam,W,H);
+                addTri(out,x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,b.r*7/10,b.g*7/10,b.b*7/10,cam,W,H);
+                addTri(out,x1,y1,z0,x0,y1,z0,x0,y1,z1,x1,y1,z1,b.r*7/10,b.g*7/10,b.b*7/10,cam,W,H);
+                addTri(out,x0,y1,z0,x0,y0,z0,x0,y0,z1,x0,y1,z1,b.r*6/10,b.g*6/10,b.b*6/10,cam,W,H);
+                addTri(out,x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1,b.r*8/10,b.g*8/10,b.b*8/10,cam,W,H);
+            }
+            continue;
+        }
         if(w.kind==5){
             auto postBox=[&](float lx,float ly,float z,float sx,float sy,float sz,Uint8 r,Uint8 g,Uint8 b){
                 float x0=cx+lx-sx/2,x1=cx+lx+sx/2,y0=cy+ly-sy/2,y1=cy+ly+sy/2;

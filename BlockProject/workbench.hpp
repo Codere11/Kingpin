@@ -17,6 +17,7 @@ public:
     void release_owner(int owner);
     void npc_removed(int index);
     int jobs_post_near(float x,float y,float distance=140.0f) const;
+    std::vector<Workbench> pigeon_coops() const;
     bool has_kind_near(float x,float y,int kind,float distance) const;
     bool occupied(int bx,int by,int bz) const;
     bool overlaps_player(int bx,int by,int bz,int rot,float x,float y,float z,float r,float h,int kind=0) const;

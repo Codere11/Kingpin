@@ -1,6 +1,7 @@
 #include "pigeon.hpp"
 #include "pigeon_assets.hpp"
 #include "trees.hpp"
+#include "workbench.hpp"
 #include <cmath>
 #include <algorithm>
 #include "biomes.hpp"
@@ -84,43 +85,76 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
         center_x=px;center_y=py;have_center=true;spawn_flock(px,py);
     }
     if(pigeons_.empty())return;
-    int active_bait=0;
-    for(const auto&p:pigeons_)if(p.baiting)active_bait++;
+    auto coops=(workbenches_?workbenches_->pigeon_coops():std::vector<Workbench>{});
+    auto coop_center=[&](const Workbench&w,float&x,float&y){
+        x=(w.rot==0?(w.bx+1.0f):(w.bx+0.5f))*32.0f;
+        y=(w.rot==0?(w.by+0.5f):(w.by+1.0f))*32.0f;
+    };
+    auto occupants=[&](float cx,float cy){
+        int n=0;for(const auto&q:pigeons_)if(q.has_coop&&std::fabs(q.coop_x-cx)<1.0f&&std::fabs(q.coop_y-cy)<1.0f)n++;return n;
+    };
+    auto fly_to=[&](Pigeon&p,float tx,float ty,float tz,float speed){
+        p.from_x=p.x;p.from_y=p.y;p.from_z=p.z;p.to_x=tx;p.to_y=ty;p.to_z=tz;p.fly=0.0f;
+        p.fly_dur=std::clamp(std::hypot(tx-p.x,ty-p.y)/speed,0.55f,3.5f);p.flying=true;
+    };
+    int active_bait=0;for(const auto&p:pigeons_)if(p.baiting)active_bait++;
     auto scatter=[&](Pigeon&p){
         p.baiting=false;p.feed_timer=0.0f;
-        auto perches=trees_.perch_trees(p.x,p.y,1800.0f,48);
-        int choice=-1;
-        for(int i=0;i<(int)perches.size();i++){
-            const TreeSpec&t=perches[i];
-            if(std::hypot(t.x-px,t.y-py)>500.0f){choice=i;break;}
-        }
-        if(choice>=0){
-            const TreeSpec&t=perches[choice];
-            p.to_x=t.x;p.to_y=t.y;p.to_z=trees_.canopy_top(t)+0.3f;
-        }else{
-            p.to_x=p.x+(p.x-px)*0.8f;p.to_y=p.y+(p.y-py)*0.8f;p.to_z=p.z+60.0f;
-        }
-        p.from_x=p.x;p.from_y=p.y;p.from_z=p.z;p.fly=0.0f;
-        p.fly_dur=std::clamp(std::hypot(p.to_x-p.from_x,p.to_y-p.from_y)/300.0f,0.55f,2.8f);
-        p.flying=true;
+        auto perches=trees_.perch_trees(p.x,p.y,1800.0f,48);int choice=-1;
+        for(int i=0;i<(int)perches.size();i++)if(std::hypot(perches[i].x-px,perches[i].y-py)>500.0f){choice=i;break;}
+        if(choice>=0){const TreeSpec&t=perches[choice];fly_to(p,t.x,t.y,trees_.canopy_top(t)+0.3f,300.0f);}
+        else fly_to(p,p.x+(p.x-px)*0.8f,p.y+(p.y-py)*0.8f,p.z+60.0f,280.0f);
     };
     for(auto&p:pigeons_){
         p.phase+=dt*((p.flying||p.tamed)?24.0f:2.0f);
         if(p.heart_timer>0.0f)p.heart_timer=std::max(0.0f,p.heart_timer-dt);
 
         if(p.tamed){
-            // A fed pigeon stays airborne and follows the player in a gentle
-            // orbit, still flapping and banking toward its moving target.
             p.baiting=false;
-            p.flying=true;
+            // If its coop disappears, the bird is free again and follows.
+            if(p.has_coop){
+                bool exists=false;float cx=0,cy=0;
+                for(const auto&w:coops){coop_center(w,cx,cy);if(std::fabs(cx-p.coop_x)<1.0f&&std::fabs(cy-p.coop_y)<1.0f){exists=true;break;}}
+                if(!exists){p.has_coop=false;p.in_coop=false;p.entering=false;}
+            }
+            if(p.in_coop){
+                p.x=p.coop_x;p.y=p.coop_y;p.z=40.0f;
+                if(p.baby){p.age+=dt;if(p.age>=900.0f){p.age=900.0f;p.baby=false;}}
+                continue;
+            }
+            if(p.entering){
+                p.flying=true;
+                p.fly+=dt/std::max(0.35f,p.fly_dur);
+                float u=std::clamp(p.fly,0.0f,1.0f);
+                p.x=p.from_x+(p.to_x-p.from_x)*u;p.y=p.from_y+(p.to_y-p.from_y)*u;
+                p.z=p.from_z+(p.to_z-p.from_z)*u+std::sin(3.14159265f*u)*8.0f;
+                p.yaw=std::atan2(p.to_y-p.from_y,p.to_x-p.from_x);
+                p.wing_open+=(1.0f-p.wing_open)*std::min(1.0f,dt*10.0f);
+                if(p.fly>=1.0f){p.entering=false;p.in_coop=true;p.flying=false;p.x=p.coop_x;p.y=p.coop_y;p.z=40.0f;}
+                continue;
+            }
+            if(!p.has_coop&&!coops.empty()){
+                int best=-1;float bd=1e30f;
+                for(int i=0;i<(int)coops.size();i++){
+                    float cx,cy;coop_center(coops[i],cx,cy);
+                    if(occupants(cx,cy)>=5)continue;
+                    float d=std::hypot(cx-px,cy-py);if(d<bd){bd=d;best=i;}
+                }
+                if(best>=0){
+                    float cx,cy;coop_center(coops[best],cx,cy);
+                    p.has_coop=true;p.coop_x=cx;p.coop_y=cy;p.entering=true;
+                    fly_to(p,cx,cy,40.0f,280.0f);
+                    continue;
+                }
+            }
+            // A tamed pigeon that is not housed follows in a gentle orbit.
             p.orbit+=dt*0.8f;
             float radius=92.0f+(p.bait_slot%3)*18.0f;
-            float tx=px+std::cos(p.orbit)*radius;
-            float ty=py+std::sin(p.orbit)*radius;
+            float tx=px+std::cos(p.orbit)*radius,ty=py+std::sin(p.orbit)*radius;
             float tz=pz+86.0f+std::sin(now*1.7f+p.orbit)*10.0f;
             float k=std::min(1.0f,dt*2.6f);
             p.x+=(tx-p.x)*k;p.y+=(ty-p.y)*k;p.z+=(tz-p.z)*k;
-            p.yaw=std::atan2(ty-py,tx-px);
+            p.yaw=std::atan2(ty-py,tx-px);p.flying=true;
             p.wing_open+=(1.0f-p.wing_open)*std::min(1.0f,dt*10.0f);
             continue;
         }
@@ -131,12 +165,9 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
             p.baiting=true;p.bait_slot=active_bait++;p.feed_timer=0.0f;
             float fx=std::cos(yaw),fy=std::sin(yaw),sx=-fy,sy=fx;
             float side=((p.bait_slot%2)?1.0f:-1.0f);
-            p.to_x=px+fx*(112.0f+p.bait_slot*24.0f)+sx*side*(28.0f+p.bait_slot*3.0f);
-            p.to_y=py+fy*(112.0f+p.bait_slot*24.0f)+sy*side*(28.0f+p.bait_slot*3.0f);
-            p.to_z=pz+0.25f;
-            p.from_x=p.x;p.from_y=p.y;p.from_z=p.z;p.fly=0.0f;
-            p.fly_dur=std::clamp(std::hypot(p.to_x-p.from_x,p.to_y-p.from_y)/300.0f,0.65f,3.0f);
-            p.flying=true;
+            float tx=px+fx*(112.0f+p.bait_slot*24.0f)+sx*side*(28.0f+p.bait_slot*3.0f);
+            float ty=py+fy*(112.0f+p.bait_slot*24.0f)+sy*side*(28.0f+p.bait_slot*3.0f);
+            fly_to(p,tx,ty,pz+0.25f,300.0f);
         }
 
         if(p.flying){
@@ -144,8 +175,7 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
             float u=std::clamp(p.fly,0.0f,1.0f);
             float dist=std::hypot(p.to_x-p.from_x,p.to_y-p.from_y);
             float arc=8.0f+dist*0.045f;
-            p.x=p.from_x+(p.to_x-p.from_x)*u;
-            p.y=p.from_y+(p.to_y-p.from_y)*u;
+            p.x=p.from_x+(p.to_x-p.from_x)*u;p.y=p.from_y+(p.to_y-p.from_y)*u;
             p.z=p.from_z+(p.to_z-p.from_z)*u+std::sin(3.14159265f*u)*arc;
             p.yaw=std::atan2(p.to_y-p.from_y,p.to_x-p.from_x);
             if(p.fly>=1.0f){
@@ -155,32 +185,48 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
         }else if(p.baiting){
             p.feed_timer+=dt;
             if(p.feed_timer>=BAIT_TIME&&fed_count_<bread_count){
-                p.tamed=true;p.baiting=false;p.flying=true;
-                p.heart_timer=3.0f;p.orbit=frand()*6.2831853f;
-                p.feed_timer=0.0f;fed_count_++;
+                p.tamed=true;p.baiting=false;p.flying=true;p.heart_timer=3.0f;
+                p.orbit=frand()*6.2831853f;p.feed_timer=0.0f;fed_count_++;
             }
         }else{
             p.wait-=dt;
             if(p.wait<=0.0f){
-                auto perches=trees_.perch_trees(p.x,p.y,1800.0f,56);
-                int choice=-1;
+                auto perches=trees_.perch_trees(p.x,p.y,1800.0f,56);int choice=-1;
                 for(int attempt=0;attempt<8&&choice<0&&!perches.empty();attempt++){
                     int idx=(int)(frand()*perches.size())%std::max(1,(int)perches.size());
                     if(std::hypot(perches[idx].x-p.x,perches[idx].y-p.y)>110.0f)choice=idx;
                 }
                 if(choice>=0){
-                    const TreeSpec&t=perches[choice];
-                    p.from_x=p.x;p.from_y=p.y;p.from_z=p.z;
-                    p.to_x=t.x+(frand()-.5f)*8.0f;
-                    p.to_y=t.y+(frand()-.5f)*8.0f;
-                    p.to_z=trees_.canopy_top(t)+0.3f;
-                    p.fly=0.0f;
-                    p.fly_dur=std::clamp(std::hypot(p.to_x-p.from_x,p.to_y-p.from_y)/280.0f,0.8f,3.4f);
-                    p.flying=true;p.phase=frand()*6.2831853f;
+                    const TreeSpec&t=perches[choice];fly_to(p,t.x+(frand()-.5f)*8.0f,t.y+(frand()-.5f)*8.0f,trees_.canopy_top(t)+0.3f,280.0f);
+                    p.phase=frand()*6.2831853f;
                 }else p.wait=2.0f;
             }
         }
         p.wing_open+=((p.flying?1.0f:0.0f)-p.wing_open)*std::min(1.0f,dt*10.0f);
+    }
+
+    // Feeding inside a coop: stand still with bread near the coop.  Each adult
+    // eats one loaf; two fed adults produce one baby, up to the coop's limit.
+    coop_feed_timer_=std::max(0.0f,coop_feed_timer_-dt);
+    if(workbenches_&&!coops.empty()&&bread&&!player_moving&&fed_count_<bread_count&&coop_feed_timer_<=0.0f){
+        int best=-1;float bd=180.0f;
+        for(int i=0;i<(int)coops.size();i++){float cx,cy;coop_center(coops[i],cx,cy);float d=std::hypot(cx-px,cy-py);if(d<bd){bd=d;best=i;}}
+        if(best>=0){
+            float cx,cy;coop_center(coops[best],cx,cy);
+            Pigeon*feed=nullptr;
+            for(auto&p:pigeons_)if(p.has_coop&&p.in_coop&&std::fabs(p.coop_x-cx)<1.0f&&std::fabs(p.coop_y-cy)<1.0f&&!p.baby&&!p.fed){feed=&p;break;}
+            if(feed){
+                feed->fed=true;feed->heart_timer=2.5f;fed_count_++;coop_feed_timer_=1.0f;
+                int fed=0;for(const auto&p:pigeons_)if(p.has_coop&&p.in_coop&&std::fabs(p.coop_x-cx)<1.0f&&std::fabs(p.coop_y-cy)<1.0f&&!p.baby&&p.fed)fed++;
+                if(fed>=2&&occupants(cx,cy)<5){
+                    Pigeon baby;baby.tamed=true;baby.baby=true;baby.has_coop=true;baby.in_coop=true;
+                    baby.coop_x=cx;baby.coop_y=cy;baby.x=cx;baby.y=cy;baby.z=40.0f;
+                    baby.scale=PIGEON_SCALE*0.55f;baby.orbit=frand()*6.2831853f;baby.heart_timer=2.5f;
+                    pigeons_.push_back(baby);
+                    for(auto&p:pigeons_)if(p.has_coop&&p.in_coop&&std::fabs(p.coop_x-cx)<1.0f&&std::fabs(p.coop_y-cy)<1.0f){p.fed=false;if(!p.baby)p.heart_timer=2.5f;}
+                }
+            }else coop_feed_timer_=0.8f;
+        }
     }
 }
 static bool pigeon_project(int W,int H,const PigeonCamera&cam,float wx,float wy,float wz,float&sx,float&sy){
@@ -212,6 +258,7 @@ void PigeonSystem::draw_hearts(SDL_Renderer*r,int W,int H,const PigeonCamera&cam
 }
 void PigeonSystem::collect(int W,int H,const PigeonCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
     for(const auto&p:pigeons_){
+        if(p.in_coop)continue;
         if(std::hypot(p.x-px,p.y-py)>3000.0f)continue;
         float bob=p.flying?std::sin(p.phase*0.5f)*0.18f:std::sin(p.phase)*0.04f;
         for(int i=0;i<PIGEON_TRIANGLE_COUNT;i++){
