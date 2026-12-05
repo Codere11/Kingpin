@@ -32,6 +32,7 @@
 #include "weapons.hpp"
 #include "ship.hpp"
 #include "horse.hpp"
+#include "pigeon.hpp"
 #include "delivery.hpp"
 #include "farming.hpp"
 #include "map.hpp"
@@ -1079,6 +1080,7 @@ int main(int argc,char**argv){
     g_world_seed=world_seed;
     TerrainWorld world((int)world_seed);
     TreeSystem trees((int)world_seed);
+    PigeonSystem pigeons(trees,world_seed);
     PlantSystem plants((int)world_seed);
     SettlementSystem settlements((int)world_seed);
     ShipSystem ship;
@@ -2048,6 +2050,7 @@ int main(int argc,char**argv){
             chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
         }
         trees.update(SDL_GetTicks()/1000.0f);
+        pigeons.update(p.x,p.y,dt,SDL_GetTicks()/1000.0f);
         chests.update(dt);
         settlements.update(dt);
         horses.update(dt);
@@ -2108,6 +2111,7 @@ int main(int argc,char**argv){
             settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,soilTex,scene);
             ship.collect(W,H,ShipCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             horses.collect(W,H,HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
+            pigeons.collect(W,H,PigeonCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             // Orchard trees are the SAME world-tree meshes as wild trees,
             // just scaled from sapling to full size over three minutes.
             for(int si=0;si<settlements.count();si++){

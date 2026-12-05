@@ -36,6 +36,33 @@ bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     o={x,y,38.0f+fr(hs*7u)*30.0f,sp,var,gs.weights[2]>.5f};
     return true;
 }
+float TreeSystem::canopy_top(const TreeSpec&t) const{
+    if(t.species==5)return -1.0f; // cactus has no bird perch
+    if(t.species==8)return t.r*1.62f; // palm crown
+    if(t.species==9||t.species==10)return t.r*1.92f;
+    return t.r*1.94f;
+}
+std::vector<TreeSpec> TreeSystem::perch_trees(float x,float y,float radius,int max_count) const{
+    std::vector<TreeSpec> out;
+    const int cell=128;
+    int x0=(int)std::floor((x-radius)/cell),x1=(int)std::ceil((x+radius)/cell);
+    int y0=(int)std::floor((y-radius)/cell),y1=(int)std::ceil((y+radius)/cell);
+    for(int gy=y0;gy<=y1;gy++)for(int gx=x0;gx<=x1;gx++){
+        TreeSpec t;if(!makeTree(gx,gy,t))continue;
+        if(std::hypot(t.x-x,t.y-y)>radius)continue;
+        if(canopy_top(t)<0.0f)continue;
+        auto it=state_.find(key(gx,gy));
+        if(it!=state_.end()&&(it->second.stump_removed||it->second.felled))continue;
+        out.push_back(t);
+    }
+    std::sort(out.begin(),out.end(),[&](const TreeSpec&a,const TreeSpec&b){
+        float da=(a.x-x)*(a.x-x)+(a.y-y)*(a.y-y);
+        float db=(b.x-x)*(b.x-x)+(b.y-y)*(b.y-y);
+        return da<db;
+    });
+    if(max_count>0&&(int)out.size()>max_count)out.resize(max_count);
+    return out;
+}
 void TreeSystem::addQuad(std::vector<float>&v,std::vector<uint8_t>&c,float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz,float dx,float dy,float dz,uint8_t r,uint8_t g,uint8_t b) const{
     float p[12]={ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz};v.insert(v.end(),p,p+12);c.push_back(r);c.push_back(g);c.push_back(b);
 }

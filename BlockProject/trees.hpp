@@ -58,6 +58,8 @@ public:
     void cycleNearest(float px, float py);
     bool collide(float &px, float &py, float radius) const;
     bool remove_stump_at(float wx, float wy);
+    std::vector<TreeSpec> perch_trees(float x,float y,float radius,int max_count) const;
+    float canopy_top(const TreeSpec&t) const;
     void update(float now);
     void set_blocked(std::function<bool(float,float)> f){ blocked_=std::move(f); }
 private:
