@@ -102,13 +102,99 @@ The enemies here grow out of the previous ring's explosives:
 - sappers and raiders
 - attacks on unfinished or exposed bases
 
-Known content direction:
+Biome count: **at least four**, with randomized layout inside the ring.
 
-- several new biomes
-- different kinds of wood, each with its own plank/furniture style
-- a reliable way to obtain rocks
-- stone and masonry materials
+### Confirmed: Colorful Forest
+
+A bright, deliberately curated forest biome. It should feel whimsical without using harsh or ugly colours.
+
+Palette direction:
+
+- blossom pink
+- soft lilac and deep plum
+- honey gold
+- warm coral
+- sage/teal
+- pale sky blue
+
+No neon colours, no muddy grey-purple replacements, and no single flat recolour of an existing tree.
+
+Tree direction:
+
+- several tree species with genuinely different shapes
+- pink blossom trees
+- purple/lilac canopy trees
+- golden-leaf trees
+- teal or blue-green trees
+- twisted, weeping and tall variants where they fit the palette
+
+Each species gives its **own wood type**:
+
+- logs
+- planks
 - stairs
+- slabs
+- doors
+- fences and railings
+- furniture
+
+Wood types must be visually distinct, not just the same plank texture tinted.
+
+Crops:
+
+- wheat
+- tobacco
+
+Tobacco chain:
+
+```text
+tobacco leaf -> cured tobacco -> cigars
+```
+
+Tobacco should be a real crop with harvesting and curing, not a decorative plant. Cigars remain the existing trade good, with quality carried through the chain.
+
+Settlement style:
+
+- painted wooden houses
+- porches
+- shutters
+- carved trim
+- bright but tasteful wood accents
+- plaster-and-timber construction
+
+Ambush role:
+
+The Colorful Forest is beautiful but not safe. Its dense, varied canopy and bright colours can hide ambushers, making it a good place for Ring 4's IED and ambush tactics to appear.
+
+### Remaining biome roles
+
+The other three biomes are proposed by role, not locked names:
+
+1. **Quarry/stone highlands**
+   - reliable rock acquisition
+   - slate, limestone, marble or similar stone types
+   - exposed cliffs and quarry faces
+   - masonry and stone foundations
+
+2. **Clay/wetland biome**
+   - clay
+   - sand for glass
+   - reeds and thatch
+   - mudbrick and plaster materials
+   - a softer, more organic building style
+
+3. **Ruined/salvage biome**
+   - old brick and burnt timber
+   - salvaged metal and building parts
+   - strongest IED and ambush pressure in the ring
+   - direct visual continuity from the previous ring's explosive warfare
+
+These roles cover the three construction needs that the Colorful Forest does not: stone, alternative materials, and the dangerous salvage/ambush layer.
+
+### Shared Ring 4 building content
+
+- stairs
+- slabs
 - railings
 - doors
 - windows
@@ -420,6 +506,6 @@ Implemented:
 
 Design only:
 
-- Ring 4
+- Ring 4: Colorful Forest confirmed; other three biome roles proposed
 - Rings 5–10
 - final boss identity
