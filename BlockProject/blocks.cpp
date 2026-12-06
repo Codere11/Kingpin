@@ -161,6 +161,10 @@ void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
             for(int j=0;j<4;j++){ccx+=q[fi][j][0];ccy+=q[fi][j][1];ccz+=q[fi][j][2];}
             ccx/=4;ccy/=4;ccz/=4;
             if(fn[fi][0]*(cam.x-ccx)+fn[fi][1]*(cam.y-ccy)+fn[fi][2]*(cam.z-ccz)<=0)continue;
+            // Never rasterise the face between two solid neighbouring blocks.
+            // These coplanar internal faces caused flickering seams when
+            // planks were placed next to each other.
+            if(occupied(bx+(int)fn[fi][0],by+(int)fn[fi][1],bz+(int)fn[fi][2]))continue;
             const int SUB=8;
             for(int sy=0;sy<SUB;sy++)for(int sx=0;sx<SUB;sx++){
                 float a0=(float)sx/SUB,a1=(float)(sx+1)/SUB;
@@ -239,6 +243,10 @@ void BlockWorld::collect(int W,int H,const BlockCamera &cam,
             for(int j=0;j<4;j++){ccx+=q[fi][j][0];ccy+=q[fi][j][1];ccz+=q[fi][j][2];}
             ccx/=4;ccy/=4;ccz/=4;
             if(fn[fi][0]*(cam.x-ccx)+fn[fi][1]*(cam.y-ccy)+fn[fi][2]*(cam.z-ccz)<=0)continue;
+            // Never rasterise the face between two solid neighbouring blocks.
+            // These coplanar internal faces caused flickering seams when
+            // planks were placed next to each other.
+            if(occupied(bx+(int)fn[fi][0],by+(int)fn[fi][1],bz+(int)fn[fi][2]))continue;
             const int SUB=8;
             for(int syi=0;syi<SUB;syi++)for(int sxi=0;sxi<SUB;sxi++){
                 float a0=(float)sxi/SUB,a1=(float)(sxi+1)/SUB;
