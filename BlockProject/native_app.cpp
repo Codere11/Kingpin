@@ -1329,6 +1329,25 @@ int main(int argc,char**argv){
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     float world_clock=0.0f;
     Player p; bool run=true; bool capture=true; bool jumpLatch=false; bool paused=false;
+    auto teleport_to_biome=[&](int wanted){
+        // Ring 4 begins outside the old R3 radius.  Scan the inner edge in a
+        // deterministic circle so the debug keys always land on a valid
+        // Colorful (14) or Masonry (15) tile, never in the ocean.
+        for(int pass=0;pass<8;pass++){
+            float r=1000000.0f+pass*25000.0f;
+            for(int i=0;i<360;i++){
+                float a=i*3.14159265f/180.0f;
+                float x=std::cos(a)*r,y=std::sin(a)*r;
+                GroundSample g;bp_ground_sample(x,y,(int)world_seed,0,0,0,&g);
+                if(g.biome==wanted){
+                    p.x=x;p.y=y;p.z=0.0f;p.vz=0.0f;p.yaw=a;p.pitch=-0.18f;
+                    stones.ensure_around(p.x,p.y,3200.0f);
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
     int pause_page=0,pause_hover=-1;bool volume_drag=false;float master_volume=1.0f;
     bool riding=false;
     bool game_over=false,restart_game=false;
@@ -1692,14 +1711,13 @@ int main(int argc,char**argv){
             if(!FREEZE && e.type==SDL_KEYDOWN && !inventory && !crafting &&
                !(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8) && e.key.keysym.sym!=SDLK_c && e.key.keysym.sym!=SDLK_m) adjust_hand(e.key.keysym.sym);
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F5){
-                world_clock=680.0f;npcs.set_clock(world_clock);
+                teleport_to_biome(14); // Colorful Forest
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F9){
                 save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
-                int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);
-                if(st){p.x=st->x+96.0f;p.y=st->y;p.z=0.0f;p.yaw=3.14159265f;p.pitch=-0.18f;}
+                teleport_to_biome(15); // Masonry stone biome
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F4){p.x=100000.0f;p.y=-395000.0f;p.z=0.0f;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
