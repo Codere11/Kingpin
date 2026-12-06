@@ -24,12 +24,15 @@ uint64_t StoneSystem::block_key(int bx,int by,int bz){
 }
 
 void StoneSystem::ensure_around(float px,float py,float radius){
-    const float CELL=900.0f;
+    // Dense, seed-driven clump lattice.  The 500-unit spacing and high keep
+    // chance make the stone field feel like a field of rock piles rather than
+    // a rare decoration.
+    const float CELL=500.0f;
     int x0=(int)std::floor((px-radius)/CELL),x1=(int)std::ceil((px+radius)/CELL);
     int y0=(int)std::floor((py-radius)/CELL),y1=(int)std::ceil((py+radius)/CELL);
     for(int gy=y0;gy<=y1;gy++)for(int gx=x0;gx<=x1;gx++){
         uint32_t h=shash((uint32_t)gx,(uint32_t)gy,seed_^0x5704E);
-        if((h%100u)>=46u)continue;
+        if((h%100u)>=82u)continue;
         float cx=gx*CELL+(0.18f+0.64f*shr(h*1664525u+1013904223u))*CELL;
         float cy=gy*CELL+(0.18f+0.64f*shr(h*22695477u+1u))*CELL;
         if(std::hypot(cx-px,cy-py)>radius+180.0f)continue;
@@ -40,24 +43,41 @@ void StoneSystem::ensure_around(float px,float py,float radius){
         if(clumps_.find(ck)!=clumps_.end())continue;
         Clump c;c.x=cx;c.y=cy;c.kind=(uint8_t)(h%20u);
         int target=14+(int)((h>>9)%22u); // 14..35 blocks
-        int rad=2+(int)((h>>17)%3u);     // 2..4 tiles
-        std::vector<std::pair<int,int>> cells;
-        for(int dy=-rad;dy<=rad;dy++)for(int dx=-rad;dx<=rad;dx++)
-            if(dx*dx+dy*dy<=rad*rad+2)cells.push_back({dx,dy});
+        int rad=2;                        // 13 columns, always taller than flat
+        struct Column { int dx,dy,h; };
+        std::vector<Column> cols;
+        for(int dy=-rad;dy<=rad;dy++)for(int dx=-rad;dx<=rad;dx++){
+            if(dx*dx+dy*dy>rad*rad)continue;
+            float edge=std::sqrt((float)(dx*dx+dy*dy))/(float)(rad+0.6f);
+            int ch=1;
+            if(edge<0.88f)ch=2;
+            if(edge<0.58f)ch=3;
+            if(edge<0.26f)ch=4;
+            cols.push_back({dx,dy,ch});
+        }
+        if(cols.empty())continue;
+        int total=0;for(auto &q:cols)total+=q.h;
+        // Grow/shrink the heap to the required 14..35 block count while
+        // keeping the centre columns tall and the outer edge low.
+        while(total<target){
+            int best=-1;for(int i=0;i<(int)cols.size();i++)if(cols[i].h<4&&(best<0||cols[i].h>cols[best].h))best=i;
+            if(best<0)break;cols[best].h++;total++;
+        }
+        while(total>target){
+            int best=-1;for(int i=0;i<(int)cols.size();i++)if(cols[i].h>1&&(best<0||cols[i].h<cols[best].h))best=i;
+            if(best<0)break;cols[best].h--;total--;
+        }
         std::mt19937 rng(h^0xA57E1u);
-        std::shuffle(cells.begin(),cells.end(),rng);
-        if(cells.empty())continue;
+        std::shuffle(cols.begin(),cols.end(),rng);
         std::unordered_set<uint64_t> used;
-        for(int i=0;i<target;i++){
-            int layer=i/(int)cells.size();
-            auto cell=cells[i%(int)cells.size()];
-            int bx=(int)std::floor((cx+cell.first*TILE)/TILE);
-            int by=(int)std::floor((cy+cell.second*TILE)/TILE);
-            int bz=layer;
-            if(bz>2)break;
-            uint64_t bk=block_key(bx,by,bz);
-            if(used.count(bk)||mined_.count(bk))continue;
-            used.insert(bk);c.blocks.push_back({bx,by,bz,c.kind});
+        for(auto &q:cols){
+            int bx=(int)std::floor((cx+q.dx*TILE)/TILE);
+            int by=(int)std::floor((cy+q.dy*TILE)/TILE);
+            for(int bz=0;bz<q.h;bz++){
+                uint64_t bk=block_key(bx,by,bz);
+                if(used.count(bk)||mined_.count(bk))continue;
+                used.insert(bk);c.blocks.push_back({bx,by,bz,c.kind});
+            }
         }
         if(!c.blocks.empty())clumps_[ck]=std::move(c);
     }

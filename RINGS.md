@@ -189,8 +189,9 @@ The second Ring 4 biome is the stone/masonry biome.
 - No settlements.
 - No trees.
 - No plants or crops.
-- Randomised stone clumps rise from the ground.
+- Dense, randomised stone clumps rise from the ground.
 - Each clump contains **14–35 stone blocks**.
+- Clumps are real heaps, not flat slabs: 13-column footprints stacked 1–4 blocks high.
 - The clumps are mineable with a **pickaxe**.
 - The ground itself is never mineable.
 
