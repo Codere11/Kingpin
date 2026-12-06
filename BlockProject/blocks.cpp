@@ -165,7 +165,7 @@ void BlockWorld::draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
             // These coplanar internal faces caused flickering seams when
             // planks were placed next to each other.
             if(occupied(bx+(int)fn[fi][0],by+(int)fn[fi][1],bz+(int)fn[fi][2]))continue;
-            const int SUB=8;
+            const int SUB=1;
             for(int sy=0;sy<SUB;sy++)for(int sx=0;sx<SUB;sx++){
                 float a0=(float)sx/SUB,a1=(float)(sx+1)/SUB;
                 float b0=(float)sy/SUB,b1=(float)(sy+1)/SUB;
@@ -247,7 +247,7 @@ void BlockWorld::collect(int W,int H,const BlockCamera &cam,
             // These coplanar internal faces caused flickering seams when
             // planks were placed next to each other.
             if(occupied(bx+(int)fn[fi][0],by+(int)fn[fi][1],bz+(int)fn[fi][2]))continue;
-            const int SUB=8;
+            const int SUB=1;
             for(int syi=0;syi<SUB;syi++)for(int sxi=0;sxi<SUB;sxi++){
                 float a0=(float)sxi/SUB,a1=(float)(sxi+1)/SUB;
                 float b0=(float)syi/SUB,b1=(float)(syi+1)/SUB;

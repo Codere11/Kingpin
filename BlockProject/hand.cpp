@@ -109,7 +109,11 @@ SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
         char path[64];std::snprintf(path,sizeof(path),"item_icons/%d.bmp",id);
         SDL_Surface*raw=SDL_LoadBMP(path);
         if(raw){SDL_Texture*t=SDL_CreateTextureFromSurface(ren,raw);SDL_FreeSurface(raw);
-            if(t){SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);return t;}}
+            if(t){SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
+#if SDL_VERSION_ATLEAST(2,0,12)
+                SDL_SetTextureScaleMode(t,SDL_ScaleModeNearest);
+#endif
+                return t;}}
     }
     const int S=64; std::vector<uint8_t> p(S*S*4);
     // Detailed, pixel-art plank texture.  Board seams run horizontally in
@@ -132,10 +136,10 @@ SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
         int board=y/16, local=y%16, joint=(board*19+11)%48;
         int grain=((x*13+board*37)^(y*7+board*11))&7;
         int vr=base_r+(grain-3)*2, vg=base_g+(grain-3)*2, vb=base_b+(grain-3);
-        // dark seam at the bottom of each board and a lighter top edge
-        if(local>=14){vr=seam_r;vg=seam_g;vb=seam_b;}
-        else if(local==0){vr=lite_r;vg=lite_g;vb=lite_b;}
-        else if(local==1){vr=std::min(255,(int)lite_r+8);vg=std::min(255,(int)lite_g+8);vb=std::min(255,(int)lite_b+8);}
+        // Keep the board seam inside the texture, never on a block edge.
+        // A dark seam at v=0/1 made every adjacent plank look separated.
+        if(local==8){vr=seam_r;vg=seam_g;vb=seam_b;}
+        else if(local==9){vr=lite_r;vg=lite_g;vb=lite_b;}
         // staggered vertical joint, two pixels wide
         if(x==joint||x==joint+1){vr=dark_r;vg=dark_g;vb=dark_b;}
         // long grain flecks

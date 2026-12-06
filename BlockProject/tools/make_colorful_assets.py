@@ -64,12 +64,12 @@ def wood_texture(iid, name, bark, wood, light, dark):
                 c = light
             elif grain == 2:
                 c = dark
-            # Horizontal seam at each board edge and a light top bevel.
-            if local == 0:
+            # A subtle board seam in the middle of each board, never on the
+            # texture edge: placed planks must meet without a dark "tooth"
+            # line at every block boundary.
+            if local == 8:
                 c = dark
-            elif local == 15:
-                c = bark
-            elif local == 1:
+            elif local == 9:
                 c = light
             # Staggered end joint.
             if x == joint or x == joint + 1:
