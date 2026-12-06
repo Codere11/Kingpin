@@ -62,6 +62,7 @@ bool TreeSystem::makeTree(int gx,int gy,TreeSpec&o) const {
     else if(b==12){sp=10;var=(fr(hs*11u)<0.38f?1:0);}
     else if(b==13){sp=11;var=(fr(hs*13u)<0.06f?1:0);}
     else if(b==14){sp=(uint8_t)(12+(int)(fr(hs*17u)*20.0f));var=0;}
+    else if(b==15)return false;
     else if(b==10){float q=fr(hs*5u);sp=8;var=(q<.06f?2:(q<.12f?1:0));}
     o={x,y,38.0f+fr(hs*7u)*30.0f,sp,var,gs.weights[2]>.5f};
     return true;

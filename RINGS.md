@@ -181,16 +181,30 @@ Explicitly not part of this biome:
 
 Ring 4's IED and ambush pressure is ring-wide, not a feature of the Colorful Forest.
 
-### Biome 2 — Masonry (confirmed role)
+### Biome 2 — Masonry (implemented)
 
-The second Ring 4 biome is the stone/masonry biome. Its final name is TBD.
+The second Ring 4 biome is the stone/masonry biome.
 
-It provides:
+- Ground is a non-mineable mottled mixture of all stone colours.
+- No settlements.
+- No trees.
+- No plants or crops.
+- Randomised stone clumps rise from the ground.
+- Each clump contains **14–35 stone blocks**.
+- The clumps are mineable with a **pickaxe**.
+- The ground itself is never mineable.
 
-- reliable rock acquisition
-- stone types suitable for building
-- quarry faces and exposed rock
-- masonry materials
+Implemented stones (20):
+
+```text
+Sandstone       Limestone       Travertine      Dolomite
+Quartzite       Laterite        Granite         Basalt
+Slate           Shale           Flint           Obsidian
+Soapstone       Serpentine      Gneiss          Tuff
+Pumice          Marble          Conglomerate    Breccia
+```
+
+Each stone has a Blender-authored 64x64 stone texture used by the item icon, the clump blocks and placed building blocks.
 
 Masonry as a profession and construction branch is unlocked through **research**, not automatically by entering the biome.
 
@@ -539,6 +553,12 @@ Implemented:
   - 20 distinct wood species
   - grained plank textures reused by inventory, held cubes and placed blocks
   - RGB tree map icon
+- Ring 4 Masonry
+  - 20 stone types with Blender textures
+  - non-mineable mixed stone ground
+  - 14–35 block mineable clumps
+  - no trees, plants or settlements
+  - pickaxe mining
 - Black Forest
 - Blast Forest inside Ring 3
 - first three conquered settlements
@@ -548,6 +568,6 @@ Implemented:
 
 Design only:
 
-- Ring 4 remaining content: Masonry and Glass/Clayworking biome roles confirmed; fourth biome TBD
+- Ring 4 remaining content: Glass/Clayworking biome; fourth biome TBD
 - Rings 5–10
 - final boss identity

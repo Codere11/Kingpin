@@ -24,6 +24,7 @@ class BlockWorld {
 public:
     bool raycast(const BlockCamera &cam,float reach,BlockHit &out) const;
     BlockStrike axe_hit(const BlockCamera &cam,float now);
+    BlockStrike pickaxe_hit(const BlockCamera &cam,float now);
     bool place(int bx,int by,int bz,int type);
     bool occupied(int bx,int by,int bz) const;
     void draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
@@ -54,5 +55,5 @@ private:
                (((uint64_t)((uint32_t)y)&m)<<21)|
                ((uint64_t)((uint32_t)z)&m);
     }
-    static bool blockType(int id){return id==2||id==3||id==4||id==86||id==91||(id>=99&&id<=118);}
+    static bool blockType(int id){return id==2||id==3||id==4||id==86||id==91||(id>=99&&id<=118)||(id>=119&&id<=138);}
 };

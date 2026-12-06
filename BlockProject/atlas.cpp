@@ -7,7 +7,7 @@
 BlockAtlas::~BlockAtlas(){for(auto*t:layer)if(t)SDL_DestroyTexture(t);}
 bool bp_load_atlas(SDL_Renderer*r,BlockAtlas&a){
     // Generate all 14 land biome ground textures in C++ (plus beach and ocean).
-    for(int b=0;b<15;b++){
+    for(int b=0;b<16;b++){
         std::vector<uint8_t> px(512*512*4);
         uint8_t base[3];
         if(b==13){base[0]=30;base[1]=88;base[2]=146;}

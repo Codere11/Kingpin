@@ -12,7 +12,7 @@ static const int N=280;
 static const float MIN_HALF=1200.0f,MAX_HALF=2400000.0f;
 static const Uint8 PAPER[3]={72,66,54},OCEAN[3]={30,92,150},BORDER[3]={18,16,20};
 static const Uint8 SNOW[3]={236,246,255},DESERT[3]={246,214,132},FOREST[3]={104,184,96},SAVANNA[3]={232,198,92};
-static const Uint8 BARREN[3]={158,158,150},TROPICS[3]={42,178,96},FLOWER[3]={190,120,214},BLACK[3]={52,44,66},BLAST[3]={184,78,48},COLORFUL[3]={104,190,142};
+static const Uint8 BARREN[3]={158,158,150},TROPICS[3]={42,178,96},FLOWER[3]={190,120,214},BLACK[3]={52,44,66},BLAST[3]={184,78,48},COLORFUL[3]={104,190,142},STONE[3]={150,144,132};
 static const Uint8 TREE[3]={58,156,78},TRUNK[3]={126,88,50},CACTUS[3]={64,178,94},BANANA[3]={255,218,64},ACACIA[3]={190,174,78};
 static const Uint8 FLOWER_P[3]={142,74,196},FLOWER_L[3]={204,142,240};
 static void put(std::vector<Uint8>&p,int x,int y,const Uint8 c[3]){if(x<0||y<0||x>=N||y>=N)return;int o=(y*N+x)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;}
@@ -21,13 +21,13 @@ static int cls(const GroundSample&g){return g.biome;}
 static void biome_col(int b,Uint8*c){
     if(b==-1){c[0]=30;c[1]=92;c[2]=150;return;}
     if(b==-2){c[0]=236;c[1]=210;c[2]=158;return;}
-    static const Uint8 p[15][3]={
+    static const Uint8 p[16][3]={
         {228,240,252},{150,174,104},{192,220,240},{128,198,82},{84,174,74},
         {66,144,84},{246,212,132},{232,198,92},{42,170,82},{158,158,150},
-        {34,184,104},{196,128,222},{52,44,66},{184,78,48},{104,190,142}};
+        {34,184,104},{196,128,222},{52,44,66},{184,78,48},{104,190,142},{150,144,132}};
     c[0]=p[b][0];c[1]=p[b][1];c[2]=p[b][2];
 }
-static const Uint8* stroke(int b){if(b==0||b==2)return SNOW;if(b==6)return DESERT;if(b==7)return SAVANNA;if(b==9)return BARREN;if(b==10)return TROPICS;if(b==11)return FLOWER;if(b==12)return BLACK;if(b==13)return BLAST;if(b==14)return COLORFUL;return FOREST;}
+static const Uint8* stroke(int b){if(b==0||b==2)return SNOW;if(b==6)return DESERT;if(b==7)return SAVANNA;if(b==9)return BARREN;if(b==10)return TROPICS;if(b==11)return FLOWER;if(b==12)return BLACK;if(b==13)return BLAST;if(b==14)return COLORFUL;if(b==15)return STONE;return FOREST;}
 struct MapIcon { int w=0,h=0; std::vector<uint8_t> px; };
 static MapIcon load_map_icon(const char*name){
     MapIcon o;char path[128];std::snprintf(path,sizeof(path),"map_icons/%s.bmp",name);
@@ -218,7 +218,7 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
             GroundSample g;bp_ground_sample(wx,wy,(int)seed_,0,0,0,&g);Uint8 rgb[3];biome_col(g.biome,rgb);
             c[j*MN+i]=g.biome;int o=(j*MN+i)*4;p[o]=rgb[0];p[o+1]=rgb[1];p[o+2]=rgb[2];p[o+3]=255;
         }
-        static MapIcon sn=load_map_icon("snowtree"),fr=load_map_icon("forest"),bt=load_map_icon("blacktree"),bl=load_map_icon("blasttree"),ca=load_map_icon("cactus"),ac=load_map_icon("acacia"),pa=load_map_icon("palm"),fl=load_map_icon("flower"),ro=load_map_icon("rock"),rgb=load_map_icon("rgbtree");
+        static MapIcon sn=load_map_icon("snowtree"),fr=load_map_icon("forest"),bt=load_map_icon("blacktree"),bl=load_map_icon("blasttree"),ca=load_map_icon("cactus"),ac=load_map_icon("acacia"),pa=load_map_icon("palm"),fl=load_map_icon("flower"),ro=load_map_icon("rock"),rgb=load_map_icon("rgbtree"),sc=load_map_icon("stoneclump");
         auto blitMini=[&](const MapIcon&ic,int x,int y){
             for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
                 const Uint8*q=&ic.px[(j*ic.w+i)*4];if(q[3]<24)continue;
@@ -228,7 +228,7 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
         };
         for(int j=8;j<MN;j+=14)for(int i=8;i<MN;i+=14){
             int b=c[j*MN+i];if(b<0)continue;const MapIcon*ic=&fr;
-            if(b==0||b==2)ic=&sn;else if(b==6)ic=&ca;else if(b==7)ic=&ac;else if(b==9)ic=&ro;else if(b==10)ic=&pa;else if(b==11)ic=&fl;else if(b==12)ic=&bt;else if(b==13)ic=&bl;else if(b==14)ic=&rgb;
+            if(b==0||b==2)ic=&sn;else if(b==6)ic=&ca;else if(b==7)ic=&ac;else if(b==9)ic=&ro;else if(b==10)ic=&pa;else if(b==11)ic=&fl;else if(b==12)ic=&bt;else if(b==13)ic=&bl;else if(b==14)ic=&rgb;else if(b==15)ic=&sc;
             blitMini(*ic,i,j);
         }
         // round alpha mask
@@ -286,10 +286,10 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             if(k>=0)line(p,i,j,i+2,j,cc);
         }
         // exact Python map icons
-        static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),iblast=load_map_icon("blasttree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ipalm=load_map_icon("palm"),iflower=load_map_icon("flower"),irock=load_map_icon("rock"),irgb=load_map_icon("rgbtree");
+        static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),iblast=load_map_icon("blasttree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ipalm=load_map_icon("palm"),iflower=load_map_icon("flower"),irock=load_map_icon("rock"),irgb=load_map_icon("rgbtree"),isc=load_map_icon("stoneclump");
         for(int j=8;j<N;j+=24)for(int i=8;i<N;i+=24){
             int k=c[j*N+i];if(k<0)continue;const MapIcon*ic=nullptr;
-            if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ipalm;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else if(k==13)ic=&iblast;else if(k==14)ic=&irgb;else ic=&iforest;
+            if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ipalm;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else if(k==13)ic=&iblast;else if(k==14)ic=&irgb;else if(k==15)ic=&isc;else ic=&iforest;
             if(ic)blit_icon(p,*ic,i,j);
         }
         if(!tex_)tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,N,N);

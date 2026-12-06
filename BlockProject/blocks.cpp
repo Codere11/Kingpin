@@ -66,10 +66,22 @@ BlockStrike BlockWorld::axe_hit(const BlockCamera &cam,float now){
     if(!raycast(cam,6.0f*BS,h)||!h.block)return out;
     uint64_t k=key(h.bx,h.by,h.bz); auto it=cells_.find(k);
     if(it==cells_.end())return out;
+    if(it->second.type>=119)return out; // stone needs a pickaxe
     StrikeState &st=strikes_[k]; st.strikes++; st.hit_until=now+0.35f;
     out.hit=true;out.type=it->second.type;out.bx=h.bx;out.by=h.by;out.bz=h.bz;
     int need=1; // placed blocks are deliberately one axe strike
     if(st.strikes>=need){out.broken=true;cells_.erase(k);strikes_.erase(k);}
+    return out;
+}
+BlockStrike BlockWorld::pickaxe_hit(const BlockCamera &cam,float now){
+    BlockStrike out; BlockHit h;
+    if(!raycast(cam,6.0f*BS,h)||!h.block)return out;
+    uint64_t k=key(h.bx,h.by,h.bz); auto it=cells_.find(k);
+    if(it==cells_.end())return out;
+    if(it->second.type<119)return out; // pickaxe only mines stone
+    StrikeState &st=strikes_[k]; st.strikes++; st.hit_until=now+0.35f;
+    out.hit=true;out.type=it->second.type;out.bx=h.bx;out.by=h.by;out.bz=h.bz;
+    if(st.strikes>=1){out.broken=true;cells_.erase(k);strikes_.erase(k);}
     return out;
 }
 bool BlockWorld::overlaps_player(int bx,int by,int bz,float x,float y,float z,

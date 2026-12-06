@@ -5,6 +5,7 @@
 #include <vector>
 #include <functional>
 #include "scene.hpp"
+#include "stones.hpp"
 
 struct TreeCamera { float x,y,z,yaw,pitch; };
 struct TreeSpec { float x,y,r; uint8_t species, variant; bool snowy; };
