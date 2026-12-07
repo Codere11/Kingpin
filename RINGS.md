@@ -209,15 +209,29 @@ Each stone has a Blender-authored 64x64 stone texture used by the item icon, the
 
 Masonry as a profession and construction branch is unlocked through **research**, not automatically by entering the biome.
 
-### Biome 3 — Glass and Clayworking (confirmed role)
+### Biome 3 — Clay (implemented)
 
-The third Ring 4 biome is the glass and clayworking biome. Its final name is TBD.
+The third Ring 4 biome is the clay biome. It follows the same resource logic as Masonry.
 
-It provides:
+- Non-mineable mottled clay ground.
+- No settlements.
+- No trees or plants.
+- Dense randomised clay clumps.
+- Each clump contains **14–35 blocks**.
+- Clumps are stacked **1–4 blocks high**, not flat slabs.
+- Mineable with a **pickaxe**.
 
-- clay
-- sand suitable for glass
-- raw materials for glassworking and clayworking
+Implemented clays (20):
+
+```text
+Terracotta      Red Clay        Rust Clay       Ochre Clay
+Peach Clay      Chocolate Clay  Umber Clay      Buff Clay
+Cream Clay      Kaolin Clay     Sand Clay       Grey Clay
+Slate Clay      Blue Clay       Sage Clay       Olive Clay
+Lavender Clay   Rose Clay       Graphite Clay   Black Clay
+```
+
+Each clay has a Blender-authored 64x64 matte texture used by the item icon, the clump blocks and placed building blocks.
 
 Glassworking and clayworking as professions and construction branches are unlocked through **research**, not automatically by entering the biome.
 
@@ -560,6 +574,13 @@ Implemented:
   - 14–35 block mineable clumps
   - no trees, plants or settlements
   - pickaxe mining
+- Ring 4 Clay
+  - 20 clay types with matte Blender textures
+  - non-mineable mixed clay ground
+  - 14–35 block mineable clumps
+  - 1–4 block vertical clumps
+  - no trees, plants or settlements
+  - pickaxe mining
 - Black Forest
 - Blast Forest inside Ring 3
 - first three conquered settlements
@@ -569,6 +590,6 @@ Implemented:
 
 Design only:
 
-- Ring 4 remaining content: Glass/Clayworking biome; fourth biome TBD
+- Ring 4 remaining content: Glass research and the fourth biome
 - Rings 5–10
 - final boss identity

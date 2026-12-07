@@ -24,6 +24,7 @@
 #include "hand.hpp"
 #include "trees.hpp"
 #include "stones.hpp"
+#include "clays.hpp"
 #include "stone_clumps.hpp"
 #include "blocks.hpp"
 #include "plants.hpp"
@@ -73,6 +74,7 @@ static void gain_axe(Player &p){
 static const char* item_name(int id){
     if(const char*wn=wood_item_name(id))return wn;
     if(const char*sn=stone_item_name(id))return sn;
+    if(const char*cn=clay_item_name(id))return cn;
     if(id==ITEM_PICKAXE)return "PICKAXE";
     switch(id){
         case ITEM_AXE:return "AXE"; case ITEM_WOOD:return "WOOD"; case ITEM_IRONWOOD:return "IRON";
@@ -122,7 +124,7 @@ static bool biome_allows_crop(int kind,int tx,int ty){
     if(kind==17||kind==16)return b==11;
     if(kind==18||kind==19)return b==12;
     if(kind==20||kind==21)return b==13;
-    if(b==14||b==15)return false;
+    if(b==14||b==15||b==16)return false;
     if(kind==6)return b==7;
     if(kind==7)return b==7||b==4||b==3;
     return kind==0||kind==1;
@@ -610,7 +612,7 @@ static void draw_held_item(SDL_Renderer*r,int W,int H,int id){
         SDL_RenderDrawLine(r,(int)cx-30,(int)cy+58,(int)cx+30,(int)cy+22);
         return;
     }
-    if(id>=ITEM_TOBACCO && !is_wood_item(id) && !is_stone_item(id)){
+    if(id>=ITEM_TOBACCO && !is_wood_item(id) && !is_stone_item(id) && !is_clay_item(id)){
         draw_held_crop_item(r,W,H,id);
         return;
     }
@@ -955,7 +957,7 @@ static bool save_exists(int slot){return std::filesystem::exists(save_path(slot)
 struct MenuChoice { bool quit=false,load=false; int slot=-1; };
 static bool read_save_seed(const std::string&path,uint32_t&seed){
     std::ifstream in(path,std::ios::binary);if(!in)return false;char magic[6];sread(in,magic,6);
-    if(std::string(magic,6)!="SWCP20")return false;uint32_t ver=0;rpod(in,ver);if(ver<20)return false;rpod(in,seed);return true;
+    if(std::string(magic,6)!="SWCP21")return false;uint32_t ver=0;rpod(in,ver);if(ver<21)return false;rpod(in,seed);return true;
 }
 static uint32_t fresh_world_seed(){
     std::random_device rd;uint32_t s=((uint32_t)rd()^((uint32_t)std::time(nullptr)<<1));if(s==0)s=1;return s;
@@ -963,9 +965,9 @@ static uint32_t fresh_world_seed(){
 static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
                       const int inv[32],const int ic[32],const int hg[8],const int ig[32],int selected,const WeaponState&ws,int captured,float world_clock,uint32_t world_seed,
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
-                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones){
+                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','0'};swrite(o,magic,6);uint32_t ver=20;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=21;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -975,14 +977,14 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
     for(int i=0;i<8;i++)wpod(o,hg[i]);for(int i=0;i<32;i++)wpod(o,ig[i]);
     wpod(o,selected);wpod(o,captured);wpod(o,world_clock);
     for(int i=0;i<3;i++)wpod(o,ws.mags[i]);wpod(o,ws.reload);wpod(o,ws.reload_total);wpod(o,ws.reload_slot);wpod(o,ws.gun_cd);wpod(o,ws.bow_charge);wpod(o,ws.bow_holding);wpod(o,ws.aim);wpod(o,ws.aim_t);
-    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);horses.save(o);deliveries.save(o);stones.save(o);
+    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);horses.save(o);deliveries.save(o);stones.save(o);clays.save(o);
     return o.good();
 }
 static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],int inv[32],int ic[32],int&selected,
                       WeaponState&ws,int&captured,float&world_clock,uint32_t& world_seed,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
-                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,int hg[8],int ig[32]){
+                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,StoneSystem&clays,int hg[8],int ig[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP20")return false;uint32_t ver;rpod(in,ver);if(ver<20)return false;rpod(in,world_seed);
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP21")return false;uint32_t ver;rpod(in,ver);if(ver<21)return false;rpod(in,world_seed);
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -992,7 +994,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
     for(int i=0;i<8;i++)rpod(in,hg[i]);for(int i=0;i<32;i++)rpod(in,ig[i]);
     rpod(in,selected);rpod(in,captured);rpod(in,world_clock);
     for(int i=0;i<3;i++)rpod(in,ws.mags[i]);rpod(in,ws.reload);rpod(in,ws.reload_total);rpod(in,ws.reload_slot);rpod(in,ws.gun_cd);rpod(in,ws.bow_charge);rpod(in,ws.bow_holding);rpod(in,ws.aim);rpod(in,ws.aim_t);
-    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);ship.load(in);horses.load(in);deliveries.load(in);stones.load(in);
+    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);ship.load(in);horses.load(in);deliveries.load(in);stones.load(in);clays.load(in);
     return in.good();
 }
 static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
@@ -1090,7 +1092,8 @@ int main(int argc,char**argv){
     g_world_seed=world_seed;
     TerrainWorld world((int)world_seed);
     TreeSystem trees((int)world_seed);
-    StoneSystem stones(world_seed);
+    StoneSystem stones(world_seed,ITEM_SANDSTONE,ITEM_BRECCIA,15,0x5704E);
+    StoneSystem clays(world_seed,ITEM_TERRACOTTA,ITEM_BLACK_CLAY,16,0xC1A7);
     PigeonSystem pigeons(trees,world_seed);
     PlantSystem plants((int)world_seed);
     SettlementSystem settlements((int)world_seed);
@@ -1122,6 +1125,8 @@ int main(int argc,char**argv){
                 ITEM_ROSEWOOD,ITEM_IVORYWOOD,ITEM_WALNUT,ITEM_CORALWOOD})
         blockTex[id]=bp_make_item_texture(ren,id);
     for(int id=ITEM_SANDSTONE;id<=ITEM_BRECCIA;id++)
+        blockTex[id]=bp_make_item_texture(ren,id);
+    for(int id=ITEM_TERRACOTTA;id<=ITEM_BLACK_CLAY;id++)
         blockTex[id]=bp_make_item_texture(ren,id);
     IconMask tobaccoMask=load_icon_mask("item_icons/7.bmp");
     SDL_Texture *portrait = nullptr;
@@ -1342,6 +1347,7 @@ int main(int argc,char**argv){
                 if(g.biome==wanted){
                     p.x=x;p.y=y;p.z=0.0f;p.vz=0.0f;p.yaw=a;p.pitch=-0.18f;
                     stones.ensure_around(p.x,p.y,3200.0f);
+            clays.ensure_around(p.x,p.y,3200.0f);
                     return true;
                 }
             }
@@ -1354,7 +1360,7 @@ int main(int argc,char**argv){
     bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
 
     if(choice.load){
-        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,hotbar_grade,inv_grade)){
+        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,hotbar_grade,inv_grade)){
             /* a corrupt slot falls back to a fresh world */
         }
     }
@@ -1714,7 +1720,7 @@ int main(int argc,char**argv){
                 teleport_to_biome(14); // Colorful Forest
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F9){
-                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones);
+                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 teleport_to_biome(15); // Masonry stone biome
@@ -1946,11 +1952,11 @@ int main(int argc,char**argv){
             if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
                (e.button.button==SDL_BUTTON_RIGHT ||
                 (e.button.button==SDL_BUTTON_LEFT &&
-                 (is_wood_item(hotbar[selected])||is_stone_item(hotbar[selected]))))){
+                 (is_wood_item(hotbar[selected])||is_stone_item(hotbar[selected])||is_clay_item(hotbar[selected]))))){
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};
                 BlockHit bh; int id=hotbar[selected];
                 bool wood=is_wood_item(id);
-                bool buildable=wood||is_stone_item(id);
+                bool buildable=wood||is_stone_item(id)||is_clay_item(id);
                 if(buildable&&hotbar_count[selected]>0&&blocks.raycast(bc,6.0f*BLOCK,bh)){
                     int tx=bh.bx,ty=bh.by,tz=bh.bz;
                     if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}
@@ -2014,6 +2020,7 @@ int main(int argc,char**argv){
                 p.swing_anim=SWING_ANIM;
                 float now=SDL_GetTicks()/1000.0f;
                 StoneHit sh=stones.pickaxe_hit(StoneCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
+                if(!sh.hit)sh=clays.pickaxe_hit(StoneCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
                 if(sh.hit){add_drop(sh.item,1);}
                 else{
                     BlockStrike bs=blocks.pickaxe_hit(BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},now);
@@ -2124,6 +2131,7 @@ int main(int argc,char**argv){
         npcs.update(dt,p.x,p.y,p.yaw,p.pitch);
         npcs.collide_player(p.x,p.y,12.0f);
         stones.collide(p.x,p.y,12.0f);
+        clays.collide(p.x,p.y,12.0f);
         {
             int ammo_tmp=count_item(ITEM_AMMO);int before=ammo_tmp;
             ranged.update(dt,wstate,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},npcs,ammo_tmp);
@@ -2164,12 +2172,14 @@ int main(int argc,char**argv){
             float nowr=SDL_GetTicks()/1000.0f;
             pscene_mark(scene.size());
             stones.ensure_around(p.x,p.y,3200.0f);
+            clays.ensure_around(p.x,p.y,3200.0f);
             trees.collect(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,scene);
             trees.collect_far(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,10000.0f,scene);
             pmark(2,ps);
             blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
                            blockTex,p.x,p.y,nowr,scene);
             stones.collect(W,H,StoneCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,blockTex,scene);
+            clays.collect(W,H,StoneCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,blockTex,scene);
             pmark(3,ps);
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
             pmark(4,ps);
@@ -2668,7 +2678,7 @@ int main(int argc,char**argv){
                     int sx=(int)(W*.5f+(tx*32-field_cam_x)*sc),sy=(int)(H*.5f+(ty*32-field_cam_y)*sc);
                     int sz=(int)(32*sc)+1;Uint8 rr=60,gg=70,bb=50;if(gs.biome>=0&&gs.biome<13){rr=pal[gs.biome][0];gg=pal[gs.biome][1];bb=pal[gs.biome][2];}
                     SDL_Rect r{sx,sy,sz,sz};SDL_SetRenderDrawColor(ren,rr,gg,bb,255);SDL_RenderFillRect(ren,&r);
-                    if(gs.biome>=0&&gs.biome<16&&atlas.layer[gs.biome]){
+                    if(gs.biome>=0&&gs.biome<17&&atlas.layer[gs.biome]){
                         int sox=(int)((tx*37)%480),soy=(int)((ty*53)%480);SDL_Rect src{sox,soy,32,32};SDL_SetTextureAlphaMod(atlas.layer[gs.biome],80);SDL_RenderCopy(ren,atlas.layer[gs.biome],&src,&r);SDL_SetTextureAlphaMod(atlas.layer[gs.biome],255);
                     }
                     SDL_SetRenderDrawColor(ren,245,245,238,110);SDL_RenderDrawRect(ren,&r);
@@ -2719,7 +2729,7 @@ int main(int argc,char**argv){
         if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<12;i++){pacc[i]=0;pmax[i]=0;}pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
-    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones);
+    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays);
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if(n>0){path[n]=0;SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();execl(path,path,(char*)nullptr);}

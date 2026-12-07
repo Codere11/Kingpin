@@ -55,5 +55,5 @@ private:
                (((uint64_t)((uint32_t)y)&m)<<21)|
                ((uint64_t)((uint32_t)z)&m);
     }
-    static bool blockType(int id){return id==2||id==3||id==4||id==86||id==91||(id>=99&&id<=118)||(id>=119&&id<=138);}
+    static bool blockType(int id){return id==2||id==3||id==4||id==86||id==91||(id>=99&&id<=118)||(id>=119&&id<=138)||(id>=140&&id<=159);}
 };

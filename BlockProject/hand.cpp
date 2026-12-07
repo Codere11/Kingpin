@@ -105,7 +105,7 @@ SDL_Texture *bp_make_player_topdown(SDL_Renderer *ren){
 SDL_Texture *bp_make_item_texture(SDL_Renderer *ren,int id){
     // Colorful Forest species use the authored plank textures.  This keeps
     // the placed block, held cube and inventory icon on the same wood grain.
-    if((id>=99&&id<=118)||(id>=119&&id<=138)){
+    if((id>=99&&id<=118)||(id>=119&&id<=138)||(id>=140&&id<=159)){
         char path[64];std::snprintf(path,sizeof(path),"item_icons/%d.bmp",id);
         SDL_Surface*raw=SDL_LoadBMP(path);
         if(raw){SDL_Texture*t=SDL_CreateTextureFromSurface(ren,raw);SDL_FreeSurface(raw);

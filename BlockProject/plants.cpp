@@ -63,7 +63,7 @@ PlantTile PlantSystem::at(int tx,int ty,float now) const {
     // Tropical bananas/cocoa are TREE fruit, not ground plants.  Do not
     // spawn the small ground variants here as duplicates.  Barren rock gets
     // its metal-red hardberries/pipeleaf; desert gets cactus/agave.
-    if(b<0||b==10||b==12||b==14||b==15)return out;
+    if(b<0||b==10||b==12||b==14||b==15||b==16)return out;
     float density=(b==11)?45.0f:4.0f;
     if(hh%1000u>=(uint32_t)density)return out;
     uint32_t r=(hh>>8);

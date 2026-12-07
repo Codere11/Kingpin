@@ -31,17 +31,18 @@ void StoneSystem::ensure_around(float px,float py,float radius){
     int x0=(int)std::floor((px-radius)/CELL),x1=(int)std::ceil((px+radius)/CELL);
     int y0=(int)std::floor((py-radius)/CELL),y1=(int)std::ceil((py+radius)/CELL);
     for(int gy=y0;gy<=y1;gy++)for(int gx=x0;gx<=x1;gx++){
-        uint32_t h=shash((uint32_t)gx,(uint32_t)gy,seed_^0x5704E);
+        uint32_t h=shash((uint32_t)gx,(uint32_t)gy,seed_^salt_);
         if((h%100u)>=82u)continue;
         float cx=gx*CELL+(0.18f+0.64f*shr(h*1664525u+1013904223u))*CELL;
         float cy=gy*CELL+(0.18f+0.64f*shr(h*22695477u+1u))*CELL;
         if(std::hypot(cx-px,cy-py)>radius+180.0f)continue;
         if(std::hypot(cx-px,cy-py)<240.0f)continue;
         GroundSample gs;bp_ground_sample(cx,cy,(int)seed_,0,0,0,&gs);
-        if(gs.biome!=15)continue; // masonry only
+        if(gs.biome!=biome_)continue;
         uint64_t ck=clump_key(gx,gy);
         if(clumps_.find(ck)!=clumps_.end())continue;
-        Clump c;c.x=cx;c.y=cy;c.kind=(uint8_t)(h%20u);
+        int kinds=last_item_-first_item_+1;if(kinds<1)kinds=1;
+        Clump c;c.x=cx;c.y=cy;c.kind=(uint8_t)(h%(uint32_t)kinds);
         int target=14+(int)((h>>9)%22u); // 14..35 blocks
         int rad=2;                        // 13 columns, always taller than flat
         struct Column { int dx,dy,h; };
@@ -103,7 +104,7 @@ void StoneSystem::collect(int W,int H,const StoneCamera&cam,float px,float py,
         for(auto &b:c.blocks){
             uint64_t bk=block_key(b.bx,b.by,b.bz);
             if(mined_.count(bk))continue;
-            auto ti=textures.find(stone_item_for_index(b.stone));
+            auto ti=textures.find(item_for_kind(b.stone));
             if(ti==textures.end()||!ti->second)continue;
             SDL_Texture *tex=ti->second;
             float x0=b.bx*TILE,x1=x0+TILE,y0=b.by*TILE,y1=y0+TILE,z0=b.bz*TILE,z1=z0+TILE;
@@ -161,7 +162,7 @@ StoneHit StoneSystem::pickaxe_hit(const StoneCamera&cam,float reach){
                 tmin=std::max(tmin,a);tmax=std::min(tmax,bb);return tmin<=tmax;
             };
             if(!slab(cam.x,dx,x0,x1)||!slab(cam.y,dy,y0,y1)||!slab(cam.z,dz,z0,z1))continue;
-            if(tmin<best){best=tmin;out.hit=true;out.item=stone_item_for_index(b.stone);out.bx=b.bx;out.by=b.by;out.bz=b.bz;}
+            if(tmin<best){best=tmin;out.hit=true;out.item=item_for_kind(b.stone);out.bx=b.bx;out.by=b.by;out.bz=b.bz;}
         }
     }
     if(out.hit){mined_.insert(block_key(out.bx,out.by,out.bz));}
