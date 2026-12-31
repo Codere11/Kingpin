@@ -98,6 +98,7 @@ public:
         int kind=0; // 0=head, 1/2=arms, 3/4=legs, 5=torso
         int fac=0;
         float x=0,y=0,z=0,vx=0,vy=0,vz=0,yaw=0,spin=0,land_z=4.0f;
+        float age=0.0f;
         bool landed=false;
     };
     struct HealBurst { float x=0,y=0; float t=0,dur=1.25f; int faction=0; int kind=0; };
@@ -172,6 +173,8 @@ public:
         float chat_cd=0.0f;
         bool sleeping=false;
         float bed_x=0,bed_y=0;
+        int bed_claim=-1;
+        bool sleep_ground=false;
         int warrior_idx=0;
         float attack_cd=0.0f;
         bool musket=false;   // European warriors carry a musket, not a bow/axe

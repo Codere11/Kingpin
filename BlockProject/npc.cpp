@@ -3416,16 +3416,34 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
             wall_builder[si]=b;
         }
     }
-    for(auto &p:detached_parts_){
-        if(p.landed)continue;
-        p.vz-=520.0f*frame_dt;
-        p.x+=p.vx*frame_dt;p.y+=p.vy*frame_dt;p.z+=p.vz*frame_dt;
-        p.yaw+=p.spin*frame_dt;
-        bp_clamp_inland(p.x,p.y,(int)seed_,20.0f);
-        if(p.z<=p.land_z){
-            p.z=p.land_z;
-            if(p.vz<-90.0f){p.vz=-p.vz*0.40f;p.vx*=0.50f;p.vy*=0.50f;p.spin*=0.40f;}
-            else{p.vx=p.vy=p.vz=p.spin=0.0f;p.landed=true;}
+    for(size_t pi=0;pi<detached_parts_.size();){
+        auto &p=detached_parts_[pi];
+        p.age+=frame_dt;
+        if(p.age>60.0f){detached_parts_.erase(detached_parts_.begin()+pi);continue;}
+        if(!p.landed){
+            p.vz-=520.0f*frame_dt;
+            p.x+=p.vx*frame_dt;p.y+=p.vy*frame_dt;p.z+=p.vz*frame_dt;
+            p.yaw+=p.spin*frame_dt;
+            bp_clamp_inland(p.x,p.y,(int)seed_,20.0f);
+            if(p.z<=p.land_z){
+                p.z=p.land_z;
+                if(p.vz<-90.0f){p.vz=-p.vz*0.40f;p.vx*=0.50f;p.vy*=0.50f;p.spin*=0.40f;}
+                else{p.vx=p.vy=p.vz=p.spin=0.0f;p.landed=true;}
+            }
+        }
+        pi++;
+    }
+    // Rebuild bed occupancy from persistent claims, then sleeping assignments.
+    if(settlements_){
+        for(int si=0;si<settlements_->count();si++){
+            Settlement*sm=settlements_->get_mut(si);if(!sm)continue;
+            for(auto&b:sm->beds)b.occupied=false;
+        }
+        for(auto&q:list_){
+            if(q.bed_claim<0)continue;
+            if(q.home_settlement<0||q.home_settlement>=settlements_->count())continue;
+            Settlement*sm=settlements_->get_mut(q.home_settlement);
+            if(sm&&q.bed_claim<(int)sm->beds.size())sm->beds[q.bed_claim].occupied=true;
         }
     }
     int far_budget=64;
@@ -3543,9 +3561,42 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                 else if(n.hunger>70.0f)n.hunger=70.0f;   // forage on campaign
                 continue;
             }
-            float dx=n.bed_x-n.x,dy=n.bed_y-n.y,d=std::sqrt(dx*dx+dy*dy);
-            if(d>9.0f){npc_move_toward(n,n.bed_x,n.bed_y,6.0f,n.speed*0.7f,dt);}
-            else n.sleeping=true;
+            Settlement* bsm=(settlements_&&n.home_settlement>=0&&n.home_settlement<settlements_->count())?settlements_->get_mut(n.home_settlement):nullptr;
+            bool hasBed=false;
+            if(bsm){
+                if(n.bed_claim>=0&&n.bed_claim<(int)bsm->beds.size()){
+                    auto&b=bsm->beds[n.bed_claim];b.occupied=true;
+                    n.bed_x=b.x;n.bed_y=b.y;n.sleep_ground=false;hasBed=true;
+                }else{
+                    n.bed_claim=-1;
+                    int best=-1;float bd=1e30f;
+                    for(int bi=0;bi<(int)bsm->beds.size();bi++){
+                        auto&b=bsm->beds[bi];if(b.occupied)continue;
+                        float dd=std::hypot(b.x-n.x,b.y-n.y);
+                        if(dd<bd){bd=dd;best=bi;}
+                    }
+                    if(best>=0){
+                        n.bed_claim=best;auto&b=bsm->beds[best];b.occupied=true;
+                        n.bed_x=b.x;n.bed_y=b.y;n.sleep_ground=false;hasBed=true;
+                    }
+                }
+            }
+            if(hasBed){
+                float dx=n.bed_x-n.x,dy=n.bed_y-n.y,d=std::sqrt(dx*dx+dy*dy);
+                if(d>3.0f){npc_move_toward(n,n.bed_x,n.bed_y,0.0f,n.speed*0.7f,dt);n.sleeping=false;}
+                else{n.x=n.bed_x;n.y=n.bed_y;n.sleeping=true;}
+            }else{
+                // Too few beds: sleep on the ground around the camp.
+                n.sleep_ground=true;
+                float a=2.39996f*(float)(ni%17)+0.7f;
+                float gr=std::max(90.0f,n.home_r*0.9f)+25.0f+12.0f*(float)(ni%5);
+                float gx=n.home_x+std::cos(a)*gr,gy=n.home_y+std::sin(a)*gr;
+                bp_clamp_inland(gx,gy,(int)seed_,60.0f);
+                n.bed_x=gx;n.bed_y=gy;
+                float d=std::hypot(gx-n.x,gy-n.y);
+                if(d>4.0f){npc_move_toward(n,gx,gy,0.0f,n.speed*0.7f,dt);n.sleeping=false;}
+                else{n.x=gx;n.y=gy;n.sleeping=true;}
+            }
             continue;
         }
         n.sleeping=false;
