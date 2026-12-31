@@ -17,6 +17,7 @@
 #include <chrono>
 #include <algorithm>
 #include <map>
+#include <unordered_map>
 #include "quality.hpp"
 #include "delivery.hpp"
 #include "market.hpp"
@@ -102,6 +103,25 @@ static int npc_room_for(const NpcSystem::Npc&n,int id){
 static BlockWorld* g_npc_blocks=nullptr;
 static WorkbenchSystem* g_npc_wb=nullptr;
 static int g_npc_seed=0;
+static std::unordered_map<uint64_t,float> g_npc_shore_cache;
+static int g_npc_shore_cache_seed=-1;
+static float npc_shore_cell_dist(int cx,int cy){
+    if(g_npc_shore_cache_seed!=g_npc_seed){g_npc_shore_cache.clear();g_npc_shore_cache_seed=g_npc_seed;}
+    uint64_t key=((uint64_t)(uint32_t)cx<<32)|(uint32_t)cy;
+    auto it=g_npc_shore_cache.find(key);
+    if(it!=g_npc_shore_cache.end())return it->second;
+    float d=bp_shore_dist((cx+0.5f)*32.0f,(cy+0.5f)*32.0f,g_npc_seed);
+    g_npc_shore_cache.emplace(key,d);
+    return d;
+}
+static bool npc_cell_on_land(int cx,int cy){
+    if(!g_npc_seed)return true;
+    return npc_shore_cell_dist(cx,cy)>=50.0f;
+}
+static bool npc_pos_on_land(float x,float y){
+    if(!g_npc_seed)return true;
+    return npc_cell_on_land((int)std::floor(x/32.0f),(int)std::floor(y/32.0f));
+}
 static double g_nav_ms=0.0;
 static double g_upd_loop_ms=0.0,g_fb_ms=0.0,g_rest_ms=0.0;
 static int g_nav_paths=0,g_nav_fail=0;
@@ -122,7 +142,6 @@ void NpcSystem::set_blocks(BlockWorld*b){blocks_=b;g_npc_blocks=b;}
 void NpcSystem::set_workbenches(WorkbenchSystem*wb){workbenches_=wb;g_npc_wb=wb;}
 static bool npc_cell_passable(BlockWorld*b,int bx,int by,float zref,float&outz){
     outz=0.0f;
-    if(g_npc_seed&&bp_shore_dist((bx+0.5f)*32.0f,(by+0.5f)*32.0f,g_npc_seed)<40.0f)return false;
     if(b){
         uint32_t mask=b->column_mask(bx,by);
         int maxbz=(int)std::floor((zref+32.01f)/32.0f)-1;
@@ -141,7 +160,6 @@ static bool npc_cell_passable(BlockWorld*b,int bx,int by,float zref,float&outz){
     return true;
 }
 static bool npc_point_clear(BlockWorld*b,float x,float y,float zref){
-    if(g_npc_seed&&bp_shore_dist(x,y,g_npc_seed)<45.0f)return false;
     static const float ox[9]={0.0f,10.0f,-10.0f,0.0f,0.0f,7.0f,7.0f,-7.0f,-7.0f};
     static const float oy[9]={0.0f,0.0f,0.0f,10.0f,-10.0f,7.0f,-7.0f,7.0f,-7.0f};
     for(int i=0;i<9;i++){
@@ -169,6 +187,7 @@ static bool npc_unstick(NpcSystem::Npc&n){
             for(int k=0;k<steps;k++){
                 float a=2.0f*3.14159265f*(float)k/(float)steps;
                 float x=cx+std::cos(a)*r,y=cy+std::sin(a)*r;
+                if(!npc_pos_on_land(x,y))continue;
                 float zz=0.0f;
                 if(!npc_cell_clear_at(b,x,y,n.z,zz))continue;
                 fx=x;fy=y;fz=zz;return true;
@@ -185,8 +204,8 @@ static bool npc_segment_cells(BlockWorld*b,float x0,float y0,float x1,float y1,f
     int bx=(int)std::floor(x0/32.0f),by=(int)std::floor(y0/32.0f);
     int ex=(int)std::floor(x1/32.0f),ey=(int)std::floor(y1/32.0f);
     float z2;
-    if(!npc_cell_passable(b,bx,by,zref,z2))return false;
-    if(bx==ex&&by==ey)return npc_cell_passable(b,ex,ey,zref,z2);
+    if(!npc_cell_on_land(bx,by)||!npc_cell_passable(b,bx,by,zref,z2))return false;
+    if(bx==ex&&by==ey)return npc_cell_on_land(ex,ey)&&npc_cell_passable(b,ex,ey,zref,z2);
     float dx=x1-x0,dy=y1-y0;
     int sx=dx>0?1:(dx<0?-1:0),sy=dy>0?1:(dy<0?-1:0);
     float adx=std::fabs(dx),ady=std::fabs(dy);
@@ -201,7 +220,7 @@ static bool npc_segment_cells(BlockWorld*b,float x0,float y0,float x1,float y1,f
             bx+=sx;by+=sy;tmx+=tdx;tmy+=tdy;
         } else if(tmx<tmy){bx+=sx;tmx+=tdx;}
         else{by+=sy;tmy+=tdy;}
-        if(!npc_cell_passable(b,bx,by,zref,z2))return false;
+        if(!npc_cell_on_land(bx,by)||!npc_cell_passable(b,bx,by,zref,z2))return false;
     }
     return true;
 }
@@ -227,14 +246,15 @@ static bool npc_build_path(NpcSystem::Npc&n,int gx,int gy){
     stamp++;if(stamp>=2000000000){for(int i=0;i<W*W;i++)seen[i]=0;stamp=1;}
     auto idx=[&](int x,int y){int dx=x-sx,dy=y-sy;if(dx<-R||dx>R||dy<-R||dy>R)return -1;return (dy+R)*W+(dx+R);};
     int goalx=gx,goaly=gy;float tz;
-    if(!npc_cell_passable(b,gx,gy,n.z,tz)){
+    if(!npc_cell_on_land(gx,gy)||!npc_cell_passable(b,gx,gy,n.z,tz)){
         bool found=false;
         for(int r=1;r<=3&&!found;r++)for(int dx=-r;dx<=r&&!found;dx++)for(int dy=-r;dy<=r&&!found;dy++){
             if(std::max(std::abs(dx),std::abs(dy))!=r)continue;
-            if(npc_cell_passable(b,gx+dx,gy+dy,n.z,tz)){goalx=gx+dx;goaly=gy+dy;found=true;}
+            if(npc_cell_on_land(gx+dx,gy+dy)&&npc_cell_passable(b,gx+dx,gy+dy,n.z,tz)){goalx=gx+dx;goaly=gy+dy;found=true;}
         }
         if(!found){g_nav_fail++;return false;}
     }
+    if(!npc_cell_on_land(sx,sy)){g_nav_fail++;return false;}
     int si=idx(sx,sy),gi=idx(goalx,goaly);
     if(si<0||gi<0){g_nav_fail++;return false;}
     seen[si]=stamp;parent[si]=-1;q[0]=si;int qh=0,qt=1,visited=0;
@@ -245,6 +265,7 @@ static bool npc_build_path(NpcSystem::Npc&n,int gx,int gy){
         for(int di=0;di<4;di++){
             int nx=cx+dxs[di],ny=cy+dys[di];
             int ni=idx(nx,ny);if(ni<0||seen[ni]==stamp)continue;
+            if(!npc_cell_on_land(nx,ny))continue;
             float z2;if(!npc_cell_passable(b,nx,ny,n.z,z2))continue;
             seen[ni]=stamp;parent[ni]=cur;q[qt++]=ni;
         }
@@ -342,7 +363,7 @@ static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float 
         float ox=n.x,oy=n.y,oz=n.z;
         npc_move_toward_once(n,tx,ty,stop,speed,subdt);
         bool ok=true;
-        if(g_npc_seed&&bp_shore_dist(n.x,n.y,g_npc_seed)<45.0f)ok=false;
+        if(!npc_pos_on_land(n.x,n.y))ok=false;
         if(ok&&phys){
             float sup=0.0f;
             if(!npc_cell_clear_at(b,n.x,n.y,n.z,sup))ok=false;
@@ -832,7 +853,7 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             // Pick a shore-safe point on the bow stand ring and a shore-safe
             // emergency retreat direction; never back into the sea.
             static const float fan[9]={0.0f,0.55f,-0.55f,1.10f,-1.10f,1.65f,-1.65f,2.20f,-2.20f};
-            auto on_land=[&](float x,float y){return bp_shore_dist(x,y,(int)seed_)>=55.0f;};
+            auto on_land=[&](float x,float y){return npc_cell_on_land((int)std::floor(x/32.0f),(int)std::floor(y/32.0f));};
             bool ringOk=false;
             for(float off:fan){
                 float a=away+sideSign*(sideMag+off);
@@ -3275,17 +3296,21 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
             else{p.vx=p.vy=p.vz=p.spin=0.0f;p.landed=true;}
         }
     }
+    int far_budget=64;
     for(size_t ni=0;ni<list_.size();++ni){
         auto &n=list_[ni];int idx=(int)ni;
         float dt=frame_dt;
         // Distant NPCs (outside the player's camp neighbourhood) simulate at
-        // ~8 Hz with the accumulated dt; nearby NPCs still update every frame.
+        // ~2 Hz with accumulated dt; cap catch-up count and dt so the far
+        // world never produces a single-frame simulation spike.
         {
             float ddx=n.x-px,ddy=n.y-py;
             if(ddx*ddx+ddy*ddy>2600.0f*2600.0f){
                 n.defer_dt+=frame_dt;
                 if(n.defer_dt<0.5f)continue;
-                dt=n.defer_dt;n.defer_dt=0.0f;
+                if(far_budget<=0)continue;
+                far_budget--;
+                dt=std::min(n.defer_dt,0.6f);n.defer_dt=0.0f;
             } else n.defer_dt=0.0f;
         }
         n.phase+=dt*5.0f;
