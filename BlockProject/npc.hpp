@@ -85,6 +85,7 @@ public:
     // to the ship; they belong to the given player settlement and defend it.
     // kind: 0 = infantryman, 1 = team commander, 2 = sniper, 3 = medic.
     int spawn_player_unit(float x,float y,int home_si,int faction,int kind,const std::string&name);
+    int spawn_native_attackers(float px,float py,float dirx,float diry);
     // Combat medic support: the player counts as a friendly soldier of their own
     // faction (for wounded checks and healing).
     void set_player_status(float hp,float maxhp){player_hp_=hp;player_max_hp_=maxhp;}

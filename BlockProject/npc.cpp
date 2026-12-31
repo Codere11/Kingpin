@@ -2003,6 +2003,45 @@ int NpcSystem::spawn_player_unit(float x,float y,int home_si,int faction,int kin
     list_.push_back(n);
     return (int)list_.size()-1;
 }
+int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
+    if(!settlements_)return 0;
+    int home_si=-1;float bd=1e30f;
+    for(int i=0;i<settlements_->count();i++){
+        const Settlement*s=settlements_->get(i);if(!s||s->faction!=0||s->conquered)continue;
+        float d=std::hypot(s->x-px,s->y-py);
+        if(d<bd){bd=d;home_si=i;}
+    }
+    if(home_si<0)return 0;
+    float dl=std::hypot(dirx,diry);
+    if(dl<1e-4f){dirx=1.0f;diry=0.0f;}else{dirx/=dl;diry/=dl;}
+    float rx=-diry,ry=dirx;
+    int added=0;
+    for(int w=0;w<2;w++){
+        int side=(w==0?-1:1);
+        float x=px+rx*(float)side*80.0f+dirx*30.0f;
+        float y=py+ry*(float)side*80.0f+diry*30.0f;
+        bp_clamp_inland(x,y,(int)seed_,45.0f);
+        Npc n;n.home_settlement=home_si;n.food_si=home_si;
+        n.home_x=px;n.home_y=py;n.home_r=6000.0f;
+        n.bed_x=px;n.bed_y=py;
+        for(int q=0;q<16;q++)n.inv_grade[q]=-1;
+        n.role=(w==0?1:2);n.warrior_idx=w;
+        n.conquered=false;n.musket=false;n.sniper=false;n.medic=false;n.grenadier=false;
+        n.health=147.5f;n.axe_skill=0.5f;n.shooting_skill=0.5f;n.movement_skill=0.0f;
+        n.name=(w==0?"NATIVE AXEMAN":"NATIVE BOWMAN");
+        n.speed=65.0f;n.phase=frand()*6.2831853f;
+        n.x=x;n.y=y;n.tx=x;n.ty=y;
+        float fx=px-x,fy=py-y,fl=std::hypot(fx,fy);
+        if(fl>1e-4f){fx/=fl;fy/=fl;}else{fx=1.0f;fy=0.0f;}
+        n.fx=n.dfx=fx;n.fy=n.dfy=fy;
+        n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
+        n.attack_cd=0.0f;n.sleeping=false;
+        list_.push_back(n);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"NATIVE ATTACKER role=%d at %.0f,%.0f home_camp=%d\n",n.role,x,y,home_si);
+        added++;
+    }
+    return added;
+}
 static float npc_base_health(const NpcSystem::Npc&n){
     return n.moustache?220.0f:(n.sniper?110.0f:((n.medic||n.grenadier)?130.0f:(n.musket?147.5f:100.0f)));
 }
