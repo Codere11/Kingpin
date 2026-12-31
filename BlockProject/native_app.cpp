@@ -1890,9 +1890,9 @@ int main(int argc,char**argv){
     int inv_grade[32];for(int i=0;i<32;i++)inv_grade[i]=-1;
     int inv_adur[32]={5,5,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
     int armor_dur[4]={0,0,0,0}; // 0 helmet,1 chestplate,2 gauntlets,3 leggings (0=empty)
-    int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
+    int hotbar[8]={ITEM_AXE,ITEM_SNIPER_RIFLE,ITEM_AMMO,ITEM_POMEGRENADE,0,0,0,0};
     bool creative=std::getenv("BP_CREATIVE")!=nullptr;
-    int hotbar_count[8]={1,0,0,0,0,0,0,0};
+    int hotbar_count[8]={1,1,30,10,0,0,0,0};
     int hotbar_adur[8]={0,0,0,0,0,0,0,0};
     int hotbar_grade[8];for(int i=0;i<8;i++)hotbar_grade[i]=-1;
     RangedSystem ranged;WeaponState wstate;
