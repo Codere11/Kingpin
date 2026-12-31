@@ -3818,6 +3818,17 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
                 push_gore(bx+std::cos(ang)*rad,by+std::sin(ang)*rad,bz+zrel,sz,sz,sz,ang,0.62f,0.035f,0.045f);
             }
         };
+        // Irregular splatter made of many tiny flat droplets instead of one
+        // giant rectangle, so blood reads as organic ground spray.
+        auto blood_pool=[&](float cx,float cy,float cz,float radius,float seedf){
+            for(int k=0;k<15;k++){
+                float a=(float)k*2.39996f+seedf*1.37f;
+                float rr=radius*(0.10f+0.68f*(float)((k*7+3)%13)/13.0f);
+                float s=radius*(0.14f+0.20f*(float)((k*5+1)%7)/7.0f);
+                push_gore(cx+std::cos(a)*rr,cy+std::sin(a)*rr,cz+((k&1)?0.03f:0.0f),
+                          s*1.25f,s*0.82f,0.20f,a,0.32f,0.018f,0.025f);
+            }
+        };
         if(n.headless){
             if(!n.torso_cut){
                 float nz=n.z+46.0f-(bothLegs?23.0f:0.0f);
@@ -3826,7 +3837,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
             }
             push_voxel_head(n.head_x,n.head_y,n.head_z,n.head_yaw);
             if(n.head_landed){
-                push_gore(n.head_x,n.head_y,n.z+0.35f,26.0f,20.0f,0.5f,n.head_yaw,0.38f,0.02f,0.03f);
+                blood_pool(n.head_x,n.head_y,n.z+0.28f,22.0f,2.0f);
             }else{
                 blood_jet(n.head_x,n.head_y,n.head_z-3.0f,0.67f,4+lost,22.0f,1.0f+0.06f*lost);
             }
@@ -3860,7 +3871,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         // on the ground while the NPC is alive; each bleeding stump also feeds
         // a growing red pool under the body.
         if(lost>0){
-            push_gore(n.x,n.y,n.z+0.30f,24.0f+2.0f*(float)lost,16.0f+2.0f*(float)lost,0.45f,byaw,0.36f,0.02f,0.03f);
+            blood_pool(n.x,n.y,n.z+0.28f,14.0f+1.2f*(float)lost,3.0f);
         }
         for(int p=1;p<=5;p++){
             if(!n.part_active[p])continue;
@@ -3893,7 +3904,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
                 lbox(8.0f,0.0f,3.5f,12.0f,8.0f,0.55f,0.05f,0.06f);
             }
             if(n.part_landed[p]){
-                push_gore(px,py,n.z+0.32f,28.0f+2.0f*(float)lost,22.0f+2.0f*(float)lost,0.5f,pyaw,0.38f,0.02f,0.03f);
+                blood_pool(px,py,n.z+0.28f,16.0f+1.2f*(float)lost,4.0f+(float)p);
                 blood_jet(px,py,pz+3.0f,0.41f+0.13f*(float)p,3+lost,18.0f,1.0f+0.06f*lost);
             }else{
                 blood_jet(px-6.0f*pc,py-6.0f*ps,pz,0.41f+0.13f*(float)p,5+2*lost,32.0f,1.0f+0.06f*lost);
