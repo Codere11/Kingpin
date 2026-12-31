@@ -173,6 +173,9 @@ public:
         float dodge_cd=0.0f;
         float dodge_side=1.0f;
         bool headless=false;
+        bool torso_cut=false;
+        bool arm_cut[2]={false,false}; // 0: +Y arm(group1), 1: attacking arm(group2)
+        bool leg_cut[2]={false,false}; // 0: +Y leg(group3), 1: -Y leg(group4)
         float head_bleed_max=0.0f;
         float head_x=0.0f,head_y=0.0f,head_z=0.0f;
         float head_vx=0.0f,head_vy=0.0f,head_vz=0.0f;

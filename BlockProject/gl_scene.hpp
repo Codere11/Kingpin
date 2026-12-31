@@ -19,7 +19,7 @@ struct GlInstance {
 };
 struct GlMesh { unsigned int vao=0,vbo=0; int count=0; };
 struct GlNpcVertex { float x,y,z,r,g,b,shade,group,slot; };
-struct GlNpcInstance { float x,y,z,cf,sf,cArm,sArm,cLeg,sLeg,bob,sleeping,hurt,useFac,coatR,coatG,coatB,accR,accG,accB; float weapon,swing,block,pad; float headless; };
+struct GlNpcInstance { float x,y,z,cf,sf,cArm,sArm,cLeg,sLeg,bob,sleeping,hurt,useFac,coatR,coatG,coatB,accR,accG,accB; float weapon,swing,block,pad; float headless; float cutMask; };
 struct GlNpcMesh { unsigned int vao=0,vbo=0; int count=0; };
 class GlScene {
 public:

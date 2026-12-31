@@ -91,6 +91,7 @@ layout(location=10) in vec4 iFac;
 layout(location=11) in vec3 iAcc;
 layout(location=12) in vec4 iCombat;
 layout(location=13) in float iHeadless;
+layout(location=14) in float iCutMask;
 uniform vec3 uCamPos,uRight,uUp,uForward;
 uniform float uTanHalf,uAspect,uNear,uFar;
 uniform float uHipX,uHipZ,uArmX,uArmZ,uShy;
@@ -100,6 +101,15 @@ void main(){
     vec3 p=aPos;
     float bob=iAnim.x,sleeping=iAnim.y,hurt=iAnim.z;
     float wpn=iCombat.x,atk=iCombat.y,blk=iCombat.z,charge=iCombat.w;
+    int cut=int(iCutMask+0.5);
+    bool torsoCut=(cut&1)!=0;
+    bool weaponOffhand=(cut&32)!=0;
+    bool bothLegs=(cut&24)==24;
+    if(torsoCut&&group<0.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
+    if((cut&2)!=0&&group>0.5&&group<1.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
+    if((cut&4)!=0&&group>1.5&&group<2.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
+    if((cut&8)!=0&&group>2.5&&group<3.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
+    if((cut&16)!=0&&group>3.5&&group<4.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
     if(iHeadless>0.5&&group<0.5&&aPos.z>46.5){
         gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;
     }
@@ -107,7 +117,7 @@ void main(){
         bool axePart=group<21.5;
         bool want=(axePart&&wpn>0.5&&wpn<1.5)||(!axePart&&group>21.5&&group<23.5&&wpn>1.5&&wpn<2.5);
         if(!want||sleeping>0.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
-        float py=-uShy;
+        float py=weaponOffhand?uShy:-uShy;
         float dx=p.x-uArmX,dy=p.y-py;
         p.x=uArmX+dx*iArm.x-dy*iArm.y;
         p.y=py+dx*iArm.y+dy*iArm.x;
@@ -133,6 +143,8 @@ void main(){
             p.x=uArmX+dx2*c+rz*s;
             p.z=uArmZ-dx2*s+rz*c;
         }
+        if(torsoCut)p.z-=22.0;
+        if(bothLegs)p.z-=23.0;
         p.z+=bob;
         vec3 wwp=vec3(iPos.x+p.x*iDir.x-p.y*iDir.y,iPos.y+p.x*iDir.y+p.y*iDir.x,iPos.z+p.z);
         wwp-=uForward*0.45;
@@ -156,20 +168,23 @@ void main(){
             float sgn=(group<1.5?1.0:-1.0);float py=sgn*uShy;
             float dx=p.x-uArmX,dy=p.y-py;
             p.x=uArmX+dx*iArm.x-dy*iArm.y;p.y=py+dx*iArm.y+dy*iArm.x;
-            if(group>1.5&&blk>0.001){
+            bool weaponArm=weaponOffhand?(group<1.5):(group>1.5);
+            if(weaponArm&&blk>0.001){
                 float a=-1.05*blk;
                 float c=cos(a),s=sin(a);
                 float dx2=p.x-uArmX,rz=p.z-uArmZ;
                 p.x=uArmX+dx2*c+rz*s;
                 p.z=uArmZ-dx2*s+rz*c;
             }
-            if(group>1.5&&charge>0.001){
+            if(weaponArm&&charge>0.001){
                 float a=-1.45*charge;
                 float c=cos(a),s=sin(a);
                 float dxC=p.x-uArmX,rz=p.z-uArmZ;
                 p.x=uArmX+dxC*c+rz*s;
                 p.z=uArmZ-dxC*s+rz*c;
             }
+            if(torsoCut)p.z-=22.0;
+            if(bothLegs)p.z-=23.0;
         }else if(group>2.5&&group<4.5){
             float sgn=(group<3.5?-1.0:1.0);
             float dx=p.x-uHipX,dz=p.z-uHipZ;
@@ -177,6 +192,7 @@ void main(){
             p.z=uHipZ-dx*(sgn*iLeg.y)+dz*iLeg.x;
         }
         p.z+=bob;
+        if(bothLegs&&group<0.5)p.z-=23.0;
     }
     vec3 wp;
     if(sleeping>0.5)wp=vec3(iPos.x+p.y*0.8,iPos.y+(p.z-32.0)*0.8,iPos.z+4.0+p.x*0.8);
@@ -517,6 +533,7 @@ GlNpcMesh GlScene::createNpcMesh(const std::vector<GlNpcVertex>&verts){
     glEnableVertexAttribArray(11);glVertexAttribPointer(11,3,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,accR));glVertexAttribDivisor(11,1);
     glEnableVertexAttribArray(12);glVertexAttribPointer(12,4,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,weapon));glVertexAttribDivisor(12,1);
     glEnableVertexAttribArray(13);glVertexAttribPointer(13,1,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,headless));glVertexAttribDivisor(13,1);
+    glEnableVertexAttribArray(14);glVertexAttribPointer(14,1,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,cutMask));glVertexAttribDivisor(14,1);
     glBindVertexArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);
     return m;
 }

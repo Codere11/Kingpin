@@ -322,6 +322,8 @@ static void npc_move_toward_once(NpcSystem::Npc&n,float tx,float ty,float stop,f
 static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float speed,float dt){
     struct _MP{bool on;std::chrono::steady_clock::time_point t;_MP():on(g_npc_prof){if(on)t=std::chrono::steady_clock::now();}~_MP(){if(on)g_prof_move_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count();}} _mp;
     if(g_npc_prof)g_prof_move_calls++;
+    if(n.leg_cut[0]&&n.leg_cut[1])return; // no legs: cannot move
+    if(n.leg_cut[0]!=n.leg_cut[1])speed*=0.5f; // one leg: bunny-hop at half speed
     if(dt<=0.0f)return;
     float d0=std::hypot(tx-n.x,ty-n.y);
     if(d0<=stop+0.35f){n.nav_n=0;return;}
@@ -689,6 +691,13 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             }
             continue;
         }
+        if(!n.musket&&n.arm_cut[0]&&n.arm_cut[1]){
+            // No hands left: cannot attack; just run away (or stand if no legs).
+            if(n.attack_windup>0.0f){n.attack_windup=0.0f;n.attack_windup_total=0.0f;}
+            n.blocking=false;
+            if(d<4000.0f)npc_move_toward(n,n.x+(n.x-px)/d*800.0f,n.y+(n.y-py)/d*800.0f,0.0f,n.speed*1.45f,dt);
+            continue;
+        }
         // A started attack is telegraph visibly: the NPC freezes its charge-up
         // pose and only lands the hit when the wind-up timer reaches zero.
         if(n.attack_windup>0.0f){
@@ -771,6 +780,7 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         if(guarding)n.blocking=true;
         if(n.attack_cd<=0.0f&&n.attack_anim<=0.0f&&d<hitRange){
             float cooldown=(n.role==2)?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
+            if(n.arm_cut[1])cooldown*=2.0f; // attacking arm lost: weapon in offhand, half attack speed
             float windup=std::min((n.role==2)?0.65f:0.55f,cooldown*0.65f);
             n.attack_windup_total=windup;n.attack_windup=windup;
             n.attack_cd=cooldown;n.attack_anim=0.0f;n.blocking=false;
@@ -822,6 +832,80 @@ int NpcSystem::poll_capture(float px,float py,SettlementSystem& settlements){
     }
     return -1;
 }
+static int npc_parts_lost(const NpcSystem::Npc&n){
+    return (n.headless?1:0)+(n.torso_cut?1:0)+(n.arm_cut[0]?1:0)+(n.arm_cut[1]?1:0)+(n.leg_cut[0]?1:0)+(n.leg_cut[1]?1:0);
+}
+static int npc_classify_part(const NpcSystem::Npc&n,float wx,float wy,float wz){
+    // local model space: x forward, y side (positive=+Y limb groups), z height
+    float cf=n.dfx,sf=n.dfy,fl=std::hypot(cf,sf);
+    if(fl<1e-4f){cf=1.0f;sf=0.0f;}else{cf/=fl;sf/=fl;}
+    float rx=wx-n.x,ry=wy-n.y;
+    float ly=-rx*sf+ry*cf;
+    float lz=wz-n.z;
+    bool bothLegs=n.leg_cut[0]&&n.leg_cut[1];
+    if(!n.torso_cut){
+        float oz=lz+(bothLegs?23.0f:0.0f);
+        if(!n.headless&&oz>=44.0f&&std::fabs(ly)<13.5f)return 0; // head
+        if(oz>=34.0f&&oz<=50.0f&&std::fabs(ly)>=10.5f){
+            int arm=(ly>0.0f)?0:1;if(!n.arm_cut[arm])return 1+arm;
+        }
+        if(oz<26.0f&&std::fabs(ly)<9.0f){
+            int leg=(ly>0.0f)?0:1;if(!n.leg_cut[leg])return 3+leg;
+        }
+        return 5; // torso
+    }
+    // Torso gone: head/arms have dropped ~22 (plus 23 if both legs gone).
+    float oz=lz+(bothLegs?23.0f:0.0f);
+    if(!n.headless&&oz>=22.0f&&oz<=40.0f&&std::fabs(ly)<10.5f)return 0;
+    if(oz>=14.0f&&oz<=29.0f&&std::fabs(ly)>=9.5f){
+        int arm=(ly>0.0f)?0:1;if(!n.arm_cut[arm])return 1+arm;
+    }
+    if(oz<24.0f&&std::fabs(ly)<9.0f){
+        int leg=(ly>0.0f)?0:1;if(!n.leg_cut[leg])return 3+leg;
+    }
+    return 5;
+}
+static void npc_cut_part(NpcSystem::Npc&n,int part,float ux,float uy){
+    if(part<0||part>5)return;
+    int before=npc_parts_lost(n);
+    if(before==0)n.head_bleed_max=std::max(n.health,n.musket?147.5f:100.0f);
+    bool changed=false;
+    if(part==0){
+        if(!n.headless){
+            n.headless=true;changed=true;
+            float drop=(n.torso_cut?22.0f:0.0f)+((n.leg_cut[0]&&n.leg_cut[1])?23.0f:0.0f);
+            n.head_x=n.x;n.head_y=n.y;n.head_z=n.z+53.0f-drop;
+            float side=((int)std::floor((n.x+n.y)*0.013f)&1)?1.0f:-1.0f;
+            n.head_vx=ux*320.0f-uy*150.0f*side;
+            n.head_vy=uy*320.0f+ux*150.0f*side;
+            n.head_vz=230.0f+std::fabs(std::sin(n.y*0.02f))*70.0f;
+            n.head_yaw=std::atan2(-uy,-ux);
+            n.head_spin=(((int)std::floor(n.x*0.02f)&1)?8.0f:-8.0f);
+            n.head_landed=false;n.blood_t=0.0f;
+        }
+    }else if(part==1||part==2){
+        int a=part-1;
+        if(!n.arm_cut[a]){
+            n.arm_cut[a]=true;changed=true;
+            if(n.arm_cut[0]&&n.arm_cut[1]){
+                n.attack_windup=0.0f;n.attack_windup_total=0.0f;n.attack_anim=0.0f;
+                n.blocking=false;n.block_recover=0.0f;
+            }
+        }
+    }else if(part==3||part==4){
+        int l=part-3;
+        if(!n.leg_cut[l]){
+            n.leg_cut[l]=true;changed=true;
+            if(n.leg_cut[0]&&n.leg_cut[1])n.dodge_t=0.0f;
+        }
+    }else if(part==5){
+        if(!n.torso_cut){
+            n.torso_cut=true;n.health*=0.5f;changed=true;
+        }
+    }
+    if(changed&&std::getenv("BP_TRACE"))
+        fprintf(stderr,"NPC PART CUT camp=%d name=%s part=%d lost=%d hp=%.1f\n",n.home_settlement,n.name.c_str(),part,npc_parts_lost(n),n.health);
+}
 bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     float cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float dx=std::cos(cam.yaw)*cp,dy=std::sin(cam.yaw)*cp,dz=sp;
@@ -838,8 +922,14 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     for(size_t idx=0;idx<list_.size();idx++){
         auto &n=list_[idx];
         float t;
-        if(ray_sphere(n.x,n.y,n.z+28.0f,23.0f,t)&&t<best){best=t;hit=(int)idx;}
-        if(!n.headless&&ray_sphere(n.x,n.y,n.z+54.0f,13.0f,t)&&t<best){best=t;hit=(int)idx;}
+        bool bothLegs=n.leg_cut[0]&&n.leg_cut[1];
+        float bz=n.z+28.0f,br=23.0f;
+        float hz=n.z+54.0f,hr=13.0f;
+        if(n.torso_cut&&bothLegs){bz=n.z+4.0f;br=12.0f;hz=n.z+8.0f;hr=9.0f;}
+        else if(n.torso_cut){bz=n.z+18.0f;br=20.0f;hz=n.z+31.0f;hr=10.0f;}
+        else if(bothLegs){bz=n.z+10.0f;br=17.0f;hz=n.z+31.0f;hr=11.0f;}
+        if(ray_sphere(n.x,n.y,bz,br,t)&&t<best){best=t;hit=(int)idx;}
+        if(!n.headless&&ray_sphere(n.x,n.y,hz,hr,t)&&t<best){best=t;hit=(int)idx;}
     }
     if(hit<0)return false;
     auto &n=list_[hit];
@@ -859,23 +949,13 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
         if(std::getenv("BP_TRACE"))fprintf(stderr,"NPC BLOCK camp=%d name=%s\n",n.home_settlement,n.name.c_str());
         return true;
     }
-    float hitz=cam.z+dz*best;
-    bool isHead=!n.headless&&hitz>=n.z+44.0f;
-    if(isHead){
-        // Goofy decapitation: the head becomes a detached physics prop and the
-        // headless torso keeps fighting while bleeding 5% of max health/sec.
-        n.headless=true;
-        n.head_bleed_max=std::max(n.health,n.musket?147.5f:100.0f);
-        float ux=1.0f,uy=0.0f;
-        if(pdl>1e-4f){ux=(n.x-cam.x)/pdl;uy=(n.y-cam.y)/pdl;}
-        float side=(frand()<0.5f?-1.0f:1.0f);
-        n.head_x=n.x;n.head_y=n.y;n.head_z=n.z+53.0f;
-        n.head_vx=ux*320.0f-uy*150.0f*side;
-        n.head_vy=uy*320.0f+ux*150.0f*side;
-        n.head_vz=230.0f+frand()*70.0f;
-        n.head_yaw=std::atan2(-uy,-ux);
-        n.head_spin=(frand()<0.5f?-8.0f:8.0f);
-        n.head_landed=false;n.blood_t=0.0f;
+    float hitx=cam.x+dx*best,hity=cam.y+dy*best,hitz=cam.z+dz*best;
+    int part=npc_classify_part(n,hitx,hity,hitz);
+    bool decap=(part==0&&!n.headless);
+    float ux=1.0f,uy=0.0f;
+    if(pdl>1e-4f){ux=(n.x-cam.x)/pdl;uy=(n.y-cam.y)/pdl;}
+    npc_cut_part(n,part,ux,uy);
+    if(decap){
         if(std::getenv("BP_TRACE"))fprintf(stderr,"NPC HEADSHOT camp=%d name=%s hp=%.0f bleed=%.1f/s\n",n.home_settlement,n.name.c_str(),n.health,n.head_bleed_max*0.05f);
         n.health-=34.0f;n.hurt=1.2f;
         if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed(hit);list_.erase(list_.begin()+hit);}
@@ -906,6 +986,10 @@ bool NpcSystem::damage_at(float x,float y,float z,float damage){
             const Settlement*ss=settlements_->get(n.home_settlement);
             if(ss&&ss->faction>=1&&ss->faction<=4)player_attack_faction_=ss->faction;
         }
+        float pux=0.0f,puy=1.0f;
+        {float dl=std::hypot(n.x-x,n.y-y);if(dl>1e-4f){pux=(n.x-x)/dl;puy=(n.y-y)/dl;}else{pux=n.dfx;puy=n.dfy;}}
+        int part=npc_classify_part(n,x,y,z);
+        npc_cut_part(n,part,pux,puy);
         n.health-=damage;n.hurt=1.2f;
         if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed((int)i);list_.erase(list_.begin()+i);}
         return true;
@@ -3033,9 +3117,13 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         n.stagger=std::max(0.0f,n.stagger-dt);
         n.dodge_t=std::max(0.0f,n.dodge_t-dt);
         n.dodge_cd=std::max(0.0f,n.dodge_cd-dt);
-        if(n.headless){
+        int lost=npc_parts_lost(n);
+        if(lost>0){
+            if(n.head_bleed_max<=0.0f)n.head_bleed_max=std::max(n.health,n.musket?147.5f:100.0f);
             n.blood_t+=dt;
-            n.health-=0.05f*n.head_bleed_max*dt;
+            n.health-=0.05f*n.head_bleed_max*(float)lost*dt;
+        }
+        if(n.headless){
             if(!n.head_landed){
                 n.head_vz-=520.0f*dt;
                 n.head_x+=n.head_vx*dt;n.head_y+=n.head_vy*dt;n.head_z+=n.head_vz*dt;
@@ -3636,12 +3724,16 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.cf=cf;in.sf=sf;
         in.cArm=std::cos(armA);in.sArm=std::sin(armA);
         in.cLeg=std::cos(legA);in.sLeg=std::sin(legA);
-        in.bob=(n.walking&&!sleeping)?std::fabs(sw)*1.9f:0.0f;
+        bool bothLegs=n.leg_cut[0]&&n.leg_cut[1];
+        bool bothArms=n.arm_cut[0]&&n.arm_cut[1];
+        int lost=npc_parts_lost(n);
+        float bodyDrop=(n.torso_cut?22.0f:0.0f)+(bothLegs?23.0f:0.0f);
+        in.bob=(n.walking&&!sleeping)?((n.leg_cut[0]!=n.leg_cut[1])?std::fabs(std::sin(n.walk_phase*1.7f))*8.0f:std::fabs(sw)*1.9f):0.0f;
         in.sleeping=sleeping?1.0f:0.0f;
         in.hurt=(n.hurt>0.0f)?1.0f:0.0f;
         in.useFac=euro?1.0f:0.0f;
         int wk=0;
-        if(n.role>0&&!n.musket)wk=(n.role==2?2:1);
+        if(n.role>0&&!n.musket&&!bothArms)wk=(n.role==2?2:1);
         float wswing=0.0f;
         if(n.attack_anim>0.0f){float p=1.0f-std::clamp(n.attack_anim/0.36f,0.0f,1.0f);wswing=0.001f+0.998f*p;}
         float wcharge=0.0f;
@@ -3651,22 +3743,20 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.block=n.blocking?std::max(n.block_anim,0.60f):n.block_anim;
         in.pad=wcharge;
         in.headless=n.headless?1.0f:0.0f;
-        if(n.headless){
-            float byaw=std::atan2(n.dfy,n.dfx);
-            push_gore(n.x,n.y,n.z+46.0f,10.0f,10.0f,6.0f,byaw,0.52f,0.05f,0.06f);
-            for(int k=0;k<10;k++){
-                float ph=std::fmod(n.blood_t*1.35f+(float)k*0.173f,1.0f);
-                float zrel=46.0f+205.0f*ph-250.0f*ph*ph;
-                if(zrel<4.0f)continue;
-                float ang=(float)k*2.39996f+n.blood_t*1.8f;
-                float rad=6.0f+ph*85.0f;
-                float sz=2.2f+2.8f*(1.0f-ph);
-                push_gore(n.x+std::cos(ang)*rad,n.y+std::sin(ang)*rad,n.z+zrel,sz,sz,sz,ang,0.62f,0.035f,0.045f);
-            }
-            float hy=n.head_yaw,hc=std::cos(hy),hs=std::sin(hy);
+        int cutMask=0;
+        if(n.torso_cut)cutMask|=1;
+        if(n.arm_cut[0])cutMask|=2;
+        if(n.arm_cut[1])cutMask|=4;
+        if(n.leg_cut[0])cutMask|=8;
+        if(n.leg_cut[1])cutMask|=16;
+        if(n.arm_cut[1]&&!n.arm_cut[0])cutMask|=32;
+        in.cutMask=(float)cutMask;
+        float byaw=std::atan2(n.dfy,n.dfx);
+        auto push_voxel_head=[&](float hx,float hy,float hz,float yaw){
+            float hc=std::cos(yaw),hs=std::sin(yaw);
             auto hbox=[&](float lx,float ly,float lz,float sx,float sy,float sz,float r,float g,float b){
-                float wx=n.head_x+lx*hc-ly*hs,wy=n.head_y+lx*hs+ly*hc;
-                push_gore(wx,wy,n.head_z+lz,sx,sy,sz,hy,r,g,b);
+                float wx=hx+lx*hc-ly*hs,wy=hy+lx*hs+ly*hc;
+                push_gore(wx,wy,hz+lz,sx,sy,sz,yaw,r,g,b);
             };
             hbox(0.0f,0.0f,0.0f,15.0f,15.0f,15.0f,0.60f,0.45f,0.31f);
             hbox(-0.5f,0.0f,6.2f,15.6f,15.6f,4.4f,0.20f,0.105f,0.055f);
@@ -3677,6 +3767,50 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
             hbox(8.4f,3.4f,1.4f,0.8f,1.4f,1.4f,0.06f,0.05f,0.05f);
             hbox(7.7f,0.0f,-3.4f,1.1f,5.2f,1.4f,0.28f,0.06f,0.05f);
             hbox(8.6f,0.0f,-0.5f,2.0f,2.0f,2.4f,0.66f,0.50f,0.36f);
+        };
+        auto blood_jet=[&](float bx,float by,float bz,float phase,int drops,float spread,float sizeMul){
+            for(int k=0;k<drops;k++){
+                float ph=std::fmod(n.blood_t*1.35f+phase+(float)k*0.173f,1.0f);
+                float zrel=205.0f*ph-250.0f*ph*ph;
+                if(zrel<2.0f)continue;
+                float ang=(float)k*2.39996f+phase*3.1f+n.blood_t*1.8f;
+                float rad=6.0f+ph*spread;
+                float sz=(2.2f+2.8f*(1.0f-ph))*sizeMul;
+                push_gore(bx+std::cos(ang)*rad,by+std::sin(ang)*rad,bz+zrel,sz,sz,sz,ang,0.62f,0.035f,0.045f);
+            }
+        };
+        if(n.headless){
+            if(!n.torso_cut){
+                float nz=n.z+46.0f-(bothLegs?23.0f:0.0f);
+                push_gore(n.x,n.y,nz,10.0f,10.0f,6.0f,byaw,0.52f,0.05f,0.06f);
+                blood_jet(n.x,n.y,nz,0.0f,8+2*lost,85.0f,1.0f+0.06f*lost);
+            }
+            push_voxel_head(n.head_x,n.head_y,n.head_z,n.head_yaw);
+        }else if(n.torso_cut){
+            push_voxel_head(n.x,n.y,n.z+31.0f-(bothLegs?23.0f:0.0f),byaw);
+        }
+        if(n.torso_cut){
+            float tz=n.z+23.0f-(bothLegs?23.0f:0.0f);
+            push_gore(n.x,n.y,tz,12.0f,6.0f,6.0f,byaw,0.52f,0.05f,0.06f);
+            blood_jet(n.x,n.y,tz,0.21f,6+2*lost,70.0f,1.0f+0.06f*lost);
+        }
+        if(n.arm_cut[0]||n.arm_cut[1]){
+            for(int a=0;a<2;a++)if(n.arm_cut[a]){
+                float ly=(a==0?12.0f:-12.0f);
+                float wx=n.x+1.2f*cf-ly*sf,wy=n.y+1.2f*sf+ly*cf;
+                float wz=n.z+41.0f-bodyDrop;
+                push_gore(wx,wy,wz,7.0f,7.0f,7.0f,byaw,0.52f,0.05f,0.06f);
+                blood_jet(wx,wy,wz,0.37f+a*0.23f,5+2*lost,55.0f,1.0f+0.06f*lost);
+            }
+        }
+        if(n.leg_cut[0]||n.leg_cut[1]){
+            for(int l=0;l<2;l++)if(n.leg_cut[l]){
+                float ly=(l==0?2.5f:-2.5f);
+                float wx=n.x+1.5f*cf-ly*sf,wy=n.y+1.5f*sf+ly*cf;
+                float wz=n.z+22.0f;
+                push_gore(wx,wy,wz,6.0f,6.0f,6.0f,byaw,0.52f,0.05f,0.06f);
+                blood_jet(wx,wy,wz,0.53f+l*0.19f,5+2*lost,50.0f,1.0f+0.06f*lost);
+            }
         }
         if(fac>=1&&fac<=4){
             in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
