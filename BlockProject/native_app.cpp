@@ -1970,14 +1970,6 @@ int main(int argc,char**argv){
             for(int id=ITEM_BLOSSOMWOOD;id<=ITEM_CORALWOOD;id++)I(id);
             I(ITEM_JOBS_POST);I(ITEM_HITCHING_POST);I(ITEM_CAMPFIRE);
             selected=1;
-            if(const char*wt=std::getenv("BP_TEST_WALLS")){
-                int n=std::atoi(wt);
-                int bx=(int)std::floor((p.x-200.0f)/32.0f);
-                for(int i=0;i<n;i++){
-                    int by=(int)std::floor((p.y+((i%9)-4)*32.0f)/32.0f)+((i/9)*2);
-                    workbenches.place(bx,by,0,1,8);
-                }
-            }
         } else {
         // ---- normal game setup ----
         CampTemplate tpl; bool has_tpl=tpl.load(camp_template_path());
@@ -2243,19 +2235,6 @@ int main(int argc,char**argv){
                     pigeons.give_starter_pigeon(ps->x,ps->y,cox,coy);
                 }
             }
-        }
-        // Showcase palisade wall: 5 wall segments in a line a few blocks in
-        // front of the player, plus 3 more wall items to place by hand.
-        {
-            float cf=std::cos(p.yaw),sf=std::sin(p.yaw);
-            int wall_rot=(std::abs(cf)>=std::abs(sf))?1:0;
-            for(int i=-2;i<=2;i++){
-                float wx=p.x+cf*96.0f+(-sf)*(float)i*32.0f;
-                float wy=p.y+sf*96.0f+( cf)*(float)i*32.0f;
-                int bx=(int)std::floor(wx/32.0f),by=(int)std::floor(wy/32.0f);
-                workbenches.place(bx,by,0,wall_rot,8);
-            }
-            add_drop(ITEM_WALL,3);
         }
         }
     }
