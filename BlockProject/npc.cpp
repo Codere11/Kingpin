@@ -790,12 +790,21 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
                         float ax=tx-sx,ay=ty-sy,az=tz-sz;
                         float al=std::sqrt(ax*ax+ay*ay+az*az);
                         if(al<1e-4f){ax=1.0f;ay=0.0f;az=0.0f;al=1.0f;}
+                        float yawAim=std::atan2(ay,ax);
+                        float pitchAim=std::atan2(az,std::hypot(ax,ay));
+                        // A headless archer has no eyes: wildly scattered shots.
+                        float spreadYaw=n.headless?0.45f:(n.arm_cut[1]?0.09f:0.035f);
+                        float spreadPitch=n.headless?0.30f:(n.arm_cut[1]?0.06f:0.025f);
+                        yawAim+=(frand()*2.0f-1.0f)*spreadYaw;
+                        pitchAim+=(frand()*2.0f-1.0f)*spreadPitch;
+                        pitchAim=std::clamp(pitchAim,-1.15f,1.0f);
+                        float cp=std::cos(pitchAim);
                         a.x=a.px=sx;a.y=a.py=sy;a.z=a.pz=sz;
-                        a.dx=ax/al;a.dy=ay/al;a.dz=az/al;
+                        a.dx=std::cos(yawAim)*cp;a.dy=std::sin(yawAim)*cp;a.dz=std::sin(pitchAim);
                         a.speed=1100.0f;a.maxd=1900.0f;a.damage=12.0f;a.skill=n.shooting_skill;
                         a.sx=n.x;a.sy=n.y;
                         npc_arrows_.push_back(a);
-                        if(std::getenv("BP_TRACE"))fprintf(stderr,"ARCHER ARROW from %.0f %.0f -> player d=%.0f\n",n.x,n.y,d);
+                        if(std::getenv("BP_TRACE"))fprintf(stderr,"ARCHER ARROW from %.0f %.0f -> player d=%.0f headless=%d\n",n.x,n.y,d,n.headless?1:0);
                     }else{
                         float dmg=std::round(10.0f*(0.75f+0.25f*n.axe_skill));
                         add_player_damage(dmg,n.x,n.y,n.axe_skill,false);
