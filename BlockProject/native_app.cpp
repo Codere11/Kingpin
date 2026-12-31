@@ -1405,12 +1405,13 @@ static uint32_t fresh_world_seed(){
     uint32_t s=(uint32_t)(rd()^(uint32_t)(t>>7)^((uint32_t)SDL_GetTicks()<<13)^((uint32_t)std::time(nullptr)<<1));
     if(s==0)s=1;return s;
 }
+static uint32_t g_loaded_save_ver=0;
 static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
                       const int inv[32],const int ic[32],const int hg[8],const int ig[32],int selected,const WeaponState&ws,int captured,float world_clock,uint32_t world_seed,
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=44;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=45;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -1427,7 +1428,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
                       WeaponState&ws,int&captured,float&world_clock,uint32_t& world_seed,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
                       FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,StoneSystem&clays,int hg[8],int ig[32],MarketSystem&markets,MapSystem&worldmap){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP21")return false;uint32_t ver;rpod(in,ver);if(ver<39)return false;rpod(in,world_seed);
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP21")return false;uint32_t ver;rpod(in,ver);if(ver<39)return false;g_loaded_save_ver=ver;rpod(in,world_seed);
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -2349,6 +2350,45 @@ int main(int argc,char**argv){
                 }
             }
         }
+        }
+    }
+    if(loaded&&g_loaded_save_ver<45){
+        // Old saves: widen template perimeter gates from 2 cells to 4 cells by
+        // removing the closest wall on each side of every opening.
+        for(int si=0;si<settlements.count();si++){
+            const Settlement*rs=settlements.get(si);
+            if(!rs||!rs->tpl_used)continue;
+            int atx=(int)std::floor(rs->x/32.0f),aty=(int)std::floor(rs->y/32.0f);
+            bool grid[101][101]={};
+            int minx=999,maxx=-999,miny=999,maxy=-999;
+            for(auto&w:workbenches.all()){
+                if(w.kind!=8)continue;
+                int lx=w.bx-atx,ly=w.by-aty;
+                if(lx<-50||lx>50||ly<-50||ly>50)continue;
+                grid[ly+50][lx+50]=true;
+                minx=std::min(minx,lx);maxx=std::max(maxx,lx);
+                miny=std::min(miny,ly);maxy=std::max(maxy,ly);
+            }
+            if(minx>maxx||miny>maxy)continue;
+            std::vector<std::pair<int,int>> rem;
+            auto has=[&](int x,int y)->bool{int ix=x+50,iy=y+50;return ix>=0&&ix<101&&iy>=0&&iy<101&&grid[iy][ix];};
+            auto addw=[&](int x,int y){if(has(x,y))rem.push_back({x,y});};
+            auto scan=[&](bool horizontal,int fixed,int lo,int hi){
+                int i=lo+1;
+                while(i<hi){
+                    if(has(horizontal?i:fixed,horizontal?fixed:i)){i++;continue;}
+                    int start=i;
+                    while(i<hi&&!has(horizontal?i:fixed,horizontal?fixed:i))i++;
+                    int end=i-1;
+                    if(horizontal){addw(start-1,fixed);addw(end+1,fixed);}
+                    else{addw(fixed,start-1);addw(fixed,end+1);}
+                }
+            };
+            scan(true,miny,minx,maxx);scan(true,maxy,minx,maxx);
+            scan(false,minx,miny,maxy);scan(false,maxx,miny,maxy);
+            std::sort(rem.begin(),rem.end());rem.erase(std::unique(rem.begin(),rem.end()),rem.end());
+            for(auto&p:rem)workbenches.remove_wall(atx+p.first,aty+p.second,0);
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"WIDEN GATE camp=%d removed=%zu\n",si,rem.size());
         }
     }
     {

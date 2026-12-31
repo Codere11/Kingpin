@@ -159,11 +159,12 @@ float HorseSystem::horse_straight(Horse&h,float tx,float ty,float maxdist,float 
 bool HorseSystem::horse_build_path(Horse&h,int gx,int gy,float r){
     struct _HP{bool on;std::chrono::steady_clock::time_point t;_HP():on(g_h_prof){if(on)t=std::chrono::steady_clock::now();}~_HP(){if(on)g_h_prof_path+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count();}} _hp;
     if(g_h_prof)g_h_prof_path_calls++;
-    const int R=28,W=2*R+1;
-    static int parent[W*W],seen[W*W],q[W*W];
-    static uint8_t pass_cache[W*W];
+    const int R=40,W=2*R+1,NN=W*W;
+    static int parent[NN],gscore[NN],seen[NN],closed[NN];
+    static int heap_node[NN*3],heap_f[NN*3];
+    static uint8_t pass_cache[NN];
     static int stamp=0;
-    stamp++;if(stamp>=2000000000){for(int i=0;i<W*W;i++)seen[i]=0;stamp=1;}
+    stamp++;if(stamp>=2000000000){for(int i=0;i<NN;i++){seen[i]=0;closed[i]=0;}stamp=1;}
     std::memset(pass_cache,0,sizeof(pass_cache));
     int sx=(int)std::floor(h.x/32.0f),sy=(int)std::floor(h.y/32.0f);
     auto idx=[&](int x,int y){int dx=x-sx,dy=y-sy;if(dx<-R||dx>R||dy<-R||dy>R)return -1;return (dy+R)*W+(dx+R);};
@@ -187,19 +188,44 @@ bool HorseSystem::horse_build_path(Horse&h,int gx,int gy,float r){
     }
     int si=idx(sx,sy),gi=idx(goalx,goaly);
     if(si<0||gi<0||!passable(sx,sy)){h.nav_n=0;h.nav_i=0;return false;}
-    seen[si]=stamp;parent[si]=-1;q[0]=si;int qh=0,qt=1,visited=0;
+    auto heuristic=[&](int x,int y)->int{return std::abs(x-goalx)+std::abs(y-goaly);};
+    int hn=0;
+    auto push_heap=[&](int node,int f){
+        if(hn>=NN*3-1)return;
+        int i=hn++;heap_node[i]=node;heap_f[i]=f;
+        while(i>0){int p=(i-1)/2;if(heap_f[p]<=heap_f[i])break;std::swap(heap_f[p],heap_f[i]);std::swap(heap_node[p],heap_node[i]);i=p;}
+    };
+    auto pop_heap=[&]()->int{
+        int res=heap_node[0];
+        hn--;if(hn<0)hn=0;
+        if(hn>0){
+            heap_node[0]=heap_node[hn];heap_f[0]=heap_f[hn];
+            int i=0;for(;;){int l=i*2+1,r=l+1,b=i;if(l<hn&&heap_f[l]<heap_f[b])b=l;if(r<hn&&heap_f[r]<heap_f[b])b=r;if(b==i)break;std::swap(heap_f[i],heap_f[b]);std::swap(heap_node[i],heap_node[b]);i=b;}
+        }
+        return res;
+    };
+    seen[si]=stamp;gscore[si]=0;parent[si]=-1;push_heap(si,heuristic(sx,sy));
     static const int dxs[4]={1,-1,0,0},dys[4]={0,0,1,-1};
-    while(qh<qt&&visited<2000){
-        int cur=q[qh++];visited++;if(cur==gi)break;
+    int visited=0;bool reached=false;
+    while(hn>0&&visited<3000){
+        int cur=pop_heap();
+        if(closed[cur]==stamp)continue;
+        closed[cur]=stamp;visited++;
+        if(cur==gi){reached=true;break;}
         int cx=(cur%W)-R+sx,cy=(cur/W)-R+sy;
+        int cg=gscore[cur];
         for(int di=0;di<4;di++){
             int nx=cx+dxs[di],ny=cy+dys[di];
-            int ni=idx(nx,ny);if(ni<0||seen[ni]==stamp)continue;
+            int ni=idx(nx,ny);if(ni<0||closed[ni]==stamp)continue;
             if(!passable(nx,ny))continue;
-            seen[ni]=stamp;parent[ni]=cur;q[qt++]=ni;
+            int ng=cg+1;
+            if(seen[ni]!=stamp||ng<gscore[ni]){
+                seen[ni]=stamp;gscore[ni]=ng;parent[ni]=cur;
+                push_heap(ni,ng+heuristic(nx,ny));
+            }
         }
     }
-    if(seen[gi]!=stamp){h.nav_n=0;h.nav_i=0;return false;}
+    if(!reached){h.nav_n=0;h.nav_i=0;return false;}
     int path[192][2],plen=0;
     for(int cur=gi;cur>=0&&plen<192;cur=parent[cur]){
         int cx=(cur%W)-R+sx,cy=(cur/W)-R+sy;
@@ -209,7 +235,7 @@ bool HorseSystem::horse_build_path(Horse&h,int gx,int gy,float r){
     if(plen<=1||path[plen-1][0]!=sx||path[plen-1][1]!=sy){h.nav_n=0;h.nav_i=0;return false;}
     h.nav_n=0;
     for(int k=plen-1;k>=0&&h.nav_n<96;k--){h.nav_x[h.nav_n]=path[k][0];h.nav_y[h.nav_n]=path[k][1];h.nav_n++;}
-    h.nav_i=1;h.nav_gx=gx;h.nav_gy=gy;
+    h.nav_i=0;h.nav_gx=gx;h.nav_gy=gy;
     return h.nav_n>1;
 }
 bool HorseSystem::horse_move_toward(Horse&h,float tx,float ty,float maxdist,float yaw,bool set_yaw){
@@ -250,7 +276,7 @@ bool HorseSystem::horse_move_toward(Horse&h,float tx,float ty,float maxdist,floa
             remaining-=moved;any=true;continue;
         }
         int csx=(int)std::floor(h.x/32.0f),csy=(int)std::floor(h.y/32.0f);
-        const int CHUNK=22;
+        const int CHUNK=32;
         int dxc=tgx-csx,dyc=tgy-csy;
         int cgx=tgx,cgy=tgy;
         int md=std::max(std::abs(dxc),std::abs(dyc));
@@ -408,6 +434,7 @@ int HorseSystem::spawn_starter_horses(float px,float py,float dirx,float diry){
             bp_clamp_inland(fx,fy,(int)seed_,70.0f);
         }
         add_horse(fx,fy,fx,fy,added==0?0.4f:2.1f,added==0?0.3f:0.9f);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"STARTER HORSE at %.0f,%.0f\n",fx,fy);
         added++;
     }
     return added;
@@ -628,6 +655,7 @@ void HorseSystem::update(float dt){
             Horse&h=horses_[best];
             h.hitched=true;h.hitch_x=post.x;h.hitch_y=post.y;
             h.has_stand=false;h.wait=0;h.moving=false;
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"HORSE HITCH idx=%d from %.0f,%.0f post %.0f,%.0f\n",best,h.x,h.y,post.x,post.y);
             post.ids.push_back(best);
         }
         // Stand around the post on the camp side (away from a perimeter
@@ -667,6 +695,7 @@ void HorseSystem::update(float dt){
             float tx=h.has_stand?h.stand_x:h.hitch_x;
             float ty=h.has_stand?h.stand_y:h.hitch_y;
             float dx=tx-h.x,dy=ty-h.y,d=std::sqrt(dx*dx+dy*dy);
+            bool was_moving=h.moving;
             if(d>3.0f){
                 float sp=std::min(110.0f,std::max(70.0f,d*0.9f));
                 float step=std::min(d-2.0f,sp*dt);
@@ -675,6 +704,7 @@ void HorseSystem::update(float dt){
             } else {
                 float r=horse_radius(h);
                 if(!horse_blocked(tx,ty,r)&&bp_shore_dist(tx,ty,(int)seed_)>=55.0f){h.x=tx;h.y=ty;}
+                if(was_moving&&std::getenv("BP_TRACE"))fprintf(stderr,"HORSE ARRIVED idx=%d post %.0f,%.0f at %.0f,%.0f\n",(int)hi,h.hitch_x,h.hitch_y,h.x,h.y);
                 h.moving=false;
             }
             h.yaw=std::atan2(h.hitch_y-h.y,h.hitch_x-h.x);

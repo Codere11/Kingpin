@@ -10,6 +10,7 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 std::string camp_template_path(){ return "camp_template.dat"; }
 
@@ -42,6 +43,7 @@ bool CampTemplate::save(const std::string& path) const{
     return o.good();
 }
 static void camp_expand_house(CampTemplate&t);
+static void camp_widen_gate_openings(CampTemplate&t);
 bool CampTemplate::load(const std::string& path){
     valid=false;wbs.clear();chests.clear();fields.clear();blocks.clear();
     std::ifstream in(path,std::ios::binary);if(!in)return false;
@@ -59,6 +61,7 @@ bool CampTemplate::load(const std::string& path){
     for(auto&e:blocks){r(in,e.dx);r(in,e.dy);r(in,e.bz);r(in,e.type);}
     if(!in.good())return false;
     camp_expand_house(*this);
+    camp_widen_gate_openings(*this);
     valid=true;
     return valid;
 }
@@ -68,6 +71,41 @@ bool CampTemplate::load(const std::string& path){
 // colonists (12 colonists -> 6 houses / 12 beds) placed next to the perimeter
 // wall with doors facing the camp centre. One house gets an artisan table and
 // one a brewer table instead of the workbench; the rest have just the 2 beds.
+// Widen every perimeter gate opening by removing the closest wall cell on
+// each side of the opening (2 walls total -> a 2-cell gap becomes 4 cells).
+static void camp_widen_gate_openings(CampTemplate&t){
+    std::set<std::pair<int,int>> wall;
+    for(auto&w:t.wbs)if(w.kind==8){
+        int c[2][2],n=0;camp_wb_cells(w.dx,w.dy,w.rot,w.kind,c,n);
+        for(int i=0;i<n;i++)wall.insert({c[i][0],c[i][1]});
+    }
+    if(wall.empty())return;
+    int minx=999999,maxx=-999999,miny=999999,maxy=-999999;
+    for(auto&p:wall){minx=std::min(minx,p.first);maxx=std::max(maxx,p.first);miny=std::min(miny,p.second);maxy=std::max(maxy,p.second);}
+    std::set<std::pair<int,int>> rem;
+    auto scan=[&](bool horizontal,int fixed,int lo,int hi){
+        int i=lo+1;
+        while(i<hi){
+            if(wall.count(horizontal?std::make_pair(i,fixed):std::make_pair(fixed,i))){i++;continue;}
+            int start=i;
+            while(i<hi&&!wall.count(horizontal?std::make_pair(i,fixed):std::make_pair(fixed,i)))i++;
+            int end=i-1;
+            std::pair<int,int> a=horizontal?std::make_pair(start-1,fixed):std::make_pair(fixed,start-1);
+            std::pair<int,int> b=horizontal?std::make_pair(end+1,fixed):std::make_pair(fixed,end+1);
+            if(wall.count(a))rem.insert(a);
+            if(wall.count(b))rem.insert(b);
+        }
+    };
+    scan(true,miny,minx,maxx);scan(true,maxy,minx,maxx);
+    scan(false,minx,miny,maxy);scan(false,maxx,miny,maxy);
+    if(rem.empty())return;
+    t.wbs.erase(std::remove_if(t.wbs.begin(),t.wbs.end(),[&](const CampTemplate::Wb&w){
+        if(w.kind!=8)return false;
+        int c[2][2],n=0;camp_wb_cells(w.dx,w.dy,w.rot,w.kind,c,n);
+        for(int i=0;i<n;i++)if(rem.count({c[i][0],c[i][1]}))return true;
+        return false;
+    }),t.wbs.end());
+}
 #include <set>
 #include <cmath>
 #include <algorithm>

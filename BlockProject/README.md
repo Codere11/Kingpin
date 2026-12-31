@@ -14,7 +14,7 @@ part of the live game.
 * Saves: `$SETTLEWEST_SAVE_DIR/slot{1,2,3}.sav` if set (external launcher passes
   its repo `saves/` directory), otherwise
   `~/.local/share/SettleWest/saves/slot{1,2,3}.sav`.
-* Binary save format `SWCP21`, current **version 44** (accepts ≥39). F9 quick-saves.
+* Binary save format `SWCP21`, current **version 45** (accepts ≥39). F9 quick-saves.
 
 ## Build
 

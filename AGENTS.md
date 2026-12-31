@@ -63,10 +63,12 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
 
 ## Game facts worth knowing
 - 1 block = 32 units = 1 m. `BP_WORLD_HALF = 800000` units (50 km).
-- Save file version **44** (`native_app.cpp` `save_game`; magic `SWCP21`;
+- Save file version **45** (`native_app.cpp` `save_game`; magic `SWCP21`;
   accepts ≥39). v40 MapSystem discovery; v41 `wall_orders`/`wall_group_seq`;
   v42 `wall_demolish`; v43 `house_orders`/`houses`; v44 settlement
-  `export_enabled`; `Settlement::jobs[10]` serializes first 8 for compatibility
+  `export_enabled`; v45 gate-widening migration (template perimeter openings
+  widened 2→4 cells by removing the nearest wall on each side; pre-v45 loads
+  apply the same removal to placed perimeter walls); `Settlement::jobs[10]` serializes first 8 for compatibility
   and `recount_jobs()` restores the rest. Saves in
   `$SETTLEWEST_SAVE_DIR` or `~/.local/share/SettleWest/saves/slot<N+1>.sav`.
 - Factions: 1 Mingland (England, red), 2 Cance (France, blue), 3 Krain
