@@ -2279,7 +2279,7 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
         for(int q=0;q<16;q++)n.inv_grade[q]=-1;
         n.role=0;n.job=-1;n.passive_static=true;n.warrior_idx=w;
         n.conquered=false;n.musket=false;n.sniper=false;n.medic=false;n.grenadier=false;
-        n.health=100.0f;n.axe_skill=0.0f;n.shooting_skill=0.0f;n.movement_skill=0.0f;
+        n.health=500.0f;n.axe_skill=0.0f;n.shooting_skill=0.0f;n.movement_skill=0.0f;
         n.name=(w==0?"PASSIVE VILLAGER 1":"PASSIVE VILLAGER 2");
         n.speed=65.0f;n.phase=frand()*6.2831853f;
         n.x=x;n.y=y;n.tx=x;n.ty=y;
@@ -3243,7 +3243,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                     g.sx=n.x;g.sy=n.y;g.sz=n.z+46.0f;g.tx=o.x;g.ty=o.y;
                     g.dur=0.55f;g.faction=0;g.kind=0;g.t=0.0f;
                     heal_grenades_.push_back(g);
-                    n.heal_cd=2.2f;n.attack_anim=0.36f;
+                    n.heal_cd=1.2f;n.attack_anim=0.36f;
                     if(std::getenv("BP_TRACE"))fprintf(stderr,"PASSIVE HEAL %s -> %s\n",n.name.c_str(),o.name.c_str());
                     break;
                 }
