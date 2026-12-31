@@ -3233,6 +3233,21 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         if(n.passive_static||n.name.rfind("PASSIVE VILLAGER",0)==0){
             n.passive_static=true;
             n.sleeping=false;n.walking=false;n.hurt=std::max(0.0f,n.hurt-dt);n.attack_cd=0.0f;
+            n.heal_cd=std::max(0.0f,n.heal_cd-dt);
+            if(n.heal_cd<=0.0f&&npc_parts_lost(n)<6){
+                for(auto &o:list_){
+                    if(&o==&n||!o.passive_static||o.health<=0.0f)continue;
+                    if(npc_parts_lost(o)<=0||npc_parts_lost(n)>npc_parts_lost(o))continue;
+                    if(std::hypot(o.x-n.x,o.y-n.y)>1600.0f)continue;
+                    HealGrenade g;
+                    g.sx=n.x;g.sy=n.y;g.sz=n.z+46.0f;g.tx=o.x;g.ty=o.y;
+                    g.dur=0.55f;g.faction=0;g.kind=0;g.t=0.0f;
+                    heal_grenades_.push_back(g);
+                    n.heal_cd=2.2f;n.attack_anim=0.36f;
+                    if(std::getenv("BP_TRACE"))fprintf(stderr,"PASSIVE HEAL %s -> %s\n",n.name.c_str(),o.name.c_str());
+                    break;
+                }
+            }
             continue;
         }
         // Ground/blocks: stand on the block under the feet; walls are solid
