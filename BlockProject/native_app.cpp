@@ -3595,7 +3595,7 @@ int main(int argc,char**argv){
                     BedrollStrike cf=settlements.axe_hit_campfire(SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
                     if(cf.hit){if(cf.broken)add_drop(cf.item?cf.item:ITEM_CAMPFIRE,1);}
                     else {
-                    bool npcHit=creative?false:npcs.axe_hit(NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
+                    bool npcHit=creative?false:npcs.axe_hit(NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK,p.axe_skill);
                     if(!npcHit){
                     TreeHitResult hr;int maxHits=creative?8:1;
                     for(int ht=0;ht<maxHits;ht++){

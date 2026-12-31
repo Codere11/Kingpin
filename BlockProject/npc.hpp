@@ -40,8 +40,8 @@ public:
     int poll_capture(float px,float py,SettlementSystem& settlements);
     void mark_settlement_conquered(int si,const std::string&name);
     bool europeanize_camp(int ti);
-    bool axe_hit(const NpcCamera& cam,float reach);
-    bool damage_at(float x,float y,float z,float damage);
+    bool axe_hit(const NpcCamera& cam,float reach,float attacker_skill=0.0f);
+    bool damage_at(float x,float y,float z,float damage,float attacker_skill=0.0f);
     void collide_player(float &x,float &y,float r) const;
     void set_market(MarketSystem* m){market_=m;}
     void sync_jobs(int si,const int jobs[10]);
@@ -182,6 +182,7 @@ public:
         bool torso_cut=false;
         bool arm_cut[2]={false,false}; // 0: +Y arm(group1), 1: attacking arm(group2)
         bool leg_cut[2]={false,false}; // 0: +Y leg(group3), 1: -Y leg(group4)
+        float part_dmg[6]={0,0,0,0,0,0}; // transient accumulated damage per part
         float head_bleed_max=0.0f;
         float blood_t=0.0f;
         bool blocking=false;

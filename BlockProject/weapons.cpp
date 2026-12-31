@@ -26,6 +26,7 @@ void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float a
         arrows--;ws.gun_cd=0.8f;
         float dmg=std::max(1.0f,35.0f*(0.75f+0.25f*std::clamp(axe_skill,0.0f,1.0f)));
         spawn_shot(cam,ws,item,dmg,true,0.0f);
+        shots_.back().skill=std::clamp(axe_skill,0.0f,1.0f);
         return;
     }
     int slot=weapon_slot(item);if(slot<0)return;
@@ -40,6 +41,7 @@ void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float a
     int pellets=1; // the player-facing weapons are single-projectile
     for(int i=0;i<pellets;i++){
         spawn_shot(cam,ws,item,(float)dmg,false,0.0f);
+        shots_.back().skill=std::clamp(axe_skill,0.0f,1.0f);
         if(item==161){shots_.back().maxd=7000.0f;shots_.back().speed=28000.0f;}   // sniper: long range, fast bullet
     }
 }
@@ -64,7 +66,7 @@ void RangedSystem::update(float dt,WeaponState& ws,const WeaponCamera& cam,NpcSy
             float step=std::min(remain,18.0f);remain-=step;
             s.travel+=step;
             s.x+=s.dx*step;s.y+=s.dy*step;s.z+=s.dz*step;
-            if(npcs.damage_at(s.x,s.y,s.z,s.damage)){hit=true;break;}
+            if(npcs.damage_at(s.x,s.y,s.z,s.damage,s.skill)){hit=true;break;}
             if(s.travel>=s.maxd){hit=true;break;}
         }
         if(hit)shots_.erase(shots_.begin()+i);else i++;

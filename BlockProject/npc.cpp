@@ -933,7 +933,25 @@ static void npc_cut_part(NpcSystem::Npc&n,int part,float ux,float uy,std::vector
     if(changed&&std::getenv("BP_TRACE"))
         fprintf(stderr,"NPC PART CUT camp=%d name=%s part=%d lost=%d hp=%.1f\n",n.home_settlement,n.name.c_str(),part,npc_parts_lost(n),n.health);
 }
-bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
+static bool npc_part_is_cut(const NpcSystem::Npc&n,int part){
+    if(part==0)return n.headless;
+    if(part==1||part==2)return n.arm_cut[part-1];
+    if(part==3||part==4)return n.leg_cut[part-3];
+    if(part==5)return n.torso_cut;
+    return true;
+}
+static bool npc_try_cut(NpcSystem::Npc&n,int part,float damage,float attacker_skill,float roll){
+    if(part<0||part>5||npc_part_is_cut(n,part))return false;
+    float atk=std::clamp(attacker_skill,0.0f,1.0f);
+    float def=std::clamp(std::max(n.axe_skill,n.shooting_skill),0.0f,1.0f);
+    // Skill disparity sets the cap: 15% at level 0 vs max level, 80% max vs level 0.
+    float base=std::clamp(0.475f+0.325f*(atk-def),0.15f,0.80f);
+    float threshold=(part==0)?36.0f:((part==5)?80.0f:32.0f);
+    n.part_dmg[part]+=std::max(0.0f,damage);
+    float dmgfrac=std::clamp(n.part_dmg[part]/threshold,0.0f,1.0f);
+    return roll<base*dmgfrac;
+}
+bool NpcSystem::axe_hit(const NpcCamera& cam,float reach,float attacker_skill){
     float cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float dx=std::cos(cam.yaw)*cp,dy=std::sin(cam.yaw)*cp,dz=sp;
     float best=reach+1.0f;int hit=-1;
@@ -982,8 +1000,9 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     float ux=1.0f,uy=0.0f;
     if(pdl>1e-4f){ux=(n.x-cam.x)/pdl;uy=(n.y-cam.y)/pdl;}
     int fac=0;if(settlements_&&n.home_settlement>=0&&n.home_settlement<settlements_->count()){const Settlement*ss=settlements_->get(n.home_settlement);if(ss)fac=ss->faction;}
-    npc_cut_part(n,part,ux,uy,detached_parts_,fac);
-    if(decap){
+    bool didCut=npc_try_cut(n,part,34.0f,attacker_skill,frand());
+    if(didCut)npc_cut_part(n,part,ux,uy,detached_parts_,fac);
+    if(didCut&&decap){
         if(std::getenv("BP_TRACE"))fprintf(stderr,"NPC HEADSHOT camp=%d name=%s hp=%.0f bleed=%.1f/s\n",n.home_settlement,n.name.c_str(),n.health,n.head_bleed_max*0.05f);
         n.health-=34.0f;n.hurt=1.2f;
         if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed(hit);list_.erase(list_.begin()+hit);}
@@ -1004,7 +1023,7 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed(hit);list_.erase(list_.begin()+hit);}
     return true;
 }
-bool NpcSystem::damage_at(float x,float y,float z,float damage){
+bool NpcSystem::damage_at(float x,float y,float z,float damage,float attacker_skill){
     for(size_t i=0;i<list_.size();i++){
         auto &n=list_[i];
         if(z<-8.0f||z>78.0f)continue;
@@ -1018,7 +1037,7 @@ bool NpcSystem::damage_at(float x,float y,float z,float damage){
         {float dl=std::hypot(n.x-x,n.y-y);if(dl>1e-4f){pux=(n.x-x)/dl;puy=(n.y-y)/dl;}else{pux=n.dfx;puy=n.dfy;}}
         int part=npc_classify_part(n,x,y,z);
         int fac=0;if(settlements_&&n.home_settlement>=0&&n.home_settlement<settlements_->count()){const Settlement*ss=settlements_->get(n.home_settlement);if(ss)fac=ss->faction;}
-        npc_cut_part(n,part,pux,puy,detached_parts_,fac);
+        if(npc_try_cut(n,part,damage,attacker_skill,frand()))npc_cut_part(n,part,pux,puy,detached_parts_,fac);
         n.health-=damage;n.hurt=1.2f;
         if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed((int)i);list_.erase(list_.begin()+i);}
         return true;

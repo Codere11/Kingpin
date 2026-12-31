@@ -24,7 +24,7 @@ public:
     void draw(SDL_Renderer* r,int W,int H,const WeaponCamera& cam) const;
     void collect(int W,int H,const WeaponCamera& cam,std::vector<SceneTri>&out) const;
 private:
-    struct Shot {float x,y,z,px,py,pz,dx,dy,dz,speed,maxd,travel;float damage;bool arrow;};
+    struct Shot {float x,y,z,px,py,pz,dx,dy,dz,speed,maxd,travel;float damage;float skill=0.0f;bool arrow;};
     std::vector<Shot> shots_;
     void spawn_shot(const WeaponCamera& cam,WeaponState& ws,int item,float damage,bool arrow,float spread);
 };
