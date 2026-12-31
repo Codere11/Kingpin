@@ -37,6 +37,13 @@ bool BlockWorld::place(int x,int y,int z,int type){
     rev_++;
     return true;
 }
+bool BlockWorld::remove_block(int bx,int by,int bz,int*out_type){
+    uint64_t k=key(bx,by,bz);auto it=cells_.find(k);
+    if(it==cells_.end()||!it->second.type)return false;
+    if(out_type)*out_type=it->second.type;
+    remove_cell(bx,by,bz,k);
+    return true;
+}
 bool BlockWorld::raycast(const BlockCamera &cam,float reach,BlockHit &out) const {
     float cy=std::cos(cam.yaw), sy=std::sin(cam.yaw);
     float cp=std::cos(cam.pitch), sp=std::sin(cam.pitch);

@@ -25,6 +25,8 @@ struct CropStrain {
 struct BedrollStrike { bool hit=false, broken=false; int item=0; };
 struct WallOrder { int tx=0,ty=0,rot=0,group=0; };
 struct WallDemolish { int tx=0,ty=0,bz=0; };
+struct HouseOrder { int tx=0,ty=0,rot=0; };            // tx,ty = 8x8 floor min corner
+struct HouseInstance { int tx=0,ty=0,rot=0; bool demolish=false; };
 struct Settlement {
     float x=0,y=0,clear_radius=0,ring=0;
     int people=0, teepees=0, food_kind=0, leaf_kind=1;
@@ -41,6 +43,8 @@ struct Settlement {
     std::vector<WallOrder> wall_orders;
     int wall_group_seq=1;
     std::vector<WallDemolish> wall_demolish;
+    std::vector<HouseOrder> house_orders;
+    std::vector<HouseInstance> houses;
     std::vector<SettlementBed> beds;
     std::vector<SettlementField> fields;
     // only conquered settlements use crop strains; indexed by the native crop
@@ -103,7 +107,7 @@ public:
     Settlement* get_mut(int i);
     int count() const { return (int)list_.size(); }
     void save(std::ostream&o) const;
-    void load(std::istream&i,uint32_t ver=42);
+    void load(std::istream&i,uint32_t ver=43);
 private:
     int seed_;
     bool gunpowder_known_=false;

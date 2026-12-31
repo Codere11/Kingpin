@@ -4,6 +4,12 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <queue>
+#include <tuple>
+#include <vector>
+#include <algorithm>
+#include <cmath>
 
 std::string camp_template_path(){ return "camp_template.dat"; }
 
@@ -188,4 +194,76 @@ static void camp_expand_house(CampTemplate&t){
         t.blocks.swap(newBlocks);
         t.wbs.swap(newWbs);
     }
+}
+
+void house_rotate_cell(int x,int y,int rot,int&rx,int&ry){
+    switch(rot&3){
+        case 0: rx=x; ry=y; break;
+        case 1: rx=7-y; ry=x; break;
+        case 2: rx=7-x; ry=7-y; break;
+        default: rx=y; ry=7-x; break;
+    }
+}
+void house_door_dir(int rot,int&nx,int&ny){
+    switch(rot&3){
+        case 0: nx=0; ny=1; break;
+        case 1: nx=-1; ny=0; break;
+        case 2: nx=0; ny=-1; break;
+        default: nx=1; ny=0; break;
+    }
+}
+static bool extract_house_prefab(const CampTemplate&t,HousePrefab&out){
+    out=HousePrefab();
+    std::map<std::tuple<int,int,int>,int> idx;
+    for(int i=0;i<(int)t.blocks.size();i++)idx[{t.blocks[i].dx,t.blocks[i].dy,t.blocks[i].bz}]=i;
+    std::vector<int> vis(t.blocks.size(),0);
+    for(int i=0;i<(int)t.blocks.size();i++){
+        if(vis[i])continue;
+        std::vector<int> comp;std::queue<int> q;q.push(i);vis[i]=1;
+        while(!q.empty()){
+            int u=q.front();q.pop();comp.push_back(u);auto&b=t.blocks[u];
+            for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)for(int dz=-1;dz<=1;dz++){
+                if(std::abs(dx)+std::abs(dy)+std::abs(dz)!=1)continue;
+                auto it=idx.find({b.dx+dx,b.dy+dy,b.bz+dz});
+                if(it!=idx.end()&&!vis[it->second]){vis[it->second]=1;q.push(it->second);}
+            }
+        }
+        if(comp.size()<100)continue;
+        int x0=999999,x1=-999999,y0=999999,y1=-999999;
+        for(int u:comp){auto&b=t.blocks[u];if(b.bz==0){x0=std::min(x0,b.dx);x1=std::max(x1,b.dx);y0=std::min(y0,b.dy);y1=std::max(y1,b.dy);}}
+        if(x1-x0!=7||y1-y0!=7)continue;
+        int beds=0;
+        std::vector<HousePrefab::Bed> pfbeds;
+        for(auto&w:t.wbs)if(w.kind==9&&w.dx>=x0&&w.dx<=x1&&w.dy>=y0&&w.dy<=y1){
+            beds++;pfbeds.push_back({w.dx-x0,w.dy-y0,w.bz,w.rot});
+        }
+        if(beds!=2)continue;
+        bool furniture=false;
+        for(auto&w:t.wbs){
+            if(w.kind!=0&&w.kind!=1&&w.kind!=2)continue;
+            int c[2][2],cnt=0;camp_wb_cells(w.dx,w.dy,w.rot,w.kind,c,cnt);
+            for(int ci=0;ci<cnt;ci++)if(c[ci][0]>=x0&&c[ci][0]<=x1&&c[ci][1]>=y0&&c[ci][1]<=y1)furniture=true;
+        }
+        if(furniture)continue;
+        // Canonical orientation: door gap on the +Y edge at local x=4.
+        if(idx.count({x0+4,y1,1}))continue;
+        for(int u:comp){auto&b=t.blocks[u];out.blocks.push_back({b.dx-x0,b.dy-y0,b.bz,b.type});}
+        std::sort(out.blocks.begin(),out.blocks.end(),[](const HousePrefab::Block&a,const HousePrefab::Block&b){
+            if(a.bz!=b.bz)return a.bz<b.bz;
+            if(a.dy!=b.dy)return a.dy<b.dy;
+            return a.dx<b.dx;
+        });
+        out.beds=pfbeds;
+        std::sort(out.beds.begin(),out.beds.end(),[](const HousePrefab::Bed&a,const HousePrefab::Bed&b){
+            if(a.dy!=b.dy)return a.dy<b.dy;return a.dx<b.dx;
+        });
+        out.door_dx=4;out.door_dy=7;out.valid=true;
+        return true;
+    }
+    return false;
+}
+const HousePrefab& camp_house_prefab(){
+    static HousePrefab pf;static bool tried=false;
+    if(!tried){tried=true;CampTemplate t;if(t.load(camp_template_path()))extract_house_prefab(t,pf);}
+    return pf;
 }

@@ -63,10 +63,10 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
 
 ## Game facts worth knowing
 - 1 block = 32 units = 1 m. `BP_WORLD_HALF = 800000` units (50 km).
-- Save file version **42** (`native_app.cpp` `save_game`; magic `SWCP21`;
-  accepts ≥39). v40 added MapSystem discovery; v41 settlement `wall_orders`/
-  `wall_group_seq`; v42 `wall_demolish`; `Settlement::jobs[10]` serializes first
-  8 for compatibility and `recount_jobs()` restores the rest. Saves in
+- Save file version **43** (`native_app.cpp` `save_game`; magic `SWCP21`;
+  accepts ≥39). v40 MapSystem discovery; v41 `wall_orders`/`wall_group_seq`;
+  v42 `wall_demolish`; v43 `house_orders`/`houses`; `Settlement::jobs[10]`
+  serializes first 8 for compatibility and `recount_jobs()` restores the rest. Saves in
   `$SETTLEWEST_SAVE_DIR` or `~/.local/share/SettleWest/saves/slot<N+1>.sav`.
 - Factions: 1 Mingland (England, red), 2 Cance (France, blue), 3 Krain
   (Spain, yellow), 4 Tortugal (Portugal, green). One colony per cardinal
@@ -95,7 +95,16 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   only selected rectangle. Marked walls show red overlay; same builder
   (unemployed first, else farmer) walks to them, removes them via
   `WorkbenchSystem::remove_wall` and keeps recovered ITEM_WALL in inventory
-  (`WALL DEMOLISH` trace). Builder (unemployed first, else farmer) fetches wood from local
+  (`WALL DEMOLISH` trace). Construction also has HOUSE tool: hover ghost of
+  exact settlement `HousePrefab` (283 shell blocks + 2 beds, no furniture)
+  with DOOR arrow facing settlement centre; click queues `HouseOrder`. Worker
+  crafts 2 beds at workshop (25 wood each) if missing, fetches wood (1 per
+  block), builds exact model floor→roof via `BlockWorld::place`, places 2
+  beds (adds `SettlementBed`), then records `HouseInstance` (`HOUSE BED`,
+  `HOUSE BUILT`). Clicking any part of a built house with WALL OFF marks it
+  `demolish`; worker removes blocks top-down (`BlockWorld::remove_block`),
+  beds via `WorkbenchSystem::remove_kind_at(9,...)`, recovers wood/beds into
+  inventory (`HOUSE DEMOLISHED`). Builder (unemployed first, else farmer) fetches wood from local
   chests, crafts 5 wood/wall at workbench kind0 (fallback table kind1/2), then
   places exact tile/rot.
 - Workers: haul up to 300; artisan 300 leaf → cigars in 4 s; brewer 300 mash →

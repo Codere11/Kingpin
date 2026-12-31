@@ -7,6 +7,7 @@
 #include <algorithm>
 #include "settlements.hpp"
 #include "workbench.hpp"
+#include "camp_template.hpp"
 #include "blocks.hpp"
 #include "chest.hpp"
 #include "trees.hpp"
@@ -863,7 +864,7 @@ void NpcSystem::sync_jobs(int si,const int jobs[10]){
             n.delivery_horse=-1;n.delivery_orders.clear();n.delivery_counts.clear();n.delivery_phase=0;n.delivery_cash=0;
         }
         n.fields.clear();n.task_fi=-1;n.task_action=0;n.next_field=0;n.hauling=false;
-        n.nav_n=0;n.wait=0.0f;n.walking=false;n.sleeping=false;n.work_timer=0.0f;n.wall_timer=0.0f;
+        n.nav_n=0;n.wait=0.0f;n.walking=false;n.sleeping=false;n.work_timer=0.0f;n.wall_timer=0.0f;n.house_timer=0.0f;
         if(newjob==9){n.scout_target=-1;n.scout_phase=0;n.scout_timer=0.0f;n.wait=30.0f;}
         if(std::getenv("BP_TRACE"))fprintf(stderr,"JOB camp=%d %s %d->%d\n",si,n.name.c_str(),old,newjob);
         n.job=newjob;
@@ -1019,6 +1020,194 @@ bool NpcSystem::work_wall_orders(Npc&n,int idx,int si,float dt){
         }
         if(std::getenv("BP_TRACE"))fprintf(stderr,"WALL WOOD camp=%d by=%s took=%d wood_now=%d\n",si,n.name.c_str(),want-left,wood+(want-left));
         return true;
+    }
+    return false;
+}
+static const int HOUSE_BED_WOOD=25;
+bool NpcSystem::work_house_orders(Npc&n,int idx,int si,float dt){
+    (void)idx;
+    if(!settlements_||!workbenches_||!blocks_||!chests_)return false;
+    const HousePrefab&pf=camp_house_prefab();
+    if(!pf.valid||pf.blocks.empty())return false;
+    Settlement* sm=settlements_->get_mut(si);
+    if(!sm)return false;
+    auto wb_has_kind_at=[&](int kind,int bx,int by,int bz)->const Workbench*{
+        for(auto&w:workbenches_->all())if(w.kind==kind&&w.bx==bx&&w.by==by&&w.bz==bz)return &w;
+        return nullptr;
+    };
+    auto count_wood=[&](){
+        int wd=0;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&is_wood_item(n.inv[i]))wd+=n.inv_count[i];return wd;
+    };
+    auto consume_wood=[&](int amount)->bool{
+        int left=amount;
+        for(int i=0;i<16&&left>0;i++)if(n.inv_count[i]>0&&is_wood_item(n.inv[i])){
+            int k=std::min(left,n.inv_count[i]);n.inv_count[i]-=k;left-=k;
+            if(n.inv_count[i]<=0){n.inv[i]=0;n.inv_count[i]=0;n.inv_grade[i]=-1;}
+        }
+        return left==0;
+    };
+    auto station_pos=[&](float&sx,float&sy)->bool{
+        static const int kinds[3]={0,1,2};
+        for(int ki=0;ki<3;ki++){
+            int kind=kinds[ki];float bd=1e30f;bool found=false;float bx=0,by=0;
+            for(auto&w:workbenches_->all()){
+                if(w.kind!=kind)continue;
+                float cx=(w.rot==0?(w.bx+1.0f):(w.bx+0.5f))*32.0f;
+                float cy=(w.rot==0?(w.by+0.5f):(w.by+1.0f))*32.0f;
+                if(std::hypot(cx-sm->x,cy-sm->y)>std::max(2000.0f,sm->clear_radius+300.0f))continue;
+                float d=std::hypot(cx-n.x,cy-n.y);
+                if(d<bd){bd=d;bx=cx;by=cy;found=true;}
+            }
+            if(found){sx=bx;sy=by;return true;}
+        }
+        return false;
+    };
+    auto fetch_wood=[&](int want)->bool{
+        if(want<=0)return false;
+        int bestChest=-1;float bd=1e30f;
+        for(int k=0;k<chests_->count();k++){
+            const ChestEntity*c=chests_->get(k);if(!c)continue;
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            if(std::hypot(cx-sm->x,cy-sm->y)>std::max(2000.0f,sm->clear_radius+300.0f))continue;
+            float d=std::hypot(cx-n.x,cy-n.y);if(d>=bd)continue;
+            bool hasWood=false;
+            for(int j=0;j<64;j++)if(c->ids[j]>0&&c->counts[j]>0&&is_wood_item(c->ids[j])){hasWood=true;break;}
+            if(hasWood){bd=d;bestChest=k;}
+        }
+        if(bestChest<0)return false;
+        const ChestEntity*c=chests_->get(bestChest);if(!c)return false;
+        float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+        if(walk_to(n,cx,cy,22.0f,dt))return true;
+        int left=want;
+        for(int j=0;j<64&&left>0;j++){
+            int id=c->ids[j];if(id<=0||c->counts[j]<=0||!is_wood_item(id))continue;
+            int room=npc_room_for(n,id);if(room<=0)continue;
+            int take=std::min(left,std::min(c->counts[j],room));if(take<=0)continue;
+            int g=3;int got=chests_->take(bestChest,id,take,g);
+            if(got>0){int before=npc_item_count(n,id);add_npc_item(n,id,got,g);int added=npc_item_count(n,id)-before;left-=added;}
+        }
+        return left<want;
+    };
+    // Marked houses are dismantled top-to-bottom (roof -> walls -> floor ->
+    // beds); recovered wood and beds go into the worker's inventory.
+    for(size_t hi=0;hi<sm->houses.size();hi++){
+        if(!sm->houses[hi].demolish)continue;
+        HouseInstance h=sm->houses[hi];
+        int remx=0,remy=0,remz=0;bool haveBlock=false;
+        for(int k=(int)pf.blocks.size()-1;k>=0;k--){
+            int rx,ry;house_rotate_cell(pf.blocks[k].dx,pf.blocks[k].dy,h.rot,rx,ry);
+            int wx=h.tx+rx,wy=h.ty+ry,wz=pf.blocks[k].bz;
+            if(blocks_->occupied(wx,wy,wz)){remx=wx;remy=wy;remz=wz;haveBlock=true;break;}
+        }
+        float cx=(h.tx+4.0f)*32.0f,cy=(h.ty+4.0f)*32.0f;
+        if(haveBlock){
+            if(npc_room_for(n,ITEM_WOOD)<=0)return false;
+            if(std::hypot(n.x-cx,n.y-cy)>140.0f&&walk_to(n,cx,cy,42.0f,dt))return true;
+            n.house_timer+=dt;if(n.house_timer<0.10f)return true;n.house_timer=0.0f;
+            int type=0;
+            if(blocks_->remove_block(remx,remy,remz,&type)){
+                int item=(type>=2&&is_wood_item(type))?type:ITEM_WOOD;
+                add_npc_item(n,item,1,3);
+            }
+            return true;
+        }
+        int bb_x=0,bb_y=0,bb_z=0,bb_rot=0;const Workbench*bedTarget=nullptr;
+        for(auto&bed:pf.beds){
+            int rx,ry;house_rotate_cell(bed.dx,bed.dy,h.rot,rx,ry);
+            int wx=h.tx+rx,wy=h.ty+ry;int br=bed.rot^(h.rot&1);
+            if(const Workbench*w=wb_has_kind_at(9,wx,wy,bed.bz)){bedTarget=w;bb_x=wx;bb_y=wy;bb_z=bed.bz;bb_rot=br;break;}
+        }
+        if(bedTarget){
+            if(npc_room_for(n,ITEM_BED)<=0)return false;
+            if(std::hypot(n.x-cx,n.y-cy)>140.0f&&walk_to(n,cx,cy,42.0f,dt))return true;
+            n.house_timer+=dt;if(n.house_timer<0.10f)return true;n.house_timer=0.0f;
+            if(workbenches_->remove_kind_at(9,bb_x,bb_y,bb_z)){
+                add_npc_item(n,ITEM_BED,1,3);
+                float bx=(bb_rot==0?(bb_x+1.0f):(bb_x+0.5f))*32.0f;
+                float by=(bb_rot==0?(bb_y+0.5f):(bb_y+1.0f))*32.0f;
+                int best=-1;float bd=1e30f;
+                for(int bi=0;bi<(int)sm->beds.size();bi++){
+                    float d=std::hypot(sm->beds[bi].x-bx,sm->beds[bi].y-by);
+                    if(d<bd){bd=d;best=bi;}
+                }
+                if(best>=0&&bd<64.0f)sm->beds.erase(sm->beds.begin()+best);
+            }
+            return true;
+        }
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"HOUSE DEMOLISHED camp=%d tile=%d,%d rot=%d by=%s wood=%d beds=%d\n",
+            si,h.tx,h.ty,h.rot,n.name.c_str(),count_wood(),npc_item_count(n,ITEM_BED));
+        sm->houses.erase(sm->houses.begin()+hi);
+        return true;
+    }
+    if(sm->house_orders.empty()){n.house_timer=0.0f;return false;}
+    HouseOrder o=sm->house_orders.front();
+    int remBlocks=0,firstBlock=-1;
+    for(int k=0;k<(int)pf.blocks.size();k++){
+        int rx,ry;house_rotate_cell(pf.blocks[k].dx,pf.blocks[k].dy,o.rot,rx,ry);
+        int wx=o.tx+rx,wy=o.ty+ry,wz=pf.blocks[k].bz;
+        if(blocks_->occupied(wx,wy,wz))continue;
+        remBlocks++;if(firstBlock<0)firstBlock=k;
+    }
+    int missingBeds=0;
+    for(auto&bed:pf.beds){
+        int rx,ry;house_rotate_cell(bed.dx,bed.dy,o.rot,rx,ry);
+        int wx=o.tx+rx,wy=o.ty+ry;
+        if(!wb_has_kind_at(9,wx,wy,bed.bz))missingBeds++;
+    }
+    if(remBlocks==0&&missingBeds==0){
+        sm->houses.push_back({o.tx,o.ty,o.rot,false});
+        sm->house_orders.erase(sm->house_orders.begin());
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"HOUSE BUILT camp=%d tile=%d,%d rot=%d by=%s wood=%d\n",si,o.tx,o.ty,o.rot,n.name.c_str(),count_wood());
+        return true;
+    }
+    int wood=count_wood(),bedsHave=npc_item_count(n,ITEM_BED);
+    int needBeds=std::max(0,missingBeds-bedsHave);
+    if(needBeds>0){
+        if(wood<HOUSE_BED_WOOD){
+            if(fetch_wood(std::min(500,needBeds*HOUSE_BED_WOOD-wood)))return true;
+            return false;
+        }
+        float sx=0,sy=0;if(!station_pos(sx,sy))return false;
+        if(walk_to(n,sx,sy,34.0f,dt))return true;
+        n.house_timer+=dt;if(n.house_timer<0.45f)return true;n.house_timer=0.0f;
+        if(consume_wood(HOUSE_BED_WOOD)){
+            add_npc_item(n,ITEM_BED,1,3);
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"HOUSE BED camp=%d by=%s beds=%d\n",si,n.name.c_str(),npc_item_count(n,ITEM_BED));
+        }
+        return true;
+    }
+    if(remBlocks>0&&firstBlock>=0&&wood<1){
+        if(fetch_wood(std::min(500,remBlocks)))return true;
+        return false;
+    }
+    float hcx=(o.tx+4.0f)*32.0f,hcy=(o.ty+4.0f)*32.0f;
+    if(std::hypot(n.x-hcx,n.y-hcy)>130.0f){
+        if(walk_to(n,hcx,hcy,42.0f,dt))return true;
+    }
+    if(remBlocks>0&&firstBlock>=0){
+        n.house_timer+=dt;if(n.house_timer<0.10f)return true;n.house_timer=0.0f;
+        const HousePrefab::Block&b=pf.blocks[firstBlock];
+        int rx,ry;house_rotate_cell(b.dx,b.dy,o.rot,rx,ry);
+        int wx=o.tx+rx,wy=o.ty+ry;
+        if(blocks_->place(wx,wy,b.bz,b.type))consume_wood(1);
+        return true;
+    }
+    if(missingBeds>0){
+        for(auto&bed:pf.beds){
+            int rx,ry;house_rotate_cell(bed.dx,bed.dy,o.rot,rx,ry);
+            int wx=o.tx+rx,wy=o.ty+ry;int br=bed.rot^(o.rot&1);
+            if(wb_has_kind_at(9,wx,wy,bed.bz))continue;
+            if(npc_item_count(n,ITEM_BED)<1)return false;
+            n.house_timer+=dt;if(n.house_timer<0.20f)return true;n.house_timer=0.0f;
+            if(workbenches_->place(wx,wy,bed.bz,br,9)){
+                npc_take_item(n,ITEM_BED,1);
+                float bcx=(br==0?(wx+1.0f):(wx+0.5f))*32.0f;
+                float bcy=(br==0?(wy+0.5f):(wy+1.0f))*32.0f;
+                sm->beds.push_back({bcx,bcy,false,true});
+                if(std::getenv("BP_TRACE"))fprintf(stderr,"HOUSE BED PLACED camp=%d tile=%d,%d rot=%d by=%s\n",si,wx,wy,br,n.name.c_str());
+            }
+            return true;
+        }
     }
     return false;
 }
@@ -2232,7 +2421,9 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
     std::vector<int> wall_builder(wall_nsc,-1);
     if(settlements_&&workbenches_&&chests_){
         for(int si=0;si<wall_nsc;si++){
-            Settlement*sm=settlements_->get_mut(si);if(!sm||(sm->wall_orders.empty()&&sm->wall_demolish.empty()))continue;
+            Settlement*sm=settlements_->get_mut(si);if(!sm)continue;
+            bool hasMarkedHouse=false;for(auto&hh:sm->houses)if(hh.demolish){hasMarkedHouse=true;break;}
+            if(sm->wall_orders.empty()&&sm->wall_demolish.empty()&&sm->house_orders.empty()&&!hasMarkedHouse)continue;
             int b=-1;
             for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==-1){b=(int)i;break;}}
             if(b<0)for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==0){b=(int)i;break;}}
@@ -2399,6 +2590,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         }
         if((n.job==0||n.job==-1)&&n.home_settlement>=0&&n.home_settlement<wall_nsc&&wall_builder[n.home_settlement]==(int)idx){
             if(work_wall_orders(n,idx,n.home_settlement,dt))continue;
+            if(work_house_orders(n,idx,n.home_settlement,dt))continue;
         }
         if(n.job==8){work_commander(n,idx,dt);continue;}
         if(n.job==3){work_researcher(n,idx,dt);continue;}

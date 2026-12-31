@@ -201,6 +201,88 @@ static int wall_mark_demolish_rect(Settlement&s,const WorkbenchSystem&wb,int x0,
     }
     return added;
 }
+static int house_recommended_rot(const Settlement&s,int tx,int ty){
+    float cx=(tx+4.0f)*32.0f,cy=(ty+4.0f)*32.0f;
+    float vx=s.x-cx,vy=s.y-cy;
+    static const int nx[4]={0,-1,0,1},ny[4]={1,0,-1,0};
+    int best=0;float bd=-1e30f;
+    for(int k=0;k<4;k++){float d=vx*nx[k]+vy*ny[k];if(d>bd){bd=d;best=k;}}
+    return best;
+}
+static bool house_place_valid(const Settlement&sm,int tx,int ty,int rot,
+                              const BlockWorld&blocks,const ChestSystem&chests,
+                              const WorkbenchSystem&wbs,const SettlementSystem&settlements,int seed){
+    const HousePrefab&pf=camp_house_prefab();
+    if(!pf.valid||pf.blocks.empty())return false;
+    for(auto&ho:sm.house_orders){
+        if(!(tx+7<ho.tx||tx>ho.tx+7||ty+7<ho.ty||ty>ho.ty+7))return false;
+    }
+    for(auto&wo:sm.wall_orders){
+        if(wo.tx>=tx&&wo.tx<=tx+7&&wo.ty>=ty&&wo.ty<=ty+7)return false;
+    }
+    for(auto&b:pf.blocks){
+        int rx,ry;house_rotate_cell(b.dx,b.dy,rot,rx,ry);
+        int wx=tx+rx,wy=ty+ry,wz=b.bz;
+        if(blocks.occupied(wx,wy,wz))return false;
+        if(chests.occupied(wx,wy))return false;
+        if(wbs.occupied(wx,wy,wz))return false;
+        if(wbs.wall_blocks(wx,wy,wz*32.0f))return false;
+        if(wz==0){
+            float fwx=(wx+0.5f)*32.0f,fwy=(wy+0.5f)*32.0f;
+            if(std::hypot(fwx-sm.x,fwy-sm.y)>sm.clear_radius)return false;
+            if(bp_shore_dist(fwx,fwy,seed)<4.0f)return false;
+            if(settlements.has_field(wx,wy))return false;
+        }
+    }
+    for(auto&bed:pf.beds){
+        int rx,ry;house_rotate_cell(bed.dx,bed.dy,rot,rx,ry);
+        int wx=tx+rx,wy=ty+ry;
+        if(chests.occupied(wx,wy)||wbs.occupied(wx,wy,bed.bz))return false;
+    }
+    return true;
+}
+static bool house_contains_cell(const HouseInstance&h,int tx,int ty){
+    const HousePrefab&pf=camp_house_prefab();
+    if(!pf.valid)return false;
+    for(auto&b:pf.blocks){
+        int rx,ry;house_rotate_cell(b.dx,b.dy,h.rot,rx,ry);
+        if(h.tx+rx==tx&&h.ty+ry==ty)return true;
+    }
+    for(auto&bed:pf.beds){
+        int rx,ry;house_rotate_cell(bed.dx,bed.dy,h.rot,rx,ry);
+        if(h.tx+rx==tx&&h.ty+ry==ty)return true;
+    }
+    return false;
+}
+static int house_mark_demolish_at(Settlement&s,int tx,int ty){
+    int marked=0;
+    for(auto&h:s.houses){
+        if(h.demolish)continue;
+        if(house_contains_cell(h,tx,ty)){h.demolish=true;marked++;}
+    }
+    return marked;
+}
+static int house_mark_demolish_rect(Settlement&s,int x0,int y0,int x1,int y1){
+    const HousePrefab&pf=camp_house_prefab();
+    if(!pf.valid)return 0;
+    int marked=0;
+    for(auto&h:s.houses){
+        if(h.demolish)continue;
+        bool hit=false;
+        for(auto&b:pf.blocks){
+            int rx,ry;house_rotate_cell(b.dx,b.dy,h.rot,rx,ry);
+            int wx=h.tx+rx,wy=h.ty+ry;
+            if(wx>=x0&&wx<=x1&&wy>=y0&&wy<=y1){hit=true;break;}
+        }
+        if(!hit)for(auto&bed:pf.beds){
+            int rx,ry;house_rotate_cell(bed.dx,bed.dy,h.rot,rx,ry);
+            int wx=h.tx+rx,wy=h.ty+ry;
+            if(wx>=x0&&wx<=x1&&wy>=y0&&wy<=y1){hit=true;break;}
+        }
+        if(hit){h.demolish=true;marked++;}
+    }
+    return marked;
+}
 static bool is_food_item(int id){
     // Python economy.FOOD items that exist in this native inventory.
     return id==ITEM_BREAD||id==ITEM_BERRIES||id==ITEM_CACTUS_FRUIT||id==ITEM_BLACKBERRY||id==ITEM_BOOM_BERRY||
@@ -1328,7 +1410,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=42;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=43;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -1717,7 +1799,7 @@ int main(int argc,char**argv){
     bool jobs_menu=false;int jobs_si=-1;
     bool field_menu=false;int field_si=-1;int field_crop=0;
     int build_page=0;   // 0 = root (Construction / Production), 1 = production, 2 = construction
-    int wall_tool=-1;bool wall_drag=false,wall_erase=false,wall_drag_moved=false;int wall_start_tx=0,wall_start_ty=0;
+    int wall_tool=-1;bool house_tool=false;bool wall_drag=false,wall_erase=false,wall_drag_moved=false;int wall_start_tx=0,wall_start_ty=0;
     bool market_menu=false;int market_selected=0,market_scroll=0;int market_tab=0;int recruit_counter=0;
     int market_drag_zone=-1,market_drag_slot=-1,market_drag_id=0,market_drag_count=0,market_drag_grade=-1;
     float field_cam_x=0,field_cam_y=0,field_zoom=1.0f;int field_tool=-1;bool field_drag=false,field_erase=false,field_drag_moved=false;int field_start_tx=0,field_start_ty=0;
@@ -2678,7 +2760,7 @@ int main(int argc,char**argv){
                     if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){
                         int bw=260,bh=70,by=H/2-35;
                         int cx=W/2-280,px=W/2+20;
-                        if(mouse_x>=cx&&mouse_x<cx+bw&&mouse_y>=by&&mouse_y<by+bh){build_page=2;wall_tool=-1;wall_drag=false;continue;}
+                        if(mouse_x>=cx&&mouse_x<cx+bw&&mouse_y>=by&&mouse_y<by+bh){build_page=2;wall_tool=-1;house_tool=false;wall_drag=false;continue;}
                         if(mouse_x>=px&&mouse_x<px+bw&&mouse_y>=by&&mouse_y<by+bh){build_page=1;field_tool=-1;field_sel_group=-1;field_drag=false;continue;}
                     }
                     continue;
@@ -2690,8 +2772,9 @@ int main(int argc,char**argv){
                         int ty=(int)std::floor((field_cam_y+(mouse_y-H/2)/field_zoom)/32);
                         if(mouse_y>H-100){
                             if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){
-                                int bx=W/2-130;
-                                if(mouse_x>=bx&&mouse_x<bx+260){wall_tool=(wall_tool==0?-1:0);wall_drag=false;}
+                                int wallbx=W/2-270,housebx=W/2+10;
+                                if(mouse_x>=wallbx&&mouse_x<wallbx+260){wall_tool=(wall_tool==0?-1:0);if(wall_tool==0)house_tool=false;wall_drag=false;}
+                                else if(mouse_x>=housebx&&mouse_x<housebx+260){house_tool=!house_tool;if(house_tool)wall_tool=-1;wall_drag=false;}
                             }
                             continue;
                         }
@@ -2703,16 +2786,26 @@ int main(int argc,char**argv){
                             return true;
                         };
                         if(e.type==SDL_MOUSEBUTTONDOWN&&(e.button.button==1||e.button.button==3)){
-                            if(e.button.button==1&&wall_tool==0){
+                            if(e.button.button==1&&house_tool){
+                                int htx=tx-3,hty=ty-3;int drot=house_recommended_rot(*sm,htx,hty);
+                                if(house_place_valid(*sm,htx,hty,drot,blocks,chests,workbenches,settlements,(int)world_seed)){
+                                    sm->house_orders.push_back({htx,hty,drot});
+                                    if(TRACE)fprintf(stderr,"HOUSE ORDER camp=%d tile=%d,%d rot=%d\n",field_si,htx,hty,drot);
+                                }
+                            } else if(e.button.button==1&&wall_tool==0){
                                 wall_drag=true;wall_erase=false;wall_drag_moved=false;wall_start_tx=tx;wall_start_ty=ty;
-                            } else if(e.button.button==3){
+                            } else if(e.button.button==3&&!house_tool){
                                 wall_drag=true;wall_erase=true;wall_drag_moved=false;wall_start_tx=tx;wall_start_ty=ty;
-                            } else if(e.button.button==1&&wall_tool==-1){
+                            } else if(e.button.button==1&&wall_tool==-1&&!house_tool){
                                 int removed=wall_order_cancel_at(*sm,tx,ty);
                                 if(removed>0){if(TRACE)fprintf(stderr,"WALL ORDER CANCEL camp=%d tile=%d,%d removed=%d\n",field_si,tx,ty,removed);}
                                 else{
                                     int marked=wall_mark_demolish_rect(*sm,workbenches,tx,ty,tx,ty);
-                                    if(marked>0&&TRACE)fprintf(stderr,"WALL DEMOLISH MARK camp=%d tile=%d,%d\n",field_si,tx,ty);
+                                    if(marked>0){if(TRACE)fprintf(stderr,"WALL DEMOLISH MARK camp=%d tile=%d,%d\n",field_si,tx,ty);}
+                                    else{
+                                        int hm=house_mark_demolish_at(*sm,tx,ty);
+                                        if(hm>0&&TRACE)fprintf(stderr,"HOUSE DEMOLISH MARK camp=%d tile=%d,%d\n",field_si,tx,ty);
+                                    }
                                 }
                             }
                             continue;
@@ -2727,7 +2820,8 @@ int main(int argc,char**argv){
                                 int y0=std::min(ty,wall_start_ty),y1=std::max(ty,wall_start_ty);
                                 int removed=wall_order_erase_rect(*sm,x0,y0,x1,y1);
                                 int marked=wall_mark_demolish_rect(*sm,workbenches,x0,y0,x1,y1);
-                                if((removed>0||marked>0)&&TRACE)fprintf(stderr,"WALL ORDER ERASE camp=%d removed=%d demolition_marked=%d\n",field_si,removed,marked);
+                                int hmarked=house_mark_demolish_rect(*sm,x0,y0,x1,y1);
+                                if((removed>0||marked>0||hmarked>0)&&TRACE)fprintf(stderr,"WALL ORDER ERASE camp=%d removed=%d demolition_marked=%d houses_marked=%d\n",field_si,removed,marked,hmarked);
                             } else {
                                 std::vector<std::pair<int,int>> cells;wall_line_cells(wall_start_tx,wall_start_ty,tx,ty,cells);
                                 int rot=wall_line_rot(wall_start_tx,wall_start_ty,tx,ty);
@@ -2841,7 +2935,7 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_b&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!paused&&!game_over&&!naming_open){
                 int si=settlements.conquered_area_index(p.x,p.y);
-                if(si>=0){field_menu=true;field_si=si;field_cam_x=p.x;field_cam_y=p.y;field_zoom=1.0f;field_tool=-1;field_sel_group=-1;field_crop=settlements.get(si)->food_kind;build_page=0;wall_tool=-1;wall_drag=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
+                if(si>=0){field_menu=true;field_si=si;field_cam_x=p.x;field_cam_y=p.y;field_zoom=1.0f;field_tool=-1;field_sel_group=-1;field_crop=settlements.get(si)->food_kind;build_page=0;wall_tool=-1;house_tool=false;wall_drag=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
                 continue;
             }
             if(jobs_menu){
@@ -4784,6 +4878,83 @@ int main(int argc,char**argv){
                     if(solid){SDL_SetRenderDrawColor(ren,cr,cg,cb,255);SDL_RenderFillRect(ren,&r);}
                     else{SDL_SetRenderDrawColor(ren,cr,cg,cb,150);SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,255,238,160,255);SDL_RenderDrawRect(ren,&r);}
                 };
+                SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+                // Placed blocks (settlement houses etc.) as top-down silhouettes.
+                {
+                    std::map<std::pair<int,int>,BlockEntry> top;
+                    for(auto&b:blocks.entries()){
+                        if(b.bx<tx0-3||b.bx>tx1+3||b.by<ty0-3||b.by>ty1+3)continue;
+                        auto key=std::make_pair(b.bx,b.by);
+                        auto it=top.find(key);
+                        if(it==top.end()||b.bz>it->second.bz)top[key]=b;
+                    }
+                    for(auto&kv:top){
+                        const BlockEntry&b=kv.second;
+                        int sx=(int)(W*.5f+(b.bx*32-field_cam_x)*sc),sy=(int)(H*.5f+(b.by*32-field_cam_y)*sc);
+                        int sz=std::max(2,(int)(32*sc)-2);
+                        SDL_Rect r{sx+1,sy+1,sz,sz};
+                        SDL_SetRenderDrawColor(ren,128,88,52,185);SDL_RenderFillRect(ren,&r);
+                        SDL_SetRenderDrawColor(ren,72,48,28,220);SDL_RenderDrawRect(ren,&r);
+                    }
+                }
+                const HousePrefab&hpf=camp_house_prefab();
+                auto draw_house_ghost=[&](int atx,int aty,int rot,Uint8 cr,Uint8 cg,Uint8 cb,bool strong,bool red){
+                    if(!hpf.valid)return;
+                    for(int dy=0;dy<8;dy++)for(int dx=0;dx<8;dx++){
+                        int rx,ry;house_rotate_cell(dx,dy,rot,rx,ry);
+                        int gx=atx+rx,gy=aty+ry;
+                        int sx=(int)(W*.5f+(gx*32-field_cam_x)*sc),sy=(int)(H*.5f+(gy*32-field_cam_y)*sc);
+                        int sz=(int)(32*sc)+1;SDL_Rect r{sx,sy,sz,sz};
+                        SDL_SetRenderDrawColor(ren,cr,cg,cb,red?95:45);SDL_RenderFillRect(ren,&r);
+                        SDL_SetRenderDrawColor(ren,red?255:cr,red?100:cg,red?80:cb,strong?230:120);SDL_RenderDrawRect(ren,&r);
+                    }
+                    int top[12][12];for(int y=0;y<12;y++)for(int x=0;x<12;x++)top[y][x]=-1;
+                    for(auto&b:hpf.blocks){
+                        int ix=b.dx+2,iy=b.dy+2;
+                        if(ix>=0&&ix<12&&iy>=0&&iy<12)top[iy][ix]=std::max(top[iy][ix],b.bz);
+                    }
+                    for(int iy=0;iy<12;iy++)for(int ix=0;ix<12;ix++)if(top[iy][ix]>=0){
+                        int rx,ry;house_rotate_cell(ix-2,iy-2,rot,rx,ry);
+                        int gx=atx+rx,gy=aty+ry;
+                        int sx=(int)(W*.5f+(gx*32-field_cam_x)*sc),sy=(int)(H*.5f+(gy*32-field_cam_y)*sc);
+                        int sz=(int)(32*sc)+1;SDL_Rect r{sx+3,sy+3,std::max(2,sz-6),std::max(2,sz-6)};
+                        SDL_SetRenderDrawColor(ren,cr,cg,cb,strong?165:100);SDL_RenderFillRect(ren,&r);
+                        SDL_SetRenderDrawColor(ren,cr,cg,cb,strong?235:160);SDL_RenderDrawRect(ren,&r);
+                    }
+                    for(auto&bed:hpf.beds){
+                        int rx,ry;house_rotate_cell(bed.dx,bed.dy,rot,rx,ry);
+                        int gx=atx+rx,gy=aty+ry;
+                        int sx=(int)(W*.5f+(gx*32-field_cam_x)*sc),sy=(int)(H*.5f+(gy*32-field_cam_y)*sc);
+                        int sz=(int)(32*sc)+1;SDL_Rect r{sx+3,sy+3,std::max(2,sz-6),std::max(2,sz-6)};
+                        SDL_SetRenderDrawColor(ren,236,232,218,red?150:220);SDL_RenderFillRect(ren,&r);
+                    }
+                    int drx,dry;house_rotate_cell(hpf.door_dx,hpf.door_dy,rot,drx,dry);
+                    int dgx=atx+drx,dgy=aty+dry;
+                    int dsx=(int)(W*.5f+((dgx+.5f)*32-field_cam_x)*sc),dsy=(int)(H*.5f+((dgy+.5f)*32-field_cam_y)*sc);
+                    int dsz=std::max(4,(int)(22*sc));
+                    SDL_SetRenderDrawColor(ren,255,232,90,235);SDL_Rect dr{dsx-dsz/2,dsy-dsz/2,dsz,dsz};SDL_RenderFillRect(ren,&dr);
+                    SDL_SetRenderDrawColor(ren,40,30,12,255);SDL_RenderDrawRect(ren,&dr);
+                    int ndx,ndy;house_door_dir(rot,ndx,ndy);
+                    int ex=dsx+ndx*(int)(36*sc),ey=dsy+ndy*(int)(36*sc);
+                    SDL_SetRenderDrawColor(ren,255,245,130,255);
+                    SDL_RenderDrawLine(ren,dsx,dsy,ex,ey);
+                    if(std::abs(ndx)>0){SDL_RenderDrawLine(ren,ex,ey,ex-ndx*(int)(10*sc),ey-(int)(8*sc));SDL_RenderDrawLine(ren,ex,ey,ex-ndx*(int)(10*sc),ey+(int)(8*sc));}
+                    else{SDL_RenderDrawLine(ren,ex,ey,ex-(int)(8*sc),ey-ndy*(int)(10*sc));SDL_RenderDrawLine(ren,ex,ey,ex+(int)(8*sc),ey-ndy*(int)(10*sc));}
+                    draw5(ren,"DOOR",ex-12,ey-6,1,255,245,160);
+                };
+                for(auto&h:sm->houses){
+                    if(std::hypot((h.tx+4.0f)*32.0f-sm->x,(h.ty+4.0f)*32.0f-sm->y)>sm->clear_radius+600.0f)continue;
+                    draw_house_ghost(h.tx,h.ty,h.rot,h.demolish?246:170,h.demolish?72:128,h.demolish?54:78,h.demolish||false,h.demolish);
+                }
+                for(auto&ho:sm->house_orders){
+                    draw_house_ghost(ho.tx,ho.ty,ho.rot,92,172,244,true,false);
+                }
+                if(house_tool){
+                    int stx=(int)std::floor((field_cam_x+(mouse_x-W/2)/sc)/32),sty=(int)std::floor((field_cam_y+(mouse_y-H/2)/sc)/32);
+                    int htx=stx-3,hty=sty-3;int drot=house_recommended_rot(*sm,htx,hty);
+                    bool ok=house_place_valid(*sm,htx,hty,drot,blocks,chests,workbenches,settlements,(int)world_seed);
+                    draw_house_ghost(htx,hty,drot,ok?104:236,ok?226:70,ok?142:58,true,!ok);
+                }
                 for(auto&w:workbenches.all()){
                     if(w.kind!=8)continue;
                     float wx=(w.bx+.5f)*32.0f,wy=(w.by+.5f)*32.0f;
@@ -4795,6 +4966,11 @@ int main(int argc,char**argv){
                 for(auto&o:sm->wall_orders){
                     float wx=o.tx*32.0f+16.0f,wy=o.ty*32.0f+16.0f;
                     draw_wall_bar(wx,wy,o.rot,236,156,58,false);
+                }
+                for(auto &b:sm->beds){
+                    int sx=(int)(W*.5f+(b.x-field_cam_x)*sc),sy=(int)(H*.5f+(b.y-field_cam_y)*sc);
+                    SDL_Rect mat{sx-12,sy-7,24,14};SDL_SetRenderDrawColor(ren,116,78,46,230);SDL_RenderFillRect(ren,&mat);
+                    SDL_Rect sheet{sx-9,sy-4,18,8};SDL_SetRenderDrawColor(ren,236,232,218,240);SDL_RenderFillRect(ren,&sheet);
                 }
                 if(wall_drag){
                     int stx=(int)std::floor((field_cam_x+(mouse_x-W/2)/sc)/32),sty=(int)std::floor((field_cam_y+(mouse_y-H/2)/sc)/32);
@@ -4812,11 +4988,15 @@ int main(int argc,char**argv){
                 {int sx=(int)(W*.5f+(sm->x-field_cam_x)*sc),sy=(int)(H*.5f+(sm->y-field_cam_y)*sc);SDL_SetRenderDrawColor(ren,72,46,26,255);SDL_RenderDrawLine(ren,sx-12,sy-7,sx+12,sy+7);SDL_RenderDrawLine(ren,sx-12,sy+7,sx+12,sy-7);SDL_RenderDrawLine(ren,sx-12,sy-7,sx+12,sy-7);SDL_RenderDrawLine(ren,sx-12,sy+7,sx+12,sy+7);SDL_SetRenderDrawColor(ren,250,120,40,255);SDL_Rect flame{sx-5,sy-14,10,12};SDL_RenderFillRect(ren,&flame);}
                 npcs.draw_topdown(ren,W,H,npcSheet,field_cam_x,field_cam_y,sc);
                 SDL_Rect bar{0,H-104,W,104};SDL_SetRenderDrawColor(ren,20,19,17,245);SDL_RenderFillRect(ren,&bar);SDL_SetRenderDrawColor(ren,150,120,72,255);SDL_RenderDrawLine(ren,0,H-104,W,H-104);
-                SDL_Rect wb{W/2-130,H-88,260,56};bool on=(wall_tool==0);
+                SDL_Rect wb{W/2-270,H-88,260,56};bool on=(wall_tool==0);
                 SDL_SetRenderDrawColor(ren,on?84:44,on?74:42,on?46:36,255);SDL_RenderFillRect(ren,&wb);
                 SDL_SetRenderDrawColor(ren,on?245:120,on?208:96,on?120:70,255);SDL_RenderDrawRect(ren,&wb);
                 const char*lab=on?"WALL: ON":"WALL: OFF";int tw=(int)std::string(lab).size()*6*2;draw5(ren,lab,wb.x+(wb.w-tw)/2,wb.y+20,2,on?255:220,on?244:214,on?180:190);
-                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   |   SELECT WALL + DRAG A LINE TO ORDER   |   WALL OFF: CLICK ORDER TO CANCEL THAT TILE, CLICK WALL TO MARK DEMOLITION, RIGHT DRAG ERASES/MARKS SELECTED PART",28,H-116,1,210,198,174);
+                SDL_Rect hb{W/2+10,H-88,260,56};bool hon=house_tool;
+                SDL_SetRenderDrawColor(ren,hon?84:44,hon?74:42,hon?46:36,255);SDL_RenderFillRect(ren,&hb);
+                SDL_SetRenderDrawColor(ren,hon?245:120,hon?208:96,hon?120:70,255);SDL_RenderDrawRect(ren,&hb);
+                const char*hlab=hon?"HOUSE: ON":"HOUSE: OFF";int htw=(int)std::string(hlab).size()*6*2;draw5(ren,hlab,hb.x+(hb.w-htw)/2,hb.y+20,2,hon?255:220,hon?244:214,hon?180:190);
+                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   |   WALL: DRAG LINE   HOUSE: HOVER SHOWS DOOR, CLICK TO ORDER   |   WALL OFF: CLICK TILE/WALL/HOUSE TO CANCEL OR MARK DEMOLITION, RIGHT DRAG SELECTS PART",28,H-116,1,210,198,174);
             }
         }
         if(field_menu&&build_page==1){

@@ -28,6 +28,7 @@ public:
     BlockStrike axe_hit(const BlockCamera &cam,float now);
     BlockStrike pickaxe_hit(const BlockCamera &cam,float now);
     bool place(int bx,int by,int bz,int type);
+    bool remove_block(int bx,int by,int bz,int*out_type=nullptr);
     bool occupied(int bx,int by,int bz) const;
     uint32_t column_mask(int bx,int by) const;
     bool has_blocks_near(int bx,int by) const;

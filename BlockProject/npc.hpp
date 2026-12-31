@@ -176,6 +176,7 @@ public:
         float defer_dt=0.0f;
         bool hauling=false;
         float wall_timer=0.0f;
+        float house_timer=0.0f;
         // transient grid path (doors / around walls)
         int nav_x[96]{};int nav_y[96]{};int nav_n=0,nav_i=0,nav_gx=0,nav_gy=0;
         float nav_z=0.0f;
@@ -184,6 +185,7 @@ public:
     };
     int pick_conquered(const NpcCamera& cam,float reach) const;
     bool work_wall_orders(Npc&n,int idx,int si,float dt);
+    bool work_house_orders(Npc&n,int idx,int si,float dt);
     int count() const { return (int)list_.size(); }
     const Npc* npc_at(int i) const { return (i>=0&&i<(int)list_.size())?&list_[i]:nullptr; }
     int inv_item(int idx,int slot,int&count,int*grade=nullptr) const;

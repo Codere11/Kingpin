@@ -90,7 +90,7 @@ g++ line is stale — use `make -j12` for `blockproject_native`.
 | `blocks.cpp` | placed 1×1 blocks: raycast, hidden-face culling, full quads |
 | `plants.cpp`, `farming.cpp` | wild plants; tilled fields, biome-checked planting, 180 s growth, harvest, orchard trees |
 | `workbench.cpp/.hpp` | workbench/station/wall/bed/coop/horse-post/jobs-post placement and meshes; wall spatial collision; recipes (horse post 30 wood, wall 5 wood at worker bench, etc.) |
-| `camp_template.cpp/.hpp`, `camp_template.dat` | rotated European starter camp template (369 workbenches, 7 categorized chests, 584 fields, 2134 blocks) and save/migration hooks |
+| `camp_template.cpp/.hpp`, `camp_template.dat` | rotated European starter camp template (369 workbenches, 7 categorized chests, 584 fields, 2134 blocks), canonical `HousePrefab` extraction (exact settlement house: 283 shell blocks + 2 beds, door +Y local) and save/migration hooks |
 | `chest.cpp` | chests, chest categories/filters (`cat_filter`, `find_proper_deposit`), room checks, theft aggro |
 | `settlements.cpp/.hpp`, `factions.hpp` | `SettlementSystem`: ~150 camps, 4 shore European colonies, names, jobs[10], fields/orchards, crop strains, conquered area, template stamping, **wall_orders**, save/load |
 | `npc.cpp/.hpp`, `npc_mesh.hpp`, `*_npc_assets.hpp` | `NpcSystem`: workers, jobs (farmer/logger/artisan/researcher/courier/deliveryman/brewer/scout/commander), production chains, combat, captures, AI research, delivery trips, **wall order builder**, navigation with DDA wall collision, horses |
@@ -113,7 +113,7 @@ g++ line is stale — use `make -j12` for `blockproject_native`.
 | Space | jump |
 | 1–5 | world speed ×1, ×2, ×4, ×8, ×16 (HUD `WORLD SPEED NX [1-5]`) |
 | mouse wheel / 6–8 | hotbar selection |
-| B | **Build menu** root: CONSTRUCTION / PRODUCTION. Production = field/orchard menu. Construction = existing settlement walls + WALL toggle; drag line creates wall orders (never auto-builds); WALL off + left-click cancels only that clicked pending order tile, or marks an existing settlement wall for demolition (red overlay); right-drag cancels/marks only the selected rectangle. Same free-worker (unemployed first, else farmer) takes marked walls down and keeps recovered WALL items in inventory |
+| B | **Build menu** root: CONSTRUCTION / PRODUCTION. Production = field/orchard menu. Construction = walls/blocks + **WALL** / **HOUSE** tools. WALL: drag line creates wall orders (never auto-builds). HOUSE: hover ghost shows exact 8x8 settlement house (283 shell blocks + 2 beds, no other furniture) with DOOR marker/arrow facing settlement centre; click places house order. WALL OFF + left-click cancels one pending order tile or marks existing wall/house for demolition (touching any part of a house marks whole house); right-drag selects rectangle; marked structures red. Same free-worker (unemployed first, else farmer) dismantles marked walls/houses top-down collecting recovered items, and builds houses: crafts 2 beds at workshop (25 wood each) if missing, fetches wood (1 per block), builds exact model layer-by-layer bottom-to-top, places beds |
 | E | context: dismount / mount nearest horse / ship market / jobs post / chest / workbench / inventory |
 | C | crafting |
 | R | research tree (pan/zoom, select card, fund coins, start) |
@@ -212,9 +212,11 @@ Bounded **50 km × 50 km** map, 1 block = 32 units = 1 m, centre (0,0).
   `research.cpp`; player and AI pay coins/points; R opens the tree UI.
 * Economy: per-empire `MarketSystem` supply & demand only (no inland premium).
 * Camp template: 369 wbs / 7 chests / 584 fields / 2134 blocks (see World map).
-* Save: `.sav` magic `SWCP21`, **version 42**; accepts versions ≥39, map
+* Wall/house construction & demolition: wall 5 wood per wall; house exact model 283 wood blocks + 2 beds (25 wood each at workshop); worker hauls from chests, builds floor→roof layer-by-layer, places 2 beds; demolition removes top-down and returns wood/beds to worker inventory; house touching any part marks whole house.
+* Save: `.sav` magic `SWCP21`, **version 43**; accepts versions ≥39, map
   discovery loaded from v40+, wall orders from v41+, wall demolition marks from
-  v42+; older saves get migration and discovery defaults.
+  v42+, house orders/instances from v43+; older saves get migration and
+  discovery defaults.
 
 ---
 

@@ -14,7 +14,7 @@ part of the live game.
 * Saves: `$SETTLEWEST_SAVE_DIR/slot{1,2,3}.sav` if set (external launcher passes
   its repo `saves/` directory), otherwise
   `~/.local/share/SettleWest/saves/slot{1,2,3}.sav`.
-* Binary save format `SWCP21`, current **version 42** (accepts ≥39). F9 quick-saves.
+* Binary save format `SWCP21`, current **version 43** (accepts ≥39). F9 quick-saves.
 
 ## Build
 
@@ -66,13 +66,19 @@ post), 7 categorized chests (BREAD, BEER, TOBACCO, CIGAR, WOOD, WHEAT, SEEDS),
   order builders fetch wood, craft 5 wood/wall at a workbench and place exact
   ordered walls; DDA path collision against walls/blocks; AI research/campaigns.
 * Build menu: `B` → CONSTRUCTION / PRODUCTION. Production is the
-  field/orchard designator. Construction shows settlement walls and a WALL
-  toggle: drag a line to queue wall orders (never auto-build), orientation
-  horizontal/vertical; WALL off + left-click cancels only that clicked pending
-  order tile, or marks an existing settlement wall for demolition; right-drag
-  cancels/marks only the selected rectangle. Marked walls are removed by the
-  same unemployed/farmer builder, who keeps the recovered WALL items in their
-  inventory (red overlay = marked for demolition).
+  field/orchard designator. Construction shows settlement walls/blocks and
+  **WALL** / **HOUSE** tools. WALL: drag line queue wall orders (never auto-build).
+  HOUSE: hover preview shows the exact 8×8 settlement house shell (283 blocks +
+  2 beds, no other furniture) with a highlighted DOOR + arrow showing where the
+  door faces toward the settlement centre; click places a house order.
+  WALL OFF mode: left-click cancels one pending order tile or marks an existing
+  wall/house for demolition, right-drag selects a rectangle; touching any part
+  of a house marks the whole house. Marked walls/houses show red overlay.
+  Workers (unemployed first, else farmer) dismantle marked walls/houses
+  top-down keeping recovered wood/beds in inventory. For house orders the same
+  worker crafts 2 beds at the workshop (25 wood each) if missing, fetches wood
+  from local chests (1 wood per house block), walks to the site and builds the
+  exact model layer-by-layer bottom-to-top, then places both beds.
 * Horses: `horse.cpp` — herds, riding, breeding (wheat), delivery/scout
   reservations, auto-hitch at 3 authored horse posts per European camp,
   capacity 4, rope anchored to mesh muzzle, stationary standing pose.
