@@ -2588,7 +2588,7 @@ void NpcSystem::update_medics(float dt,float px,float py){
         float d=std::hypot(tx-n.x,ty-n.y);
         HealGrenade g;
         g.sx=n.x;g.sy=n.y;g.sz=52.0f;g.tx=tx;g.ty=ty;
-        g.dur=std::clamp(d/1400.0f,0.45f,1.6f);
+        g.dur=std::clamp(d/700.0f,0.90f,3.2f);
         g.faction=myf;g.t=0.0f;
         heal_grenades_.push_back(g);
         n.ammo--;
@@ -2646,7 +2646,7 @@ void NpcSystem::update_medics(float dt,float px,float py){
         float d=std::hypot(tx-n.x,ty-n.y);
         HealGrenade g;
         g.sx=n.x;g.sy=n.y;g.sz=52.0f;g.tx=tx;g.ty=ty;
-        g.dur=std::clamp(d/1400.0f,0.35f,1.6f);
+        g.dur=std::clamp(d/700.0f,0.70f,3.2f);
         g.faction=myf;g.kind=1;g.t=0.0f;
         heal_grenades_.push_back(g);
         n.ammo--;
@@ -3451,7 +3451,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                     if(std::hypot(o.x-n.x,o.y-n.y)>1600.0f)continue;
                     HealGrenade g;
                     g.sx=n.x;g.sy=n.y;g.sz=n.z+46.0f;g.tx=o.x;g.ty=o.y;
-                    g.dur=0.55f;g.faction=0;g.kind=0;g.t=0.0f;
+                    g.dur=1.10f;g.faction=0;g.kind=0;g.t=0.0f;
                     heal_grenades_.push_back(g);
                     n.heal_cd=1.2f;n.attack_anim=0.36f;
                     if(std::getenv("BP_TRACE"))fprintf(stderr,"PASSIVE HEAL %s -> %s\n",n.name.c_str(),o.name.c_str());
