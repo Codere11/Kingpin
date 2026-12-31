@@ -63,6 +63,8 @@ private:
         bool breeding=false;
         float head_yaw=0.0f,head_pitch=0.0f;
         int nav_x[96]{};int nav_y[96]{};int nav_n=0,nav_i=0,nav_gx=999999,nav_gy=999999;
+        int nav_tx=999999,nav_ty=999999;
+        uint32_t nav_last_tick=0,nav_fail_tick=0;
     };
     std::vector<Horse> horses_;
     uint32_t seed_=741852963u;
