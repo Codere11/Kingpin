@@ -4094,6 +4094,15 @@ static void npc_append_native_weapons(std::vector<NpcMeshTri>&out){
     npc_weapon_box(out,6.0f,26.0f,-29.8f,-26.2f,41.8f,45.2f,88,60,34,26);
     npc_weapon_box(out,26.0f,62.0f,-28.8f,-27.2f,42.9f,44.3f,118,122,130,27);
     npc_weapon_box(out,15.0f,24.0f,-28.7f,-27.3f,44.9f,46.1f,42,44,50,27);
+    // Group 28: authored pomegranade.blend model held in the throwing hand.
+    for(int i=0;i<POMEGRANADE_TRI_COUNT;i++){
+        const PomegranadeTri&t=POMEGRANADE_TRIS[i];
+        const float S=0.75f, CX=17.5f, CY=-28.0f, CZ=42.0f;
+        out.push_back({CX+t.ax*S,CY+t.ay*S,CZ+t.az*S,
+                       CX+t.bx*S,CY+t.by*S,CZ+t.bz*S,
+                       CX+t.cx*S,CY+t.cy*S,CZ+t.cz*S,
+                       t.r,t.g,t.b,(uint8_t)255,(uint8_t)28,(uint8_t)0});
+    }
 }
 void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase,int cutMask,int regrowMask,float regrowProgress) const{
     static GlNpcMesh euro_mesh;static bool ready=false;
@@ -4226,7 +4235,8 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.useFac=euro?1.0f:0.0f;
         int wk=0;
         if(n.role>0&&!bothArms){
-            if(n.musket)wk=(n.rifleman||n.sniper)?4:3;
+            if(n.grenadier)wk=(n.ammo>0&&n.attack_anim<=0.05f)?5:0;
+            else if(n.musket)wk=(n.rifleman||n.sniper)?4:3;
             else wk=(n.role==2?2:1);
         }
         float wswing=0.0f;
