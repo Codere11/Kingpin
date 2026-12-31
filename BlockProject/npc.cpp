@@ -681,18 +681,26 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
     };
     auto add_player_damage=[&](float dmg,float sx,float sy,float atk_skill,bool ranged){
         if(dmg<=0.0f||player_blocks_hit(sx,sy))return;
-        damage+=dmg;
+        int part=std::min(5,(int)(frand()*6.0f));
+        float finalDmg=dmg;bool protectedHit=false;
+        if(player_armor_){
+            int aslot=(part==0)?0:(part==5?1:((part==1||part==2)?2:3));
+            if(player_armor_[aslot]>0){
+                finalDmg*=0.5f;player_armor_[aslot]--;protectedHit=true;
+                if(player_armor_[aslot]<=0&&std::getenv("BP_TRACE"))fprintf(stderr,"PLAYER ARMOR BROKE %s\n",aslot==0?"HELMET":aslot==1?"CHESTPLATE":aslot==2?"GAUNTLETS":"LEGGINGS");
+            }
+        }
+        damage+=finalDmg;
         float vx=px-sx,vy=py-sy,vl=std::hypot(vx,vy);
         if(vl>1e-4f){player_hit_dx_+=vx/vl;player_hit_dy_+=vy/vl;player_hit_push_=true;}
-        if(player_cut_done_==63u)return; // all body parts already gone
+        if(protectedHit||player_cut_done_==63u)return;
         // Reverse dismemberment: enemy swings/shots pick one of the six body
         // parts uniformly; damage accumulates on that part until the same
         // skill-vs-skill + part-damage cut roll succeeds (head36, torso80,
         // arms/legs32).
-        int part=std::min(5,(int)(frand()*6.0f));
         unsigned bit=1u<<part;
         if(!(player_cut_done_&bit)){
-            player_part_dmg_[part]+=dmg;
+            player_part_dmg_[part]+=finalDmg;
             float atk=std::clamp(atk_skill,0.0f,1.0f);
             float def=std::clamp(player_skill,0.0f,1.0f);
             float base=std::clamp(0.475f+0.325f*(atk-def),0.15f,0.80f);
@@ -2557,7 +2565,18 @@ void NpcSystem::update_medics(float dt,float px,float py){
                 q.health-=dmg;q.hurt=0.6f;
             }
             float pd=std::hypot(px-gx,py-gy);
-            if(pd<R)player_damage_pending_+=25.0f+80.0f*(1.0f-pd/R);
+            if(pd<R){
+                float dmg=25.0f+80.0f*(1.0f-pd/R);
+                int part=std::min(5,(int)(frand()*6.0f));
+                if(player_armor_){
+                    int aslot=(part==0)?0:(part==5?1:((part==1||part==2)?2:3));
+                    if(player_armor_[aslot]>0){
+                        dmg*=0.5f;player_armor_[aslot]--;
+                        if(player_armor_[aslot]<=0&&std::getenv("BP_TRACE"))fprintf(stderr,"PLAYER ARMOR BROKE %s\n",aslot==0?"HELMET":aslot==1?"CHESTPLATE":aslot==2?"GAUNTLETS":"LEGGINGS");
+                    }
+                }
+                player_damage_pending_+=dmg;
+            }
             if(std::getenv("BP_TRACE"))fprintf(stderr,"POMEGRANADE explosion at %.0f %.0f\n",gx,gy);
             }
             heal_grenades_.erase(heal_grenades_.begin()+i);

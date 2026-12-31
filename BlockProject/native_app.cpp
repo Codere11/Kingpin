@@ -95,8 +95,7 @@ static void gain_axe(Player &p){
     p.axe_skill=std::min(1.0f,p.axe_skill+rate*0.20f);
 }
 static const char* item_name(int id){
-    if(const char*wn=wood_item_name(id))return wn;
-    if(const char*sn=stone_item_name(id))return sn;
+    if(const char*wn=wood_item_name(id))return wn;    if(const char*sn=stone_item_name(id))return sn;
     if(const char*cn=clay_item_name(id))return cn;
     if(id==ITEM_PICKAXE)return "PICKAXE";
     switch(id){
@@ -120,12 +119,24 @@ static const char* item_name(int id){
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
         case ITEM_WALL:return "WALL";
         case ITEM_BED:return "BED";
+        case ITEM_HELMET:return "HELMET"; case ITEM_CHESTPLATE:return "CHESTPLATE"; case ITEM_GAUNTLETS:return "GAUNTLETS"; case ITEM_LEGGINGS:return "LEGGINGS";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
         case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_SNIPER_RIFLE:return "SNIPER RIFLE"; case ITEM_MEDICINE:return "MEDICINE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_SCOUT_REPORT:return "SCOUT REPORT"; case ITEM_HITCHING_POST:return "HORSE POST"; case ITEM_PIGEON_COOP:return "PIGEON COOP"; case ITEM_BLACKBERRY:return "BLACKBERRY"; case ITEM_BLACK_RESIN:return "BLACK RESIN"; case ITEM_BLACKWOOD:return "BLACKWOOD"; case ITEM_BOOM_BERRY:return "BOOM BERRY"; case ITEM_POMEGRENADE:return "POMEGRENADE"; case ITEM_REDWOOD:return "REDWOOD"; case ITEM_BOOM_BERRY_SEED:return "BOOM BERRY SEEDS"; case ITEM_POMEGRENADE_SEED:return "POMEGRENADE SEEDS"; case ITEM_BLACK_DUST:return "BLACK DUST"; case ITEM_BOOM_DUST:return "BOOM DUST"; case ITEM_GUNPOWDER:return "GUNPOWDER"; case ITEM_BLACKBERRY_LIQUEUR:return "BLACKBERRY LIQUEUR"; case ITEM_BOOM_LIQUEUR:return "BOOM LIQUEUR"; case ITEM_BLACKBERRY_SEED:return "BLACKBERRY SEEDS"; case ITEM_BLACK_RESIN_SEED:return "BLACK RESIN SEEDS"; case ITEM_CHILI_BEER:return "CHILI BEER"; case ITEM_CHILI_MEZCAL:return "CHILI MEZCAL"; case ITEM_STEEL_ALE:return "STEEL ALE"; case ITEM_STEELWORM:return "STEELWORM"; case ITEM_BANANALE:return "BANANALE"; case ITEM_BRAGGOT:return "BRAGGOT"; case ITEM_CHOCOLATE_STOUT:return "CHOCOLATE STOUT"; case ITEM_BANANA_BREAD:return "BANANA BREAD"; case ITEM_HONEY_TOAST:return "HONEY TOAST"; case ITEM_BERRY_TART:return "BERRY TART"; case ITEM_MEAT_PIE:return "MEAT PIE"; case ITEM_CHILI_CHOCOLATE:return "CHILI CHOCOLATE"; case ITEM_HONEY_CIGAR:return "HONEY CIGAR"; case ITEM_HIGHFLOWER_TEA:return "HIGHFLOWER TEA"; case ITEM_MELOMEL:return "MELOMEL"; case ITEM_CACTUS_MEAD:return "CACTUS MEAD"; case ITEM_BLOSSOMWOOD:return "BLOSSOMWOOD"; case ITEM_LILACWOOD:return "LILACWOOD"; case ITEM_GOLDENWOOD:return "GOLDENWOOD"; case ITEM_TEALWOOD:return "TEALWOOD";
         default:return "HAND";
     }
 }
 
+static int armor_item_for_slot(int s){
+    static const int ids[4]={ITEM_HELMET,ITEM_CHESTPLATE,ITEM_GAUNTLETS,ITEM_LEGGINGS};
+    return (s>=0&&s<4)?ids[s]:0;
+}
+static int armor_slot_for_item(int id){
+    if(id==ITEM_HELMET)return 0;if(id==ITEM_CHESTPLATE)return 1;if(id==ITEM_GAUNTLETS)return 2;if(id==ITEM_LEGGINGS)return 3;return -1;
+}
+static const char* armor_slot_label(int s){
+    static const char*n[4]={"HEAD","CHEST","ARMS","LEGS"};
+    return (s>=0&&s<4)?n[s]:"";
+}
 static int field_crop_item(int k){static const int a[22]={8,7,29,31,30,32,14,16,18,20,5,6,0,0,0,0,25,28,84,85,89,90};return k>=0&&k<22?a[k]:0;}
 static const char* field_crop_name(int k){static const char*n[22]={"WHEAT","TOBACCO","BERRIES","MUSHROOM","CACTUS","AGAVE","COTTON","CHILI","HARDBERRY","PIPELEAF","BANANA","COCOA","","","","","HIGHFLOWER","HONEYFLOWER","BLACKBERRY","BLACK RESIN","BOOM BERRY","POMEGRENADE"};return k>=0&&k<22?n[k]:"?";}
 static int camp_crop_food_item(int k){switch(k){case 0:return ITEM_BREAD;case 2:return ITEM_BERRIES;case 4:return ITEM_CACTUS_FRUIT;case 8:return ITEM_HARDBERRIES;case 10:return ITEM_BANANAS;case 7:return ITEM_CHILI;case 17:return ITEM_RAW_HONEY;case 18:return ITEM_BLACKBERRY;case 20:return ITEM_BOOM_BERRY;default:return 0;}}
@@ -1437,9 +1448,9 @@ static uint32_t g_loaded_save_ver=0;
 static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
                       const int inv[32],const int ic[32],const int hg[8],const int ig[32],int selected,const WeaponState&ws,int captured,float world_clock,uint32_t world_seed,
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
-                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap){
+                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap,const int armor_dur[4]){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=46;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=47;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -1450,11 +1461,12 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
     wpod(o,selected);wpod(o,captured);wpod(o,world_clock);
     for(int i=0;i<3;i++)wpod(o,ws.mags[i]);wpod(o,ws.reload);wpod(o,ws.reload_total);wpod(o,ws.reload_slot);wpod(o,ws.gun_cd);wpod(o,ws.bow_charge);wpod(o,ws.bow_holding);wpod(o,ws.aim);wpod(o,ws.aim_t);
     blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);horses.save(o);deliveries.save(o);stones.save(o);clays.save(o);markets.save(o);worldmap.save(o);
+    for(int i=0;i<4;i++)wpod(o,armor_dur[i]);
     return o.good();
 }
 static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],int inv[32],int ic[32],int&selected,
                       WeaponState&ws,int&captured,float&world_clock,uint32_t& world_seed,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
-                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,StoneSystem&clays,int hg[8],int ig[32],MarketSystem&markets,MapSystem&worldmap){
+                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,StoneSystem&clays,int hg[8],int ig[32],MarketSystem&markets,MapSystem&worldmap,int armor_dur[4]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
     char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP21")return false;uint32_t ver;rpod(in,ver);if(ver<46)return false;g_loaded_save_ver=ver;rpod(in,world_seed);
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
@@ -1468,6 +1480,8 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
     for(int i=0;i<3;i++)rpod(in,ws.mags[i]);rpod(in,ws.reload);rpod(in,ws.reload_total);rpod(in,ws.reload_slot);rpod(in,ws.gun_cd);rpod(in,ws.bow_charge);rpod(in,ws.bow_holding);rpod(in,ws.aim);rpod(in,ws.aim_t);
     blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in,ver);npcs.load(in);ship.load(in);horses.load(in);deliveries.load(in);stones.load(in);clays.load(in);markets.load(in);
     if(ver>=40)worldmap.load(in);
+    if(ver>=47){for(int i=0;i<4;i++)rpod(in,armor_dur[i]);}
+    else{for(int i=0;i<4;i++)armor_dur[i]=0;}
     return in.good();
 }
 static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
@@ -1726,6 +1740,32 @@ int main(int argc,char**argv){
         if(id==0)return;
         SDL_Rect r=rr;
         if(id==ITEM_AXE && axe){SDL_RenderCopy(ren,axe,nullptr,&r);return;}
+        if(id>=ITEM_HELMET&&id<=ITEM_LEGGINGS){
+            float u=r.w/16.0f;
+            auto box=[&](int x,int y,int w,int h,Uint8 cr,Uint8 cg,Uint8 cb){
+                SDL_Rect q{(int)(r.x+x*u),(int)(r.y+y*u),(int)(w*u+0.8f),(int)(h*u+0.8f)};
+                SDL_SetRenderDrawColor(ren,cr,cg,cb,255);SDL_RenderFillRect(ren,&q);
+            };
+            const Uint8 L[3]={198,202,210},M[3]={142,146,154},D[3]={76,80,88};
+            if(id==ITEM_HELMET){
+                box(4,2,8,2,L[0],L[1],L[2]); box(2,4,12,4,M[0],M[1],M[2]);
+                box(1,8,3,5,D[0],D[1],D[2]); box(12,8,3,5,D[0],D[1],D[2]);
+                box(4,8,8,5,D[0],D[1],D[2]); box(5,4,6,1,L[0],L[1],L[2]);
+            }else if(id==ITEM_CHESTPLATE){
+                box(2,3,4,3,M[0],M[1],M[2]); box(10,3,4,3,M[0],M[1],M[2]);
+                box(4,3,8,10,M[0],M[1],M[2]); box(4,4,8,2,L[0],L[1],L[2]);
+                box(6,2,4,2,D[0],D[1],D[2]); box(4,11,8,2,D[0],D[1],D[2]);
+                box(8,5,1,6,L[0],L[1],L[2]);
+            }else if(id==ITEM_GAUNTLETS){
+                box(1,4,5,3,L[0],L[1],L[2]); box(1,7,5,6,M[0],M[1],M[2]); box(1,11,5,2,D[0],D[1],D[2]);
+                box(10,4,5,3,L[0],L[1],L[2]); box(10,7,5,6,M[0],M[1],M[2]); box(10,11,5,2,D[0],D[1],D[2]);
+            }else{
+                box(3,2,10,3,M[0],M[1],M[2]); box(4,3,8,2,L[0],L[1],L[2]);
+                box(3,5,4,9,M[0],M[1],M[2]); box(9,5,4,9,M[0],M[1],M[2]);
+                box(3,12,4,2,D[0],D[1],D[2]); box(9,12,4,2,D[0],D[1],D[2]); box(7,5,2,5,D[0],D[1],D[2]);
+            }
+            return;
+        }
         if(id>=ITEM_TOBACCO){
             SDL_Texture*t=item_icon_tex(ren,id);
             if(t){SDL_RenderCopy(ren,t,nullptr,&r);return;}
@@ -1838,6 +1878,7 @@ int main(int argc,char**argv){
     int inv[32]={0};
     int inv_count[32]={0};
     int inv_grade[32];for(int i=0;i<32;i++)inv_grade[i]=-1;
+    int armor_dur[4]={0,0,0,0}; // 0 helmet,1 chestplate,2 gauntlets,3 leggings (0=empty)
     int hotbar[8]={ITEM_AXE,ITEM_RIFLE,ITEM_AMMO,ITEM_POMEGRENADE,0,0,0,0};
     bool creative=std::getenv("BP_CREATIVE")!=nullptr;
     int hotbar_count[8]={1,1,50,10,0,0,0,0};
@@ -1863,6 +1904,7 @@ int main(int argc,char**argv){
     horses.set_chests(&chests);
     ship.set_market(&markets,settlements.player_faction);
     npcs.set_market(&markets);
+    npcs.set_player_armor(armor_dur);
     FarmingSystem farms;
     auto add_drop=[&](int id,int amount,int grade=-1){
         int left=amount;
@@ -2051,7 +2093,7 @@ int main(int argc,char**argv){
 
     bool loaded=false;
     if(choice.load){
-        loaded=load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,hotbar_grade,inv_grade,markets,worldmap);
+        loaded=load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,hotbar_grade,inv_grade,markets,worldmap,armor_dur);
         if(loaded){
             npcs.recount_jobs();
             place_home_shore();   // ship always floats parallel in front of the home settlement
@@ -2771,10 +2813,22 @@ int main(int argc,char**argv){
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
                     {
                         int tpx=20,tpy=20,tpw=1240,tph=680;
-                        int bxR=tpx+tpw-16-220;
+                        int bxR=tpx+tpw-16-462;
                         if(mouse_y>=tpy+12&&mouse_y<tpy+12+34){
-                            if(mouse_x>=bxR-228&&mouse_x<bxR-8){market_tab=0;continue;}
-                            if(mouse_x>=bxR&&mouse_x<bxR+220){market_tab=1;continue;}
+                            for(int ti=0;ti<3;ti++){int tx0=bxR+ti*156;if(mouse_x>=tx0&&mouse_x<tx0+150){market_tab=ti;break;}}
+                            continue;
+                        }
+                        if(market_tab==2){
+                            int ax0=tpx+40,ay0=tpy+84,aw=560,ah=154,ag=20;
+                            for(int ai=0;ai<4;ai++){
+                                int cx=ax0+(ai%2)*(aw+ag),cy=ay0+(ai/2)*(ah+ag);
+                                if(mouse_x>=cx&&mouse_x<cx+aw&&mouse_y>=cy&&mouse_y<cy+ah){
+                                    int item=armor_item_for_slot(ai);
+                                    if(count_item(ITEM_COIN)>=3000){consume_item(ITEM_COIN,3000);add_drop(item,1);if(TRACE)fprintf(stderr,"SHIP ARMOR BOUGHT %s (3000 coins)\n",item_name(item));}
+                                    break;
+                                }
+                            }
+                            continue;
                         }
                         if(market_tab==1){
                             int trx=tpx+470,trw=tpw-490,tgy=tpy+52;
@@ -3261,7 +3315,7 @@ int main(int argc,char**argv){
                 teleport_to_biome(14); // Colorful Forest
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F9){
-                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap);
+                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap,armor_dur);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 teleport_to_biome(15); // Masonry stone biome
@@ -3395,34 +3449,63 @@ int main(int argc,char**argv){
             }
             if(inventory && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-460,py=H/2-270,tx=px+340,ty=py+16;int gx=tx,gy=py+100;int hit=-1,zone=-1;
-                if(mouse_y>=ty+22&&mouse_y<ty+22+54){int i=(mouse_x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
-                else if(mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<4){hit=iy*8+ix;zone=1;}}
-                if(zone>=0){drag_zone=zone;drag_idx=hit;}
+                int armor_x=gx+123,armor_y=py+380;
+                if(mouse_x>=armor_x&&mouse_x<armor_x+4*60&&mouse_y>=armor_y&&mouse_y<armor_y+54){
+                    int i=(mouse_x-armor_x)/60;if(i>=0&&i<4&&(mouse_x-armor_x)%60<54){hit=i;zone=2;}
+                }
+                if(zone<0&&mouse_y>=ty+22&&mouse_y<ty+22+54){int i=(mouse_x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
+                else if(zone<0&&mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<4){hit=iy*8+ix;zone=1;}}
+                if(zone>=0&&!(zone==2&&armor_dur[hit]<=0)){drag_zone=zone;drag_idx=hit;}
             }
             if(inventory && e.type==SDL_MOUSEBUTTONUP && e.button.button==1 && drag_zone>=0){
                 int px=W/2-460,py=H/2-270,tx=px+340,ty=py+16;int gx=tx,gy=py+100;int hit=-1,zone=-1;
-                if(mouse_y>=ty+22&&mouse_y<ty+22+54){int i=(mouse_x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
-                else if(mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<4){hit=iy*8+ix;zone=1;}}
+                int armor_x=gx+123,armor_y=py+380;
+                if(mouse_x>=armor_x&&mouse_x<armor_x+4*60&&mouse_y>=armor_y&&mouse_y<armor_y+54){
+                    int i=(mouse_x-armor_x)/60;if(i>=0&&i<4&&(mouse_x-armor_x)%60<54){hit=i;zone=2;}
+                }
+                if(zone<0&&mouse_y>=ty+22&&mouse_y<ty+22+54){int i=(mouse_x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
+                else if(zone<0&&mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<4){hit=iy*8+ix;zone=1;}}
                 if(zone>=0){
-                    int*si_id;int*si_ct;int*si_gr;int*ds_id;int*ds_ct;int*ds_gr;
-                    if(drag_zone==0){si_id=&hotbar[drag_idx];si_ct=&hotbar_count[drag_idx];si_gr=&hotbar_grade[drag_idx];}
-                    else{si_id=&inv[drag_idx];si_ct=&inv_count[drag_idx];si_gr=&inv_grade[drag_idx];}
-                    if(zone==0){ds_id=&hotbar[hit];ds_ct=&hotbar_count[hit];ds_gr=&hotbar_grade[hit];}
-                    else{ds_id=&inv[hit];ds_ct=&inv_count[hit];ds_gr=&inv_grade[hit];}
-                    if(si_id!=ds_id&&*si_id>0&&*si_ct>0){
-                        if(*ds_id==0||*ds_ct<=0){
-                            *ds_id=*si_id;*ds_ct=*si_ct;*ds_gr=*si_gr;
-                            *si_id=0;*si_ct=0;*si_gr=-1;
-                        } else if(*ds_id==*si_id){
-                            int room=100-*ds_ct;
-                            if(room>0){
-                                int n=std::min(room,*si_ct);
-                                if(*ds_gr>=0&&*si_gr>=0)*ds_gr=quality_merge(*ds_gr,*ds_ct,*si_gr,n);
-                                *ds_ct+=n;*si_ct-=n;
-                                if(*si_ct<=0){*si_id=0;*si_ct=0;*si_gr=-1;}
+                    if(zone==2){
+                        int srcId=0,srcCt=0;int*si_id=nullptr;int*si_ct=nullptr;int*si_gr=nullptr;
+                        if(drag_zone==2){srcId=armor_item_for_slot(drag_idx);srcCt=1;}
+                        else if(drag_zone==0){si_id=&hotbar[drag_idx];si_ct=&hotbar_count[drag_idx];si_gr=&hotbar_grade[drag_idx];srcId=*si_id;srcCt=*si_ct;}
+                        else{si_id=&inv[drag_idx];si_ct=&inv_count[drag_idx];si_gr=&inv_grade[drag_idx];srcId=*si_id;srcCt=*si_ct;}
+                        if(srcId>0&&srcCt>0&&armor_slot_for_item(srcId)==hit&&drag_zone!=2){
+                            int old=(armor_dur[hit]>0)?armor_item_for_slot(hit):0;
+                            (*si_ct)--;if(*si_ct<=0){*si_id=0;*si_ct=0;*si_gr=-1;}
+                            armor_dur[hit]=5;
+                            if(old){if(*si_id==0&&*si_ct<=0){*si_id=old;*si_ct=1;*si_gr=-1;}else add_drop(old,1);}
+                            if(TRACE)fprintf(stderr,"ARMOR EQUIP slot=%d item=%s\n",hit,item_name(armor_item_for_slot(hit)));
+                        }
+                    } else if(drag_zone==2){
+                        if(armor_dur[drag_idx]>0){
+                            int*did=(zone==0?&hotbar[hit]:&inv[hit]);int*dct=(zone==0?&hotbar_count[hit]:&inv_count[hit]);int*dgr=(zone==0?&hotbar_grade[hit]:&inv_grade[hit]);
+                            int id=armor_item_for_slot(drag_idx);
+                            if(*did==0||*dct<=0){*did=id;*dct=1;*dgr=-1;armor_dur[drag_idx]=0;}
+                            else if(*did==id&&*dct<100){(*dct)++;armor_dur[drag_idx]=0;}
+                        }
+                    } else {
+                        int*si_id;int*si_ct;int*si_gr;int*ds_id;int*ds_ct;int*ds_gr;
+                        if(drag_zone==0){si_id=&hotbar[drag_idx];si_ct=&hotbar_count[drag_idx];si_gr=&hotbar_grade[drag_idx];}
+                        else{si_id=&inv[drag_idx];si_ct=&inv_count[drag_idx];si_gr=&inv_grade[drag_idx];}
+                        if(zone==0){ds_id=&hotbar[hit];ds_ct=&hotbar_count[hit];ds_gr=&hotbar_grade[hit];}
+                        else{ds_id=&inv[hit];ds_ct=&inv_count[hit];ds_gr=&inv_grade[hit];}
+                        if(si_id!=ds_id&&*si_id>0&&*si_ct>0){
+                            if(*ds_id==0||*ds_ct<=0){
+                                *ds_id=*si_id;*ds_ct=*si_ct;*ds_gr=*si_gr;
+                                *si_id=0;*si_ct=0;*si_gr=-1;
+                            } else if(*ds_id==*si_id){
+                                int room=100-*ds_ct;
+                                if(room>0){
+                                    int n=std::min(room,*si_ct);
+                                    if(*ds_gr>=0&&*si_gr>=0)*ds_gr=quality_merge(*ds_gr,*ds_ct,*si_gr,n);
+                                    *ds_ct+=n;*si_ct-=n;
+                                    if(*si_ct<=0){*si_id=0;*si_ct=0;*si_gr=-1;}
+                                }
+                            } else {
+                                std::swap(*si_id,*ds_id);std::swap(*si_ct,*ds_ct);std::swap(*si_gr,*ds_gr);
                             }
-                        } else {
-                            std::swap(*si_id,*ds_id);std::swap(*si_ct,*ds_ct);std::swap(*si_gr,*ds_gr);
                         }
                     }
                 }
@@ -4671,10 +4754,23 @@ int main(int argc,char**argv){
                     if(inv_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",inv_count[i]);draw5(ren,b,r.x+r.w-18,r.y+r.h-18,1,245,238,214);}
                     if(inv_grade[i]>=0)draw5(ren,quality_letter(inv_grade[i]),r.x+2,r.y+2,1,250,220,120);}
             }
+            // Armor slots below the inventory grid (helmet, chest, arms, legs).
+            int armor_x=gx+123,armor_y=panel.y+380;
+            draw5(ren,"ARMOR",armor_x,panel.y+360,2,214,176,92);
+            for(int ai=0;ai<4;ai++){
+                SDL_Rect r{armor_x+ai*60,armor_y,54,54};
+                SDL_SetRenderDrawColor(ren,armor_dur[ai]>0?46:30,armor_dur[ai]>0?42:28,armor_dur[ai]>0?34:36,235);SDL_RenderFillRect(ren,&r);
+                SDL_SetRenderDrawColor(ren,armor_dur[ai]>0?170:90,armor_dur[ai]>0?140:80,armor_dur[ai]>0?76:54,255);SDL_RenderDrawRect(ren,&r);
+                if(mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h&&armor_dur[ai]>0){hov_id=armor_item_for_slot(ai);hov_grade=-1;}
+                if(armor_dur[ai]>0){
+                    SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-8};item_icon(armor_item_for_slot(ai),ic);
+                    char db[12];std::snprintf(db,sizeof(db),"%d/5",armor_dur[ai]);draw5(ren,db,r.x+2,r.y+r.h-12,1,245,238,214);
+                }else draw5(ren,armor_slot_label(ai),r.x+5,r.y+20,1,92,88,78);
+            }
             if(drag_zone>=0){
-                int id=(drag_zone==0?hotbar[drag_idx]:inv[drag_idx]);
-                int ct=(drag_zone==0?hotbar_count[drag_idx]:inv_count[drag_idx]);
-                int gr=(drag_zone==0?hotbar_grade[drag_idx]:inv_grade[drag_idx]);
+                int id=drag_zone==2?armor_item_for_slot(drag_idx):(drag_zone==0?hotbar[drag_idx]:inv[drag_idx]);
+                int ct=drag_zone==2?1:(drag_zone==0?hotbar_count[drag_idx]:inv_count[drag_idx]);
+                int gr=drag_zone==2?-1:(drag_zone==0?hotbar_grade[drag_idx]:inv_grade[drag_idx]);
                 SDL_Rect ic{mouse_x-22,mouse_y-22,44,44};item_icon(id,ic);
                 if(ct>1)draw5(ren,std::to_string(ct),mouse_x+4,mouse_y+4,1,245,238,214);
                 if(gr>=0)draw5(ren,quality_letter(gr),mouse_x-22,mouse_y-22,1,250,220,120);
@@ -5055,16 +5151,17 @@ int main(int argc,char**argv){
             int px=20,py=20,pw=1240,ph=680;SDL_Rect panel{px,py,pw,ph};
             SDL_SetRenderDrawColor(ren,26,24,28,248);SDL_RenderFillRect(ren,&panel);
             SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
-            // navbar: TRADE | RECRUITMENT
+                // navbar: TRADE | RECRUITMENT | ARMOR
             {
-                int bxR=px+pw-16-220;
-                const char*tabs[2]={"TRADE","RECRUITMENT"};
-                for(int i=0;i<2;i++){
-                    SDL_Rect t{bxR-228+i*228,py+12,220,34};
+                int bxR=px+pw-16-462;
+                const char*tabs[3]={"TRADE","RECRUITMENT","ARMOR"};
+                for(int i=0;i<3;i++){
+                    SDL_Rect t{bxR+i*156,py+12,150,34};
                     bool act=(market_tab==i);bool hov=mouse_x>=t.x&&mouse_x<t.x+t.w&&mouse_y>=t.y&&mouse_y<t.y+t.h;
                     SDL_SetRenderDrawColor(ren,act?86:(hov?58:38),act?68:(hov?48:34),act?44:(hov?40:32),255);SDL_RenderFillRect(ren,&t);
                     SDL_SetRenderDrawColor(ren,act?226:150,act?188:116,act?104:62,255);SDL_RenderDrawRect(ren,&t);
-                    draw5(ren,tabs[i],t.x+(220-(int)strlen(tabs[i])*12)/2,t.y+10,2,act?250:220,act?236:208,act?204:176);
+                    int tw=(int)strlen(tabs[i])*10;
+                    draw5(ren,tabs[i],t.x+(150-tw)/2,t.y+10,2,act?250:220,act?236:208,act?204:176);
                 }
             }
             if(market_tab==0){
@@ -5120,7 +5217,7 @@ int main(int argc,char**argv){
             draw5(ren,"E/ESC CLOSE   WHEEL SCROLL",px+30,py+ph-28,2,170,160,140);
             if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
             if(market_drag_count>0){SDL_Rect ic{mouse_x-18,mouse_y-18,36,36};item_icon(market_drag_id,ic);draw5(ren,std::to_string(market_drag_count),mouse_x+4,mouse_y+4,1,245,238,214);if(market_drag_grade>=0)draw5(ren,quality_letter(market_drag_grade),mouse_x-22,mouse_y-22,1,250,220,120);}
-            } else {
+            } else if(market_tab==1) {
                 // ---- RECRUITMENT screen ----
                 int rx=px+470,rw=pw-490,gy=py+52;
                 draw5(ren,"RECRUITMENT",px+20,py+18,3,238,224,190);
@@ -5151,6 +5248,31 @@ int main(int argc,char**argv){
                     }
                 }
                 draw5(ren,"RECRUITED SOLDIERS APPEAR NEXT TO THE SHIP",px+30,py+ph-28,2,178,168,148);
+                draw5(ren,"E/ESC CLOSE",px+pw-250,py+ph-28,2,170,160,140);
+            } else {
+                // ---- ARMOR shop (ship only) ----
+                int ax0=px+40,ay0=py+84,aw=560,ah=154,ag=20;
+                draw5(ren,"ARMOR",px+20,py+18,3,238,224,190);
+                {char cb[64];std::snprintf(cb,sizeof(cb),"COINS %d",count_item(ITEM_COIN));draw5(ren,cb,px+220,py+26,2,232,200,118);}
+                draw5(ren,"PROTECTS ITS PART: HALVES DAMAGE + STOPS DISMEMBERMENT   DURABILITY 5",px+40,py+56,1,178,168,148);
+                for(int ai=0;ai<4;ai++){
+                    int cx=ax0+(ai%2)*(aw+ag),cy=ay0+(ai/2)*(ah+ag);
+                    SDL_Rect r{cx,cy,aw,ah};
+                    bool hov=mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h;
+                    bool afford=count_item(ITEM_COIN)>=3000;
+                    SDL_SetRenderDrawColor(ren,hov?54:34,hov?46:32,hov?38:36,245);SDL_RenderFillRect(ren,&r);
+                    SDL_SetRenderDrawColor(ren,hov?214:105,hov?176:90,hov?92:62,255);SDL_RenderDrawRect(ren,&r);
+                    SDL_Rect ic{cx+16,cy+22,96,96};SDL_SetRenderDrawColor(ren,22,22,26,255);SDL_RenderFillRect(ren,&ic);item_icon(armor_item_for_slot(ai),ic);
+                    draw5(ren,item_name(armor_item_for_slot(ai)),cx+130,cy+22,3,238,224,190);
+                    const char*desc=ai==0?"PROTECTS HEAD":(ai==1?"PROTECTS TORSO":(ai==2?"PROTECTS ARMS":"PROTECTS LEGS"));
+                    draw5(ren,desc,cx+130,cy+66,2,190,182,164);
+                    draw5(ren,"DURABILITY 5",cx+130,cy+94,1,170,162,144);
+                    draw5(ren,"PREVENTS THAT PART BEING CUT OFF",cx+130,cy+114,1,154,148,134);
+                    char pc[32];std::snprintf(pc,sizeof(pc),"3000 COIN");
+                    draw5(ren,pc,cx+aw-150,cy+22,2,afford?232:150,afford?200:120,afford?118:100);
+                    draw5(ren,afford?"CLICK TO BUY":"NEED COINS",cx+aw-170,cy+52,1,afford?200:150,afford?190:120,afford?160:100);
+                }
+                draw5(ren,"ARMOR IS ONLY AVAILABLE AT THE SHIP",px+40,py+ph-28,2,178,168,148);
                 draw5(ren,"E/ESC CLOSE",px+pw-250,py+ph-28,2,170,160,140);
             }
         }
@@ -5485,7 +5607,7 @@ int main(int argc,char**argv){
         if(false&&PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [sim=%.2f ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f ui=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[12]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pacc[13]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<14;i++){pacc[i]=0;pmax[i]=0;}fprintf(stderr,"COUNTS trees=%zu blocks=%zu wb=%zu chest=%zu settle=%zu npc=%zu total=%zu after=%zu\n",dbg_trees,dbg_blocks-dbg_trees,dbg_wb-dbg_blocks,dbg_chest-dbg_wb,dbg_settle-dbg_chest,dbg_npc-dbg_settle,dbg_npc,dbg_after);fprintf(stderr,"SIMSTATS pigs=%.2f settle=%.2f horses=%.2f npcup=%.2f combat=%.2f coll=%.2f ranged=%.2f\n",simacc[0]/pframe,simacc[1]/pframe,simacc[2]/pframe,simacc[3]/pframe,simacc[4]/pframe,simacc[5]/pframe,simacc[6]/pframe);fprintf(stderr,"RSTATS tree=%.2f settle=%.2f farms=%.2f foliage=%.2f blocks=%.2f wb=%.2f chest=%.2f npc=%.2f legacy=%.2f\n",racc[0]/pframe,racc[1]/pframe,racc[2]/pframe,racc[3]/pframe,racc[4]/pframe,racc[5]/pframe,racc[6]/pframe,racc[8]/pframe,racc[9]/pframe);for(int i=0;i<8;i++)simacc[i]=0;for(int i=0;i<10;i++)racc[i]=0;pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
-    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap);
+    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap,armor_dur);
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if(n>0){

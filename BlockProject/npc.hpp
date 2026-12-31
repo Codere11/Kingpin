@@ -44,6 +44,7 @@ public:
     bool damage_at(float x,float y,float z,float damage,float attacker_skill=0.0f);
     void collide_player(float &x,float &y,float r) const;
     void set_market(MarketSystem* m){market_=m;}
+    void set_player_armor(int* a){player_armor_=a;}
     void sync_jobs(int si,const int jobs[10]);
     void recount_jobs();
     int faction_coins(int fac) const;
@@ -288,6 +289,7 @@ private:
     ShipSystem* faction_ship_=nullptr;
     HorseSystem* horses_=nullptr;
     MarketSystem* market_=nullptr;
+    int* player_armor_=nullptr; // player armor durability [head,chest,arms,legs] (0=empty)
     mutable std::vector<int> chest_owner_cache_;
     mutable bool chest_owner_dirty_=true;
     void ensure_chest_cache() const;
