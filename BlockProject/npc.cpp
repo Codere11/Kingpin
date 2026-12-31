@@ -104,6 +104,19 @@ static WorkbenchSystem* g_npc_wb=nullptr;
 static double g_nav_ms=0.0;
 static double g_upd_loop_ms=0.0,g_fb_ms=0.0,g_rest_ms=0.0;
 static int g_nav_paths=0,g_nav_fail=0;
+static double g_prof_upd_ms=0.0,g_prof_upd_max=0.0,g_prof_move_ms=0.0,g_prof_unstick_ms=0.0,g_prof_ai_ms=0.0;
+static long long g_prof_updates=0,g_prof_move_calls=0,g_prof_unsticks=0;
+static const bool g_npc_prof=std::getenv("BP_PROFILE")!=nullptr;
+void NpcSystem::profile_take(ProfileStats& o){
+    o.upd_sum=g_prof_upd_ms;o.upd_max=g_prof_upd_max;o.updates=(int)g_prof_updates;
+    o.loop_sum=g_upd_loop_ms;o.fb_sum=g_fb_ms;o.rest_sum=g_rest_ms;
+    o.nav_sum=g_nav_ms;o.paths=g_nav_paths;o.fail=g_nav_fail;
+    o.move_sum=g_prof_move_ms;o.move_calls=(int)g_prof_move_calls;
+    o.unstick_sum=g_prof_unstick_ms;o.unsticks=(int)g_prof_unsticks;o.ai_sum=g_prof_ai_ms;
+    g_prof_upd_ms=0.0;g_prof_upd_max=0.0;g_prof_updates=0;
+    g_upd_loop_ms=0.0;g_fb_ms=0.0;g_rest_ms=0.0;g_nav_ms=0.0;g_nav_paths=0;g_nav_fail=0;
+    g_prof_move_ms=0.0;g_prof_move_calls=0;g_prof_unstick_ms=0.0;g_prof_unsticks=0;g_prof_ai_ms=0.0;
+}
 void NpcSystem::set_blocks(BlockWorld*b){blocks_=b;g_npc_blocks=b;}
 void NpcSystem::set_workbenches(WorkbenchSystem*wb){workbenches_=wb;g_npc_wb=wb;}
 static bool npc_cell_passable(BlockWorld*b,int bx,int by,float zref,float&outz){
@@ -305,6 +318,8 @@ static void npc_move_toward_once(NpcSystem::Npc&n,float tx,float ty,float stop,f
 // Substep movement so large dt (world speed x16 / fast-forward / far-NPC
 // batching) still resolves walls and floor support at every 8 world units.
 static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float speed,float dt){
+    struct _MP{bool on;std::chrono::steady_clock::time_point t;_MP():on(g_npc_prof){if(on)t=std::chrono::steady_clock::now();}~_MP(){if(on)g_prof_move_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count();}} _mp;
+    if(g_npc_prof)g_prof_move_calls++;
     if(dt<=0.0f)return;
     float d0=std::hypot(tx-n.x,ty-n.y);
     if(d0<=stop+0.35f){n.nav_n=0;return;}
@@ -2835,7 +2850,8 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                 n.nav_probe_cd=0.5f;
                 n.nav_near=blocks_&&blocks_->has_blocks_near((int)std::floor(n.x/32.0f),(int)std::floor(n.y/32.0f));
             }
-            npc_unstick(n);
+            if(g_npc_prof){auto _us0=std::chrono::steady_clock::now();npc_unstick(n);g_prof_unstick_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-_us0).count();g_prof_unsticks++;}
+            else npc_unstick(n);
             if(!hadPrev){n.prev_x=n.x;n.prev_y=n.y;n.prev_ok=true;}
             float md=hadPrev?std::hypot(n.x-oldx,n.y-oldy):0.0f;
             n.walking=(md>0.02f&&md<80.0f);
@@ -3166,12 +3182,14 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         if(workbenches_)workbenches_->npc_removed(i);list_.erase(list_.begin()+i);
     }
     update_medics(frame_dt,px,py);
-    ai_research_update(frame_dt);
+    if(g_npc_prof){auto _ai0=std::chrono::steady_clock::now();ai_research_update(frame_dt);g_prof_ai_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-_ai0).count();}
+    else ai_research_update(frame_dt);
     recruit_timer_-=frame_dt;
     if(recruit_timer_<=0.0f){recruit_timer_=1.0f;faction_recruit();}
     auto _upd_end=std::chrono::steady_clock::now();
-    g_rest_ms+=std::chrono::duration<double,std::milli>(_upd_end-_fb_end).count();
-    _upd_acc+=std::chrono::duration<double,std::milli>(_upd_end-_upd0).count();
+    double _upd_ms=std::chrono::duration<double,std::milli>(_upd_end-_upd0).count();
+    if(g_npc_prof){g_prof_upd_ms+=_upd_ms;if(_upd_ms>g_prof_upd_max)g_prof_upd_max=_upd_ms;g_prof_updates++;}
+    _upd_acc+=_upd_ms;
     if(std::getenv("BP_NAVSTATS")&&++_upd_n%60==0){
         fprintf(stderr,"NPCTIME upd=%.2fms nav=%.2fms paths=%d fail=%d loop=%.2f fb=%.2f rest=%.2f\n",_upd_acc/60.0,g_nav_ms/60.0,g_nav_paths,g_nav_fail,g_upd_loop_ms/60.0,g_fb_ms/60.0,g_rest_ms/60.0);
         _upd_acc=0.0;g_nav_ms=0.0;g_nav_paths=g_nav_fail=0;g_upd_loop_ms=g_fb_ms=g_rest_ms=0.0;

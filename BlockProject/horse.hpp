@@ -11,6 +11,11 @@ class ChestSystem;
 struct HorseCamera { float x,y,z,yaw,pitch; };
 class HorseSystem {
 public:
+    struct ProfileStats {
+        double upd_sum=0,upd_max=0,solid_sum=0,unstick_sum=0,pair_sum=0,move_sum=0,path_sum=0;
+        int updates=0,path_calls=0,move_calls=0,unsticks=0;
+    };
+    void profile_take(ProfileStats& out);
     explicit HorseSystem(uint32_t seed=741852963u);
     void update(float dt);
     void update_look(const HorseCamera& cam,float dt);

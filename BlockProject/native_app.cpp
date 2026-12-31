@@ -2525,7 +2525,7 @@ int main(int argc,char**argv){
     };
     const Uint64 PFREQ=SDL_GetPerformanceFrequency();
     double pacc[14]={},pmax[14]={};int pframe=0;size_t pscene=0;
-    double simacc[8]={};auto simmark=[&](int i,Uint64 st){Uint64 n=SDL_GetPerformanceCounter();simacc[i]+=(n-st)*1000.0/(double)PFREQ;};
+    double simacc[16]={},simmax[16]={};auto simmark=[&](int i,Uint64 st){Uint64 n=SDL_GetPerformanceCounter();double ms=(n-st)*1000.0/(double)PFREQ;simacc[i]+=ms;if(ms>simmax[i])simmax[i]=ms;};
     double racc[10]={};auto rmark=[&](int i,Uint64 st){Uint64 n=SDL_GetPerformanceCounter();racc[i]+=(n-st)*1000.0/(double)PFREQ;};
     size_t dbg_trees=0,dbg_blocks=0,dbg_wb=0,dbg_chest=0,dbg_settle=0,dbg_npc=0,dbg_after=0;
     auto pmark=[&](int i,Uint64 &start){
@@ -3761,11 +3761,12 @@ int main(int argc,char**argv){
             if(incoming.t>=incoming.dur){incoming.phase=0;if(TRACE)fprintf(stderr,"DIPLO pigeon home in %s\n",faction_name(incoming.faction));}
         }}
         for(int style_id=67;style_id<=82;style_id++)ship.set_local_known(style_id,settlements.style_known(style_id));
-        worldmap.update(p.x,p.y,dt);
+        {Uint64 st=SDL_GetPerformanceCounter();worldmap.update(p.x,p.y,dt);simmark(14,st);}
         deliveries.update(dt);
         if(worldmap.is_open()&&dt<=0.0f&&real_dt>0.0f)
             pigeons.update(p.x,p.y,p.z,p.yaw,false,false,0,std::min(0.1f,real_dt),SDL_GetTicks()/1000.0f);
         float move_dx=0.0f,move_dy=0.0f;
+        Uint64 st_player=SDL_GetPerformanceCounter();
         if(ghost){
             float sp=420.0f;
             float fx=std::cos(gc.yaw),fy=std::sin(gc.yaw),rx=-fy,ry=fx;
@@ -3873,7 +3874,8 @@ int main(int argc,char**argv){
                 }
             }
         }
-        trees.update(SDL_GetTicks()/1000.0f);
+        simmark(7,st_player);
+        {Uint64 st=SDL_GetPerformanceCounter();trees.update(SDL_GetTicks()/1000.0f);simmark(10,st);}
         bool player_moving=std::hypot(p.x-pigeon_last_x,p.y-pigeon_last_y)>0.8f;
         pigeon_last_x=p.x;pigeon_last_y=p.y;
         bool bread_held=hotbar[selected]==ITEM_BREAD&&hotbar_count[selected]>0;
@@ -3949,10 +3951,9 @@ int main(int argc,char**argv){
             int n=std::min(fed,hotbar_count[selected]);hotbar_count[selected]-=n;
             if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
         }
-        {Uint64 st=SDL_GetPerformanceCounter();chests.update(dt);
-        settlements.update(dt);
-        {int nsc[5]={0,0,0,0,0};for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(s&&s->faction>=1&&s->faction<=4)nsc[s->faction]++;}markets.update(dt,nsc);}
-        simmark(1,st);}
+        {Uint64 st=SDL_GetPerformanceCounter();chests.update(dt);simmark(1,st);}
+        {Uint64 st=SDL_GetPerformanceCounter();settlements.update(dt);simmark(8,st);}
+        {Uint64 st=SDL_GetPerformanceCounter();int nsc[5]={0,0,0,0,0};for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(s&&s->faction>=1&&s->faction<=4)nsc[s->faction]++;}markets.update(dt,nsc);simmark(9,st);}
         {Uint64 st=SDL_GetPerformanceCounter();horses.update(dt);
         horses.update_look(HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},dt);simmark(2,st);}
         settlements.collide_player(p.x,p.y,12.0f);
@@ -3964,8 +3965,7 @@ int main(int argc,char**argv){
             {float pdmg=npcs.take_player_damage();if(pdmg>0.0f){p.health=std::max(0.0f,p.health-pdmg);p.hurt_flash=0.16f;if(TRACE)fprintf(stderr,"BLAST player hurt -%.1f -> %.1f\n",pdmg,p.health);}}
         }
         {Uint64 st=SDL_GetPerformanceCounter();if(!riding)npcs.collide_player(p.x,p.y,12.0f);simmark(5,st);}
-        stones.collide(p.x,p.y,12.0f);
-        clays.collide(p.x,p.y,12.0f);
+        {Uint64 st=SDL_GetPerformanceCounter();stones.collide(p.x,p.y,12.0f);clays.collide(p.x,p.y,12.0f);simmark(11,st);}
         {
             int ammo_tmp=count_item(ITEM_AMMO);int before=ammo_tmp;
             Uint64 st=SDL_GetPerformanceCounter();
@@ -3999,11 +3999,11 @@ int main(int argc,char**argv){
                     naming_open=true;}
             }
         }
-        farms.update(dt);
+        {Uint64 st=SDL_GetPerformanceCounter();farms.update(dt);simmark(12,st);}
         {
             int rn=0;float rs=0.0f;
             for(int i=0;i<npcs.count();i++){const NpcSystem::Npc*nn=npcs.npc_at(i);if(nn&&nn->health>0&&nn->conquered&&nn->role==0&&nn->job==3){rn++;rs+=std::max(0.25f,nn->research_skill);}}
-            research.update(dt,rn,rs);
+            {Uint64 st=SDL_GetPerformanceCounter();research.update(dt,rn,rs);simmark(13,st);}
             research_open_state_cache_rn=rn;research_open_state_cache_rs=rs;
         }
         if(research_open){
@@ -5136,7 +5136,33 @@ int main(int argc,char**argv){
         if(pui_start)pmark(13,pui_start);
         pmark(11,pframe_start);
         shot_frame++;
-        if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [sim=%.2f ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f ui=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[12]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pacc[13]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<14;i++){pacc[i]=0;pmax[i]=0;}fprintf(stderr,"COUNTS trees=%zu blocks=%zu wb=%zu chest=%zu settle=%zu npc=%zu total=%zu after=%zu\n",dbg_trees,dbg_blocks-dbg_trees,dbg_wb-dbg_blocks,dbg_chest-dbg_wb,dbg_settle-dbg_chest,dbg_npc-dbg_settle,dbg_npc,dbg_after);fprintf(stderr,"SIMSTATS pigs=%.2f settle=%.2f horses=%.2f npcup=%.2f combat=%.2f coll=%.2f ranged=%.2f\n",simacc[0]/pframe,simacc[1]/pframe,simacc[2]/pframe,simacc[3]/pframe,simacc[4]/pframe,simacc[5]/pframe,simacc[6]/pframe);fprintf(stderr,"RSTATS tree=%.2f settle=%.2f farms=%.2f foliage=%.2f blocks=%.2f wb=%.2f chest=%.2f npc=%.2f legacy=%.2f\n",racc[0]/pframe,racc[1]/pframe,racc[2]/pframe,racc[3]/pframe,racc[4]/pframe,racc[5]/pframe,racc[6]/pframe,racc[8]/pframe,racc[9]/pframe);for(int i=0;i<8;i++)simacc[i]=0;for(int i=0;i<10;i++)racc[i]=0;pframe=0;pscene=0;}}
+        if(PROF){
+            pframe++;
+            static double prof_last=-1.0,prof_t0=-1.0;
+            double now=SDL_GetPerformanceCounter()/(double)PFREQ;
+            if(prof_t0<0.0)prof_t0=now;
+            if(prof_last<0.0)prof_last=now;
+            if(now-prof_last>=1.0){
+                double sec=now-prof_last;prof_last=now;
+                int nf=pframe>0?pframe:1;
+                NpcSystem::ProfileStats ns;npcs.profile_take(ns);
+                HorseSystem::ProfileStats hs;horses.profile_take(hs);
+                fprintf(stderr,"PROFSEC t=%.1f dt=%.2f frames=%d fps=%.1f frame_avg=%.2f frame_max=%.2f\n",now-prof_t0,sec,nf,(double)nf/sec,pacc[11]/nf,pmax[11]);
+                fprintf(stderr,"  SIMSEC sum/max: player=%.2f/%.2f pig=%.2f/%.2f chest=%.2f/%.2f settle=%.2f/%.2f market=%.2f/%.2f horse=%.2f/%.2f npc=%.2f/%.2f combat=%.2f/%.2f coll=%.2f/%.2f ranged=%.2f/%.2f trees=%.2f/%.2f stones=%.2f/%.2f farms=%.2f/%.2f research=%.2f/%.2f map=%.2f/%.2f\n",
+                    simacc[7],simmax[7],simacc[0],simmax[0],simacc[1],simmax[1],simacc[8],simmax[8],simacc[9],simmax[9],simacc[2],simmax[2],simacc[3],simmax[3],simacc[4],simmax[4],simacc[5],simmax[5],simacc[6],simmax[6],simacc[10],simmax[10],simacc[11],simmax[11],simacc[12],simmax[12],simacc[13],simmax[13],simacc[14],simmax[14]);
+                fprintf(stderr,"  NPCSTATS updates=%d upd_sum=%.1f upd_max=%.1f loop=%.1f fb=%.1f rest=%.1f ai=%.1f move=%.1f move_calls=%d nav=%.1f paths=%d fail=%d unstick=%.1f unstick_calls=%d\n",
+                    ns.updates,ns.upd_sum,ns.upd_max,ns.loop_sum,ns.fb_sum,ns.rest_sum,ns.ai_sum,ns.move_sum,ns.move_calls,ns.nav_sum,ns.paths,ns.fail,ns.unstick_sum,ns.unsticks);
+                fprintf(stderr,"  HORSESTATS updates=%d upd_sum=%.1f upd_max=%.1f solid=%.1f unstick=%.1f unstick_calls=%d pair=%.1f move=%.1f move_calls=%d path=%.1f path_calls=%d\n",
+                    hs.updates,hs.upd_sum,hs.upd_max,hs.solid_sum,hs.unstick_sum,hs.unsticks,hs.pair_sum,hs.move_sum,hs.move_calls,hs.path_sum,hs.path_calls);
+                fprintf(stderr,"  RENDERSTATS avg/max: pre=%.2f/%.2f ground=%.2f/%.2f plants=%.2f/%.2f trees=%.2f/%.2f blocks=%.2f/%.2f wb=%.2f/%.2f chest=%.2f/%.2f settle=%.2f/%.2f farms=%.2f/%.2f sort=%.2f/%.2f draw=%.2f/%.2f mini=%.2f/%.2f ui=%.2f/%.2f scene=%zu\n",
+                    pacc[12]/nf,pmax[12],pacc[0]/nf,pmax[0],pacc[1]/nf,pmax[1],pacc[2]/nf,pmax[2],pacc[3]/nf,pmax[3],pacc[4]/nf,pmax[4],pacc[5]/nf,pmax[5],pacc[6]/nf,pmax[6],pacc[7]/nf,pmax[7],pacc[8]/nf,pmax[8],pacc[9]/nf,pmax[9],pacc[10]/nf,pmax[10],pacc[13]/nf,pmax[13],pscene);
+                for(int i=0;i<14;i++){pacc[i]=0;pmax[i]=0;}
+                for(int i=0;i<16;i++){simacc[i]=0;simmax[i]=0;}
+                for(int i=0;i<10;i++)racc[i]=0;
+                pframe=0;pscene=0;
+            }
+        }
+        if(false&&PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [sim=%.2f ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f ui=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[12]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pacc[13]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<14;i++){pacc[i]=0;pmax[i]=0;}fprintf(stderr,"COUNTS trees=%zu blocks=%zu wb=%zu chest=%zu settle=%zu npc=%zu total=%zu after=%zu\n",dbg_trees,dbg_blocks-dbg_trees,dbg_wb-dbg_blocks,dbg_chest-dbg_wb,dbg_settle-dbg_chest,dbg_npc-dbg_settle,dbg_npc,dbg_after);fprintf(stderr,"SIMSTATS pigs=%.2f settle=%.2f horses=%.2f npcup=%.2f combat=%.2f coll=%.2f ranged=%.2f\n",simacc[0]/pframe,simacc[1]/pframe,simacc[2]/pframe,simacc[3]/pframe,simacc[4]/pframe,simacc[5]/pframe,simacc[6]/pframe);fprintf(stderr,"RSTATS tree=%.2f settle=%.2f farms=%.2f foliage=%.2f blocks=%.2f wb=%.2f chest=%.2f npc=%.2f legacy=%.2f\n",racc[0]/pframe,racc[1]/pframe,racc[2]/pframe,racc[3]/pframe,racc[4]/pframe,racc[5]/pframe,racc[6]/pframe,racc[8]/pframe,racc[9]/pframe);for(int i=0;i<8;i++)simacc[i]=0;for(int i=0;i<10;i++)racc[i]=0;pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
     if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap);

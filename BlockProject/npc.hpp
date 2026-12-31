@@ -28,6 +28,11 @@ class NpcSystem {
 public:
     explicit NpcSystem(SettlementSystem& settlements,int seed=741852963);
     void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();}
+    struct ProfileStats {
+        double upd_sum=0,upd_max=0,loop_sum=0,fb_sum=0,rest_sum=0,nav_sum=0,move_sum=0,unstick_sum=0,ai_sum=0;
+        int updates=0,paths=0,fail=0,move_calls=0,unsticks=0;
+    };
+    void profile_take(ProfileStats& out);
     void update(float dt,float px,float py,float yaw,float pitch);
     void set_clock(float t){clock_=t;}
     void draw_zzz(SDL_Renderer*r,int W,int H,const NpcCamera&cam,float time) const;

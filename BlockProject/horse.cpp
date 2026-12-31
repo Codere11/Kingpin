@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 
 static const float HORSE_SPEED=30.0f;
 static const float HORSE_RIDE_SPEED=700.0f;
@@ -28,6 +29,18 @@ static float horse_scale_for(bool baby,float age){
     if(!baby)return HORSE_SCALE;
     float t=std::clamp(age/HORSE_GROW_TIME,0.0f,1.0f);
     return HORSE_SCALE*(0.55f+0.45f*t);
+}
+static double g_h_prof_upd_sum=0.0,g_h_prof_upd_max=0.0,g_h_prof_solid=0.0,g_h_prof_unstick=0.0,g_h_prof_pair=0.0,g_h_prof_move=0.0,g_h_prof_path=0.0;
+static long long g_h_prof_updates=0,g_h_prof_path_calls=0,g_h_prof_move_calls=0,g_h_prof_unsticks=0;
+static const bool g_h_prof=std::getenv("BP_PROFILE")!=nullptr;
+void HorseSystem::profile_take(ProfileStats& o){
+    o.upd_sum=g_h_prof_upd_sum;o.upd_max=g_h_prof_upd_max;o.updates=(int)g_h_prof_updates;
+    o.solid_sum=g_h_prof_solid;o.unstick_sum=g_h_prof_unstick;o.pair_sum=g_h_prof_pair;
+    o.move_sum=g_h_prof_move;o.path_sum=g_h_prof_path;o.path_calls=(int)g_h_prof_path_calls;
+    o.move_calls=(int)g_h_prof_move_calls;o.unsticks=(int)g_h_prof_unsticks;
+    g_h_prof_upd_sum=0.0;g_h_prof_upd_max=0.0;g_h_prof_updates=0;
+    g_h_prof_solid=0.0;g_h_prof_unstick=0.0;g_h_prof_pair=0.0;g_h_prof_move=0.0;g_h_prof_path=0.0;
+    g_h_prof_path_calls=0;g_h_prof_move_calls=0;g_h_prof_unsticks=0;
 }
 static float closest_on_segment(float px,float py,float ax,float ay,float bx,float by,float&qx,float&qy){
     float vx=bx-ax,vy=by-ay,len2=vx*vx+vy*vy;
@@ -142,6 +155,8 @@ float HorseSystem::horse_straight(Horse&h,float tx,float ty,float maxdist,float 
     return moved;
 }
 bool HorseSystem::horse_build_path(Horse&h,int gx,int gy,float r){
+    struct _HP{bool on;std::chrono::steady_clock::time_point t;_HP():on(g_h_prof){if(on)t=std::chrono::steady_clock::now();}~_HP(){if(on)g_h_prof_path+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count();}} _hp;
+    if(g_h_prof)g_h_prof_path_calls++;
     const int R=36,W=2*R+1;
     static int parent[W*W],seen[W*W],q[W*W];
     static int stamp=0;
@@ -186,6 +201,8 @@ bool HorseSystem::horse_build_path(Horse&h,int gx,int gy,float r){
     return h.nav_n>1;
 }
 bool HorseSystem::horse_move_toward(Horse&h,float tx,float ty,float maxdist,float yaw,bool set_yaw){
+    struct _HM{bool on;std::chrono::steady_clock::time_point t;_HM():on(g_h_prof){if(on)t=std::chrono::steady_clock::now();}~_HM(){if(on)g_h_prof_move+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count();}} _hm;
+    if(g_h_prof)g_h_prof_move_calls++;
     if(maxdist<=0.0f)return false;
     float r=horse_radius(h);
     float remaining=maxdist;bool any=false;
@@ -371,8 +388,12 @@ bool HorseSystem::start_npc_breeding(float x,float y,float r){
     return true;
 }
 void HorseSystem::update(float dt){
-    rebuild_solid();
-    for(auto&h:horses_)horse_unstick(h);
+    std::chrono::steady_clock::time_point _hu0;
+    if(g_h_prof)_hu0=std::chrono::steady_clock::now();
+    if(g_h_prof){auto _hs0=std::chrono::steady_clock::now();rebuild_solid();g_h_prof_solid+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-_hs0).count();}
+    else rebuild_solid();
+    if(g_h_prof){auto _hsu0=std::chrono::steady_clock::now();for(auto&h:horses_){horse_unstick(h);g_h_prof_unsticks++;}g_h_prof_unstick+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-_hsu0).count();}
+    else for(auto&h:horses_)horse_unstick(h);
     if(breed_select_timer_>0.0f){
         breed_select_timer_=std::max(0.0f,breed_select_timer_-dt);
         if(breed_select_timer_<=0.0f)breed_first_=-1;
@@ -645,6 +666,8 @@ void HorseSystem::update(float dt){
     // movement, including hitched and delivery-ridden horses, so two horses
     // cannot occupy the same body space.  Heads remain free to lean together
     // during breeding because the capsule covers only the barrel/legs.
+    std::chrono::steady_clock::time_point _hp0;
+    if(g_h_prof)_hp0=std::chrono::steady_clock::now();
     for(int pass=0;pass<3;pass++){
         for(size_t i=0;i<horses_.size();i++)for(size_t j=i+1;j<horses_.size();j++){
             Horse&a=horses_[i];Horse&b=horses_[j];
@@ -674,6 +697,7 @@ void HorseSystem::update(float dt){
             if(horse_blocked(b.x,b.y,horse_radius(b))){b.x=bx0;b.y=by0;}
         }
     }
+    if(g_h_prof){g_h_prof_pair+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-_hp0).count();double _hu_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-_hu0).count();g_h_prof_upd_sum+=_hu_ms;if(_hu_ms>g_h_prof_upd_max)g_h_prof_upd_max=_hu_ms;g_h_prof_updates++;}
 }
 void HorseSystem::update_look(const HorseCamera& cam,float dt){
     float k=std::min(1.0f,std::max(0.0f,dt)*8.0f);
