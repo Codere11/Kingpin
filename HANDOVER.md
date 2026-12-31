@@ -214,6 +214,7 @@ Bounded **50 km × 50 km** map, 1 block = 32 units = 1 m, centre (0,0).
 * Camp template: 369 wbs / 7 chests / 584 fields / 2134 blocks (see World map).
 * Wall/house construction & demolition: wall 5 wood per wall; house exact model 283 wood blocks + 2 beds (25 wood each at workshop); worker hauls from chests, builds floor→roof layer-by-layer, places 2 beds; demolition removes top-down and returns wood/beds to worker inventory; house touching any part marks whole house.
 * Physics under speed-up: world speed ×16 / fast-forward / far-NPC 0.5 s batches are substep-integrated; player horizontal/vertical movement capped at 0.02 s & 8-unit steps; NPC movement at 8 units/step with wall+floor support validation; horses use swept 4-unit steps, solid-cell collision vs block columns z0..2 / workbenches / chests / camp walls, and local grid BFS through gates. NPCs unstick via nearest 9-point-clear point instead of teleporting home; horses unstick from obstacles.
+* Couriers dismount on arrival at route stops/ship/home, do stop work (food restock, selling, coin deposit, cargo loading) on foot, walk back to the parked reserved horse, then remount only for the next travel leg; horses do not collide with NPCs or the player (mounted player ignores NPC body collision).
 * Save: `.sav` magic `SWCP21`, **version 44**; accepts versions ≥39, map
   discovery loaded from v40+, wall orders from v41+, wall demolition marks from
   v42+, house orders/instances from v43+, export toggles from v44+; older saves

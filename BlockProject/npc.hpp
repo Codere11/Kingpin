@@ -175,6 +175,8 @@ public:
         std::vector<int> delivery_counts;
         int delivery_horse=-1;
         int ride_horse=-1;    // horse reserved from the settlement pool (courier/scout)
+        bool ride_mounted=false; // courier is currently riding the reserved horse
+        bool rider_at_stop=false; // courier has dismounted at a route stop
         int delivery_phase=0;
         int delivery_cash=0;
         float home_x=0,home_y=0,home_r=100;

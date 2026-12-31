@@ -920,6 +920,7 @@ void NpcSystem::sync_jobs(int si,const int jobs[10]){
         if(idx<0||idx>=(int)list_.size())return;
         Npc&n=list_[idx];int old=n.job;if(old==newjob)return;
         if(horses_&&n.ride_horse>=0){horses_->release_npc_horse(n.ride_horse);n.ride_horse=-1;}
+        n.ride_mounted=false;n.rider_at_stop=false;
         if(workbenches_)workbenches_->release_owner(idx);
         n.bench_idx=-1;n.produce_acc=0.0f;
         if(old==1)n.orchard_group=-1;
@@ -2078,13 +2079,17 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
     if(!home)return;
     int si=n.food_si;int myf=home->faction;
     float radius=std::max(1200.0f,home->clear_radius+260.0f);
-    bool mounted=n.ride_horse>=0;
-    if(!mounted){
-        int h=horses_->reserve_free_horse(home->x,home->y,radius+1200.0f,idx);
-        if(h>=0){n.ride_horse=h;mounted=true;}
+    if(n.ride_mounted&&n.ride_horse<0)n.ride_mounted=false;
+    bool mounted=n.ride_mounted&&n.ride_horse>=0;
+    if(n.rider_phase==0){
+        n.rider_at_stop=false;
+        if(n.ride_horse<0){
+            int h=horses_->reserve_free_horse(home->x,home->y,radius+1200.0f,idx);
+            if(h>=0)n.ride_horse=h;
+        }
     }
     n.speed*=(mounted?14.0f:4.0f);
-    const int CAP=mounted?120:40;
+    const int CAP=(n.ride_horse>=0)?120:40;
     float ship_x=0,ship_y=0;
     if(myf==player_faction_&&player_ship_){ship_x=player_ship_->anchor_x();ship_y=player_ship_->anchor_y();}
     else{
@@ -2100,7 +2105,26 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
         return s->faction==myf;
     };
     auto sync_horse=[&](){
-        if(n.ride_horse>=0)horses_->move_reserved_horse(n.ride_horse,n.x,n.y,std::atan2(n.fy,n.fx));
+        if(n.ride_mounted&&n.ride_horse>=0)horses_->move_reserved_horse(n.ride_horse,n.x,n.y,std::atan2(n.fy,n.fx));
+    };
+    auto dismount_courier=[&](){
+        if(n.ride_mounted){
+            n.ride_mounted=false;
+            if(n.ride_horse>=0)horses_->halt_reserved_horse(n.ride_horse);
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"COURIER DISMOUNT camp=%d x=%.0f y=%.0f\n",si,n.x,n.y);
+        }
+    };
+    auto mount_courier=[&](float dtime)->bool{
+        if(n.ride_horse<0){n.ride_mounted=false;return true;}
+        if(n.ride_mounted)return true;
+        float hx=0,hy=0;
+        if(!horses_->reserved_horse_position(n.ride_horse,hx,hy)){
+            n.ride_horse=-1;n.ride_mounted=false;return true;
+        }
+        if(walk_to(n,hx,hy,18.0f,dtime))return false; // walk back to the parked horse first
+        n.ride_mounted=true;
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"COURIER MOUNT camp=%d x=%.0f y=%.0f\n",si,n.x,n.y);
+        return true;
     };
     auto food_count=[&](auto&&...){
         int c=0;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_food(n.inv[i]))c+=n.inv_count[i];return c;
@@ -2159,6 +2183,8 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
     };
     auto run=[&](){
         if(n.rider_phase==0){
+            n.rider_at_stop=false;
+            if(n.ride_mounted){dismount_courier();return;}
             n.rider_route.clear();n.rider_route_i=0;n.rider_cash=0;n.rider_ration_timer=0.0f;
             std::vector<int> enabled;
             for(int item:home->export_enabled){
@@ -2201,34 +2227,58 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
             }
             n.rider_route=build_out_route();
             n.rider_route_i=0;
+            n.rider_at_stop=false;
             n.rider_phase=1;
             if(std::getenv("BP_TRACE"))
                 fprintf(stderr,"COURIER EXPORT START camp=%d cargo=%d waypoints=%zu food=%d\n",si,total,n.rider_route.size()>0?(int)n.rider_route.size()-1:0,food_count(n));
             return;
         }
         if(n.rider_phase==1||n.rider_phase==3){
+            if(!n.rider_at_stop&&n.ride_horse>=0&&!n.ride_mounted){
+                if(!mount_courier(dt))return;
+            }
             n.rider_ration_timer+=dt;
             if(n.rider_ration_timer>20.0f){n.rider_ration_timer=0.0f;if(food_count(n)>0)take_any_food(n);}
-            if(n.rider_route_i>=(int)n.rider_route.size()){n.rider_phase=(n.rider_phase==1)?2:4;return;}
+            if(n.rider_route_i>=(int)n.rider_route.size()){
+                n.rider_at_stop=false;
+                n.rider_phase=(n.rider_phase==1)?2:4;
+                return;
+            }
             int target=n.rider_route[n.rider_route_i];
             if(target<0){
-                if(walk_to(n,ship_x,ship_y,240.0f,dt))return;
+                if(!n.rider_at_stop){
+                    if(walk_to(n,ship_x,ship_y,240.0f,dt))return;
+                    if(n.ride_mounted)dismount_courier();
+                    n.rider_at_stop=true;
+                    return;
+                }
+                n.rider_at_stop=false;
                 n.rider_phase=2;return;
             }
             const Settlement*ws=settlements_->get(target);
-            if(!ws){n.rider_route_i++;return;}
-            float stop=(n.rider_phase==3&&target==si)?120.0f:180.0f;
-            if(walk_to(n,ws->x,ws->y,stop,dt))return;
+            if(!ws){n.rider_route_i++;n.rider_at_stop=false;return;}
+            if(!n.rider_at_stop){
+                float stop=(n.rider_phase==3&&target==si)?120.0f:180.0f;
+                if(walk_to(n,ws->x,ws->y,stop,dt))return;
+                if(n.ride_mounted)dismount_courier();
+                n.rider_at_stop=true;
+                return;
+            }
             if(target!=si){
                 if(restock_at(ws))return;
+                if(!mount_courier(dt))return; // walk back to the horse, then remount
+                n.rider_at_stop=false;
                 n.rider_route_i++;
                 return;
             }
+            n.rider_at_stop=false;
             n.rider_route_i++;
             if(n.rider_phase==3)n.rider_phase=4;
             return;
         }
         if(n.rider_phase==2){
+            n.rider_at_stop=false;
+            if(n.ride_mounted){dismount_courier();return;}
             int earned=0,sold=0;
             for(size_t k=0;k<n.rider_cargo_items.size();k++){
                 int item=n.rider_cargo_items[k];int want=n.rider_cargo_counts[k];if(want<=0)continue;
@@ -2243,11 +2293,13 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
             for(int k=(int)n.rider_route.size()-2;k>=0;k--){int w=n.rider_route[k];if(w>=0)ret.push_back(w);}
             ret.push_back(si);
             n.rider_route=ret;n.rider_route_i=0;
-            n.rider_trips++;n.rider_phase=3;
+            n.rider_trips++;n.rider_at_stop=false;n.rider_phase=3;
             if(std::getenv("BP_TRACE"))fprintf(stderr,"COURIER SOLD camp=%d items=%d earned=%d cash=%d\n",si,sold,earned,n.rider_cash);
             return;
         }
         if(n.rider_phase==4){
+            n.rider_at_stop=false;
+            if(n.ride_mounted){dismount_courier();return;}
             float r=std::max(1200.0f,home->clear_radius+260.0f);
             int ci=chests_->find_coin_chest(home->x,home->y,r);
             if(ci<0)return;   // waiting for a Coin chest in native settlement
@@ -3109,6 +3161,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         }
         if(horses_&&list_[i].delivery_horse>=0)horses_->release_delivery_horse(list_[i].delivery_horse);
         if(horses_&&list_[i].ride_horse>=0){horses_->release_npc_horse(list_[i].ride_horse);list_[i].ride_horse=-1;}
+        list_[i].ride_mounted=false;list_[i].rider_at_stop=false;
         if(delivery_&&!list_[i].delivery_orders.empty())delivery_->release_trip(list_[i].delivery_orders,20.0f);
         if(workbenches_)workbenches_->npc_removed(i);list_.erase(list_.begin()+i);
     }
@@ -3879,7 +3932,7 @@ void NpcSystem::load(std::istream&i){
         uint32_t cm=0;rpod(i,cm);x.delivery_counts.resize(cm);for(uint32_t j=0;j<cm;j++)rpod(i,x.delivery_counts[j]);
         rpod(i,x.delivery_horse);rpod(i,x.delivery_phase);rpod(i,x.delivery_cash);
         x.delivery_orders.clear();x.delivery_counts.clear();x.delivery_horse=-1;x.delivery_phase=0;x.delivery_cash=0;
-        x.ride_horse=-1;
+        x.ride_horse=-1;x.ride_mounted=false;x.rider_at_stop=false;
         uint32_t m=0;rpod(i,m);x.fields.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,x.fields[j]);
         rpod(i,x.scout_phase);rpod(i,x.scout_target);rpod(i,x.scout_timer);rpod(i,x.attack_target);
         {int _mo=0;rpod(i,_mo);x.moustache=_mo!=0;}

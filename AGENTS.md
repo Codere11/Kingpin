@@ -128,6 +128,7 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
 - Inventory drag moves full stack id/count/grade, merges matching IDs to cap
   100 with `quality_merge`, swaps full triples; no stack loss.
 - Physics / speed-up: player movement, NPC `npc_move_toward`, and horse movement are substep-integrated (max ~8 units per NPC/player step, 4 per horse) so world speed x16 / far-NPC batching cannot tunnel walls or floors. NPC `npc_unstick` uses 9-point body clearance (`npc_point_clear`) and nearest clear ring instead of teleporting home; horses have `rebuild_solid`/`horse_blocked` collision against blocks at z0..2, workbenches, chests, camp walls, with grid BFS (`horse_build_path`) through gates and swept slide movement.
+- Couriers: `work_courier_export` uses `ride_horse` (reserved/parked) + transient `ride_mounted` / `rider_at_stop`. Travel legs are ridden; on arriving at a stop/ship/home the courier dismounts first, walks to chest/task on foot, walks back to the parked horse via `walk_to`, then remounts for the next leg (`COURIER DISMOUNT/MOUNT` under `BP_TRACE`). Horses are terrain-only solids: they never collide with NPCs or the player; mounted player skips `npcs.collide_player`.
 - Renderer: OpenGL 3.3 core (`gl_scene.cpp`, GLSL 330) 3D scene + fog/
   authored voxel meshes; SDL2 renderer sky/ground/HUD/menus. No substitute
   LODs for visible authored art; ground range 48, structures 5200, trees 5100,

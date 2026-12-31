@@ -773,6 +773,16 @@ void HorseSystem::move_reserved_horse(int index,float x,float y,float yaw){
     if(moved){h.phase+=0.3f;h.moving=true;}else h.moving=false;
     h.hitched=false;h.has_stand=false;
 }
+void HorseSystem::halt_reserved_horse(int index){
+    if(index<0||index>=(int)horses_.size())return;
+    Horse&h=horses_[index];h.moving=false;h.nav_n=0;h.nav_i=0;
+}
+bool HorseSystem::reserved_horse_position(int index,float&x,float&y) const{
+    if(index<0||index>=(int)horses_.size())return false;
+    const Horse&h=horses_[index];
+    if(h.reserved_by<0)return false;
+    x=h.x;y=h.y;return true;
+}
 void HorseSystem::release_npc_horse(int index){
     if(index<0||index>=(int)horses_.size())return;
     Horse&h=horses_[index];h.reserved_by=-1;h.hitched=false;h.has_stand=false;h.wait=0.0f;h.moving=false;

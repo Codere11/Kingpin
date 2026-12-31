@@ -3940,7 +3940,7 @@ int main(int argc,char**argv){
             {Uint64 st=SDL_GetPerformanceCounter();npcs.update(dt,p.x,p.y,p.yaw,p.pitch);simmark(3,st);}
             {float hmed=npcs.take_player_heal();if(hmed>0.0f){p.health=std::min(p.max_health,p.health+hmed);if(TRACE)fprintf(stderr,"MEDIC player healed +%.1f -> %.1f\n",hmed,p.health);}}
             {float pdmg=npcs.take_player_damage();if(pdmg>0.0f){p.health=std::max(0.0f,p.health-pdmg);p.hurt_flash=0.16f;if(TRACE)fprintf(stderr,"BLAST player hurt -%.1f -> %.1f\n",pdmg,p.health);}}
-            {Uint64 st=SDL_GetPerformanceCounter();npcs.collide_player(p.x,p.y,12.0f);simmark(5,st);}
+            {Uint64 st=SDL_GetPerformanceCounter();if(!riding)npcs.collide_player(p.x,p.y,12.0f);simmark(5,st);}
         }
         stones.collide(p.x,p.y,12.0f);
         clays.collide(p.x,p.y,12.0f);

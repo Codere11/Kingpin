@@ -27,6 +27,8 @@ public:
     int reserve_hitched_for_delivery(float x,float y,float radius,int npc);
     int reserve_free_horse(float x,float y,float radius,int npc);
     void move_reserved_horse(int index,float x,float y,float yaw);
+    void halt_reserved_horse(int index);
+    bool reserved_horse_position(int index,float&x,float&y) const;
     void release_npc_horse(int index);
     void move_delivery_horse(int index,float x,float y,float yaw);
     void release_delivery_horse(int index);
