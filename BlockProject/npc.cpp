@@ -641,12 +641,19 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
 static float npc_dist2(float ax,float ay,float bx,float by){float x=ax-bx,y=ay-by;return x*x+y*y;}
 float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& settlements,bool player_blocking,float player_yaw){
     float damage=0.0f;
+    player_hit_push_=false;player_hit_dx_=0.0f;player_hit_dy_=0.0f;
     float pfx=std::cos(player_yaw),pfy=std::sin(player_yaw);
     auto player_blocks_hit=[&](float sx,float sy)->bool{
         if(!player_blocking)return false;
         float vx=sx-px,vy=sy-py,vl=std::hypot(vx,vy);
         if(vl<1e-4f)return false;
         return (vx*pfx+vy*pfy)/vl>0.10f;
+    };
+    auto add_player_damage=[&](float dmg,float sx,float sy){
+        if(dmg<=0.0f||player_blocks_hit(sx,sy))return;
+        damage+=dmg;
+        float vx=px-sx,vy=py-sy,vl=std::hypot(vx,vy);
+        if(vl>1e-4f){player_hit_dx_+=vx/vl;player_hit_dy_+=vy/vl;player_hit_push_=true;}
     };
     for(auto &n:list_)if(n.role>0)n.blocking=false;
     for(int si=0;si<settlements.count();si++){
@@ -668,6 +675,7 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         if(!s||s->conquered){n.attack_windup=0.0f;n.attack_windup_total=0.0f;continue;}
         float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
         if(d<0.001f)continue;
+        if(n.stagger>0.0f){n.sleeping=false;n.blocking=false;continue;}
         // A started attack is telegraph visibly: the NPC freezes its charge-up
         // pose and only lands the hit when the wind-up timer reaches zero.
         if(n.attack_windup>0.0f){
@@ -680,12 +688,12 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
                 if(n.musket){
                     if(n.ammo>0){
                         float dmg=n.sniper?80.0f:26.0f;
-                        if(!player_blocks_hit(n.x,n.y))damage+=dmg;
+                        add_player_damage(dmg,n.x,n.y);
                         n.ammo--;
                     }
                 }else{
                     float dmg=(n.role==2)?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
-                    if(!player_blocks_hit(n.x,n.y))damage+=dmg;
+                    add_player_damage(dmg,n.x,n.y);
                 }
             }
             n.attack_anim=0.36f;n.attack_windup_total=0.0f;n.blocking=false;
@@ -722,8 +730,20 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         // one radial line; the slot uses the NPC's list index + home camp.
         float sideSign=(ni&1)?1.0f:-1.0f;
         float sideMag=0.34f+0.20f*(float)((ni/2+(size_t)std::max(0,n.home_settlement))%3);
+        // Semi-random short sidesteps: more likely when the player is aiming
+        // close to the NPC, random side+duration, cooldown prevents jitter.
+        if(n.dodge_t<=0.0f&&n.attack_windup<=0.0f&&n.dodge_cd<=0.0f){
+            float align=((n.x-px)*pfx+(n.y-py)*pfy)/std::max(1.0f,d);
+            float chance=(align>0.80f)?0.55f:((align>0.45f)?0.30f:0.12f);
+            n.dodge_cd=0.55f+frand()*0.75f;
+            if(frand()<chance){n.dodge_t=0.26f+frand()*0.24f;n.dodge_side=(frand()<0.5f)?-1.0f:1.0f;}
+        }
         float ang=std::atan2(n.y-py,n.x-px)+sideSign*sideMag;
         float tx=px+std::cos(ang)*stand,ty=py+std::sin(ang)*stand;
+        if(n.dodge_t>0.0f){
+            float rx=-dy/d,ry=dx/d;
+            tx+=rx*n.dodge_side*62.0f;ty+=ry*n.dodge_side*62.0f;
+        }
         if(d>stand+12.0f){
             npc_move_toward(n,tx,ty,6.0f,n.speed*(n.role==2?0.85f:1.25f),dt);
         }else if(d<stand-12.0f){
@@ -813,10 +833,21 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     if(n.blocking&&n.block_recover<=0.0f&&front){
         n.block_recover=0.36f;
         n.hurt=0.10f;
+        n.stagger=std::max(n.stagger,0.10f);
         if(std::getenv("BP_TRACE"))fprintf(stderr,"NPC BLOCK camp=%d name=%s\n",n.home_settlement,n.name.c_str());
         return true;
     }
     n.block_recover=std::max(n.block_recover,0.08f);
+    // Hit stagger: interrupt any charge-up/guard and knock the NPC back a bit.
+    n.attack_windup=0.0f;n.attack_windup_total=0.0f;n.attack_anim=0.0f;
+    n.blocking=false;n.block_recover=0.0f;
+    n.stagger=0.42f;
+    if(pdl>1e-4f){
+        float ux=(n.x-cam.x)/pdl,uy=(n.y-cam.y)/pdl;
+        float nx=n.x+ux*24.0f,ny=n.y+uy*24.0f,zz=n.z;
+        if(npc_cell_clear_at(g_npc_blocks,nx,ny,n.z,zz)){n.x=nx;n.y=ny;n.z=zz;}
+        else{bp_clamp_inland(n.x,n.y,(int)seed_,55.0f);}
+    }
     n.health-=34.0f;
     n.hurt=1.2f;
     if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed(hit);list_.erase(list_.begin()+hit);}
@@ -2956,6 +2987,9 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         n.phase+=dt*5.0f;
         n.attack_anim=std::max(0.0f,n.attack_anim-dt);
         n.block_recover=std::max(0.0f,n.block_recover-dt);
+        n.stagger=std::max(0.0f,n.stagger-dt);
+        n.dodge_t=std::max(0.0f,n.dodge_t-dt);
+        n.dodge_cd=std::max(0.0f,n.dodge_cd-dt);
         {float bt=n.blocking?1.0f:0.0f;n.block_anim+=(bt-n.block_anim)*std::min(1.0f,dt*12.0f);}
         n.blocking=false;
         // Ground/blocks: stand on the block under the feet; walls are solid

@@ -113,6 +113,7 @@ public:
     }
     void set_pomegranade_visual(SDL_Texture* tex,const std::vector<uint8_t>& alpha,int mw,int mh){pome_icon_=tex;pome_alpha_=alpha;pome_w_=mw;pome_h_=mh;}
     float take_player_damage(){float v=player_damage_pending_;player_damage_pending_=0.0f;return v;}
+    bool take_player_hit_knockback(float&dx,float&dy){if(!player_hit_push_)return false;player_hit_push_=false;dx=player_hit_dx_;dy=player_hit_dy_;return true;}
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
     void collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const;
@@ -165,6 +166,10 @@ public:
         float attack_windup_total=0.0f;
         float block_anim=0.0f;    // 0..1 raised-guard blend for rendering
         float block_recover=0.0f; // short guard recovery after a successful block
+        float stagger=0.0f;       // hit-stagger remaining seconds (movement/attack locked)
+        float dodge_t=0.0f;       // remaining sidestep duration
+        float dodge_cd=0.0f;
+        float dodge_side=1.0f;
         bool blocking=false;
         bool moustache=false; // Team Commander: funny moustache on his sprite
         bool sniper=false;   // Sniper soldier: very long shooting range
@@ -234,6 +239,8 @@ private:
     ShipSystem* player_ship_=nullptr;
     int player_faction_=0;
     int player_attack_faction_=0;
+    bool player_hit_push_=false;
+    float player_hit_dx_=0.0f,player_hit_dy_=0.0f;
     // true when the two powers are at war
     bool at_war(int a,int b) const {
         if(!diplomacy_||a<=0||b<=0||a==b)return false;

@@ -4053,7 +4053,24 @@ int main(int argc,char**argv){
             Uint64 stc=SDL_GetPerformanceCounter();
             float hit=creative?0.0f:npcs.combat(p.x,p.y,p.z,dt,settlements,player_blocking,p.yaw);
             simmark(4,stc);
-            if(hit>0.0f){p.health=std::max(0.0f,p.health-hit);p.hurt_flash=0.16f;}
+            if(hit>0.0f){
+                p.health=std::max(0.0f,p.health-hit);p.hurt_flash=0.16f;
+                float kdx=0.0f,kdy=0.0f;
+                if(npcs.take_player_hit_knockback(kdx,kdy)){
+                    float kl=std::hypot(kdx,kdy);
+                    if(kl>1e-4f){
+                        float kd=34.0f;
+                        p.x+=kdx/kl*kd;p.y+=kdy/kl*kd;
+                        bp_clamp_inland(p.x,p.y,(int)world_seed,16.0f);
+                        trees.collide(p.x,p.y,12.0f);
+                        blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                        workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                        chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                        settlements.collide_player(p.x,p.y,12.0f);
+                        ship.collide_player(p.x,p.y,12.0f);
+                    }
+                }
+            }
             if(!creative&&p.health<=0.0f&&!game_over){
                 game_over=true;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_ENABLE);SDL_SetWindowMouseGrab(win,SDL_FALSE);
             }
