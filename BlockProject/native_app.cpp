@@ -1810,9 +1810,9 @@ int main(int argc,char**argv){
     int inv[32]={0};
     int inv_count[32]={0};
     int inv_grade[32];for(int i=0;i<32;i++)inv_grade[i]=-1;
-    int hotbar[8]={ITEM_AXE,ITEM_PICKAXE,0,0,0,0,0,0};
+    int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
     bool creative=std::getenv("BP_CREATIVE")!=nullptr;
-    int hotbar_count[8]={1,1,0,0,0,0,0,0};
+    int hotbar_count[8]={1,0,0,0,0,0,0,0};
     int hotbar_grade[8];for(int i=0;i<8;i++)hotbar_grade[i]=-1;
     RangedSystem ranged;WeaponState wstate;
     BlockWorld blocks;
@@ -2312,12 +2312,8 @@ int main(int argc,char**argv){
             fprintf(stderr,"NATIVE CHESTS placed=%d total_chests=%d food_chests=%d\n",native_chests,chests.count(),fc);
         }}
         // ---- PLAYER START: the camp nearest the landing is yours, with a
-        // Sniper Rifle + ammo for testing and a pigeon coop with one tamed
-        // pigeon so diplomacy messages can fly ----
-        add_drop(ITEM_SNIPER_RIFLE,1);
-        add_drop(ITEM_AMMO,100);
-        add_drop(ITEM_MEDICINE,5);
-        add_drop(ITEM_POMEGRENADE,5);
+        // pigeon coop with one tamed pigeon so diplomacy messages can fly.
+        // The player starts with only an axe in the inventory. ----
         if(!has_tpl&&settlements.player_settlement>=0){
             const Settlement*ps=settlements.get(settlements.player_settlement);
             if(ps){

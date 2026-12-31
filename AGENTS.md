@@ -64,6 +64,7 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
 
 ## Game facts worth knowing
 - 1 block = 32 units = 1 m. `BP_WORLD_HALF = 200000` units (12.5 km across), `BP_WORLD_SCALE = 4` preserves the old coastline/biome shapes scaled down; world-placement/strategic distances use `/BP_WORLD_SCALE`, settlement/template/render/interaction distances stay physical.
+- New normal game spawn inventory: only 1 axe in hotbar slot 0; no starter sniper/ammo/medicine/pomegranade/pickaxe. Creative mode (`BP_CREATIVE`) still receives its creative building kit.
 - Save file version **46** (`native_app.cpp` `save_game`; magic `SWCP21`;
   requires ≥46; pre-v46 saves are from the old 50 km world and rejected). v40 MapSystem discovery; v41 `wall_orders`/`wall_group_seq`;
   v42 `wall_demolish`; v43 `house_orders`/`houses`; v44 settlement
