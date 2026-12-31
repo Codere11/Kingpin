@@ -102,6 +102,7 @@ public:
     struct HealBurst { float x=0,y=0; float t=0,dur=1.25f; int faction=0; int kind=0; };
     void draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
     void draw_arrows(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
+    void draw_grenades(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
     // Debug/test hooks for screenshots.
     void debug_heal_burst(float x,float y,int fac){HealBurst b;b.x=x;b.y=y;b.t=0.30f;b.dur=1.25f;b.faction=fac;heal_bursts_.push_back(b);}
     void debug_heal_grenade(float sx,float sy,float tx,float ty,float dur,int fac){HealGrenade g;g.sx=sx;g.sy=sy;g.sz=52;g.tx=tx;g.ty=ty;g.dur=dur;g.faction=fac;g.t=dur*0.5f;heal_grenades_.push_back(g);}

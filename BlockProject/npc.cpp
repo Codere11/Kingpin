@@ -24,6 +24,7 @@
 #include "ship.hpp"
 #include "horse.hpp"
 #include "gl_scene.hpp"
+#include "pomegranade_assets.hpp"
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
 // European names per faction (1 Mingland-England, 2 Cance-France,
@@ -2547,7 +2548,7 @@ void NpcSystem::update_medics(float dt,float px,float py){
             // player too, no matter who threw it (including the player's own).
             HealBurst hb;hb.x=gx;hb.y=gy;hb.t=0.0f;hb.dur=0.95f;hb.faction=gf;hb.kind=1;
             heal_bursts_.push_back(hb);
-            const float R=380.0f;
+            const float R=190.0f;
             for(auto&q:list_){
                 if(q.health<=0)continue;
                 float d=std::hypot(q.x-gx,q.y-gy);
@@ -2605,16 +2606,16 @@ void NpcSystem::update_medics(float dt,float px,float py){
         int myf=ms?ms->faction:0;
         if(myf<=0)continue;
         float bestD=1500.0f,tx=0,ty=0;bool found=false;
-        // Never throw if the blast (380) would also catch friendlies or the player.
+        // Never throw if the blast (190) would also catch friendlies or self.
         auto friendly_near=[&](float gx,float gy)->bool{
-            if(std::hypot(n.x-gx,n.y-gy)<=420.0f)return true;
-            if(myf==player_faction_&&std::hypot(px-gx,py-gy)<=420.0f)return true;
+            if(std::hypot(n.x-gx,n.y-gy)<=210.0f)return true;
+            if(myf==player_faction_&&std::hypot(px-gx,py-gy)<=210.0f)return true;
             for(auto&q:list_){
                 if(q.health<=0||&q==&n)continue;
                 const Settlement*qs=settlements_?settlements_->get(q.home_settlement):nullptr;
                 int qf=qs?qs->faction:0;
                 if(qf!=myf)continue;
-                if(std::hypot(q.x-gx,q.y-gy)<=420.0f)return true;
+                if(std::hypot(q.x-gx,q.y-gy)<=210.0f)return true;
             }
             return false;
         };
@@ -3880,7 +3881,7 @@ void NpcSystem::draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam
             // POMEGRANADE explosion: fire ring, flash, sparks and smoke puffs
             int alpha=(int)(230*fade);
             float fdist=std::max(40.0f,std::hypot(b.x-cam.x,b.y-cam.y));
-            float rad=60.0f+480.0f*u;
+            float rad=30.0f+240.0f*u;
             const int SEG=28;int px0=0,py0=0;bool has=false;
             for(int i=0;i<=SEG;i++){
                 float a=i*6.2831853f/SEG;
@@ -3892,7 +3893,7 @@ void NpcSystem::draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam
             const int NP=18;
             for(int k=0;k<NP;k++){
                 float ang=k*6.2831853f/NP+b.x*0.017f;
-                float dist=60.0f+520.0f*u*(0.55f+0.45f*std::fmod(k*0.41f,1.0f));
+                float dist=30.0f+260.0f*u*(0.55f+0.45f*std::fmod(k*0.41f,1.0f));
                 float hz=20.0f+260.0f*std::sin(3.14159265f*std::min(1.0f,u*1.2f))+40.0f*std::fmod(k*0.57f,1.0f);
                 float sx,sy;if(!proj(b.x+std::cos(ang)*dist,b.y+std::sin(ang)*dist,hz,sx,sy))continue;
                 int sz=(int)std::clamp(f*22.0f/fdist*(0.5f+0.7f*fade),3.0f,16.0f);
@@ -3905,7 +3906,7 @@ void NpcSystem::draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam
             // smoke puffs rising
             for(int k=0;k<6;k++){
                 float ang=k*1.047f+b.x*0.01f;
-                float dist=40.0f+200.0f*u;
+                float dist=20.0f+100.0f*u;
                 float hz=60.0f+180.0f*u;
                 float sx,sy;if(!proj(b.x+std::cos(ang)*dist,b.y+std::sin(ang)*dist,hz,sx,sy))continue;
                 int sz=(int)std::clamp(f*80.0f/fdist*(0.5f+0.8f*u),8.0f,60.0f);
@@ -3916,7 +3917,7 @@ void NpcSystem::draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam
             if(u<0.35f){
                 float sx,sy;if(proj(b.x,b.y,40.0f,sx,sy)){
                     int a2=(int)(210*(1.0f-u/0.35f));
-                    float rr=80.0f+200.0f*(u/0.35f);
+                    float rr=40.0f+100.0f*(u/0.35f);
                     SDL_SetRenderDrawColor(r,255,190,80,(Uint8)a2);
                     SDL_Rect c{(int)(sx-rr/2),(int)(sy-rr/2),(int)rr,(int)rr};SDL_RenderFillRect(r,&c);
                 }
@@ -4006,6 +4007,61 @@ void NpcSystem::draw_arrows(SDL_Renderer*r,int W,int H,const NpcCamera&cam) cons
         SDL_Rect hr{(int)x1-hsz/2,(int)y1-hsz/2,hsz,hsz};SDL_RenderFillRect(r,&hr);
         SDL_SetRenderDrawColor(r,224,228,232,255);
         SDL_Rect fr{(int)x0-1,(int)y0-2,3,5};SDL_RenderFillRect(r,&fr);
+    }
+}
+void NpcSystem::draw_grenades(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const{
+    if(heal_grenades_.empty())return;
+    float f=W*.5f/fov_tan();
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    auto proj=[&](float wx,float wy,float wz,float&sx,float&sy,float&depth)->bool{
+        float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;
+        depth=fx*dx+fy*dy+fz*dz;
+        if(depth<4.0f)return false;
+        sx=W*0.5f+f*(rx*dx+ry*dy)/depth;
+        sy=H*0.5f-f*(ux*dx+uy*dy+uz*dz)/depth;
+        return true;
+    };
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    for(auto&g:heal_grenades_){
+        if(g.kind!=1)continue;
+        float u=std::clamp(g.dur>1e-5f?g.t/g.dur:1.0f,0.0f,1.0f);
+        float gx=g.sx+(g.tx-g.sx)*u,gy=g.sy+(g.ty-g.sy)*u;
+        float gz=52.0f*(1.0f-u)+18.0f*u+std::sin(3.14159265f*u)*150.0f;
+        float yaw=u*6.2831853f*2.6f+g.sx*0.011f;
+        float pit=u*6.2831853f*1.9f+g.sy*0.013f;
+        float rol=u*6.2831853f*1.3f;
+        float cY=std::cos(yaw),sY=std::sin(yaw),cP=std::cos(pit),sP=std::sin(pit),cR=std::cos(rol),sR=std::sin(rol);
+        auto xf=[&](float x,float y,float z,float&ox,float&oy,float&oz){
+            float x1=x*cR+z*sR,z1=-x*sR+z*cR;
+            float y1=y*cP-z1*sP,z2=y*sP+z1*cP;
+            ox=x1*cY-y1*sY;oy=x1*sY+y1*cY;oz=z2;
+        };
+        struct Tri2D { float x[3],y[3],d; uint8_t r,g,b; };
+        static std::vector<Tri2D> buf;buf.clear();
+        for(int i=0;i<POMEGRANADE_TRI_COUNT;i++){
+            const PomegranadeTri&t=POMEGRANADE_TRIS[i];
+            const float vx[3]={t.ax,t.bx,t.cx},vy[3]={t.ay,t.by,t.cy},vz[3]={t.az,t.bz,t.cz};
+            Tri2D q{};bool ok=true;float dep=0.0f;
+            for(int k=0;k<3;k++){
+                float wx,wy,wz;xf(vx[k],vy[k],vz[k],wx,wy,wz);
+                if(!proj(gx+wx,gy+wy,gz+wz,q.x[k],q.y[k],q.d)){ok=false;break;}
+                dep+=q.d;
+            }
+            if(!ok)continue;
+            q.d=dep/3.0f;q.r=t.r;q.g=t.g;q.b=t.b;
+            buf.push_back(q);
+        }
+        std::sort(buf.begin(),buf.end(),[](const Tri2D&a,const Tri2D&b){return a.d>b.d;});
+        for(auto&t:buf){
+            SDL_Vertex v[3];
+            for(int k=0;k<3;k++){
+                v[k].position={t.x[k],t.y[k]};
+                v[k].color={t.r,t.g,t.b,255};
+                v[k].tex_coord={0.0f,0.0f};
+            }
+            SDL_RenderGeometry(r,nullptr,v,3,nullptr,0);
+        }
     }
 }
 static void npc_weapon_box(std::vector<NpcMeshTri>&out,float x0,float x1,float y0,float y1,float z0,float z1,uint8_t r,uint8_t g,uint8_t b,uint8_t group,uint8_t shade=255){
