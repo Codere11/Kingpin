@@ -3829,26 +3829,48 @@ int main(int argc,char**argv){
             if(!(creative&&creative_fly)&&k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround){p.vz=190.0f;jumpLatch=true;}
             if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
             float vertical_fly=(creative&&creative_fly)?((k[SDL_SCANCODE_SPACE]?320.0f:0.0f)-((k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])?320.0f:0.0f)):0.0f;
-            float total_move=std::hypot(move_dx,move_dy);
-            int steps=(int)std::ceil(std::max(dt/0.02f,total_move/8.0f));
-            if(steps<1)steps=1;
+            bool flying=creative&&creative_fly;
+            float hdist=std::hypot(move_dx,move_dy);
+            bool supported=(p.z<=0.01f)||blocks.grounded(p.x,p.y,p.z,12.0f);
+            if(supported&&p.vz<=0.0f)p.vz=0.0f;
+            bool vertical_active=flying?(std::fabs(vertical_fly)>0.01f):(!supported||p.vz!=0.0f);
+            float vdist=0.0f;
+            if(flying)vdist=std::fabs(vertical_fly)*dt;
+            else if(vertical_active)vdist=std::fabs(p.vz)*dt+0.5f*520.0f*dt*dt;
+            int hsteps=(int)std::ceil(hdist/16.0f);
+            int vsteps=(int)std::ceil(vdist/8.0f);
+            int steps=std::max(hsteps,vsteps);
+            if(steps<1&&(hdist>0.0001f||vertical_active))steps=1;
             if(steps>512)steps=512;
-            float sdt=dt/(float)steps,frac=1.0f/(float)steps;
-            for(int si=0;si<steps;si++){
-                p.x+=move_dx*frac;p.y+=move_dy*frac;
-                bp_clamp_inland(p.x,p.y,(int)world_seed,16.0f);
-                trees.collide(p.x,p.y,12.0f);
-                if(creative&&creative_fly){
-                    p.z=std::max(0.0f,p.z+vertical_fly*sdt);p.vz=0.0f;
-                } else {
-                    p.vz-=520.0f*sdt;p.z+=p.vz*sdt;if(p.z<0){p.z=0;p.vz=0;}
+            if(steps<=0){
+                // Idle: just resolve any newly placed geometry once.
+                if(!flying){
                     blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
                     workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
                     chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
                 }
-                settlements.collide_player(p.x,p.y,12.0f);
-                ship.collide_player(p.x,p.y,12.0f);
-                npcs.collide_player(p.x,p.y,12.0f);
+            } else {
+                float sdt=dt/(float)steps,frac=1.0f/(float)steps;
+                bool vertical=vertical_active;
+                for(int si=0;si<steps;si++){
+                    p.x+=move_dx*frac;p.y+=move_dy*frac;
+                    bp_clamp_inland(p.x,p.y,(int)world_seed,16.0f);
+                    trees.collide(p.x,p.y,12.0f);
+                    if(flying){
+                        p.z=std::max(0.0f,p.z+vertical_fly*sdt);p.vz=0.0f;
+                    } else {
+                        if(vertical){p.vz-=520.0f*sdt;p.z+=p.vz*sdt;if(p.z<0){p.z=0;p.vz=0;}}
+                        blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                        workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                        chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                        if(vertical&&p.vz==0.0f&&((p.z<=0.01f)||blocks.grounded(p.x,p.y,p.z,12.0f))){
+                            vertical=false;
+                            if(hdist<=0.0001f)break;
+                        } else if(!vertical&&p.z>0.01f&&!blocks.grounded(p.x,p.y,p.z,12.0f)){
+                            vertical=true; // stepped off a block edge
+                        }
+                    }
+                }
             }
         }
         trees.update(SDL_GetTicks()/1000.0f);
@@ -3940,8 +3962,8 @@ int main(int argc,char**argv){
             {Uint64 st=SDL_GetPerformanceCounter();npcs.update(dt,p.x,p.y,p.yaw,p.pitch);simmark(3,st);}
             {float hmed=npcs.take_player_heal();if(hmed>0.0f){p.health=std::min(p.max_health,p.health+hmed);if(TRACE)fprintf(stderr,"MEDIC player healed +%.1f -> %.1f\n",hmed,p.health);}}
             {float pdmg=npcs.take_player_damage();if(pdmg>0.0f){p.health=std::max(0.0f,p.health-pdmg);p.hurt_flash=0.16f;if(TRACE)fprintf(stderr,"BLAST player hurt -%.1f -> %.1f\n",pdmg,p.health);}}
-            {Uint64 st=SDL_GetPerformanceCounter();if(!riding)npcs.collide_player(p.x,p.y,12.0f);simmark(5,st);}
         }
+        {Uint64 st=SDL_GetPerformanceCounter();if(!riding)npcs.collide_player(p.x,p.y,12.0f);simmark(5,st);}
         stones.collide(p.x,p.y,12.0f);
         clays.collide(p.x,p.y,12.0f);
         {
