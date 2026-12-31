@@ -19,6 +19,7 @@
 #include <map>
 #include "quality.hpp"
 #include "delivery.hpp"
+#include "market.hpp"
 #include "ship.hpp"
 #include "horse.hpp"
 #include "gl_scene.hpp"
@@ -2022,10 +2023,24 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
     bool mounted=n.ride_horse>=0;
     if(!mounted){
         int h=horses_->reserve_free_horse(home->x,home->y,radius+1200.0f,idx);
-        if(h<0)return;   // export courier waits for a horse
-        n.ride_horse=h;mounted=true;
+        if(h>=0){n.ride_horse=h;mounted=true;}
     }
-    n.speed*=14.0f;      // courier rides a horse
+    n.speed*=(mounted?14.0f:4.0f);
+    const int CAP=mounted?120:40;
+    float ship_x=0,ship_y=0;
+    if(myf==player_faction_&&player_ship_){ship_x=player_ship_->anchor_x();ship_y=player_ship_->anchor_y();}
+    else{
+        ship_x=ship_ax(si);ship_y=ship_ay(si);
+        if((ship_x==0.0f&&ship_y==0.0f)&&home){
+            float spx=0,spy=0,ang=0;bp_settlement_shore_placement(home->x,home->y,(int)seed_,spx,spy,ship_x,ship_y,ang);
+            if(si>=0&&si<(int)ship_ax_.size()){ship_ax_[si]=ship_x;ship_ay_[si]=ship_y;}
+        }
+    }
+    auto owned_by=[&](int j)->bool{
+        const Settlement*s=settlements_->get(j);if(!s)return false;
+        if(myf==player_faction_)return s->conquered&&s->faction==myf;
+        return s->faction==myf;
+    };
     auto sync_horse=[&](){
         if(n.ride_horse>=0)horses_->move_reserved_horse(n.ride_horse,n.x,n.y,std::atan2(n.fy,n.fx));
     };
@@ -2048,7 +2063,7 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
     auto build_out_route=[&](){
         std::vector<int> route;
         float cx=home->x,cy=home->y;
-        float sx=ship_->anchor_x(),sy=ship_->anchor_y();
+        float sx=ship_x,sy=ship_y;
         const float FAR=15000.0f;
         if(std::hypot(sx-cx,sy-cy)>FAR){
             std::vector<int> used;used.push_back(si);
@@ -2059,7 +2074,7 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
                 for(int j=0;j<settlements_->count();j++){
                     if(j==si||std::find(used.begin(),used.end(),j)!=used.end())continue;
                     const Settlement*s=settlements_->get(j);if(!s)continue;
-                    if(!s->conquered||s->faction!=myf)continue;
+                    if(!owned_by(j))continue;
                     float ds=std::hypot(s->x-cx,s->y-cy);
                     float dship=std::hypot(s->x-sx,s->y-sy);
                     if(dship>=curd-500.0f)continue;
@@ -2090,13 +2105,12 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
             std::vector<int> enabled;
             for(int item:home->export_enabled){
                 if(item<=0||item==ITEM_COIN)continue;
-                if(ship_->per_ten(item)<=0)continue;
+                if(market_->per_ten(myf,item)<=0)continue;
                 if(std::find(enabled.begin(),enabled.end(),item)==enabled.end())enabled.push_back(item);
             }
             if(enabled.empty())return;
             int total=0;
             for(int cnt:n.rider_cargo_counts)total+=cnt;
-            const int CAP=120;
             for(int item:enabled){
                 if(total>=CAP)break;
                 int ci=chests_->find_with_radius(home->x,home->y,radius,item,1);
@@ -2140,7 +2154,7 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
             if(n.rider_route_i>=(int)n.rider_route.size()){n.rider_phase=(n.rider_phase==1)?2:4;return;}
             int target=n.rider_route[n.rider_route_i];
             if(target<0){
-                if(walk_to(n,ship_->anchor_x(),ship_->anchor_y(),240.0f,dt))return;
+                if(walk_to(n,ship_x,ship_y,240.0f,dt))return;
                 n.rider_phase=2;return;
             }
             const Settlement*ws=settlements_->get(target);
@@ -2205,7 +2219,7 @@ void NpcSystem::work_rider(Npc&n,int idx,float dt){
     int si=n.home_settlement;
     const Settlement*my_s=settlements_?settlements_->get(si):nullptr;
     int myf=my_s?my_s->faction:0;
-    if(myf>=1&&myf<=4&&player_faction_>0&&myf==player_faction_){
+    if(myf>=1&&myf<=4){
         work_courier_export(n,idx,dt);
         return;
     }
@@ -3612,6 +3626,67 @@ void NpcSystem::ai_research_update(float dt){
             ai_res_[f].justCompleted=-1;
         }
         if(!do_orders)continue;   // heavy economic pass runs about once a second
+        // Every AI European camp sets up its own export supply line: one
+        // non-sellable chest becomes COIN, and every sellable chest-category
+        // resource in the camp is toggled ON for its Courier.
+        for(int si=0;si<settlements_->count();si++){
+            Settlement*sm=settlements_->get_mut(si);
+            if(!sm||sm->faction!=f||sm->faction==player_faction_)continue;
+            float er=std::max(1200.0f,sm->clear_radius+260.0f);
+            if(!chests_->has_coin_chest(sm->x,sm->y,er)){
+                int cand=-1;double bestScore=1e18;
+                for(int k=0;k<chests_->count();k++){
+                    const ChestEntity*c=chests_->get(k);if(!c)continue;
+                    if(c->filter==CHEST_FILTER_COIN)continue;
+                    float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                    float d=std::hypot(cx-sm->x,cy-sm->y);
+                    if(d>er)continue;
+                    bool sellableCat=false;
+                    if(c->cat_filter<0&&market_base_price(-c->cat_filter)>0) sellableCat=true;
+                    if(c->cat_filter==0&&c->filter>0&&market_base_price(c->filter)>0) sellableCat=true;
+                    if(c->cat_filter==1||c->cat_filter==2||c->cat_filter==6){
+                        for(int j=0;j<64;j++)if(c->ids[j]>0&&c->counts[j]>0&&market_base_price(c->ids[j])>0)sellableCat=true;
+                    }
+                    int score=sellableCat?1000:0;
+                    if(c->cat_filter==3)score+=0;
+                    else if(c->cat_filter<0)score+=40;
+                    else if(c->cat_filter==4)score+=20;
+                    else if(c->cat_filter==1||c->cat_filter==2||c->cat_filter==6)score+=60;
+                    bool empty=true;for(int j=0;j<64;j++)if(c->ids[j]>0&&c->counts[j]>0){empty=false;break;}
+                    if(!empty)score+=30;
+                    score+=(int)(d/512.0f);
+                    if(score<bestScore){bestScore=score;cand=k;}
+                }
+                if(cand>=0){
+                    ChestEntity*c=chests_->get(cand);
+                    if(c){
+                        // Move existing contents into other accepting camp chests.
+                        for(int j=0;j<64;j++){
+                            int id=c->ids[j];if(id<=0||c->counts[j]<=0)continue;
+                            int cnt=c->counts[j],gr=c->grades[j];
+                            for(int k=0;k<chests_->count()&&cnt>0;k++){
+                                if(k==cand||!chests_->accepts(k,id))continue;
+                                ChestEntity*o=chests_->get(k);if(!o)continue;
+                                float ox=(o->bx+.5f)*32.0f,oy=(o->by+.5f)*32.0f;
+                                if(std::hypot(ox-sm->x,oy-sm->y)>er*1.5f)continue;
+                                int got=chests_->add(k,id,cnt,gr);cnt-=got;
+                            }
+                            c->ids[j]=0;c->counts[j]=0;c->grades[j]=-1;
+                        }
+                        c->filter=CHEST_FILTER_COIN;c->cat_filter=0;
+                        if(std::find(c->filter_items.begin(),c->filter_items.end(),CHEST_FILTER_COIN)==c->filter_items.end())c->filter_items.push_back(CHEST_FILTER_COIN);
+                        if(std::getenv("BP_TRACE"))fprintf(stderr,"AI COIN CHEST %s camp=%d chest=%d\n",faction_name(f),si,cand);
+                    }
+                }
+            }
+            std::vector<int> avail=chests_->sellable_resources_in_radius(sm->x,sm->y,er);
+            for(int item:avail){
+                if(!sm->export_enabled_item(item)){
+                    sm->export_enabled.push_back(item);
+                    if(std::getenv("BP_TRACE"))fprintf(stderr,"AI EXPORT %s camp=%d item=%d\n",faction_name(f),si,item);
+                }
+            }
+        }
         int coinsPool=faction_coins(f);
         {
             // hire a researcher + order his bench for every settlement of f

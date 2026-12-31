@@ -143,6 +143,11 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   30 food, sells via `MarketSystem::sell` (updates supply), routes via nearest
   owned settlements when >15k from ship restocking food, returns coins to Coin
   chest in native settlement. Old map delivery-order UI is hidden/unused.
+  AI European camps auto-setup COIN chest + export toggles for all sellable
+  resources in `ai_research_update`; their couriers run the same
+  `work_courier_export`, sell into per-empire markets, return coins to their
+  COIN chests (counted by `faction_coins` for AI research/army). Couriers fall
+  back to foot capacity 40 if no free horse exists.
   Market capacity `1200 + 450*settlements` (softer supply/demand, thousands of
   units per meaningful price drop).
 - Player controls: WASD/mouse, Shift sprint, Space jump, 1–5 world speed

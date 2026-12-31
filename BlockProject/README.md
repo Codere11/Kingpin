@@ -104,6 +104,10 @@ post), 7 categorized chests (BREAD, BEER, TOBACCO, CIGAR, WOOD, WHEAT, SEEDS),
   market supply/demand, and returns the coins to that settlement's COIN chest.
   Far settlements route via nearest player-owned settlements and restock food
   along the way (`COURIER EXPORT/SALE/SOLD/COIN` trace).
+  Every AI European camp automatically sets up its own supply line too: it
+  converts a non-sellable chest to COIN, toggles all sellable chest resources
+  ON, and its Couriers export on the same system; profits accumulate in its
+  COIN chests and fund AI research/armies.
 * Inventory: full-stack drag/move/merge/swap with count + quality preserved.
 
 ## Controls
