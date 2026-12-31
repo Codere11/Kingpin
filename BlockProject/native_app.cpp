@@ -2429,6 +2429,12 @@ int main(int argc,char**argv){
     }
     npcs.auto_assign_jobs();
     npcs.recount_jobs();
+    if(!loaded){
+        const Settlement*hs=(settlements.player_settlement>=0&&settlements.player_settlement<settlements.count())?settlements.get(settlements.player_settlement):nullptr;
+        float hdx=hs?hs->x-p.x:1.0f,hdy=hs?hs->y-p.y:0.0f;
+        int nh=horses.spawn_starter_horses(p.x,p.y,hdx,hdy);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"STARTER HORSES spawned=%d camp=%d at %.0f,%.0f\n",nh,settlements.player_settlement,p.x,p.y);
+    }
     if(settlements.player_settlement>=0)worldmap.discover_home(settlements.player_settlement,settlements.player_faction);
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);

@@ -2098,13 +2098,9 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
     bool mounted=n.ride_mounted&&n.ride_horse>=0;
     if(n.rider_phase==0){
         n.rider_at_stop=false;
-        if(n.ride_horse<0){
-            int h=horses_->reserve_free_horse(home->x,home->y,radius+1200.0f,idx);
-            if(h>=0)n.ride_horse=h;
-        }
     }
     n.speed*=(mounted?14.0f:4.0f);
-    const int CAP=(n.ride_horse>=0)?120:40;
+    int CAP=(n.ride_horse>=0)?120:40;
     float ship_x=0,ship_y=0;
     if(myf==player_faction_&&player_ship_){ship_x=player_ship_->anchor_x();ship_y=player_ship_->anchor_y();}
     else{
@@ -2207,7 +2203,10 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
                 if(market_->per_ten(myf,item)<=0)continue;
                 if(std::find(enabled.begin(),enabled.end(),item)==enabled.end())enabled.push_back(item);
             }
-            if(enabled.empty())return;
+            if(enabled.empty()){
+                if(!n.ride_mounted&&n.ride_horse>=0){horses_->release_npc_horse(n.ride_horse);n.ride_horse=-1;}
+                return;
+            }
             int total=0;
             for(int cnt:n.rider_cargo_counts)total+=cnt;
             for(int item:enabled){
@@ -2218,6 +2217,10 @@ void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
                 float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
                 if(walk_to(n,cx,cy,22.0f,dt))return;
                 int avail=chests_->count_of(ci,item);if(avail<=0)continue;
+                if(n.ride_horse<0){
+                    int h=horses_->reserve_free_horse(home->x,home->y,radius+1200.0f,idx);
+                    if(h>=0){n.ride_horse=h;CAP=120;}
+                }
                 int take=std::min(CAP-total,avail);
                 int g=3;int got=chests_->take(ci,item,take,g);
                 if(got>0){

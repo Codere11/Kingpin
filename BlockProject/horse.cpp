@@ -346,21 +346,10 @@ void HorseSystem::add_horse(float x,float y,float home_x,float home_y,float phas
 }
 
 HorseSystem::HorseSystem(uint32_t seed):seed_(seed){
-    // The spawn horse stands beside the landing, on the east shore.
+    // Global wild herds are spawned below; the player's two guaranteed starter
+    // horses are spawned at the actual player/home-shore position after the
+    // world placement is known (spawn_starter_horses).
     float spx=0,spy=0;bp_spawn_point((int)seed_,spx,spy);
-    float phx=spx+10,phy=spy-60;
-    if(!horse_land(phx,phy,seed_)){
-        for(int i=0;i<24;i++){phx-=180.0f;if(horse_land(phx,phy,seed_))break;}
-    }
-    add_horse(phx,phy,phx,phy,0.0f,0.2f);
-
-    // A guaranteed small herd nearby, so horses are not too rare.
-    if(horse_land(spx-690,spy-250,seed_)){
-        add_horse(spx-660,spy-230,spx-690,spy-250,1.1f,0.0f);
-        add_horse(spx-715,spy-220,spx-690,spy-250,2.3f,0.8f);
-        add_horse(spx-680,spy-285,spx-690,spy-250,4.1f,1.2f);
-    }
-
     // Deterministic herds across the map: one candidate cell in eight, each
     // with 2-4 horses.  cell = 90000 units = 2.8 km.
     const float cell=90000.0f;
@@ -387,6 +376,41 @@ void HorseSystem::spawn_foal(float mx,float my){
     foal.yaw=0.0f;foal.phase=0.0f;foal.wait=0.0f;foal.waypoint=0;
     foal.moving=false;foal.hitched=false;foal.baby=true;foal.age=0.0f;foal.breeding=false;
     horses_.push_back(foal);
+}
+int HorseSystem::spawn_starter_horses(float px,float py,float dirx,float diry){
+    float dl=std::hypot(dirx,diry);
+    if(dl<1e-4f){dirx=1.0f;diry=0.0f;} else {dirx/=dl;diry/=dl;}
+    float rx=-diry,ry=dirx;
+    rebuild_solid();
+    int added=0;
+    for(int side=-1;side<=1&&added<2;side+=2){
+        float bx=px+rx*(float)side*95.0f+dirx*10.0f;
+        float by=py+ry*(float)side*95.0f+diry*10.0f;
+        auto valid=[&](float x,float y)->bool{
+            if(!horse_land(x,y,seed_))return false;
+            if(horse_blocked(x,y,16.0f))return false;
+            if(std::hypot(x-px,y-py)<50.0f)return false;
+            for(auto&h:horses_)if(std::hypot(x-h.x,y-h.y)<70.0f)return false;
+            return true;
+        };
+        float fx=bx,fy=by;bool ok=valid(fx,fy);
+        if(!ok){
+            for(float rr=35.0f;rr<=400.0f&&!ok;rr+=35.0f){
+                for(int k=0;k<12&&!ok;k++){
+                    float a=6.2831853f*(float)k/12.0f;
+                    float x=bx+std::cos(a)*rr,y=by+std::sin(a)*rr;
+                    if(valid(x,y)){fx=x;fy=y;ok=true;}
+                }
+            }
+        }
+        if(!ok){
+            fx=px+rx*(float)side*120.0f;fy=py+ry*(float)side*120.0f;
+            bp_clamp_inland(fx,fy,(int)seed_,70.0f);
+        }
+        add_horse(fx,fy,fx,fy,added==0?0.4f:2.1f,added==0?0.3f:0.9f);
+        added++;
+    }
+    return added;
 }
 int HorseSystem::count_horses_near(float x,float y,float r) const{
     int n=0;
