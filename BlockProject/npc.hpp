@@ -123,6 +123,7 @@ public:
     unsigned take_player_cuts(float&sx,float&sy){unsigned m=player_cut_pending_;if(!m)return 0;player_cut_pending_=0;sx=player_cut_src_x_;sy=player_cut_src_y_;return m;}
     void reset_player_parts(){for(int i=0;i<6;i++)player_part_dmg_[i]=0.0f;player_cut_done_=0;player_cut_pending_=0;player_cut_src_x_=player_cut_src_y_=0.0f;}
     void spawn_player_arm_part(int arm,float x,float y,float z,float yaw,float srcx,float srcy,int faction);
+    void spawn_player_part(int part,float x,float y,float z,float yaw,float srcx,float srcy,int faction);
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
     void collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const;

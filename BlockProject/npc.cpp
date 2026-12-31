@@ -656,28 +656,23 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         damage+=dmg;
         float vx=px-sx,vy=py-sy,vl=std::hypot(vx,vy);
         if(vl>1e-4f){player_hit_dx_+=vx/vl;player_hit_dy_+=vy/vl;player_hit_push_=true;}
-        if(player_cut_done_==7u)return; // head and both arms already gone
-        // Reverse dismemberment: enemy swings/shots pick head/arms; damage
-        // accumulates on that part until the same skill-vs-skill + part-damage
-        // cut roll succeeds (arms threshold32, head36).
-        float r=frand();
-        int part=5;
-        if(r<0.28f)part=0;
-        else if(r<0.50f)part=1; // +Y arm
-        else if(r<0.72f)part=2; // -Y arm (weapon arm)
-        if(part<=2){
-            unsigned bit=1u<<part;
-            if(!(player_cut_done_&bit)){
-                player_part_dmg_[part]+=dmg;
-                float atk=std::clamp(atk_skill,0.0f,1.0f);
-                float def=std::clamp(player_skill,0.0f,1.0f);
-                float base=std::clamp(0.475f+0.325f*(atk-def),0.15f,0.80f);
-                float threshold=(part==0)?36.0f:32.0f;
-                float frac=std::clamp(player_part_dmg_[part]/threshold,0.0f,1.0f);
-                if(frand()<base*frac){
-                    player_cut_done_|=bit;player_cut_pending_|=bit;
-                    player_cut_src_x_=sx;player_cut_src_y_=sy;
-                }
+        if(player_cut_done_==63u)return; // all body parts already gone
+        // Reverse dismemberment: enemy swings/shots pick one of the six body
+        // parts uniformly; damage accumulates on that part until the same
+        // skill-vs-skill + part-damage cut roll succeeds (head36, torso80,
+        // arms/legs32).
+        int part=std::min(5,(int)(frand()*6.0f));
+        unsigned bit=1u<<part;
+        if(!(player_cut_done_&bit)){
+            player_part_dmg_[part]+=dmg;
+            float atk=std::clamp(atk_skill,0.0f,1.0f);
+            float def=std::clamp(player_skill,0.0f,1.0f);
+            float base=std::clamp(0.475f+0.325f*(atk-def),0.15f,0.80f);
+            float threshold=(part==0)?36.0f:((part==5)?80.0f:32.0f);
+            float frac=std::clamp(player_part_dmg_[part]/threshold,0.0f,1.0f);
+            if(frand()<base*frac){
+                player_cut_done_|=bit;player_cut_pending_|=bit;
+                player_cut_src_x_=sx;player_cut_src_y_=sy;
             }
         }
     };
@@ -3757,9 +3752,10 @@ void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float 
     GlNpcInstance in{};
     in.x=x;in.y=y;in.z=z;in.cf=std::cos(yaw);in.sf=std::sin(yaw);
     float sw=walking?std::sin(walk_phase):0.0f;
+    bool oneLegCut=(((cutMask&8)!=0)^((cutMask&16)!=0));
     in.cArm=std::cos(sw*0.55f);in.sArm=std::sin(sw*0.55f);
     in.cLeg=std::cos(sw*0.60f);in.sLeg=std::sin(sw*0.60f);
-    in.bob=walking?std::fabs(sw)*1.9f:0.0f;
+    in.bob=walking?(oneLegCut?std::fabs(std::sin(walk_phase*1.7f))*8.0f:std::fabs(sw)*1.9f):0.0f;
     in.sleeping=0.0f;in.hurt=0.0f;in.useFac=1.0f;
     int fac=faction;if(fac<1||fac>4)fac=1;
     in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
@@ -3771,18 +3767,26 @@ void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float 
         NPC_EURO_MODEL_HIP_X,NPC_EURO_MODEL_HIP_Z,NPC_EURO_MODEL_ARM_X,NPC_EURO_MODEL_ARM_Z,NPC_EURO_MODEL_SHOULDER_Y);
 }
 void NpcSystem::spawn_player_arm_part(int arm,float x,float y,float z,float yaw,float srcx,float srcy,int faction){
+    spawn_player_part(arm==0?1:2,x,y,z,yaw,srcx,srcy,faction);
+}
+void NpcSystem::spawn_player_part(int part,float x,float y,float z,float yaw,float srcx,float srcy,int faction){
+    if(part<1||part>5)return;
     DetachedPart dp{};
-    dp.kind=(arm==0)?1:2;dp.fac=faction;dp.landed=false;
+    dp.kind=part;dp.fac=faction;dp.landed=false;
     float cf=std::cos(yaw),sf=std::sin(yaw);
-    float lx=5.0f,ly=(arm==0?14.0f:-14.0f);
-    dp.x=x+lx*cf-ly*sf;dp.y=y+lx*sf+ly*cf;dp.z=z+43.0f;
+    float lx=2.0f,ly=0.0f,lz=23.0f;
+    if(part==1||part==2){int a=part-1;lx=5.0f;ly=(a==0?14.0f:-14.0f);lz=43.0f;}
+    else if(part==3||part==4){int l=part-3;lx=2.0f;ly=(l==0?2.5f:-2.5f);lz=22.0f;}
+    else{lx=1.5f;ly=0.0f;lz=34.0f;}
+    dp.x=x+lx*cf-ly*sf;dp.y=y+lx*sf+ly*cf;dp.z=z+lz;
     float ux=std::cos(yaw),uy=std::sin(yaw);
     float dl=std::hypot(x-srcx,y-srcy);
     if(dl>1e-4f){ux=(x-srcx)/dl;uy=(y-srcy)/dl;}
-    float side=(((int)std::floor((x+y)*0.013f+(float)arm*3.7f)&1)?1.0f:-1.0f);
-    dp.vx=ux*245.0f-uy*side*105.0f;dp.vy=uy*245.0f+ux*side*105.0f;
-    dp.vz=190.0f+((float)((arm+1)*37%3))*35.0f;
-    dp.yaw=std::atan2(-uy,-ux);dp.spin=side*(5.0f+0.8f*(float)(arm+1));
+    float side=(((int)std::floor((x+y)*0.013f+(float)part*3.7f)&1)?1.0f:-1.0f);
+    float kick=(part==5)?205.0f:245.0f;
+    dp.vx=ux*kick-uy*side*105.0f;dp.vy=uy*kick+ux*side*105.0f;
+    dp.vz=190.0f+((float)((part*37)%3))*35.0f;
+    dp.yaw=std::atan2(-uy,-ux);dp.spin=side*(5.0f+0.8f*(float)part);
     dp.land_z=z+4.0f;
     detached_parts_.push_back(dp);
 }
