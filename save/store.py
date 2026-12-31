@@ -292,9 +292,15 @@ def read_chunks(slot: int, manifest: dict) -> dict[str, object]:
 
 
 # -- public -----------------------------------------------------------------
+def cpp_save_path(slot: int) -> str:
+    """The C++ game's binary save for a slot (it is the game now)."""
+    return os.path.join(base_dir(), "slot%d.sav" % (int(slot) + 1))
+
+
 def exists(slot: int) -> bool:
     return (os.path.exists(manifest_path(slot))
-            or os.path.exists(new_game_path(slot)))
+            or os.path.exists(new_game_path(slot))
+            or os.path.exists(cpp_save_path(slot)))
 
 
 def new_game(slot: int, seed: int) -> None:
@@ -332,9 +338,15 @@ def summary(slot: int):
 
 def delete(slot: int) -> bool:
     path = slot_dir(slot)
+    cpp = cpp_save_path(slot)
+    if os.path.exists(cpp):
+        try:
+            os.remove(cpp)
+        except Exception:
+            pass
     if not os.path.isdir(path):
         log("delete: slot %d is empty" % int(slot))
-        return False
+        return os.path.exists(cpp) is False
     try:
         shutil.rmtree(path)
         log("delete: removed slot %d" % int(slot))

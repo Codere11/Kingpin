@@ -1,5 +1,11 @@
 # NPC.md — MBTI, TRAITS, MOOD, BREAKS, DOCTOR, AND PLAYER PERSONALITY
 
+> **Scope:** this contract covers the **Python** SettleWest (`persona.py`,
+> `mood.py`, `mind.py`, `needs.py`, `relationships.py`, `doctor.py`, `npclab.py`
+> — frozen since 2026-12-04). The live C++ game (BlockProject) has its own NPC
+> system in `BlockProject/npc.cpp` (jobs, work, combat, capture, delivery trips)
+> and does not implement the MBTI/mood phases below.
+
 This is the design and build contract for the NPC rework. It is deliberately
 written before the code, because this system touches every man in the world,
 the save file, the job system, conversations, combat, built objects, the UI,

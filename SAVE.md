@@ -1,5 +1,11 @@
 # SAVE CONTRACT — SettleWest
 
+> **Scope:** this contract covers the **Python** save system in `save/`
+> (`saves/slot_N/…`, JSON + gzip chunks). The live C++ game (BlockProject) has
+> its own binary save file: `~/.local/share/SettleWest/saves/slot{1,2,3}.sav`,
+> written through `BlockProject/saveio.hpp` (F9 quick save in-game). Nothing
+> in this file applies to it.
+
 This is the rulebook for the save system in `save/`. Read it before adding a
 field, a settlement, a built object, a system, or a new kind of animal.
 

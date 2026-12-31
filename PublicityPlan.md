@@ -1,5 +1,8 @@
 # Publicity Plan — GetWorld (v1.0 alpha)
 
+> **Note:** written under the old product name *GetWorld*. The game is
+> SettleWest now; the plan itself has not been updated.
+
 The goal at this stage is not sales. It is **wishlists + a community + a demo**,
 because that is what converts into a launch later.
 

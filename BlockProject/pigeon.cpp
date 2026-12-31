@@ -1,3 +1,4 @@
+#include "fov.hpp"
 #include "pigeon.hpp"
 #include "pigeon_assets.hpp"
 #include "trees.hpp"
@@ -17,7 +18,7 @@ static const int MAX_BAIT=5;
 
 static void addTri(std::vector<SceneTri>&out,PVertex a,PVertex b,PVertex c,
                    uint8_t r,uint8_t g,uint8_t bl,const PigeonCamera&cam,int W,int H){
-    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float f=W*.5f/fov_tan();
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
     PVertex p[3]={a,b,c};float sx[3],sy[3],dd[3];
@@ -57,6 +58,71 @@ static PVertex transform_vertex(float lx,float ly,float lz,uint8_t group,
     return {x*c-y*s,x*s+y*c,z};
 }
 float PigeonSystem::frand(){rng_=rng_*1664525u+1013904223u;return (rng_&0xFFFFFF)/16777216.0f;}
+// The coop house has a rectangular hole through it; its front (-Y local)
+// opening is the entrance pigeons fly into (local centre of the hole).
+static const float COOP_HOLE_LX=-0.72f, COOP_HOLE_LY=-18.2f, COOP_HOLE_Z=127.2f;
+struct CoopHole { float cx=0,cy=0; int rot=0; float hx=0,hy=0; };
+static void coop_l2w(float cx,float cy,int rot,float lx,float ly,float&x,float&y){
+    if(rot){x=cx-ly;y=cy+lx;}else{x=cx+lx;y=cy+ly;}
+}
+static bool find_coop_hole(const WorkbenchSystem* wb,float coop_x,float coop_y,CoopHole&o){
+    if(!wb)return false;
+    auto coops=wb->pigeon_coops();
+    for(auto&w:coops){
+        float cx=(w.rot==0?(w.bx+1.0f):(w.bx+0.5f))*32.0f;
+        float cy=(w.rot==0?(w.by+0.5f):(w.by+1.0f))*32.0f;
+        if(std::fabs(cx-coop_x)<1.0f&&std::fabs(cy-coop_y)<1.0f){
+            o.cx=cx;o.cy=cy;o.rot=w.rot;
+            coop_l2w(cx,cy,w.rot,COOP_HOLE_LX,COOP_HOLE_LY,o.hx,o.hy);
+            return true;
+        }
+    }
+    return false;
+}
+// Resting point inside the hole/tunnel, spread a little per bird.
+static void coop_rest_point(const CoopHole&h,float seed,float&x,float&y,float&z){
+    float u=std::fmod(std::fabs(seed)*0.731f,1.0f);
+    float lx=COOP_HOLE_LX+(u-0.5f)*11.0f;
+    float ly=COOP_HOLE_LY+5.0f+u*16.0f;
+    coop_l2w(h.cx,h.cy,h.rot,lx,ly,x,y);
+    z=COOP_HOLE_Z+(std::fmod(u*7.3f,1.0f)-0.5f)*2.0f;
+}
+int PigeonSystem::tamedCount() const{int n=0;for(const auto&p:pigeons_)if(p.tamed)n++;return n;}
+int PigeonSystem::availableCount() const{int n=0;for(const auto&p:pigeons_)if(p.tamed&&!p.messenger&&!p.returning)n++;return n;}
+int PigeonSystem::flight_views(FlightView*out,int maxn) const{
+    int n=0;
+    for(const auto&p:pigeons_){
+        if(n>=maxn)break;
+        if(!p.messenger&&!p.returning)continue;
+        out[n++]={p.x,p.y,p.to_x,p.to_y,p.returning};
+    }
+    return n;
+}
+void PigeonSystem::debug_jump_flight(float u){for(auto&p:pigeons_)if(p.messenger||p.returning){p.fly=u;return;}}
+void PigeonSystem::give_starter_pigeon(float x,float y,float coop_x,float coop_y){
+    Pigeon p;p.tamed=true;p.has_coop=true;p.in_coop=true;
+    p.coop_x=coop_x;p.coop_y=coop_y;
+    CoopHole h;
+    if(find_coop_hole(workbenches_,coop_x,coop_y,h))coop_rest_point(h,0.37f,p.x,p.y,p.z);
+    else {p.x=coop_x;p.y=coop_y;p.z=118.0f;}
+    p.from_x=p.x;p.from_y=p.y;p.from_z=p.z;p.to_x=p.x;p.to_y=p.y;p.to_z=p.z;
+    p.scale=PIGEON_SCALE;p.orbit=frand()*6.2831853f;p.phase=frand()*6.2831853f;
+    (void)x;(void)y;
+    pigeons_.push_back(p);
+}
+bool PigeonSystem::sendMessenger(float from_x,float from_y,float tx,float ty,int payload){
+    for(auto&p:pigeons_){
+        if(!p.tamed||p.messenger)continue;
+        p.messenger=true;p.payload=payload;
+        p.in_coop=false;p.entering=false;p.baby=false;   // keeps coop_x/coop_y for the way home
+        p.from_x=from_x;p.from_y=from_y;p.from_z=110.0f;
+        p.to_x=tx;p.to_y=ty;p.to_z=110.0f;
+        float dist=std::hypot(tx-from_x,ty-from_y);
+        p.fly_dur=std::clamp(dist/45000.0f,3.0f,40.0f);p.fly=0.0f;p.flying=true;
+        return true;
+    }
+    return false;
+}
 void PigeonSystem::spawn_flock(float px,float py){
     // Keep tamed birds across local-area changes; wild birds can be replaced.
     std::vector<Pigeon> kept;
@@ -109,6 +175,42 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
         p.phase+=dt*((p.flying||p.tamed)?24.0f:2.0f);
         if(p.heart_timer>0.0f)p.heart_timer=std::max(0.0f,p.heart_timer-dt);
 
+        if(p.messenger||p.returning){
+            p.flying=true;p.in_coop=false;
+            p.fly+=dt/std::max(0.35f,p.fly_dur);
+            float u=std::clamp(p.fly,0.0f,1.0f);
+            p.x=p.from_x+(p.to_x-p.from_x)*u;p.y=p.from_y+(p.to_y-p.from_y)*u;
+            p.z=p.from_z+(p.to_z-p.from_z)*u+std::sin(3.14159265f*u)*120.0f;
+            p.yaw=std::atan2(p.to_y-p.from_y,p.to_x-p.from_x);
+            p.wing_open+=(1.0f-p.wing_open)*std::min(1.0f,dt*10.0f);
+            if(p.fly>=1.0f){
+                if(p.messenger){
+                    // delivered: message goes through, then the pigeon flies
+                    // straight back to the coop it came from
+                    p.messenger=false;messenger_arrived_=p.payload;p.payload=0;
+                    if(p.has_coop){
+                        p.returning=true;
+                        p.from_x=p.x;p.from_y=p.y;p.from_z=p.z;
+                        CoopHole h;
+                        if(find_coop_hole(workbenches_,p.coop_x,p.coop_y,h)){p.to_x=h.hx;p.to_y=h.hy;p.to_z=COOP_HOLE_Z;}
+                        else {p.to_x=p.coop_x;p.to_y=p.coop_y;p.to_z=118.0f;}
+                        float dist=std::hypot(p.to_x-p.from_x,p.to_y-p.from_y);
+                        p.fly_dur=std::clamp(dist/45000.0f,3.0f,40.0f);p.fly=0.0f;
+                    } else {
+                        p.tamed=false;p.flying=false;p.wait=3.0f+frand()*5.0f;
+                    }
+                } else {
+                    // home again: back in the coop, ready for the next message
+                    p.returning=false;p.flying=false;p.in_coop=true;p.has_coop=true;
+                    CoopHole h;
+                    if(find_coop_hole(workbenches_,p.coop_x,p.coop_y,h))coop_rest_point(h,p.orbit,p.x,p.y,p.z);
+                    else {p.x=p.coop_x;p.y=p.coop_y;p.z=118.0f;}
+                    p.fly=0.0f;p.fly_dur=0.0f;p.wait=0.0f;
+                }
+            }
+            continue;
+        }
+
         if(p.tamed){
             p.baiting=false;
             // If its coop disappears, the bird is free again and follows.
@@ -118,7 +220,9 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
                 if(!exists){p.has_coop=false;p.in_coop=false;p.entering=false;}
             }
             if(p.in_coop){
-                p.x=p.coop_x;p.y=p.coop_y;p.z=40.0f;
+                CoopHole h;
+                if(find_coop_hole(workbenches_,p.coop_x,p.coop_y,h))coop_rest_point(h,p.orbit+1.3f,p.x,p.y,p.z);
+                else {p.x=p.coop_x;p.y=p.coop_y;p.z=118.0f;}
                 if(p.baby){p.age+=dt;if(p.age>=900.0f){p.age=900.0f;p.baby=false;}}
                 continue;
             }
@@ -130,7 +234,12 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
                 p.z=p.from_z+(p.to_z-p.from_z)*u+std::sin(3.14159265f*u)*8.0f;
                 p.yaw=std::atan2(p.to_y-p.from_y,p.to_x-p.from_x);
                 p.wing_open+=(1.0f-p.wing_open)*std::min(1.0f,dt*10.0f);
-                if(p.fly>=1.0f){p.entering=false;p.in_coop=true;p.flying=false;p.x=p.coop_x;p.y=p.coop_y;p.z=40.0f;}
+                if(p.fly>=1.0f){
+                    p.entering=false;p.in_coop=true;p.flying=false;
+                    CoopHole h;
+                    if(find_coop_hole(workbenches_,p.coop_x,p.coop_y,h))coop_rest_point(h,p.orbit+1.3f,p.x,p.y,p.z);
+                    else {p.x=p.coop_x;p.y=p.coop_y;p.z=118.0f;}
+                }
                 continue;
             }
             if(!p.has_coop&&!coops.empty()){
@@ -143,7 +252,9 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
                 if(best>=0){
                     float cx,cy;coop_center(coops[best],cx,cy);
                     p.has_coop=true;p.coop_x=cx;p.coop_y=cy;p.entering=true;
-                    fly_to(p,cx,cy,40.0f,280.0f);
+                    CoopHole h;
+                    if(find_coop_hole(workbenches_,cx,cy,h))fly_to(p,h.hx,h.hy,COOP_HOLE_Z,280.0f);
+                    else fly_to(p,cx,cy,118.0f,280.0f);
                     continue;
                 }
             }
@@ -220,8 +331,8 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
                 int fed=0;for(const auto&p:pigeons_)if(p.has_coop&&p.in_coop&&std::fabs(p.coop_x-cx)<1.0f&&std::fabs(p.coop_y-cy)<1.0f&&!p.baby&&p.fed)fed++;
                 if(fed>=2&&occupants(cx,cy)<5){
                     Pigeon baby;baby.tamed=true;baby.baby=true;baby.has_coop=true;baby.in_coop=true;
-                    baby.coop_x=cx;baby.coop_y=cy;baby.x=cx;baby.y=cy;baby.z=40.0f;
-                    baby.scale=PIGEON_SCALE*0.55f;baby.orbit=frand()*6.2831853f;baby.heart_timer=2.5f;
+                    baby.coop_x=cx;baby.coop_y=cy;baby.scale=PIGEON_SCALE*0.55f;baby.orbit=frand()*6.2831853f;baby.heart_timer=2.5f;
+                    {CoopHole h;if(find_coop_hole(workbenches_,cx,cy,h))coop_rest_point(h,baby.orbit,baby.x,baby.y,baby.z);else{baby.x=cx;baby.y=cy;baby.z=118.0f;}}
                     pigeons_.push_back(baby);
                     for(auto&p:pigeons_)if(p.has_coop&&p.in_coop&&std::fabs(p.coop_x-cx)<1.0f&&std::fabs(p.coop_y-cy)<1.0f){p.fed=false;if(!p.baby)p.heart_timer=2.5f;}
                 }
@@ -230,7 +341,7 @@ void PigeonSystem::update(float px,float py,float pz,float yaw,bool player_movin
     }
 }
 static bool pigeon_project(int W,int H,const PigeonCamera&cam,float wx,float wy,float wz,float&sx,float&sy){
-    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float f=W*.5f/fov_tan();
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
     float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;float dd=fx*dx+fy*dy+fz*dz;if(dd<4.0f)return false;

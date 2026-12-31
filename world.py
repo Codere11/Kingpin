@@ -56,37 +56,163 @@ GRASS_DIRT = rich((112, 94, 62))
 # Land to the WEST, endless impassable ocean to the EAST, and a sand beach
 # between. The coastline is fBm noise, so it reads as a natural coast with
 # bays and headlands -- never a straight ruler line.
-COAST_X = 0.0            # the beach sits on the world's x=0 meridian
+COAST_X = 0.0            # legacy anchor; the east shore is east_shore_x() now
 SAND_W = 110.0           # beach width in pixels
+
+# --- THE BOUNDED WORLD: 50 km x 50 km (1 block = TILE px = 1 m) ------------
+# x, y in [-WORLD_HALF, +WORLD_HALF]; north = -y (cold), south = +y (hot).
+# Land is the inner box of half-extent LAND_HALF; the ~2.5 km rim on all four
+# sides is impassable sea with a noise-wobbled shoreline.  No rings.
+WORLD_HALF = 800000.0    # 25 km: half of the 50 km map
+LAND_HALF = 720000.0     # nominal land half-extent (2.5 km sea border)
+SHORE_NOISE = 30000.0    # shoreline wander amplitude (~0.94 km)
+BEACH = 110.0            # beach width inland from the waterline
 WATER = (30, 88, 146)                            # the strong blue water overlay
 WATER_ALPHA = 170                                # ...painted over the sea floor
 SAND = np.array((202, 178, 130), np.float32)    # warm pixel sand (beach AND sea floor)
 ALGAE = (86, 205, 96)                            # bright green algae, under the water
 
 
-# The coastline is static, yet the engine and the ship both asked for it
-# EVERY frame (a scalar fbm each) and every spawn roll asked again. Memoise
-# scalar answers; arrays (tree blocks) pass straight through.
-_COAST_MEMO: dict = {}
+# The shoreline is a slow 1-D noise per side (plus a 2-D shore distance), so
+# bays and headlands form independently on the east, west, north and south
+# seas.  Scalar answers are memoised: the engine asks for them every frame.
+_SHORE_MEMO: dict = {}
+
+
+def _wobble(t, salt):
+    v = fbm(np.float32(0.0), np.asarray(t, np.float32) * 0.000012, int(salt), octaves=3)
+    return (v - 0.5) * 2.0
+
+
+def _scalar_or_array(v, scalar_in):
+    return float(v) if scalar_in else v
+
+
+def east_shore_x(y, seed):
+    """The east shoreline x at a given world y."""
+    scalar = getattr(y, "ndim", 0) == 0
+    if scalar:
+        key = ("e", round(float(y), 1), seed)
+        got = _SHORE_MEMO.get(key)
+        if got is not None:
+            return got
+    r = LAND_HALF + SHORE_NOISE * _wobble(y, seed + 101)
+    out = _scalar_or_array(r, scalar)
+    if scalar and len(_SHORE_MEMO) < 200000:
+        _SHORE_MEMO[key] = out
+    return out
+
+
+def west_shore_x(y, seed):
+    scalar = getattr(y, "ndim", 0) == 0
+    r = -LAND_HALF + SHORE_NOISE * _wobble(y, seed + 211)
+    return _scalar_or_array(r, scalar)
+
+
+def south_shore_y(x, seed):
+    scalar = getattr(x, "ndim", 0) == 0
+    r = LAND_HALF + SHORE_NOISE * _wobble(x, seed + 307)
+    return _scalar_or_array(r, scalar)
+
+
+def north_shore_y(x, seed):
+    scalar = getattr(x, "ndim", 0) == 0
+    r = -LAND_HALF + SHORE_NOISE * _wobble(x, seed + 401)
+    return _scalar_or_array(r, scalar)
+
+
+def shore_dist(x, y, seed):
+    """Signed distance inland from the nearest of the four shores.
+
+    > 0 on land (the distance to the waterline), <= 0 in the sea.
+    Scalars in -> float out; arrays in -> float32 array out.  Scalar answers
+    are memoised on a 1/4-block grid: the 3-D view asks for the same props'
+    shore distance every frame.
+    """
+    scalar = getattr(x, "ndim", 0) == 0 and getattr(y, "ndim", 0) == 0
+    if scalar:
+        key = ("d", round(float(x) / 8.0), round(float(y) / 8.0), seed)
+        got = _SHORE_MEMO.get(key)
+        if got is not None:
+            return got
+    xs = np.asarray(x, np.float32)
+    ys = np.asarray(y, np.float32)
+    d = east_shore_x(ys, seed) - xs
+    d = np.minimum(d, xs - west_shore_x(ys, seed))
+    d = np.minimum(d, south_shore_y(xs, seed) - ys)
+    d = np.minimum(d, ys - north_shore_y(xs, seed))
+    if scalar:
+        out = float(d)
+        if len(_SHORE_MEMO) < 500000:
+            _SHORE_MEMO[key] = out
+        return out
+    return d
+
+
+def is_water(x, y, seed):
+    d = shore_dist(x, y, seed)
+    if getattr(d, "ndim", 0) == 0:
+        return bool(d <= 0.0)
+    return d <= 0.0
+
+
+def is_deep_inland(x, y):
+    """True when (x, y) is far enough from every shore that it is certainly
+    land -- a cheap no-noise test for the per-detail scatter loops."""
+    lim = LAND_HALF - SHORE_NOISE - SAND_W
+    return -lim < x < lim and -lim < y < lim
+
+
+def clamp_inland(x, y, seed, margin):
+    """Push a point back onto land by at least `margin`; returns (x, y)."""
+    x, y = float(x), float(y)
+    for _ in range(2):
+        if float(shore_dist(x, y, seed)) >= margin:
+            return (x, y)
+        de = float(east_shore_x(y, seed)) - x
+        dw = x - float(west_shore_x(y, seed))
+        ds = float(south_shore_y(x, seed)) - y
+        dn = y - float(north_shore_y(x, seed))
+        m = min(de, dw, ds, dn)
+        if m == de:
+            x = float(east_shore_x(y, seed)) - margin
+        elif m == dw:
+            x = float(west_shore_x(y, seed)) + margin
+        elif m == ds:
+            y = float(south_shore_y(x, seed)) - margin
+        else:
+            y = float(north_shore_y(x, seed)) + margin
+    return (x, y)
+
+
+def spawn_point(seed):
+    """The landing: the east-shore point nearest mid-latitude (y = 0) that is
+    real land (not beach) and still has land 1.25 km north and south of it."""
+    for k in range(0, 63):
+        base = k * 4000.0
+        for sgn in (1.0, -1.0):
+            y = base * sgn
+            x = float(east_shore_x(y, seed)) - 160.0
+            if float(shore_dist(x, y, seed)) <= BEACH:
+                continue
+            if float(shore_dist(x, y - 40000.0, seed)) < 0.0:
+                continue
+            if float(shore_dist(x, y + 40000.0, seed)) < 0.0:
+                continue
+            return (x, y)
+    return (float(east_shore_x(0.0, seed)) - 160.0, 0.0)
+
+
+def ship_anchor(seed):
+    """The ship's anchor: offshore just east of the landing. Returns (x, y)."""
+    _sx, sy = spawn_point(seed)
+    ay = sy + 90.0
+    return (float(east_shore_x(ay, seed)) + 120.0, ay)
 
 
 def coast_x(y, seed):
-    """The shoreline x for a given world y. fBm value noise (scalars and
-    arrays alike) so the coast wiggles naturally with bays and headlands.
-    A scalar in gives a plain float out (so it never poisons pygame.Rect)."""
-    if getattr(y, "ndim", 0) == 0:
-        key = (round(float(y), 1), seed)
-        got = _COAST_MEMO.get(key)
-        if got is not None:
-            return got
-    yy = np.asarray(y, np.float32) * 0.008
-    n = fbm(np.float32(0.0), yy, seed + 77, octaves=3)
-    r = COAST_X + (n - 0.5) * 300.0
-    out = float(r) if getattr(r, "ndim", 0) == 0 else r
-    if getattr(y, "ndim", 0) == 0:
-        if len(_COAST_MEMO) < 200000:
-            _COAST_MEMO[key] = out
-    return out
+    """The east shoreline x for a given world y (back-compat name)."""
+    return east_shore_x(y, seed)
 
 
 # plot kinds that count as worked / planted soil (must match crop.py)
@@ -152,13 +278,14 @@ class World:
             override = self._overrides.get((tx, ty))
             if override is not None:
                 return override
-            # the coast overrides the noise: ocean east, sand on the beach
+            # the four shore borders override the noise: ocean beyond, sand
+            # on the beach band
             _wx = tx * TILE + TILE / 2.0
             _wy = ty * TILE + TILE / 2.0
-            _c = self.coast_at(_wy)
-            if _wx > _c:
+            _d = float(shore_dist(_wx, _wy, self.seed))
+            if _d <= 0.0:
                 return "ocean"
-            if _wx > _c - SAND_W:
+            if _d < SAND_W:
                 return "sand"
             key = (tx, ty)
             got = self._kind_cache.get(key)
@@ -237,8 +364,8 @@ class World:
         ys = np.arange(ty0, ty0 + d, dtype=np.float32)
         X, Y = np.meshgrid(xs * TILE + TILE * 0.5,
                            ys * TILE + TILE * 0.5)
-        coast = np.asarray(self.coast_at(Y), np.float64)
-        ocean = X > coast
+        dist = np.asarray(shore_dist(X, Y, self.seed), np.float64)
+        ocean = dist <= 0.0
         t = biomes.temperature(X, Y, self.seed)
         h = biomes.humidity(X, Y, self.seed)
         sand = biomes.sand_factor_array(t, h) > 0.35
@@ -246,6 +373,7 @@ class World:
         kinds = np.full((d, w), "grass", dtype="<U5")
         kinds[sand] = "sand"
         kinds[snow] = "snow"
+        kinds[(~ocean) & (dist < SAND_W)] = "sand"
         kinds[ocean] = "ocean"
         # Worked soil is still a block material.  Without this the crop
         # sprites existed but the tilled/watered ground looked unchanged.
@@ -455,13 +583,22 @@ class GroundRenderer:
         col = dark * (1.0 - mixv) + lite * mixv
         col = col * (0.90 + 0.18 * clump)[..., None]
 
-        # THE COAST: paint the ocean and the beach over the land noise. East
-        # of the shoreline is water (deeper + darker far out, with wave crests
-        # and a foam line at the shore); the strip west of it is sand.
-        _yy = Y[:, 0]
-        _coast = coast_x(_yy, seed)
-        _ocean = X > _coast[:, None]
-        _sand = (~_ocean) & (X > (_coast[:, None] - SAND_W))
+        # THE SHORES: the map is land inside the 45 km box, ringed by the sea
+        # on all four sides.  Inland chunks (most of them) skip the shore noise
+        # entirely by a bounding-box test; only rim chunks sample it, on the
+        # same coarse grid as the climate.
+        _x0, _x1 = cx * CHUNK, cx * CHUNK + CHUNK
+        _y0, _y1 = cy * CHUNK, cy * CHUNK + CHUNK
+        _edge_reach = SHORE_NOISE + SAND_W
+        _rim = (_x1 > LAND_HALF - _edge_reach or _x0 < -LAND_HALF + _edge_reach
+                or _y1 > LAND_HALF - _edge_reach or _y0 < -LAND_HALF + _edge_reach)
+        if _rim:
+            _sd = np.asarray(shore_dist(X, Y, seed), np.float32)
+            _ocean = _sd <= 0.0
+            _sand = (~_ocean) & (_sd < SAND_W)
+        else:
+            _ocean = np.zeros(X.shape, bool)
+            _sand = np.zeros(X.shape, bool)
         if _ocean.any():
             # THE SEA FLOOR IS THE SAME SAND AS THE BEACH. The water is a
             # strong blue overlay painted later, over this sand and the algae
@@ -517,16 +654,18 @@ class GroundRenderer:
                 yy = r.top + 5 + k * max(3, (r.h - 10) // 3)
                 pygame.draw.line(surf, edge, (r.left + 3, yy), (r.right - 3, yy), 1)
         # THE WATER ITSELF: a strong blue overlay over the sea floor (the sand
-        # and the algae on it), following the coast. Painted last so it tints
-        # everything in the sea and nothing on the land.
-        _ox = np.arange(CHUNK, dtype=np.float32) + cx * CHUNK
-        _oy = np.arange(CHUNK, dtype=np.float32) + cy * CHUNK
-        # THE COAST DEPENDS ONLY ON Y. Computing it per pixel was 256x256 fBm
-        # evaluations (65,536 of them) every chunk -- the single most expensive
-        # thing in _generate. The shoreline wiggles at a 300 px scale, so one
-        # sample per row is exactly the same picture.
-        _coast_row = coast_x(_oy, seed)               # shape (CHUNK,)
-        _sea = _ox[None, :] > _coast_row[:, None]     # broadcast to the chunk
+        # and the algae on it), following the shore. Painted last so it tints
+        # everything in the sea and nothing on the land.  The coarse shore
+        # mask from above is upscaled nearest-neighbour (the shore is a
+        # ~300 px feature, so per-pixel noise buys nothing).
+        if _ocean.any():
+            _step_i = int(self._step)
+            _rep = np.repeat(np.repeat(_ocean.astype(np.uint8), _step_i, axis=0),
+                             _step_i, axis=1)
+            _off = PAD * _step_i
+            _sea = _rep[_off:_off + CHUNK, _off:_off + CHUNK] > 0
+        else:
+            _sea = np.zeros((CHUNK, CHUNK), bool)
         if _sea.any():
             _ov = np.zeros((CHUNK, CHUNK, 4), np.uint8)
             _ov[..., 0] = WATER[0]
@@ -555,8 +694,8 @@ class GroundRenderer:
             y = rng.randint(0, CHUNK - 6)
             wx = cx * CHUNK + x
             wy = cy * CHUNK + y
-            if wx <= coast_x(wy, seed):      # only out in the ocean
-                continue
+            if is_deep_inland(wx, wy) or not is_water(wx, wy, seed):
+                continue                # only out in the ocean
             for k in range(rng.randint(2, 3)):
                 yy = y + k * 3
                 if yy < CHUNK - 3:
@@ -587,10 +726,10 @@ class GroundRenderer:
             return cached
         mx = cx * CHUNK + CHUNK / 2.0
         my = cy * CHUNK + CHUNK / 2.0
-        _c = coast_x(my, self.world.seed)
-        if mx > _c:
+        _d = float(shore_dist(mx, my, self.world.seed))
+        if _d <= 0.0:
             col = tuple(int(v) for v in WATER)
-        elif mx > _c - SAND_W:
+        elif _d < SAND_W:
             col = tuple(int(v) for v in SAND)
         else:
             t = float(self.world.temperature(np.float32(mx), np.float32(my)))
@@ -983,7 +1122,7 @@ class Scatter:
                 for i in range(count):
                     wx = (cx + self._rand(cx, cy, i, 2)) * cell
                     wy = (cy + self._rand(cx, cy, i, 3)) * cell
-                    if wx > coast_x(wy, self.seed):
+                    if not is_deep_inland(wx, wy) and is_water(wx, wy, self.seed):
                         continue        # the ocean grows seaweed, not grass
                     if tilled:
                         ttx = int(math.floor(wx / TILE))

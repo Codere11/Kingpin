@@ -5,8 +5,11 @@
 #include "scene.hpp"
 struct ShipCamera { float x,y,z,yaw,pitch; };
 class SettlementSystem;
+class MarketSystem;
 class ShipSystem {
 public:
+    int seed_=741852963;
+    float ax_=120.0f, ay_=90.0f;
     int hold_ids[32]{};int hold_counts[32]{};int hold_grades[32];
     std::vector<int> visible_market_;
     bool local_known_[16]{};
@@ -17,6 +20,7 @@ public:
     void unlock_item(int id);
     bool item_unlocked(int id) const;
     void unlock_settlement(const SettlementSystem& settlements,int index);
+    void set_seed(int seed);
     float anchor_x() const;
     float anchor_y() const;
     void collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
@@ -30,6 +34,10 @@ public:
     int sellable_id(int index) const;
     int per_ten(int id) const;
     int sell_all(int id);
+    void set_market(MarketSystem* m,int faction){market_=m;market_faction_=faction;}
     void save(std::ostream&o) const;
     void load(std::istream&i);
+private:
+    MarketSystem* market_=nullptr;
+    int market_faction_=0;
 };

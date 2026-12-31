@@ -1,11 +1,13 @@
 #include "biomes.hpp"
+#include "fov.hpp"
+float g_fov_tan = 0.80978403f;   // tan(39 deg): normal camera half-FOV
 #include "stones.hpp"
 #include "clays.hpp"
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
+#include <unordered_map>
 static float SPAWN_X=0,SPAWN_Y=0;
-static const float R1=165000.f,R2=495000.f,R3=990000.f,OUT=180000.f;
 enum {TUNDRA,STEPPE,TAIGA,PRAIRIE,WOODLAND,MARSH,DESERT,SAVANNA,JUNGLE,BARREN,TROPICS,FLOWER,BLACK,BLAST,COLORFUL,STONE,CLAY};
 static const int P[17][2][3]={
 {{198,208,218},{236,242,249}},{{112,132,76},{170,184,112}},{{186,198,210},{224,232,242}},
@@ -20,95 +22,225 @@ static uint32_t H(int64_t x,int64_t y,int64_t s){uint64_t h=(uint64_t)x*37476139
 static float N(float x,float y,int64_t s){int64_t x0=(int64_t)std::floor(x),y0=(int64_t)std::floor(y);float xf=x-x0,yf=y-y0,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);float a=H(x0,y0,s)/16777216.f,b=H(x0+1,y0,s)/16777216.f,c=H(x0,y0+1,s)/16777216.f,d=H(x0+1,y0+1,s)/16777216.f;float t=a+(b-a)*u,bo=c+(d-c)*u;return t+(bo-t)*v;}
 static float F(float x,float y,int64_t s,int o){float t=0,a=1,f=1,n=0;for(int i=0;i<o;i++){t+=a*N(x*f,y*f,s+i*131);n+=a;a*=.5f;f*=2;}return t/n;}
 static float SS(float a,float b,float x){float t=std::clamp((x-a)/(b-a),0.f,1.f);return t*t*(3-2*t);}
-static float coast_shape(float y,int seed){return (F(0,y*.008f,seed+77,3)-.5f)*300.f;}
-static float coast_at(float y,int seed,float edge,float ay){return edge+(coast_shape(y,seed)-coast_shape(ay,seed));}
-static float temp_raw(float x,float y,int s){float t=F(x*.0000031f,y*.0000031f,s+71,3);return std::clamp((t-.5f)*2.15f+.5f,0.f,1.f);}
-static float hum_raw(float x,float y,int s){float h=F(x*.0000037f+1731.f,y*.0000037f-921.f,s+29,2);return std::clamp((h-.5f)*1.9f+.5f,0.f,1.f);}
-static void first_ring(float x,float y,float &t,float &h);
-// Biome regions are intentionally large: a biome persists for at least
-// 300 x 100 world tiles before the climate is resampled.
-static const float BX=600.0f*32.0f, BY=200.0f*32.0f;
-static void biome_climate(float x,float y,int s,float&t,float&h,float&qx,float&qy){
-    // Wavy, low-frequency cell edges.  The cells are still large, but their
-    // borders are not ruler-straight.
-    float wx=(F(x*.000007f,y*.000007f,s+717,2)-.5f)*BX*.72f
-             +std::sin(y*.000025f+x*.000004f)*BX*.18f;
-    float wy=(F(x*.000008f,y*.000008f,s+919,2)-.5f)*BY*.72f
-             +std::sin(x*.000027f-y*.000005f)*BY*.18f;
-    qx=std::floor((x-SPAWN_X+wx)/BX)*BX+SPAWN_X+BX*.5f;
-    qy=std::floor((y-SPAWN_Y+wy)/BY)*BY+SPAWN_Y+BY*.5f;
-    t=temp_raw(qx,qy,s);h=hum_raw(qx,qy,s);first_ring(qx,qy,t,h);
-}
 
-static void first_ring(float x,float y,float &t,float &h){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d>=R1)return;
-    // The first ring always contains all three opening biomes: snow, regular
-    // forest and desert.  Wavy, shifted bands keep the pattern from looking
-    // like a ruler while cycling 0,1,2,0... so all three are guaranteed.
-    float warp=12000.f*std::sin(x*.000017f+y*.000011f)+4500.f*std::sin(y*.000031f-x*.000007f);
-    int base=(int)std::floor((y-SPAWN_Y+warp)/(R1*.5f));
-    int shift=(int)(F(x*.000019f,y*.000013f,93211,2)*3.0f)%3;
-    int band=base+shift; band%=3; if(band<0)band+=3;
-    static const float tt[3]={.20f,.55f,1.00f},hh[3]={.20f,.65f,.20f};
-    float edge=std::clamp((d-R1*.88f)/(R1*.12f),0.f,1.f);float w=1.f-edge*edge*(3-2*edge);
-    t=t*(1-w)+tt[band]*w;h=h*(1-w)+hh[band]*w;}
-static uint32_t outer_hash(float x,float y,int64_t seed){float w=F(x*.000018f,y*.000018f,71113+seed,2);int64_t gx=(int64_t)std::floor((x+(w-.5f)*60000.f)/OUT),gy=(int64_t)std::floor((y+(w-.5f)*60000.f)/OUT);uint32_t h=(uint32_t)((gx*73856093)^(gy*19349663)^((uint32_t)seed*2654435761u)^(71113u*2654435761u));h=(h^(h>>13))*1274126177u;h^=h>>16;return h;}
-static int outer_cat(float x,float y,int64_t seed){return (int)((outer_hash(x,y,seed)>>24)&3);}
-static int outer_old(float x,float y,int64_t seed){return (int)((outer_hash(x,y,seed)>>16)&3);}
-static bool barren_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1||d>=R3)return false;int cat=outer_cat(x,y,s);if(d<R2)return cat==0;if(cat==3)return outer_old(x,y,s)==0;return false;}
-static bool tropics_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1||d>=R3)return false;int cat=outer_cat(x,y,s);if(d<R2)return cat==1;if(cat==3)return outer_old(x,y,s)==1;return false;}
-static bool flower_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R1||d>=R3)return false;int cat=outer_cat(x,y,s);if(d<R2)return cat==2;if(cat==3)return outer_old(x,y,s)==2;return false;}
-static bool blast_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R2||d>=R3)return false;float n=F(x*.000013f,y*.000013f,s+6199,3)+F(x*.000031f,y*.000031f,s+211,2)*.28f;return n>.56f;}
-static bool colorful_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R3)return false;return true;}
-static bool stone_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R3)return false;float n=F(x*.000009f,y*.000009f,s+4811,3);return n>.54f;}
-static bool clay_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R3)return false;float n=F(x*.000012f,y*.000012f,s+9137,3);return n>.52f;}
-static bool black_at(float x,float y,int s){float d=std::hypot(x-SPAWN_X,y-SPAWN_Y);if(d<R2||d>=R3)return false;return outer_cat(x,y,s)!=3;}
-static int biome_id(float x,float y,int s){if(barren_at(x,y,s))return BARREN;if(tropics_at(x,y,s))return TROPICS;if(flower_at(x,y,s))return FLOWER;if(blast_at(x,y,s))return BLAST;if(stone_at(x,y,s))return STONE;if(clay_at(x,y,s))return CLAY;if(colorful_at(x,y,s))return COLORFUL;if(black_at(x,y,s))return BLACK;float t,h,qx,qy;biome_climate(x,y,s,t,h,qx,qy);int ti=(int)std::min(2.0f,t*2.f),hi=(int)std::min(2.0f,h*2.f);static const int G[3][3]={{TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE}};return G[ti][hi];}
-void bp_biome_rgb(int biome,uint8_t*rgb){if(biome<0||biome>16){rgb[0]=202;rgb[1]=178;rgb[2]=130;return;}for(int k=0;k<3;k++)rgb[k]=(P[biome][0][k]*.72f+P[biome][1][k]*.28f);}
+// ============================================================================
+// COAST: one organic continent in a 50 km square sea.
+//   A plain distance-to-border would be a box.  Instead the land is the
+//   positive side of a noise field and the field is turned into a real
+//   distance by dividing by its gradient (only near the waterline, where the
+//   exact distance matters for the beach band and clamping).
+// ============================================================================
+static const float WORLD_HALF=BP_WORLD_HALF;
+static float coast_field(float x,float y,int s){
+    float dx=WORLD_HALF-std::fabs(x), dy=WORLD_HALF-std::fabs(y);
+    float box=std::min(dx,dy);                       // 0 at the map border
+    // Deep water at the border (wall), then a lobed continent shape, bays and
+    // peninsulas, and a ragged shore, so every seed has its own outline.
+    float wall=std::max(0.f,90000.f-box)*4.f;
+    float big=(F(x*.0000021f,y*.0000021f,s+911,3)-.5f)*440000.f;      // lobes ~15 km
+    float mid=(F(x*.0000071f+31.f,y*.0000071f-67.f,s+733,3)-.5f)*170000.f; // bays ~4.4 km
+    float sm=(F(x*.000031f-13.f,y*.000031f+57.f,s+517,2)-.5f)*30000.f;     // crags ~1 km
+    float xs=(F(x*.00013f+7.f,y*.00013f-3.f,s+313,2)-.5f)*6000.f;          // pebbles ~240 m
+    return box-105000.f+big+mid+sm+xs-wall;
+}
+float bp_shore_dist(float x,float y,int seed){
+    float f=coast_field(x,y,seed);
+    if(std::fabs(f)<90000.f){
+        const float e=16.f;
+        float gx=(coast_field(x+e,y,seed)-f)/e;
+        float gy=(coast_field(x,y+e,seed)-f)/e;
+        float g=std::sqrt(gx*gx+gy*gy);
+        if(g>1e-3f)return f/g;
+    }
+    return f;
+}
+bool bp_is_water(float x,float y,int seed){return bp_shore_dist(x,y,seed)<=0.f;}
+static void shore_grad(float x,float y,int seed,float&gx,float&gy){
+    const float e=24.f;
+    gx=bp_shore_dist(x+e,y,seed)-bp_shore_dist(x-e,y,seed);
+    gy=bp_shore_dist(x,y+e,seed)-bp_shore_dist(x,y-e,seed);
+}
+void bp_clamp_inland(float &x,float &y,int seed,float margin){
+    for(int it=0;it<6;it++){
+        float d=bp_shore_dist(x,y,seed);
+        if(d>=margin)return;
+        float gx,gy;shore_grad(x,y,seed,gx,gy);
+        float g=std::sqrt(gx*gx+gy*gy);
+        if(g<1e-6f){gx=2.f*x;gy=2.f*y;g=std::sqrt(gx*gx+gy*gy);if(g<1e-6f){gx=1;gy=0;g=1;}}
+        float scale=(margin-d+8.f)/g;
+        float stepx=gx*scale, stepy=gy*scale;
+        float step=std::sqrt(stepx*stepx+stepy*stepy);
+        if(step>600.f){stepx*=600.f/step;stepy*=600.f/step;}
+        x+=stepx;y+=stepy;
+    }
+}
+// A landing on a real shore near mid-latitude (y ~ 0), with land behind it.
+void bp_spawn_point(int seed,float &sx,float &sy){
+    for(float dy=0.f;dy<=320000.f;dy+=8000.f){
+        for(int sgn=1;sgn>=-1;sgn-=2){
+            float y=dy*sgn;
+            float prev=bp_shore_dist(-WORLD_HALF+1.f,y,seed);
+            for(float x=-WORLD_HALF+8000.f;x<WORLD_HALF;x+=8000.f){
+                float d=bp_shore_dist(x,y,seed);
+                if(d>0.f&&prev<=0.f){
+                    float a=x-8000.f,b=x;
+                    for(int it=0;it<22;it++){float m=.5f*(a+b);if(bp_shore_dist(m,y,seed)>0.f)b=m;else a=m;}
+                    float ix=b;
+                    for(int it=0;it<60&&bp_shore_dist(ix,y,seed)<160.f;it++)ix+=40.f;
+                    if(bp_shore_dist(ix,y,seed)<150.f){prev=d;continue;}
+                    GroundSample g;bp_ground_sample(ix,y,seed,0,0,0,&g);
+                    if(g.biome<0||g.biome==STONE||g.biome==CLAY){prev=d;continue;}
+                    if(bp_shore_dist(ix,y-40000.f,seed)<0.f){prev=d;continue;}
+                    if(bp_shore_dist(ix,y+40000.f,seed)<0.f){prev=d;continue;}
+                    // Must be on the MAIN landmass, not an offshore islet: a
+                    // straight walk from the landing towards the island centre
+                    // has to stay on land for 300 000 units (~9 km).
+                    {
+                        float ddx=-ix,ddy=-y,dl=std::sqrt(ddx*ddx+ddy*ddy);
+                        bool mainland=true;
+                        if(dl>1.0f){
+                            ddx/=dl;ddy/=dl;
+                            for(float t=2000.0f;t<=300000.0f;t+=2000.0f){
+                                if(bp_shore_dist(ix+ddx*t,y+ddy*t,seed)<=0.0f){mainland=false;break;}
+                            }
+                        }
+                        if(!mainland){prev=d;continue;}
+                    }
+                    sx=ix;sy=y;return;
+                }
+                prev=d;
+            }
+        }
+    }
+    sx=0.f;sy=0.f;
+}
+void bp_ship_anchor(int seed,float &x,float &y){
+    float sx,sy;bp_spawn_point(seed,sx,sy);
+    float gx,gy;shore_grad(sx,sy,seed,gx,gy);
+    float g=std::sqrt(gx*gx+gy*gy);
+    if(g<1e-6f){x=sx;y=sy;return;}
+    float ux=-gx/g,uy=-gy/g;                    // outward, toward the sea
+    float t=120.f;
+    for(int it=0;it<80&&bp_shore_dist(sx+ux*t,sy+uy*t,seed)>-120.f;it++)t+=40.f;
+    x=sx+ux*t;y=sy+uy*t;
+}
 void bp_set_spawn(float x,float y){SPAWN_X=x;SPAWN_Y=y;}
-float bp_coast_at(float y,int seed,float edge,float anchor_y){return coast_at(y,seed,edge,anchor_y);}
+
+// ============================================================================
+// BIOMES: 24 regions, roughly equally spaced over the whole map.
+//   Every world seeds 24 regions on a jittered 6x4 lattice (each ~8 x 12 km);
+//   the biome at any point is the biome of the nearest region centre (with a
+//   small noise warp so the borders are organic, not straight Voronoi edges).
+//   The 17 biome types are all used, plus 7 random repeats, shuffled.
+// ============================================================================
+struct RegionSeed{ float x,y; uint8_t biome; };
+static RegionSeed g_reg[32];
+static int g_reg_n=0;
+static int g_reg_seed=-123456789;
+
+static void build_regions(int seed){
+    if(g_reg_seed==seed)return;
+    g_reg_seed=seed;
+    const int COLS=6, ROWS=4;
+    const float SPAN=WORLD_HALF-190000.f;
+    const float CW=2*SPAN/COLS, CH=2*SPAN/ROWS;
+    uint32_t rng=(uint32_t)seed*2654435761u+0x9E3779B9u;
+    auto rnd=[&]()->float{ rng=rng*1664525u+1013904223u; return (float)((rng>>8)&0xFFFFFF)/16777216.0f; };
+    // 24 biome ids: all 17 once + 7 random repeats, shuffled.
+    int pool[32];int np=0;
+    for(int i=0;i<17;i++)pool[np++]=i;
+    while(np<COLS*ROWS)pool[np++]=(int)(rnd()*16.999f);
+    for(int i=np-1;i>0;i--){int j=(int)(rnd()*(float)(i+1));if(j>i)j=i;std::swap(pool[i],pool[j]);}
+    int idx=0;
+    for(int row=0;row<ROWS;row++){
+        for(int col=0;col<COLS;col++){
+            float cx=-SPAN+(col+0.5f+(row&1?0.5f:0.0f))*CW+(rnd()-0.5f)*CW*0.5f;
+            float cy=-SPAN+(row+0.5f)*CH+(rnd()-0.5f)*CH*0.5f;
+            // Keep the region centre ON LAND (a seed out at sea spends its
+            // cell on water and leaves the land share lopsided): if the cell
+            // centre is water, look around it for the nearest bit of land.
+            if(bp_shore_dist(cx,cy,seed)<9000.f){
+                float bx=cx,by=cy,bd=-1e9f;
+                for(int a=0;a<24;a++){
+                    float ang=a*0.2617994f;
+                    for(int rr2=1;rr2<=4;rr2++){
+                        float px2=cx+std::cos(ang)*rr2*CW*0.22f, py2=cy+std::sin(ang)*rr2*CH*0.22f;
+                        if(std::fabs(px2)>WORLD_HALF-20000.f||std::fabs(py2)>WORLD_HALF-20000.f)continue;
+                        float d=bp_shore_dist(px2,py2,seed);
+                        if(d>bd){bd=d;bx=px2;by=py2;}
+                        if(d>=9000.f)break;
+                    }
+                    if(bd>=9000.f)break;
+                }
+                if(bd>0.f){cx=bx;cy=by;}
+            }
+            g_reg[idx].x=cx; g_reg[idx].y=cy; g_reg[idx].biome=(uint8_t)pool[idx];
+            idx++;
+        }
+    }
+    g_reg_n=idx;
+}
+static int biome_id(float x,float y,int s){
+    build_regions(s);
+    // Small warp: region borders stay organic instead of ruler-straight.
+    float wx=x+(F(x*.000011f+13.f,y*.000011f-7.f,s+1234,2)-.5f)*30000.f;
+    float wy=y+(F(x*.000013f-31.f,y*.000013f+17.f,s+4321,2)-.5f)*30000.f;
+    int best=0;float bd=1e30f;
+    for(int i=0;i<g_reg_n;i++){
+        float dx=wx-g_reg[i].x, dy=wy-g_reg[i].y;
+        float d=dx*dx+dy*dy;
+        if(d<bd){bd=d;best=i;}
+    }
+    return g_reg[best].biome;
+}
+void bp_biome_rgb(int biome,uint8_t*rgb){if(biome<0||biome>16){rgb[0]=202;rgb[1]=178;rgb[2]=130;return;}for(int k=0;k<3;k++)rgb[k]=(P[biome][0][k]*.72f+P[biome][1][k]*.28f);}
 void bp_ground_sample(float wx,float wy,int seed,float edge,float ay,float ash,GroundSample*o){
-    (void)ash; for(int i=0;i<5;i++)o->weights[i]=0;
-    float c=coast_at(wy,seed,edge,ay);
-    if(wx>c){o->weights[4]=1;o->biome=-1;o->rgb[0]=255;o->rgb[1]=255;o->rgb[2]=255;return;}
-    if(wx>c-110.f){o->weights[1]=1;o->biome=-2;o->rgb[0]=255;o->rgb[1]=255;o->rgb[2]=255;return;}
+    (void)edge;(void)ay;(void)ash;
+    for(int i=0;i<5;i++)o->weights[i]=0;
+    float d=bp_shore_dist(wx,wy,seed);
+    if(d<=0.f){o->weights[4]=1;o->biome=-1;o->rgb[0]=255;o->rgb[1]=255;o->rgb[2]=255;return;}
+    if(d<BP_BEACH){o->weights[1]=1;o->biome=-2;o->rgb[0]=255;o->rgb[1]=255;o->rgb[2]=255;return;}
     int b=biome_id(wx,wy,seed); o->biome=b;
-    float t,h,qx,qy;biome_climate(wx,wy,seed,t,h,qx,qy);
-    (void)qx;(void)qy;
-    float snow=SS(.34f,.22f,t);
-    float sand=SS(.60f,.72f,t)*SS(.36f,.22f,h);
-    float dry=SS(.24f,.12f,h);
-    float grass=std::max(0.f,1.f-snow-sand-dry);
-    float sum=grass+snow+sand+dry; if(sum<.0001f) sum=1;
-    o->weights[0]=grass/sum; o->weights[1]=sand/sum; o->weights[2]=snow/sum; o->weights[3]=dry/sum;
-    // Continuous 3x3 palette blend for the normal climate.
-    float ti=std::clamp(t*2.f,0.f,2.f), hi=std::clamp(h*2.f,0.f,2.f);
-    int r0=std::min(1,(int)ti), c0=std::min(1,(int)hi); float ft=ti-r0, fh=hi-c0;
-    static const int G[3][3]={ {TUNDRA,STEPPE,TAIGA},{PRAIRIE,WOODLAND,MARSH},{DESERT,SAVANNA,JUNGLE} };
-    float col[3]={0,0,0};
-    for(int dr=0;dr<2;dr++)for(int dc=0;dc<2;dc++){
-        float w=(dr?ft:1-ft)*(dc?fh:1-fh); int id=G[r0+dr][c0+dc];
-        for(int k=0;k<3;k++) col[k]+=w*(P[id][0][k]*.72f+P[id][1][k]*.28f);
-    }
-    // Outer regions use their own palette, still smoothly tinted.
-    if(b==BARREN||b==TROPICS||b==FLOWER||b==BLACK||b==BLAST||b==COLORFUL||b==STONE||b==CLAY){
-        for(int k=0;k<3;k++) col[k]=(P[b][0][k]*.72f+P[b][1][k]*.28f);
-    }
-    if(b==COLORFUL||b==STONE||b==CLAY){o->weights[0]=1.0f;o->weights[1]=o->weights[2]=o->weights[3]=0.0f;}
+    uint8_t base[3];bp_biome_rgb(b,base);
+    float n=0.92f+0.16f*F(wx*.00009f,wy*.00009f,seed+555,2);
+    float col[3]={base[0]*n,base[1]*n,base[2]*n};
     if(b==STONE){
-        // Non-mineable ground: broad mottled patches sampled from the same
-        // twenty stone palettes as the clumps.
         int64_t gx=(int64_t)std::floor(wx/256.0f),gy=(int64_t)std::floor(wy/256.0f);
         uint32_t h=H(gx,gy,seed+0x5704E);int si=(int)(h%20u);
         const StoneDef &sd=STONE_DEFS[si];
         float tint=0.88f+((h>>8)&31)/31.0f*0.18f;
-        for(int k=0;k<3;k++) col[k]=std::clamp(sd.base[k]*tint,0.0f,255.0f);
+        for(int k=0;k<3;k++)col[k]=std::clamp(sd.base[k]*tint,0.0f,255.0f);
     }
     if(b==CLAY){
         int64_t gx=(int64_t)std::floor(wx/256.0f),gy=(int64_t)std::floor(wy/256.0f);
         uint32_t h=H(gx,gy,seed+0xC1A7);int si=(int)(h%20u);
         const ClayDef &cd=CLAY_DEFS[si];
         float tint=0.90f+((h>>8)&31)/31.0f*0.16f;
-        for(int k=0;k<3;k++) col[k]=std::clamp(cd.base[k]*tint,0.0f,255.0f);
+        for(int k=0;k<3;k++)col[k]=std::clamp(cd.base[k]*tint,0.0f,255.0f);
     }
-    for(int k=0;k<3;k++) o->rgb[k]=(uint8_t)std::clamp((int)col[k],0,255);
+    for(int k=0;k<3;k++)o->rgb[k]=(uint8_t)std::clamp((int)col[k],0,255);
+    // Snow cover for the cold biomes (trees/plants ask weights[2]).
+    bool snowy=(b==0||b==2||b==12);
+    o->weights[2]=snowy?1.0f:0.0f;
+    o->weights[0]=snowy?0.0f:1.0f;
+}
+
+// --- cached per-tile sample (the map is static) -----------------------------
+static std::unordered_map<uint64_t,uint32_t> g_tiles;
+TileInfo bp_tile_info(int tx,int ty,int seed){
+    uint64_t k=((uint64_t)(uint32_t)tx<<32)|(uint32_t)ty;
+    auto it=g_tiles.find(k);
+    uint32_t v;
+    if(it==g_tiles.end()){
+        GroundSample gs;bp_ground_sample((float)tx*32.f+16.f,(float)ty*32.f+16.f,seed,0,0,0,&gs);
+        v=((uint32_t)(uint8_t)(gs.biome+2)<<24)|((uint32_t)gs.rgb[0]<<16)|((uint32_t)gs.rgb[1]<<8)|gs.rgb[2];
+        if(gs.weights[2]>0.5f)v|=0x20000000u;
+        if(g_tiles.size()>1200000u)g_tiles.clear();
+        g_tiles.emplace(k,v);
+    } else v=it->second;
+    TileInfo t;
+    t.biome=(int8_t)((int)((v>>24)&0x1F)-2);
+    t.r=(uint8_t)((v>>16)&255);t.g=(uint8_t)((v>>8)&255);t.b=(uint8_t)(v&255);
+    t.snow=(uint8_t)((v>>29)&1);
+    return t;
 }

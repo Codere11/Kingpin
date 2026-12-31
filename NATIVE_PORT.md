@@ -1,5 +1,17 @@
 # Native C++ presentation port
 
+> **Scope:** this is the native presentation port of the **Python** SettleWest
+> (`native_host/`, `native_bridge.py`, `native_raster.so`, `glpresent.py`), run
+> with `KINGPIN_NATIVE_BRIDGE=1`. BlockProject (the live C++ game) is native
+> already — see `HANDOVER.md`.
+>
+> **Uncommitted work in the tree (2026-12-07):** the C++ host is taking over
+> the terrain material grid. `native_bridge.py` writes
+> `/dev/shm/settlewest_terrain` (seed, coast edge, `anchor_y`, `anchor_shape`)
+> and `native_host/host.cpp` computes `terrain_material()` into the near/far
+> grids; the Python grid remains as the fallback when the shm file is absent.
+> Not committed yet.
+
 Goal: simulation stays in Python. The window, ground, objects and HUD are
 rendered by the native C++ host. No Python final-frame upload when the port is
 finished.

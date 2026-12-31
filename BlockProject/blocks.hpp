@@ -20,6 +20,8 @@ struct BlockStrike {
     int type=0;
     int bx=0,by=0,bz=0;
 };
+struct BlockEntry { int bx=0,by=0,bz=0,type=0; };
+class GlScene;
 class BlockWorld {
 public:
     bool raycast(const BlockCamera &cam,float reach,BlockHit &out) const;
@@ -27,12 +29,19 @@ public:
     BlockStrike pickaxe_hit(const BlockCamera &cam,float now);
     bool place(int bx,int by,int bz,int type);
     bool occupied(int bx,int by,int bz) const;
+    uint32_t column_mask(int bx,int by) const;
+    bool has_blocks_near(int bx,int by) const;
+    std::vector<BlockEntry> entries() const;
+    void clear_all();
     void draw(SDL_Renderer *r,int W,int H,const BlockCamera &cam,
               const std::map<int,SDL_Texture*> &textures,
               float px,float py,float now) const;
     void collect(int W,int H,const BlockCamera &cam,
                  const std::map<int,SDL_Texture*> &textures,
                  float px,float py,float now,std::vector<SceneTri>&out) const;
+    void collect_gl(GlScene&gl,const BlockCamera&cam,
+                    const std::map<int,SDL_Texture*>&textures,
+                    float px,float py,float now) const;
     void collide_player(float &x,float &y,float &z,float &vz,
                         float radius,float height) const;
     bool grounded(float x,float y,float z,float radius) const;
@@ -44,7 +53,14 @@ private:
     struct Cell { uint8_t type=0; };
     struct StrikeState { int strikes=0; float hit_until=0.0f; };
     std::unordered_map<uint64_t,Cell> cells_;
+    uint64_t rev_=1;
+    std::unordered_map<uint64_t,uint32_t> colmask_;
+    std::unordered_map<uint64_t,int> chunk_count_;
     std::unordered_map<uint64_t,StrikeState> strikes_;
+    void remove_cell(int x,int y,int z,uint64_t k);
+    static uint64_t colkey(int x,int y){
+        return ((uint64_t)(uint32_t)x<<32)|(uint64_t)(uint32_t)y;
+    }
     static uint64_t key(int x,int y,int z){
         // 21 bits per signed coordinate.  Shifting a full uint32_t y into
         // bit 21 overlapped x's field for negative values, so the cell was

@@ -71,8 +71,8 @@ def _test_find_biome_settlement(g, target: str):
             ang = 2.0 * math.pi * k / n
             x = sx + math.cos(ang) * radius
             y = sy + math.sin(ang) * radius
-            if x > _native.coast_x(y, seed):       # ocean holds no camp
-                continue
+            if _native.is_water(x, y, seed) or float(_native.shore_dist(x, y, seed)) < 600.0:
+                continue                           # ocean holds no camp
             if _biome_at_point(g, x, y) != target:
                 continue
             if any(math.hypot(x - getattr(c, "x", 0.0),
@@ -123,7 +123,7 @@ def _test_teleport_biome(g) -> None:
                        (0.0, dist), (-dist, -dist), (-dist, dist),
                        (dist, -dist), (dist, dist)):
             tx, ty = float(camp.x) + dx, float(camp.y) + dy
-            if tx > float(_native.coast_x(ty, seed)) - 80.0:
+            if float(_native.shore_dist(tx, ty, seed)) < 80.0:
                 continue
             if _biome_at_point(g, tx, ty) != target:
                 continue

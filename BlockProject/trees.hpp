@@ -8,7 +8,8 @@
 #include "stones.hpp"
 
 struct TreeCamera { float x,y,z,yaw,pitch; };
-struct TreeSpec { float x,y,r; uint8_t species, variant; bool snowy; };
+class GlScene;
+struct TreeSpec { float x,y,r; uint8_t species, variant; bool snowy; uint8_t biome; };
 struct TreeHitResult {
     bool hit=false, felled=false;
     int drop_id=0, drop_amount=0;
@@ -36,7 +37,8 @@ enum { ITEM_AXE=1, ITEM_WOOD=2, ITEM_IRONWOOD=3,
        ITEM_CHOCOLATE=57, ITEM_HIGHFLOWER_JOINT=58,
        ITEM_BEER=59, ITEM_LIQUEUR=60, ITEM_MEZCAL=61, ITEM_STEELKA=62,
        ITEM_BANANA_LIQUEUR=63, ITEM_MEAD=64, ITEM_COIN=65,
-       ITEM_HITCHING_POST=66,
+       ITEM_HITCHING_POST=66, ITEM_SCOUT_REPORT=160, ITEM_SNIPER_RIFLE=161, ITEM_MEDICINE=162,
+       ITEM_WALL=163, ITEM_BED=164,
        ITEM_PIGEON_COOP=83,
        ITEM_BLACKBERRY=84, ITEM_BLACK_RESIN=85, ITEM_BLACKWOOD=86,
        ITEM_BLACKBERRY_SEED=87, ITEM_BLACK_RESIN_SEED=88,
@@ -76,15 +78,17 @@ inline const char* wood_item_name(int id){
 
 class TreeSystem {
 public:
-    explicit TreeSystem(int seed=20240501);
+    explicit TreeSystem(int seed=741852963);
     void draw(SDL_Renderer *r, int W, int H, const TreeCamera &cam,
               float px, float py, float now, float radius=760.0f);
     void collect(int W,int H,const TreeCamera &cam,float px,float py,float now,
                  float radius,std::vector<SceneTri>&out);
     void collect_far(int W,int H,const TreeCamera &cam,float px,float py,float now,
                      float near_radius,float far_radius,std::vector<SceneTri>&out);
+    void collect_gl(GlScene&gl,const TreeCamera&cam,float px,float py,float now,float radius);
+    void append_orchard_gl(GlScene&gl,float x,float y,float r,uint8_t species,uint8_t variant,bool snowy) const;
     void append_tree(int W,int H,const TreeCamera&cam,float x,float y,float r,
-                     uint8_t species,uint8_t variant,bool snowy,std::vector<SceneTri>&out) const;
+                     uint8_t species,uint8_t variant,bool snowy,std::vector<SceneTri>&out,uint8_t biome=4) const;
     TreeHitResult hit(const TreeCamera &cam, float px, float py, float now);
     void cycleNearest(float px, float py);
     bool collide(float &px, float &py, float radius) const;
@@ -95,14 +99,20 @@ public:
     void set_blocked(std::function<bool(float,float)> f){ blocked_=std::move(f); }
 private:
     struct State { int strikes=0; float hit_until=0.0f; float felled_at=0.0f; bool felled=false; bool stump_removed=false; int species_override=-1; uint8_t variant_override=0; };
+    // Cached tree lists per 8x8-cell chunk (1024 units), so the far pass can
+    // walk every tree in view instead of rescanning the grid cell by cell.
+    struct TreeCell { TreeSpec spec; int gx,gy; };
+    const std::vector<TreeCell>& chunk_specs(int ccx,int ccy) const;
+    mutable std::unordered_map<uint64_t,std::vector<TreeCell>> chunk_cache_;
     int seed_;
     std::function<bool(float,float)> blocked_;
     std::unordered_map<uint64_t,State> state_;
     bool makeTree(int gx,int gy,TreeSpec&out) const;
     uint64_t key(int gx,int gy) const { return ((uint64_t)(uint32_t)gx<<32)|(uint32_t)gy; }
+public:
     void addTree(std::vector<float> &verts, std::vector<uint8_t> &cols,
                  float x,float y,uint8_t species,uint8_t variant,
-                 float r,bool snowy,bool felled,float shake) const;
+                 float r,bool snowy,bool felled,float shake,uint8_t biome=4) const;
     void addQuad(std::vector<float> &verts, std::vector<uint8_t> &cols,
                  float ax,float ay,float az,float bx,float by,float bz,
                  float cx,float cy,float cz,float dx,float dy,float dz,

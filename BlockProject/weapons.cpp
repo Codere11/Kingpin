@@ -1,3 +1,4 @@
+#include "fov.hpp"
 #include "weapons.hpp"
 #include "npc.hpp"
 #include "trees.hpp"
@@ -15,7 +16,7 @@ void RangedSystem::spawn_shot(const WeaponCamera& cam,WeaponState& ws,int item,f
     float dx,dy,dz;aim_angles(cam.yaw,cam.pitch,spread,dx,dy,dz);
     float ex=cam.x+dx*30.0f,ey=cam.y+dy*30.0f,ez=cam.z-5.0f+dz*30.0f;
     Shot s; s.x=s.px=ex;s.y=s.py=ey;s.z=s.pz=ez;s.dx=dx;s.dy=dy;s.dz=dz;
-    s.speed=arrow?975.0f:1800.0f;s.maxd=arrow?2200.0f:2600.0f;s.travel=0.0f;s.damage=damage;s.arrow=arrow;
+    s.speed=arrow?975.0f:18000.0f;s.maxd=arrow?2200.0f:2600.0f;s.travel=0.0f;s.damage=damage;s.arrow=arrow;
     shots_.push_back(s);
 }
 void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float axe_skill,int &ammo,int &arrows){
@@ -30,14 +31,17 @@ void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float a
     int slot=weapon_slot(item);if(slot<0)return;
     if(ws.mags[slot]<=0){
         if(ammo<=0)return;
-        ws.reload_slot=slot;ws.reload_total=(item==49?1.0f:5.0f);ws.reload=ws.reload_total;
+        ws.reload_slot=slot;ws.reload_total=(item==49?1.0f:(item==161?3.0f:5.0f));ws.reload=ws.reload_total;
         return;
     }
     ws.mags[slot]--;
-    ws.gun_cd=(item==49?1.0f:0.4f);
-    int dmg=item==49?80:(item==48?90:90);
-    int pellets=1; // the four player-facing weapons are single-projectile
-    for(int i=0;i<pellets;i++)spawn_shot(cam,ws,item,(float)dmg,false,0.0f);
+    ws.gun_cd=(item==161?1.8f:(item==49?1.0f:0.4f));
+    int dmg=item==161?160:(item==49?80:(item==48?90:90));
+    int pellets=1; // the player-facing weapons are single-projectile
+    for(int i=0;i<pellets;i++){
+        spawn_shot(cam,ws,item,(float)dmg,false,0.0f);
+        if(item==161){shots_.back().maxd=7000.0f;shots_.back().speed=28000.0f;}   // sniper: long range, fast bullet
+    }
 }
 void RangedSystem::update(float dt,WeaponState& ws,const WeaponCamera& cam,NpcSystem& npcs,int &ammo){
     ws.aim_t+=( (ws.aim?1.0f:0.0f)-ws.aim_t )*std::min(1.0f,dt*6.0f);
@@ -45,23 +49,30 @@ void RangedSystem::update(float dt,WeaponState& ws,const WeaponCamera& cam,NpcSy
     if(ws.reload>0.0f){
         ws.reload=std::max(0.0f,ws.reload-dt);
         if(ws.reload<=0.0f&&ws.reload_slot>=0){
-            int need=ws.reload_slot==0?1:(ws.reload_slot==1?2:3);
+            int need=ws.reload_slot==0?1:(ws.reload_slot==1?2:(ws.reload_slot==2?3:1));
             int take=std::min(need,ammo);
             ws.mags[ws.reload_slot]=take;ammo-=take;ws.reload_slot=-1;
         }
     }
     for(size_t i=0;i<shots_.size();){
         Shot&s=shots_[i];s.px=s.x;s.py=s.y;s.pz=s.z;
-        float step=s.speed*dt;s.travel+=step;
-        s.x+=s.dx*step;s.y+=s.dy*step;s.z+=s.dz*step;
+        // Bullets are very fast (10x), so advance in small sub-steps to make
+        // sure they cannot skip past a target between two frames.
+        float remain=s.speed*dt;
         bool hit=false;
-        if(npcs.damage_at(s.x,s.y,s.z,s.damage))hit=true;
-        if(hit||s.travel>=s.maxd)shots_.erase(shots_.begin()+i);else i++;
+        while(remain>0.0f&&!hit){
+            float step=std::min(remain,18.0f);remain-=step;
+            s.travel+=step;
+            s.x+=s.dx*step;s.y+=s.dy*step;s.z+=s.dz*step;
+            if(npcs.damage_at(s.x,s.y,s.z,s.damage)){hit=true;break;}
+            if(s.travel>=s.maxd){hit=true;break;}
+        }
+        if(hit)shots_.erase(shots_.begin()+i);else i++;
     }
     if(ws.bow_holding)ws.bow_charge=std::min(1.1f,ws.bow_charge+dt);
 }
 void RangedSystem::draw(SDL_Renderer* r,int W,int H,const WeaponCamera& cam) const{
-    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float f=W*.5f/fov_tan();
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
     auto proj=[&](float x,float y,float z,float&sx,float&sy,float&d){
@@ -82,7 +93,7 @@ void RangedSystem::draw(SDL_Renderer* r,int W,int H,const WeaponCamera& cam) con
 }
 
 static void proj_camera(const WeaponCamera&cam,float W,float&f,float&fx,float&fy,float&fz,float&rx,float&ry,float&ux,float&uy,float&uz){
-    f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    f=W*.5f/fov_tan();
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     fx=cyw*cp;fy=syw*cp;fz=sp;rx=-syw;ry=cyw;ux=-sp*cyw;uy=-sp*syw;uz=cp;
 }

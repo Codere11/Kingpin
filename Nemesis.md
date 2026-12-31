@@ -1,5 +1,8 @@
 # The Nemesis
 
+> **Historical design.** The old-world nemesis system was removed together with
+> the old world (see `HANDOVER.md` §Legacy). Kept for the reasoning.
+
 A design document. Everything below was argued out, and the reasoning is kept
 because the reasoning is the part that took the time.
 

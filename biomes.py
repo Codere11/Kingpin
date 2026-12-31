@@ -44,12 +44,10 @@ BIOMES = {
     "flower":   {"dark": rich((92, 116, 68)),   "lite": rich((164, 176, 98))},
 }
 
-# THE RINGS. The first ring around the ship is the country the game already
-# had. Past its edge the ground turns to Barren Rocks; the further out you go,
-# the more of that hard country there is.
-RING1_RADIUS = 165000.0
-RING2_RADIUS = 495000.0
-RING3_RADIUS = 990000.0
+# THE BOUNDED WORLD (matches BlockProject/biomes.cpp): 50 km x 50 km,
+# 1 m = TILE px, x/y in [-WORLD_HALF, +WORLD_HALF], north (-y) cold, south
+# (+y) hot.  No rings: the special biomes are climate-corner patches.
+WORLD_HALF = 800000.0
 _SPAWN = [0.0, 0.0]
 _SEED = [20240501]
 _BARREN_DARK = rich((88, 88, 86))
@@ -58,16 +56,12 @@ _TROPICS_DARK = rich((46, 104, 64))
 _TROPICS_LITE = rich((98, 156, 82))
 _FLOWER_DARK = rich((92, 116, 68))
 _FLOWER_LITE = rich((164, 176, 98))
-_FLOWER_NOISE_SEED = 71113
-_OUTER_CELL = 11000.0
 _BLACK_DARK = rich((18, 18, 20))
 _BLACK_LITE = rich((46, 44, 48))
-_BARREN_NOISE_SCALE = 0.000014
-_BARREN_NOISE_SEED = 90210
 
 
 def set_spawn(x: float, y: float) -> None:
-    """The ship/spawn point the rings are measured from."""
+    """Record the landing (kept for callers that ask where the player woke)."""
     _SPAWN[0], _SPAWN[1] = float(x), float(y)
 
 
@@ -75,99 +69,40 @@ def set_seed(seed: int) -> None:
     _SEED[0] = int(seed)
 
 
-def _first_ring_override(x, y, t, h):
-    """Guarantee the four first-tier biomes inside the enlarged first ring.
-
-    The first ring is now three times as wide.  A wavy north-south band
-    division puts snow, forest, savanna and desert in large natural regions
-    around the ship instead of leaving the spawn climate to decide which one
-    the player ever sees.  Outside the ring the real climate resumes.
-    """
-    xs = np.asarray(x, np.float32)
-    ys = np.asarray(y, np.float32)
-    d = np.hypot(xs - _SPAWN[0], ys - _SPAWN[1])
-    if bool(np.all(d >= RING1_RADIUS)):
-        return t, h
-    # wavy bands, not ruler-straight latitude lines
-    warp = (12000.0 * np.sin(xs * 0.000017 + ys * 0.000011)
-            + 4500.0 * np.sin(ys * 0.000031 - xs * 0.000007))
-    band = np.floor((ys - _SPAWN[1] + warp) / (RING1_RADIUS * 0.5)).astype(np.int32) % 4
-    target_t = np.array((0.15, 0.44, 0.60, 0.85), np.float32)[band]
-    target_h = np.array((0.55, 0.66, 0.45, 0.20), np.float32)[band]
-    # fade into the real climate at the ring edge
-    edge = np.clip((d - RING1_RADIUS * 0.88) / (RING1_RADIUS * 0.12), 0.0, 1.0)
-    w = (1.0 - edge * edge * (3.0 - 2.0 * edge))
-    out_t = np.asarray(t, np.float32) * (1.0 - w) + target_t * w
-    out_h = np.asarray(h, np.float32) * (1.0 - w) + target_h * w
-    inside = d < RING1_RADIUS
-    out_t = np.where(inside, out_t, t)
-    out_h = np.where(inside, out_h, h)
-    if getattr(out_t, "ndim", 0) == 0:
-        return float(out_t), float(out_h)
-    return out_t, out_h
-
-
 def spawn_point():
-    """The ship/spawn point the rings are measured from."""
+    """The landing, from the bounded world's east shore (see world.spawn_point)."""
     return (_SPAWN[0], _SPAWN[1])
 
 
-def ring(x: float, y: float) -> int:
-    d = math.hypot(float(x) - _SPAWN[0], float(y) - _SPAWN[1])
-    if d < RING1_RADIUS:
-        return 1
-    if d < RING2_RADIUS:
-        return 2
-    return 3
+# ---- SPECIAL BIOMES: climate-corner patches (no rings) ---------------------
+# The 3x3 climate table is ``temperature x humidity`` (cold..hot by dry..wet).
+# Special biomes replace mask-gated patches of its corners:
+#   cold/dry -> BARREN, cold/wet -> BLACK FOREST,
+#   temperate/dry -> FLOWER FLATS, hot/wet -> TROPICS.
+# The patch field is slow (1.5 km blobs) so each is a country, not a stripe.
+_PATCH_SCALE = 0.00002
 
 
-def _barren_noise(x, y, salt: int = 0):
-    """A low-frequency patch field: Barren Rocks come in regions, not a wall."""
-    xs = np.asarray(x, np.float32) * _BARREN_NOISE_SCALE
-    ys = np.asarray(y, np.float32) * _BARREN_NOISE_SCALE
-    return fbm(xs, ys, _BARREN_NOISE_SEED + int(salt), octaves=3)
+def _zones(x, y):
+    """(temperature zone, humidity zone): 0 cold/dry, 1 mid, 2 hot/wet."""
+    seed = _SEED[0]
+    t = np.clip(np.asarray(temperature(x, y, seed), np.float32), 0.0, 1.0)
+    h = np.clip(np.asarray(humidity(x, y, seed), np.float32), 0.0, 1.0)
+    ti = np.clip((t * 3.0).astype(np.int32), 0, 2)
+    hi = np.clip((h * 3.0).astype(np.int32), 0, 2)
+    return ti, hi
 
 
-def _outer_categories(x, y):
-    """Coarse equal chunks plus a second choice used for third-ring echoes."""
+def _patch(x, y, salt):
     xs = np.asarray(x, np.float32)
     ys = np.asarray(y, np.float32)
-    w = fbm(xs * 0.000018, ys * 0.000018, _FLOWER_NOISE_SEED, octaves=2)
-    gx = np.floor((xs + (w - 0.5) * 18000.0) / _OUTER_CELL).astype(np.int64)
-    gy = np.floor((ys + (w - 0.5) * 18000.0) / _OUTER_CELL).astype(np.int64)
-    h = (gx * 73856093) ^ (gy * 19349663) ^ (_FLOWER_NOISE_SEED * 2654435761)
-    h &= 0xFFFFFFFF
-    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
-    h ^= h >> 16
-    return ((h >> 24) & 3).astype(np.int8), ((h >> 16) & 3).astype(np.int8)
+    return fbm(xs * _PATCH_SCALE, ys * _PATCH_SCALE, _SEED[0] + int(salt), octaves=2)
 
-
-def _outer_parts(x, y):
-    """(ring, category, old-category, echo, black) masks for the outer world."""
-    xs = np.asarray(x, np.float32)
-    ys = np.asarray(y, np.float32)
-    d = np.hypot(xs - _SPAWN[0], ys - _SPAWN[1])
-    cat, old = _outer_categories(x, y)
-    ring2 = (d >= RING1_RADIUS) & (d < RING2_RADIUS)
-    ring3 = d >= RING2_RADIUS
-    echo = ring3 & (cat == 3)
-    black = ring3 & ~echo
-    return ring2, cat, old, echo, black
-
-
-def _outer_masks(x, y):
-    ring2, cat, old, echo, black = _outer_parts(x, y)
-    barren = (ring2 & (cat == 0)) | (echo & (old == 0))
-    tropics = (ring2 & (cat == 1)) | (echo & (old == 1))
-    return barren, tropics
-
-
-def _flower_mask(x, y):
-    ring2, cat, old, echo, black = _outer_parts(x, y)
-    return (ring2 & (cat == 2)) | (echo & (old == 2))
 
 def barren_mask(x, y):
-    return _outer_masks(x, y)[0]
+    """Barren Rocks: the cold & dry corner of the climate table."""
+    ti, hi = _zones(x, y)
+    return (ti == 0) & (hi == 0) & (_patch(x, y, 4801) > 0.50)
 
 
 def barren_factor_array(x, y):
@@ -175,12 +110,34 @@ def barren_factor_array(x, y):
 
 
 def tropics_mask(x, y):
-    return _outer_masks(x, y)[1]
+    """Tropics: the hot & wet corner."""
+    ti, hi = _zones(x, y)
+    return (ti == 2) & (hi == 2) & (_patch(x, y, 5901) > 0.50)
+
+
+def tropics_factor_array(x, y):
+    return np.asarray(tropics_mask(x, y), np.float32)
 
 
 def flower_flats_mask(x, y):
-    """Flower Flats: second-ring chunk, or its echo in the third ring."""
-    return _flower_mask(x, y)
+    """Flower Flats: the temperate & dry corner."""
+    ti, hi = _zones(x, y)
+    return (ti == 1) & (hi == 0) & (_patch(x, y, 5301) > 0.52)
+
+
+def flower_flats_factor_array(x, y):
+    return np.asarray(flower_flats_mask(x, y), np.float32)
+
+
+def black_forest_mask(x, y):
+    """Black Forest: the cold & wet corner."""
+    ti, hi = _zones(x, y)
+    return (ti == 0) & (hi == 2) & (_patch(x, y, 5101) > 0.50)
+
+
+def black_forest_factor_array(x, y):
+    return np.asarray(black_forest_mask(x, y), np.float32)
+
 
 def is_barren(x: float, y: float) -> bool:
     m = barren_mask(x, y)
@@ -188,10 +145,6 @@ def is_barren(x: float, y: float) -> bool:
         return bool(m.item())
     except Exception:
         return bool(m)
-
-
-def tropics_factor_array(x, y):
-    return np.asarray(tropics_mask(x, y), np.float32)
 
 
 def is_tropics(x: float, y: float) -> bool:
@@ -202,28 +155,16 @@ def is_tropics(x: float, y: float) -> bool:
         return bool(m)
 
 
-def flower_flats_factor_array(x, y):
-    return np.asarray(flower_flats_mask(x, y), np.float32)
-
-
-def black_forest_mask(x, y):
-    return _outer_parts(x, y)[4]
-
-
-def black_forest_factor_array(x, y):
-    return np.asarray(black_forest_mask(x, y), np.float32)
-
-
-def is_black_forest(x: float, y: float) -> bool:
-    m = black_forest_mask(x, y)
+def is_flower_flats(x: float, y: float) -> bool:
+    m = flower_flats_mask(x, y)
     try:
         return bool(m.item())
     except Exception:
         return bool(m)
 
 
-def is_flower_flats(x: float, y: float) -> bool:
-    m = flower_flats_mask(x, y)
+def is_black_forest(x: float, y: float) -> bool:
+    m = black_forest_mask(x, y)
     try:
         return bool(m.item())
     except Exception:
@@ -476,31 +417,35 @@ def _waste_ramp(x, y) -> float:
 
 
 def temperature(x, y, seed: int):
+    """Temperature 0..1: the latitude ramp (north cold, south hot) plus slow
+    noise, so the climate bands are wavy instead of ruler-straight."""
     if isinstance(x, np.ndarray) or isinstance(y, np.ndarray):
         xs = np.asarray(x, np.float32)
         ys = np.asarray(y, np.float32)
         v = fbm(xs * TEMP_SCALE, ys * TEMP_SCALE, seed + 71, octaves=3)
-        t = np.clip((v - 0.5) * 2.15 + 0.5, 0.0, 1.0)
-        return _first_ring_override(x, y, t, t)[0]
+        lat = np.clip((ys + WORLD_HALF) / (2.0 * WORLD_HALF), 0.0, 1.0)
+        return np.clip(lat + (v - 0.5) * 0.30, 0.0, 1.0)
     key = (float(x), float(y), seed)
     got = _TEMP_MEMO.get(key)
     if got is None:
         v = fbm(np.float32(key[0]) * TEMP_SCALE, np.float32(key[1]) * TEMP_SCALE,
                 seed + 71, octaves=3)
-        got = float(np.clip((float(v) - 0.5) * 2.15 + 0.5, 0.0, 1.0))
+        lat = 0.0 if key[1] <= -WORLD_HALF else (
+            1.0 if key[1] >= WORLD_HALF else (key[1] + WORLD_HALF) / (2.0 * WORLD_HALF))
+        got = float(np.clip(lat + (float(v) - 0.5) * 0.30, 0.0, 1.0))
         if len(_TEMP_MEMO) < _MEMO_CAP:
             _TEMP_MEMO[key] = got
-    return _first_ring_override(x, y, got, got)[0]
+    return got
 
 
 def humidity(x, y, seed: int):
+    """Humidity 0..1: independent slow 2-D noise (dry -> wet)."""
     if isinstance(x, np.ndarray) or isinstance(y, np.ndarray):
         xs = np.asarray(x, np.float32)
         ys = np.asarray(y, np.float32)
         v = fbm(xs * HUM_SCALE + 1731.0, ys * HUM_SCALE - 921.0,
                 seed + 29, octaves=2)
-        h = np.clip((v - 0.5) * 1.9 + 0.5, 0.0, 1.0)
-        return _first_ring_override(x, y, h, h)[1]
+        return np.clip((v - 0.5) * 1.9 + 0.5, 0.0, 1.0)
     key = (float(x), float(y), seed)
     got = _HUM_MEMO.get(key)
     if got is None:
@@ -509,7 +454,7 @@ def humidity(x, y, seed: int):
         got = float(np.clip((float(v) - 0.5) * 1.9 + 0.5, 0.0, 1.0))
         if len(_HUM_MEMO) < _MEMO_CAP:
             _HUM_MEMO[key] = got
-    return _first_ring_override(x, y, got, got)[1]
+    return got
 
 
 def _cell(t, h):

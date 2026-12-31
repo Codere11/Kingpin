@@ -1,20 +1,47 @@
+#include "fov.hpp"
 #include "npc.hpp"
+#include "npc_mesh.hpp"
+#include "european_npc_assets.hpp"
+#include "native_npc_assets.hpp"
 #include <set>
 #include <algorithm>
 #include "settlements.hpp"
 #include "workbench.hpp"
+#include "blocks.hpp"
 #include "chest.hpp"
 #include "trees.hpp"
+#include "factions.hpp"
 #include "biomes.hpp"
 #include <cmath>
+#include <chrono>
 #include <algorithm>
 #include <map>
 #include "quality.hpp"
 #include "delivery.hpp"
 #include "ship.hpp"
 #include "horse.hpp"
+#include "gl_scene.hpp"
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
+// European names per faction (1 Mingland-England, 2 Cance-France,
+// 3 Krain-Spain, 4 Tortugal-Portugal).
+static const char* FACTION_FIRST[5][10]={
+    {"","","","","","","","","",""},
+    {"JOHN","WILLIAM","THOMAS","HENRY","EDWARD","ROBERT","RICHARD","GEORGE","MARY","ANNE"},
+    {"PIERRE","JEAN","LOUIS","HENRI","JACQUES","ANTOINE","OLIVIER","MARCEL","MARIE","JEANNE"},
+    {"DIEGO","JUAN","CARLOS","PEDRO","MIGUEL","ALONSO","RODRIGO","ANDRES","MARIA","ISABEL"},
+    {"JOAO","MANUEL","AFONSO","DUARTE","GONCALO","TIAGO","RODRIGO","VASCO","MARIA","ISABEL"}};
+static const char* FACTION_LAST[5][10]={
+    {"","","","","","","","","",""},
+    {"SMITH","TAYLOR","BROWN","TURNER","HAWKER","CARTER","WRIGHT","FOSTER","BAKER","MASON"},
+    {"LEROY","MOREAU","DUPONT","LAURENT","GARNIER","DUBOIS","CHEVAL","ROUSSEAU","MARCHAND","BEAUMONT"},
+    {"CASTILLO","VARGAS","MENDOZA","HERRERA","SOLANO","CABRERA","NAVARRO","CORTES","SALAZAR","DELGADO"},
+    {"FERREIRA","PEREIRA","OLIVEIRA","COSTA","ALMEIDA","CARVALHO","GOMES","LOPES","MARTINS","SOUSA"}};
+static std::string faction_person_name(int fac,int idx){
+    if(fac<1||fac>4)return "";
+    int f=((idx%10)+10)%10, l=(((idx/10)%10)+10)%10;
+    return std::string(FACTION_FIRST[fac][f])+" "+FACTION_LAST[fac][l];
+}
 void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
 static const int NPC_ROWS=4;
 static const float NPC_SHEET_W=NPC_FRAME*NPC_DIRS*NPC_VARIANTS;
@@ -22,9 +49,9 @@ static int crop_seed_item(int kind){
     switch(kind){case 0:return 33;case 1:return 9;case 2:return 10;case 3:return 11;case 4:return 12;case 5:return 13;case 6:return 15;case 7:return 17;case 8:return 19;case 9:return 21;case 10:return 22;case 11:return 23;case 17:return 24;case 16:return 26;case 18:return 87;case 19:return 88;case 20:return 92;case 21:return 93;default:return 0;}
 }
 static int crop_food_item(int kind){
-    switch(kind){case 0:return 8;case 2:return 29;case 4:return 30;case 8:return 18;case 10:return 5;case 7:return 16;case 18:return 84;case 20:return 89;default:return 0;}
+    switch(kind){case 0:return 8;case 2:return 29;case 4:return 30;case 8:return 18;case 10:return 5;case 7:return 16;case 17:return 28;case 18:return 84;case 20:return 89;default:return 0;}
 }
-static bool is_food_id(int id){return id==8||id==29||id==30||id==18||id==5||id==28||id==84||id==89;}
+static bool is_food_id(int id){return id==8||id==29||id==30||id==18||id==5||id==28||id==84||id==89||id==16;}
 static bool take_npc_item(NpcSystem::Npc&n,int id,int amount){
     int left=amount;for(int i=0;i<16&&left>0;i++)if(n.inv[i]==id){int k=std::min(left,n.inv_count[i]);n.inv_count[i]-=k;left-=k;if(n.inv_count[i]<=0){n.inv[i]=0;n.inv_count[i]=0;}}return left==0;
 }
@@ -54,17 +81,192 @@ static int npc_take_item(NpcSystem::Npc&n,int id,int amount,int*out_grade=nullpt
     if(out_grade)*out_grade=got>0?(int)std::llround((double)gs/got):3;
     return got;
 }
-static bool npc_is_food(int id){return id==8||id==5||id==29||id==30||id==18||id==28||id==84||id==89;}
+static bool npc_is_food(int id){return id==8||id==5||id==29||id==30||id==18||id==28||id==84||id==89||id==16;}
 static bool npc_is_leaf(int id){return id==7||id==6||id==31||id==32||id==20||id==25||id==16||id==85||id==90;}
 static bool npc_is_seed(int id){return (id>=9&&id<=26)||id==33||id==87||id==88||id==92||id==93;}
 static bool npc_is_artisan_out(int id){return (id>=54&&id<=58)||id==78||id==79||id==80||id==94||id==95||id==96;}
 static bool npc_is_drink(int id){return (id>=59&&id<=64)||(id>=67&&id<=73)||id==81||id==82||id==97||id==98;}
 static bool npc_is_good(int id){return (id>=54&&id<=64)||(id>=67&&id<=82)||id==94||id==95||id==96||id==97||id==98;}
+static const int WORKER_HAUL=300;
+static const float FOOD_BREAK_HUNGER=80.0f;
+static int npc_room_for(const NpcSystem::Npc&n,int id){
+    int room=0;
+    for(int i=0;i<16;i++){
+        if(n.inv_count[i]<=0)room+=100;
+        else if(n.inv[i]==id)room+=100-n.inv_count[i];
+    }
+    return room;
+}
+static BlockWorld* g_npc_blocks=nullptr;
+static WorkbenchSystem* g_npc_wb=nullptr;
+static double g_nav_ms=0.0;
+static double g_upd_loop_ms=0.0,g_fb_ms=0.0,g_rest_ms=0.0;
+static int g_nav_paths=0,g_nav_fail=0;
+void NpcSystem::set_blocks(BlockWorld*b){blocks_=b;g_npc_blocks=b;}
+void NpcSystem::set_workbenches(WorkbenchSystem*wb){workbenches_=wb;g_npc_wb=wb;}
+static bool npc_cell_passable(BlockWorld*b,int bx,int by,float zref,float&outz){
+    outz=0.0f;
+    if(b){
+        uint32_t mask=b->column_mask(bx,by);
+        int maxbz=(int)std::floor((zref+32.01f)/32.0f)-1;
+        uint32_t allow=0;
+        if(maxbz>=0){if(maxbz>31)maxbz=31;allow=mask&((maxbz>=31)?0xFFFFFFFFu:((1u<<(maxbz+1))-1u));}
+        int h=allow?(31-__builtin_clz(allow)):-1;
+        outz=h>=0?(float)(h+1)*32.0f:0.0f;
+        int start=h+1;
+        if(start<=31){
+            uint32_t above=(start==0)?mask:(mask&~((1u<<start)-1u));
+            uint32_t check=(1u<<start);if(start+1<32)check|=(1u<<(start+1));
+            if(above&check)return false;
+        }
+    } else outz=zref;
+    if(g_npc_wb&&g_npc_wb->wall_blocks(bx,by,outz))return false;
+    return true;
+}
+static bool npc_point_clear(BlockWorld*b,float x,float y,float zref){
+    static const float ox[9]={0.0f,10.0f,-10.0f,0.0f,0.0f,7.0f,7.0f,-7.0f,-7.0f};
+    static const float oy[9]={0.0f,0.0f,0.0f,10.0f,-10.0f,7.0f,-7.0f,7.0f,-7.0f};
+    for(int i=0;i<9;i++){
+        int bx=(int)std::floor((x+ox[i])/32.0f),by=(int)std::floor((y+oy[i])/32.0f);
+        float z2;if(!npc_cell_passable(b,bx,by,zref,z2))return false;
+    }
+    return true;
+}
+static bool npc_segment_cells(BlockWorld*b,float x0,float y0,float x1,float y1,float zref){
+    int bx=(int)std::floor(x0/32.0f),by=(int)std::floor(y0/32.0f);
+    int ex=(int)std::floor(x1/32.0f),ey=(int)std::floor(y1/32.0f);
+    float z2;
+    if(!npc_cell_passable(b,bx,by,zref,z2))return false;
+    if(bx==ex&&by==ey)return npc_cell_passable(b,ex,ey,zref,z2);
+    float dx=x1-x0,dy=y1-y0;
+    int sx=dx>0?1:(dx<0?-1:0),sy=dy>0?1:(dy<0?-1:0);
+    float adx=std::fabs(dx),ady=std::fabs(dy);
+    float tmx=sx?(sx>0?((bx+1)*32.0f-x0):(x0-bx*32.0f))/adx:1e30f;
+    float tmy=sy?(sy>0?((by+1)*32.0f-y0):(y0-by*32.0f))/ady:1e30f;
+    float tdx=sx?32.0f/adx:1e30f,tdy=sy?32.0f/ady:1e30f;
+    int guard=0;
+    while((bx!=ex||by!=ey)&&guard++<256){
+        if(sx&&sy&&std::fabs(tmx-tmy)<1e-5f){
+            if(!npc_cell_passable(b,bx+sx,by,zref,z2))return false;
+            if(!npc_cell_passable(b,bx,by+sy,zref,z2))return false;
+            bx+=sx;by+=sy;tmx+=tdx;tmy+=tdy;
+        } else if(tmx<tmy){bx+=sx;tmx+=tdx;}
+        else{by+=sy;tmy+=tdy;}
+        if(!npc_cell_passable(b,bx,by,zref,z2))return false;
+    }
+    return true;
+}
+static bool npc_segment_passable(BlockWorld*b,float x0,float y0,float x1,float y1,float zref){
+    if(!npc_point_clear(b,x0,y0,zref)||!npc_point_clear(b,x1,y1,zref))return false;
+    float seglen=std::hypot(x1-x0,y1-y0);
+    int rsamples=std::max(1,(int)std::ceil(seglen/12.0f));
+    for(int i=1;i<rsamples;i++){
+        float t=(float)i/(float)rsamples;
+        if(!npc_point_clear(b,x0+(x1-x0)*t,y0+(y1-y0)*t,zref))return false;
+    }
+    return npc_segment_cells(b,x0,y0,x1,y1,zref);
+}
+static bool npc_build_path(NpcSystem::Npc&n,int gx,int gy){
+    auto _t0=std::chrono::steady_clock::now();
+    struct _T{std::chrono::steady_clock::time_point t;~_T(){g_nav_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count();}} _tt{_t0};
+    BlockWorld*b=g_npc_blocks;if(!b&&!g_npc_wb){g_nav_fail++;return false;}
+    int sx=(int)std::floor(n.x/32.0f),sy=(int)std::floor(n.y/32.0f);
+    if(sx==gx&&sy==gy){n.nav_n=0;return false;}
+    const int R=48,W=2*R+1;
+    static int parent[W*W],seen[W*W],q[W*W];
+    static int stamp=0;
+    stamp++;if(stamp>=2000000000){for(int i=0;i<W*W;i++)seen[i]=0;stamp=1;}
+    auto idx=[&](int x,int y){int dx=x-sx,dy=y-sy;if(dx<-R||dx>R||dy<-R||dy>R)return -1;return (dy+R)*W+(dx+R);};
+    int goalx=gx,goaly=gy;float tz;
+    if(!npc_cell_passable(b,gx,gy,n.z,tz)){
+        bool found=false;
+        for(int r=1;r<=3&&!found;r++)for(int dx=-r;dx<=r&&!found;dx++)for(int dy=-r;dy<=r&&!found;dy++){
+            if(std::max(std::abs(dx),std::abs(dy))!=r)continue;
+            if(npc_cell_passable(b,gx+dx,gy+dy,n.z,tz)){goalx=gx+dx;goaly=gy+dy;found=true;}
+        }
+        if(!found){g_nav_fail++;return false;}
+    }
+    int si=idx(sx,sy),gi=idx(goalx,goaly);
+    if(si<0||gi<0){g_nav_fail++;return false;}
+    seen[si]=stamp;parent[si]=-1;q[0]=si;int qh=0,qt=1,visited=0;
+    static const int dxs[4]={1,-1,0,0},dys[4]={0,0,1,-1};
+    while(qh<qt&&visited<6000){
+        int cur=q[qh++];visited++;if(cur==gi)break;
+        int cx=(cur%W)-R+sx,cy=(cur/W)-R+sy;
+        for(int di=0;di<4;di++){
+            int nx=cx+dxs[di],ny=cy+dys[di];
+            int ni=idx(nx,ny);if(ni<0||seen[ni]==stamp)continue;
+            float z2;if(!npc_cell_passable(b,nx,ny,n.z,z2))continue;
+            seen[ni]=stamp;parent[ni]=cur;q[qt++]=ni;
+        }
+    }
+    if(seen[gi]!=stamp){g_nav_fail++;return false;}
+    int path[192][2];int plen=0;
+    for(int cur=gi;cur>=0&&plen<192;cur=parent[cur]){
+        int cx=(cur%W)-R+sx,cy=(cur/W)-R+sy;
+        path[plen][0]=cx;path[plen][1]=cy;plen++;
+        if(cur==si)break;
+    }
+    if(plen<=1||path[plen-1][0]!=sx||path[plen-1][1]!=sy){g_nav_fail++;return false;}
+    n.nav_n=0;
+    for(int k=plen-1;k>=0&&n.nav_n<96;k--){n.nav_x[n.nav_n]=path[k][0];n.nav_y[n.nav_n]=path[k][1];n.nav_n++;}
+    n.nav_i=1;n.nav_gx=gx;n.nav_gy=gy;g_nav_paths++;
+    return n.nav_n>1;
+}
+static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float speed,float dt){
+    static const bool nonav=std::getenv("BP_NONAV")!=nullptr;
+    if(n.nav_fail_cd>0.0f){n.nav_fail_cd-=dt;if(n.nav_fail_cd<0.0f)n.nav_fail_cd=0.0f;}
+    float dx=tx-n.x,dy=ty-n.y,d=std::hypot(dx,dy);
+    if(d<=stop+0.35f){n.nav_n=0;return;}
+    BlockWorld*b=g_npc_blocks;
+    if(nonav||(!b&&!g_npc_wb)||dt<=0.0f){
+        n.nav_n=0;
+        float st=std::min(d-stop,speed*dt);
+        if(st>0.0f){n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+        return;
+    }
+    float step=std::min(d-stop,speed*dt);
+    if(step<=0.0f)return;
+    int tgx=(int)std::floor(tx/32.0f),tgy=(int)std::floor(ty/32.0f);
+    bool have_path=n.nav_n>0&&n.nav_i<n.nav_n&&n.nav_gx==tgx&&n.nav_gy==tgy;
+    if(!have_path){
+        float nx=n.x+dx/d*step,ny=n.y+dy/d*step;
+        if(npc_segment_passable(b,n.x,n.y,nx,ny,n.z)){
+            n.nav_n=0;
+            n.x=nx;n.y=ny;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
+            return;
+        }
+        if(n.nav_fail_cd>0.0f&&n.nav_fail_gx==tgx&&n.nav_fail_gy==tgy)return;
+        if(!npc_build_path(n,tgx,tgy)){n.nav_fail_gx=tgx;n.nav_fail_gy=tgy;n.nav_fail_cd=2.0f;return;}
+        n.nav_fail_cd=0.0f;
+    }
+    float budget=step;
+    int guard=0;
+    while(budget>0.001f&&n.nav_i<n.nav_n&&guard++<64){
+        float wx=(n.nav_x[n.nav_i]+0.5f)*32.0f,wy=(n.nav_y[n.nav_i]+0.5f)*32.0f;
+        float ddx=wx-n.x,ddy=wy-n.y,dd=std::hypot(ddx,ddy);
+        if(dd<=2.0f){
+            int wbx=n.nav_x[n.nav_i],wby=n.nav_y[n.nav_i];
+            float z2;if(npc_cell_passable(b,wbx,wby,n.z,z2))n.z=z2;
+            n.nav_i++;continue;
+        }
+        float st=std::min(dd,budget);
+        float mx=n.x+ddx/dd*st,my=n.y+ddy/dd*st;
+        if(!npc_segment_cells(b,n.x,n.y,mx,my,n.z)){n.nav_n=0;return;}
+        n.x=mx;n.y=my;n.fx=ddx/dd;n.fy=ddy/dd;n.dfx=n.fx;n.dfy=n.fy;
+        budget-=st;
+        if(st>=dd-0.01f){
+            int wbx=n.nav_x[n.nav_i],wby=n.nav_y[n.nav_i];
+            float z2;if(npc_cell_passable(b,wbx,wby,n.z,z2))n.z=z2;
+            n.nav_i++;
+        } else break;
+    }
+    if(n.nav_i>=n.nav_n)n.nav_n=0;
+}
 static bool walk_to(NpcSystem::Npc&n,float x,float y,float stop,float dt){
     float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy);
     if(d<=stop+0.35f)return false;
-    float st=std::min(d-stop,n.speed*0.52f*dt);
-    if(st>0.0f){n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+    npc_move_toward(n,x,y,stop,n.speed*0.52f,dt);
     return true;
 }
 static bool chest_go(ChestSystem*cs,int ci,NpcSystem::Npc&n,float dt){
@@ -76,23 +278,28 @@ static bool chest_deposit_surplus(NpcSystem::Npc&n,ChestSystem*cs,float dt,int k
     if(!cs)return false;
     int food_total=0,seed_total=0;
     for(int i=0;i<16;i++){if(n.inv_count[i]<=0)continue;if(npc_is_food(n.inv[i]))food_total+=n.inv_count[i];if(npc_is_seed(n.inv[i]))seed_total+=n.inv_count[i];}
-    for(int i=0;i<16;i++){
-        if(n.inv_count[i]<=0||n.inv[i]<=0)continue;int id=n.inv[i],amount=0;
-        if(npc_is_food(id)){amount=std::max(0,food_total-keep_food);}
-        else if(npc_is_leaf(id)||npc_is_good(id)||(id>=2&&id<=4)){amount=n.inv_count[i];}
-        else if(npc_is_seed(id)){amount=std::max(0,seed_total-keep_seed);}
-        else continue;
-        amount=std::min(amount,n.inv_count[i]);if(amount<=0)continue;
-        int ci=cs->find_deposit(n.x,n.y,id);if(ci<0)continue;
-        if(chest_go(cs,ci,n,dt))return true;
-        int g=n.inv_grade[i];int got=cs->add(ci,id,amount,g);
-        if(got>0){npc_take_item(n,id,got);return true;}
+    for(int pass=0;pass<2;pass++){
+        for(int i=0;i<16;i++){
+            if(n.inv_count[i]<=0||n.inv[i]<=0)continue;int id=n.inv[i],amount=0;
+            bool is_food=npc_is_food(id),is_seed=npc_is_seed(id);
+            if(pass==0&&(is_food||is_seed))continue;
+            if(pass==1&&!(is_food||is_seed))continue;
+            if(is_food){amount=std::max(0,food_total-keep_food);}
+            else if(npc_is_leaf(id)||npc_is_good(id)||id==ITEM_WHEAT||(id>=2&&id<=4)){amount=n.inv_count[i];}
+            else if(is_seed){amount=std::max(0,seed_total-keep_seed);}
+            else continue;
+            amount=std::min(amount,n.inv_count[i]);if(amount<=0)continue;
+            int ci=cs->find_deposit(n.x,n.y,id,2500.0f);if(ci<0)continue;
+            if(chest_go(cs,ci,n,dt))return true;
+            int g=n.inv_grade[i];int got=cs->add(ci,id,amount,g);
+            if(got>0){npc_take_item(n,id,got);return true;}
+        }
     }
     return false;
 }
 static bool chest_fetch(NpcSystem::Npc&n,ChestSystem*cs,int id,int need,float dt){
     if(!cs||need<=0||npc_item_count(n,id)>=need)return false;
-    int ci=cs->find_with(n.x,n.y,id,need-npc_item_count(n,id));
+    int ci=cs->find_with(n.x,n.y,id,need-npc_item_count(n,id),2500.0f);
     if(ci<0)return false;
     if(chest_go(cs,ci,n,dt))return true;
     int g=3;int got=cs->take(ci,id,need-npc_item_count(n,id),g);
@@ -100,14 +307,18 @@ static bool chest_fetch(NpcSystem::Npc&n,ChestSystem*cs,int id,int need,float dt
     return got>0;
 }
 static bool chest_eat(NpcSystem::Npc&n,ChestSystem*cs,float dt){
-    if(!cs||n.hunger<50.0f)return false;
+    if(!cs||n.hunger<FOOD_BREAK_HUNGER)return false;
     if(take_any_food(n)){n.hunger=std::max(0.0f,n.hunger-50.0f);return false;}
-    int ci=cs->find_food(n.x,n.y);if(ci<0)return false;
+    // Only eat from a LOCAL chest (same camp radius): never march across the
+    // whole island to raid another settlement's food store.
+    int ci=cs->find_food(n.x,n.y,2500.0f);if(ci<0)return false;
     if(chest_go(cs,ci,n,dt))return true;
-    static const int foods[]={8,5,29,30,18,28};
-    for(int id:foods){
-        if(cs->count_of(ci,id)<=0)continue;
-        int g=3,got=cs->take(ci,id,1,g);if(got>0){add_npc_item(n,id,got,g);take_any_food(n);n.hunger=std::max(0.0f,n.hunger-50.0f);return true;}
+    const ChestEntity*c=cs->get(ci);if(!c)return false;
+    for(int j=0;j<64;j++){
+        int id=c->ids[j];if(id<=0||c->counts[j]<=0)continue;
+        if(!npc_is_food(id))continue;
+        int g=3,got=cs->take(ci,id,1,g);
+        if(got>0){add_npc_item(n,id,got,g);take_any_food(n);n.hunger=std::max(0.0f,n.hunger-50.0f);return true;}
     }
     return false;
 }
@@ -116,7 +327,7 @@ static bool deposit_finished(NpcSystem::Npc&n,ChestSystem*cs,float dt,bool artis
     for(int i=0;i<16;i++){
         int id=n.inv[i];if(n.inv_count[i]<=0)continue;
         if(artisan?!npc_is_artisan_out(id):!npc_is_drink(id))continue;
-        int ci=cs->find_deposit(n.x,n.y,id);if(ci<0)continue;
+        int ci=cs->find_proper_deposit(n.x,n.y,id,2500.0f);if(ci<0)continue;
         if(chest_go(cs,ci,n,dt))return true;
         int g=n.inv_grade[i];int got=cs->add(ci,id,n.inv_count[i],g);
         if(got>0){npc_take_item(n,id,got);return true;}
@@ -146,12 +357,22 @@ static int brew_product_for(int mash){
     switch(mash){case 40:return 59;case 29:return 60;case 32:return 61;case 18:return 62;case 5:return 63;case 28:return 64;case 84:return 97;case 89:return 98;default:return 0;}
 }
 static const int MASH_ITEMS[8]={40,29,32,18,5,28,84,89};
+struct NpcBasis{float f,fx,fy,fz,rx,ry,ux,uy,uz;};
+static NpcBasis npc_basis(const NpcCamera&cam,int W,int H){
+    static float l_yaw=1e9f,l_pitch=1e9f;static int lW=-1,lH=-1;static NpcBasis B{};
+    if(lW!=W||lH!=H||l_yaw!=cam.yaw||l_pitch!=cam.pitch){
+        lW=W;lH=H;l_yaw=cam.yaw;l_pitch=cam.pitch;
+        float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+        B.f=W*.5f/fov_tan();B.fx=cyw*cp;B.fy=syw*cp;B.fz=sp;
+        B.rx=-syw;B.ry=cyw;B.ux=-sp*cyw;B.uy=-sp*syw;B.uz=cp;
+    }
+    return B;
+}
 static void addQuadRaw(std::vector<SceneTri>&out,
                             const float q[4][3],const float uv[4][2],
                             SDL_Texture*tex,const NpcCamera&cam,int W,int H){
-    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
-    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
-    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    const NpcBasis B=npc_basis(cam,W,H);
+    float f=B.f,fx=B.fx,fy=B.fy,fz=B.fz,rx=B.rx,ry=B.ry,ux=B.ux,uy=B.uy,uz=B.uz;
     struct CV{float x,y,z,u,v;};CV p[4];
     for(int i=0;i<4;i++){
         float dx=q[i][0]-cam.x,dy=q[i][1]-cam.y,dz=q[i][2]-cam.z;
@@ -175,6 +396,36 @@ static void addQuadRaw(std::vector<SceneTri>&out,
     }
 }
 
+static void addSolidTri(std::vector<SceneTri>&out,const float p[3][3],Uint8 cr,Uint8 cg,Uint8 cb,
+                        const NpcCamera&cam,int W,int H,float depthBias=0.0f){
+    const NpcBasis B=npc_basis(cam,W,H);
+    float f=B.f,fx=B.fx,fy=B.fy,fz=B.fz,rx=B.rx,ry=B.ry,ux=B.ux,uy=B.uy,uz=B.uz;
+    float vx[3],vy[3],vd[3];
+    for(int i=0;i<3;i++){
+        float dx=p[i][0]-cam.x,dy=p[i][1]-cam.y,dz=p[i][2]-cam.z;
+        vd[i]=fx*dx+fy*dy+fz*dz;
+        vx[i]=rx*dx+ry*dy; vy[i]=ux*dx+uy*dy+uz*dz;
+    }
+    float px[4],py[4],pd[4];int n=0;
+    for(int i=0;i<3;i++){
+        int j=(i+1)%3;bool ai=vd[i]>=0.15f,bi=vd[j]>=0.15f;
+        if(ai){px[n]=vx[i];py[n]=vy[i];pd[n]=vd[i];n++;}
+        if(ai!=bi){
+            float t=(0.15f-vd[i])/(vd[j]-vd[i]);
+            px[n]=vx[i]+(vx[j]-vx[i])*t;py[n]=vy[i]+(vy[j]-vy[i])*t;pd[n]=0.15f;n++;
+        }
+    }
+    if(n<3)return;
+    float sx[4],sy[4];
+    for(int i=0;i<n;i++){sx[i]=W*.5f+f*px[i]/pd[i];sy[i]=H*.5f-f*py[i]/pd[i];}
+    for(int i=1;i<n-1;i++){
+        SceneTri t;t.tex=nullptr;t.d=(pd[0]+pd[i]+pd[i+1])/3.0f-depthBias;t.r=cr;t.g=cg;t.b=cb;
+        t.x[0]=sx[0];t.y[0]=sy[0];t.x[1]=sx[i];t.y[1]=sy[i];t.x[2]=sx[i+1];t.y[2]=sy[i+1];
+        out.push_back(t);
+    }
+}
+static const uint8_t NPC_FAC_COAT[5][3]={{0,0,0},{170,34,30},{40,66,156},{206,158,34},{40,120,62}};
+static const uint8_t NPC_FAC_ACC[5][3]={{0,0,0},{236,228,208},{236,228,208},{176,44,36},{236,228,208}};
 static void addTexturedQuad(std::vector<SceneTri>&out,const float q[4][3],const float uv[4][2],
                             SDL_Texture*tex,const NpcCamera&cam,int W,int H,int sub=1,float depthBias=0.0f){
     // Subdivide the flat card.  SDL interpolates UVs per triangle; a large
@@ -205,7 +456,24 @@ void NpcSystem::retarget(Npc&n,float cx,float cy,float radius){
     n.tx=cx+std::cos(a)*r;n.ty=cy+std::sin(a)*r;
 }
 
+// A ship anchor on the shore of a settlement: walk from the camp away from
+// the island centre until the water is deep enough for a ship.
+static void settlement_ship_anchor(float sx0,float sy0,int seed,float&ax,float&ay){
+    float dx=sx0,dy=sy0,l=std::sqrt(dx*dx+dy*dy);   // outward = away from the island centre
+    if(l<1e-3f){dx=1.0f;dy=0.0f;l=1.0f;}
+    dx/=l;dy/=l;
+    float t=0.0f;
+    for(;t<2.0f*BP_WORLD_HALF;t+=200.0f){
+        if(bp_shore_dist(sx0+dx*t,sy0+dy*t,seed)<=-120.0f)break;
+    }
+    ax=sx0+dx*t;ay=sy0+dy*t;
+}
 NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed),seed_((uint32_t)seed),settlements_(&settlements){
+    ship_ax_.assign(settlements.count(),0.0f);ship_ay_.assign(settlements.count(),0.0f);
+    for(int si=0;si<settlements.count();si++){
+        const Settlement*s=settlements.get(si);if(!s||s->faction<=0)continue;
+        settlement_ship_anchor(s->x,s->y,(int)seed_,ship_ax_[si],ship_ay_[si]);
+    }
     for(int si=0;si<settlements.count();si++){
         const Settlement*s=settlements.get(si);if(!s)continue;
         int count=std::max(3,std::min(12,s->people));
@@ -213,7 +481,15 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
         for(int j=0;j<count;j++){
             Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
             for(int g=0;g<16;g++)n.inv_grade[g]=-1;
-            n.name="VILLAGER "+std::to_string(j+1);n.farming_skill=0.25f;n.movement_skill=0.0f;
+            n.name=(s->faction>=1&&s->faction<=4)?faction_person_name(s->faction,j*3+si):("VILLAGER "+std::to_string(j+1));
+            n.farming_skill=0.25f;n.movement_skill=0.0f;
+            if(s->faction>=1&&s->faction<=4){
+                if(j==0)n.job=2;            // artisan (leaf -> product)
+                else if(j==1)n.job=6;       // brewer  (mash -> drink)
+                else if(j==2)n.job=7;       // courier: camp <-> ship
+                else if(j==3)n.job=8;       // commander
+                else if(j==4)n.job=9;       // scout
+            }
             n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
             n.speed=24.0f+frand()*20.0f;n.phase=frand()*6.2831853f;
             n.dfx=n.fx;n.dfy=n.fy;
@@ -233,9 +509,12 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
             // One owner for the whole logical field, not one owner per tile.
             std::map<int,std::vector<int>> groups;
             for(size_t fi=0;fi<sm->fields.size();fi++)groups[sm->fields[fi].group].push_back((int)fi);
+            std::vector<int> farmers;
+            for(int j=0;j<count;j++)if(list_[camp_start+j].job==0&&list_[camp_start+j].role==0)farmers.push_back(camp_start+j);
+            if(farmers.empty())for(int j=0;j<count;j++)farmers.push_back(camp_start+j);
             int gi=0;
             for(auto &kv:groups){
-                int owner=camp_start+(gi++%(int)count);
+                int owner=farmers[(size_t)(gi++)%farmers.size()];
                 for(int fi:kv.second){list_[owner].fields.push_back(fi);list_[owner].food_si=si;sm->field_owner[fi]=owner;}
             }}
         }
@@ -254,7 +533,10 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
             Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;n.home_r=camp_r;
             for(int g=0;g<16;g++)n.inv_grade[g]=-1;
             n.role=1;n.warrior_idx=w;n.food_si=si;
-            if(!s->beds.empty()){auto &b=s->beds[(w+count)%s->beds.size()];n.bed_x=b.x;n.bed_y=b.y;}else{n.bed_x=s->x;n.bed_y=s->y;}n.axe_skill=0.5f;n.health=147.5f;n.name="WARRIOR "+std::to_string(w+1);n.shooting_skill=0.5f;n.movement_skill=0.0f;
+            if(s->faction>=1&&s->faction<=4){n.musket=true;n.ammo=100;}
+            if(!s->beds.empty()){auto &b=s->beds[(w+count)%s->beds.size()];n.bed_x=b.x;n.bed_y=b.y;}else{n.bed_x=s->x;n.bed_y=s->y;}n.axe_skill=0.5f;n.health=147.5f;
+            n.name=(s->faction>=1&&s->faction<=4)?faction_person_name(s->faction,60+w+si*3):("WARRIOR "+std::to_string(w+1));
+            n.shooting_skill=0.5f;n.movement_skill=0.0f;
             n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
             n.speed=65.0f;n.phase=frand()*6.2831853f;n.dfx=n.fx;n.dfy=n.fy;
             float a=frand()*6.2831853f,r=80.0f+frand()*100.0f;
@@ -270,6 +552,9 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
         std::string nm=s->name.empty()?("Settlement "+std::to_string(si+1)):s->name;
         mark_settlement_conquered(si,nm);
     }
+    // Spread every camp's crop tiles over all of its farmers (and give each
+    // orchard to a logger) so nobody stands idle while fields are unworked.
+    for(int si=0;si<settlements.count();si++)rebalance_farm_fields(si);
 }
 static float npc_dist2(float ax,float ay,float bx,float by){float x=ax-bx,y=ay-by;return x*x+y*y;}
 float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& settlements){
@@ -289,12 +574,31 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
     for(auto &n:list_){
         if(n.role<=0)continue;
         const Settlement*s=settlements.get(n.home_settlement);if(!s||s->conquered)continue;
+        if(n.musket){
+            // European soldier: musket, 100 rounds, and when below 30 rounds he
+            // walks to his faction's ship at the shore and tops up to 100
+            // (snipers keep 50 rounds and shoot from very far away).
+            if(n.ammo<(n.sniper?15:30))continue;   // resupplying at the camp ammo chest (update())
+            float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
+            if(d<0.001f)continue;
+            float reach=n.sniper?3800.0f:950.0f;
+            if(d<reach){
+                n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
+                float stop=n.sniper?1400.0f:430.0f;
+                if(d>stop)npc_move_toward(n,px,py,stop,n.speed*0.5f,dt);
+                float fireD=n.sniper?3600.0f:930.0f;
+                if(n.attack_cd<=0.0f&&d<fireD&&n.ammo>0){
+                    damage+=n.sniper?80.0f:26.0f;n.ammo--;n.attack_cd=n.sniper?4.0f:3.2f;
+                }
+            }
+            continue;
+        }
         float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
         if(d<0.001f)continue;
         if(d<650.0f){
             n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
             float stop=n.role==2?280.0f:55.0f;
-            if(d>stop){float step=std::min(d-stop,n.speed*(n.role==2?0.45f:0.7f)*dt);n.x+=dx/d*step;n.y+=dy/d*step;}
+            if(d>stop)npc_move_toward(n,px,py,stop,n.speed*(n.role==2?0.45f:0.7f),dt);
             if(n.attack_cd<=0.0f&&((n.role==2&&d<620.0f)||(n.role==1&&d<75.0f))){
                 damage+=n.role==2?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
                 n.attack_cd=n.role==2?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
@@ -306,7 +610,33 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
 void NpcSystem::mark_settlement_conquered(int si,const std::string&name){
     int workers=0;for(auto &n:list_)if(n.home_settlement==si){n.conquered=true;n.settlement_id=si;n.settlement_name=name;if(n.role==0)workers++;}
     if(settlements_&&si>=0&&si<settlements_->count())settlements_->mark_conquered(si);
-    Settlement* sm=settlements_?settlements_->get_mut(si):nullptr;if(sm){for(int j=0;j<8;j++)sm->jobs[j]=0;sm->jobs[0]=workers;sync_jobs(si,sm->jobs);}
+    invalidate_chest_owner();
+    if(settlements_&&si>=0&&si<settlements_->count()){
+        const Settlement*ss=settlements_->get(si);
+        if(ss&&ss->faction>=1&&ss->faction<=4){int k=0;for(auto &n:list_)if(n.home_settlement==si)n.name=faction_person_name(ss->faction,100+k++);}
+    }
+    Settlement* sm=settlements_?settlements_->get_mut(si):nullptr;if(sm){
+        for(int j=0;j<10;j++)sm->jobs[j]=0;
+        // A colony captured from another country keeps its economy alive: if
+        // the artisan/brewer tables are still there, one man stays artisan,
+        // one brewer and one courier, so the camp keeps producing goods,
+        // shipping them and earning coins instead of going idle.
+        bool euro=(workbenches_&&workbenches_->has_kind_near(sm->x,sm->y,1,2500.0f)&&workbenches_->has_kind_near(sm->x,sm->y,2,2500.0f));
+        if(euro&&workers>=5){
+            sm->jobs[0]=workers-5;
+            sm->jobs[2]=1;   // artisan
+            sm->jobs[6]=1;   // brewer
+            sm->jobs[7]=1;   // courier
+            sm->jobs[8]=1;   // commander
+            sm->jobs[9]=1;   // scout
+        } else if(euro&&workers>=3){
+            sm->jobs[0]=workers-3;
+            sm->jobs[2]=1;
+            sm->jobs[6]=1;
+            sm->jobs[7]=1;
+        } else sm->jobs[0]=workers;
+        sync_jobs(si,sm->jobs);
+    }
 }
 int NpcSystem::poll_capture(float px,float py,SettlementSystem& settlements){
     for(int si=0;si<settlements.count();si++){
@@ -334,6 +664,11 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     }
     if(hit<0)return false;
     auto &n=list_[hit];
+    // The player attacked an NPC belonging to a European power.
+    if(settlements_){
+        const Settlement*ss=settlements_->get(n.home_settlement);
+        if(ss&&ss->faction>=1&&ss->faction<=4)player_attack_faction_=ss->faction;
+    }
     n.health-=34.0f;
     n.hurt=1.2f;
     if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed(hit);list_.erase(list_.begin()+hit);}
@@ -345,16 +680,21 @@ bool NpcSystem::damage_at(float x,float y,float z,float damage){
         if(z<-8.0f||z>78.0f)continue;
         float dx=x-n.x,dy=y-n.y;
         if(dx*dx+dy*dy>26.0f*26.0f)continue;
+        if(settlements_){
+            const Settlement*ss=settlements_->get(n.home_settlement);
+            if(ss&&ss->faction>=1&&ss->faction<=4)player_attack_faction_=ss->faction;
+        }
         n.health-=damage;n.hurt=1.2f;
         if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed((int)i);list_.erase(list_.begin()+i);}
         return true;
     }
     return false;
 }
+int NpcSystem::warriors_at(int si) const{int n=0;for(const auto&x:list_)if(x.health>0&&x.role>0&&x.home_settlement==si)n++;return n;}
 int NpcSystem::conquered_workers(int si) const{int n=0;for(auto&x:list_)if(x.home_settlement==si&&x.conquered&&x.role==0)n++;return n;}
 bool NpcSystem::assign_field(int si,int fi){
-    Npc* best=nullptr;size_t bestn=(size_t)-1;
-    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==0){if(n.fields.size()<bestn){bestn=n.fields.size();best=&n;}}
+    Npc*best=nullptr;size_t bestn=(size_t)-1;
+    for(auto &n:list_)if(n.home_settlement==si&&n.role==0&&n.job==0){if(n.fields.size()<bestn){bestn=n.fields.size();best=&n;}}
     if(!best)return false;best->fields.push_back(fi);return true;
 }
 bool NpcSystem::assign_group(int si,int group){
@@ -362,18 +702,33 @@ bool NpcSystem::assign_group(int si,int group){
     std::vector<int> tiles;for(size_t fi=0;fi<sm->fields.size();fi++)if(sm->fields[fi].group==group)tiles.push_back((int)fi);
     if(tiles.empty())return false;
     Npc* best=nullptr;size_t bestn=(size_t)-1;
-    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==0){
+    for(auto &n:list_)if(n.home_settlement==si&&n.role==0&&n.job==0){
         size_t groups=0;std::set<int> gs;for(int fi:n.fields)if(fi>=0&&fi<(int)sm->fields.size())gs.insert(sm->fields[fi].group);
         groups=gs.size();if(groups<bestn){bestn=groups;best=&n;}
     }
-    if(!best)return false;
+    if(!best){
+        // No farmer job exists: promote the worker with the fewest duties to
+        // farmer so a designated field can never sit with nobody to tend it.
+        for(auto &n:list_)if(n.home_settlement==si&&n.role==0){
+            if(n.job==2||n.job==6||n.job==7||n.job==8||n.job==9||n.job==3)continue;
+            if(n.fields.size()<bestn){bestn=n.fields.size();best=&n;}
+        }
+        if(!best)return false;
+        if(best->job>=0&&best->job<8&&sm->jobs[best->job]>0)sm->jobs[best->job]--;
+        if(sm->jobs[0]<99)sm->jobs[0]++;
+        best->job=0;best->orchard_group=-1;
+    }
     for(auto &n:list_){
         n.fields.erase(std::remove_if(n.fields.begin(),n.fields.end(),[&](int fi){
             return fi>=0&&fi<(int)sm->fields.size()&&sm->fields[fi].group==group;
         }),n.fields.end());
     }
+    size_t first_new=best->fields.size();
     for(int fi:tiles){best->fields.push_back(fi);sm->field_owner[fi]=-1;}
     for(size_t i=0;i<list_.size();i++)if(&list_[i]==best)for(int fi:tiles)sm->field_owner[fi]=(int)i;
+    // Start working on the freshly designated group right away (it is usually
+    // untilled and should be the first thing this farmer does).
+    best->next_field=(int)first_new;best->task_fi=-1;best->task_action=0;
     return true;
 }
 bool NpcSystem::assign_orchard_group(int si,int group){
@@ -381,12 +736,12 @@ bool NpcSystem::assign_orchard_group(int si,int group){
     Npc* best=nullptr;
     // A logger takes at most one orchard.  Prefer an already-assigned logger
     // who has no orchard yet.
-    for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==1&&n.orchard_group<0){best=&n;break;}
+    for(auto &n:list_)if(n.home_settlement==si&&n.role==0&&n.job==1&&n.orchard_group<0){best=&n;break;}
     if(!best){
         // No logger exists yet.  Promote the farmer with the fewest field
         // obligations so the new orchard does not sit unassigned forever.
         size_t fewest=(size_t)-1;
-        for(auto &n:list_)if(n.home_settlement==si&&n.conquered&&n.role==0&&n.job==0){
+        for(auto &n:list_)if(n.home_settlement==si&&n.role==0&&n.job==0){
             if(n.fields.size()<fewest){fewest=n.fields.size();best=&n;}
         }
         if(!best)return false;
@@ -398,79 +753,1187 @@ bool NpcSystem::assign_orchard_group(int si,int group){
     best->orchard_group=group;best->task_fi=-1;best->task_action=0;best->produce_acc=0;
     int minx=999999,miny=999999;
     for(auto &f:sm->fields)if(f.group==group&&f.type==1){minx=std::min(minx,f.tx);miny=std::min(miny,f.ty);}
+    (void)minx;(void)miny;
     for(auto &f:sm->fields)if(f.group==group){
         f.type=1;
-        f.span=((f.tx-minx)%3==0&&(f.ty-miny)%3==0)?1:0;
+        f.span=orchard_slot(f.tx,f.ty)?1:0;
     }
     return true;
 }
-void NpcSystem::sync_jobs(int si,const int jobs[8]){
-    int ji=0,left=jobs[0];
-    for(size_t ni=0;ni<list_.size();++ni){
-        auto &n=list_[ni];
-        if(n.home_settlement!=si||!n.conquered||n.role!=0)continue;
-        while(ji<8&&left<=0){ji++;if(ji<8)left=jobs[ji];}
-        if(ji>=8)break;int old=n.job;n.job=ji;left--;
-        if(old!=n.job){
-            if(workbenches_)workbenches_->release_owner((int)ni);
-            n.bench_idx=-1;n.produce_acc=0.0f;if(old==1)n.orchard_group=-1;
-            if(old==5){if(horses_&&n.delivery_horse>=0)horses_->release_delivery_horse(n.delivery_horse);if(delivery_&&!n.delivery_orders.empty())delivery_->release_trip(n.delivery_orders,15.0f);n.delivery_horse=-1;n.delivery_orders.clear();n.delivery_counts.clear();n.delivery_phase=0;n.delivery_cash=0;}
+void NpcSystem::rebalance_farm_fields(int si){
+    Settlement*sm=settlements_?settlements_->get_mut(si):nullptr;if(!sm)return;
+    // One logger per orchard group (promotes a spare job-0 worker if needed).
+    std::set<int> og;for(auto&f:sm->fields)if(f.active&&f.type==1)og.insert(f.group);
+    for(int g:og){
+        bool owned=false;
+        for(auto&n:list_)if(n.home_settlement==si&&n.role==0&&n.job==1&&n.orchard_group==g)owned=true;
+        if(!owned)assign_orchard_group(si,g);
+    }
+    // Give every farmer a compact contiguous chunk of each crop kind.  This
+    // keeps walking between assigned tiles short instead of zig-zagging across
+    // the whole field block, and alternating chunk order per farmer keeps both
+    // raw wheat and leaf flowing to the camp chests from the start.
+    std::map<int,std::vector<int>> by_kind;
+    for(size_t i=0;i<sm->fields.size();i++)if(sm->fields[i].active&&sm->fields[i].type==0)by_kind[sm->fields[i].target_kind].push_back((int)i);
+    std::vector<int> farmers;
+    for(size_t i=0;i<list_.size();i++){
+        if(list_[i].home_settlement==si&&list_[i].role==0){list_[i].fields.clear();}
+        if(list_[i].home_settlement==si&&list_[i].role==0&&list_[i].job==0)farmers.push_back((int)i);
+    }
+    sm->field_owner.assign(sm->fields.size(),-1);
+    if(farmers.empty()||by_kind.empty())return;
+    size_t F=farmers.size();
+    std::vector<std::vector<std::vector<int>>> chunks_by_kind;
+    for(auto&kv:by_kind){
+        auto vec=kv.second;
+        std::sort(vec.begin(),vec.end(),[&](int a,int b){
+            const auto&fa=sm->fields[a];const auto&fb=sm->fields[b];
+            if(fa.ty!=fb.ty)return fa.ty<fb.ty;return fa.tx<fb.tx;
+        });
+        std::vector<std::vector<int>> chunks(F);
+        for(size_t k=0;k<vec.size();k++){
+            size_t j=k*F/vec.size();if(j>=F)j=F-1;
+            chunks[j].push_back(vec[k]);
+        }
+        chunks_by_kind.push_back(std::move(chunks));
+    }
+    for(size_t fi=0;fi<F;fi++){
+        int idx=farmers[fi];auto&dst=list_[idx].fields;
+        if((fi&1)==0){
+            for(auto&ch:chunks_by_kind)for(int f:ch[fi]){dst.push_back(f);sm->field_owner[f]=idx;}
+        } else {
+            for(size_t q=chunks_by_kind.size();q-->0;)for(int f:chunks_by_kind[q][fi]){dst.push_back(f);sm->field_owner[f]=idx;}
         }
     }
-    // Give each designated orchard to one logger after job assignment.
-    if(Settlement* sm=settlements_?settlements_->get_mut(si):nullptr){
-        std::set<int> groups;for(auto&f:sm->fields)if(f.active&&f.type==1)groups.insert(f.group);
-        for(int g:groups){bool owned=false;for(auto&n:list_)if(n.home_settlement==si&&n.job==1&&n.orchard_group==g)owned=true;if(!owned)assign_orchard_group(si,g);}
+    for(int idx:farmers){list_[idx].next_field=0;list_[idx].task_fi=-1;list_[idx].task_action=0;list_[idx].food_si=si;}
+}
+void NpcSystem::auto_assign_jobs(){
+    if(!settlements_||!workbenches_)return;
+    for(int si=0;si<settlements_->count();si++){
+        Settlement*sm=settlements_->get_mut(si);if(!sm)continue;
+        bool hasA=workbenches_->has_kind_near(sm->x,sm->y,1,2500.0f);
+        bool hasB=workbenches_->has_kind_near(sm->x,sm->y,2,2500.0f);
+        if(!hasA&&!hasB)continue;
+        bool changed=false;
+        static const int WANT[5]={2,6,7,8,9};
+        for(int wi=0;wi<5;wi++){
+            int job=WANT[wi];
+            if((job==2&&!hasA)||(job==6&&!hasB))continue;
+            bool exists=false;
+            for(auto&q:list_)if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==job){exists=true;break;}
+            if(exists)continue;
+            Npc*pick=nullptr;size_t bestn=(size_t)-1;
+            for(auto&q:list_)if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==0){
+                if(q.fields.size()<bestn){bestn=q.fields.size();pick=&q;}
+            }
+            if(!pick)continue;
+            int idx=(int)(pick-list_.data());
+            pick->job=job;pick->fields.clear();pick->task_fi=-1;pick->task_action=0;
+            pick->produce_acc=0;pick->hauling=false;pick->bench_idx=-1;
+            if(workbenches_)workbenches_->release_owner(idx);
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"AUTO JOB camp=%d worker=%s job=%d\n",si,pick->name.c_str(),job);
+            changed=true;
+        }
+        if(changed){
+            rebalance_farm_fields(si);
+            for(int j=0;j<10;j++)sm->jobs[j]=0;
+            for(auto&q:list_)if(q.home_settlement==si&&q.role==0&&q.health>0&&q.job>=0&&q.job<10)sm->jobs[q.job]++;
+        }
     }
 }
+void NpcSystem::recount_jobs(){
+    if(!settlements_)return;
+    for(int si=0;si<settlements_->count();si++){
+        Settlement*sm=settlements_->get_mut(si);if(!sm)continue;
+        for(int j=0;j<10;j++)sm->jobs[j]=0;
+        for(auto&n:list_)if(n.health>0&&n.home_settlement==si&&n.role==0&&n.job>=0&&n.job<10)sm->jobs[n.job]++;
+    }
+}
+void NpcSystem::sync_jobs(int si,const int jobs[10]){
+    if(!settlements_)return;
+    Settlement* sm=settlements_->get_mut(si);if(!sm)return;
+    int desired[10]{};
+    for(int j=0;j<10;j++)desired[j]=std::max(0,jobs[j]);
+    desired[4]=0;   // unused legacy job slot
+    auto valid=[&](int j){return j>=0&&j<10&&j!=4;};
+    auto reset_to=[&](int idx,int newjob){
+        if(idx<0||idx>=(int)list_.size())return;
+        Npc&n=list_[idx];int old=n.job;if(old==newjob)return;
+        if(horses_&&n.ride_horse>=0){horses_->release_npc_horse(n.ride_horse);n.ride_horse=-1;}
+        if(workbenches_)workbenches_->release_owner(idx);
+        n.bench_idx=-1;n.produce_acc=0.0f;
+        if(old==1)n.orchard_group=-1;
+        if(old==5){
+            if(horses_&&n.delivery_horse>=0)horses_->release_delivery_horse(n.delivery_horse);
+            if(delivery_&&!n.delivery_orders.empty())delivery_->release_trip(n.delivery_orders,15.0f);
+            n.delivery_horse=-1;n.delivery_orders.clear();n.delivery_counts.clear();n.delivery_phase=0;n.delivery_cash=0;
+        }
+        n.fields.clear();n.task_fi=-1;n.task_action=0;n.next_field=0;n.hauling=false;
+        n.nav_n=0;n.wait=0.0f;n.walking=false;n.sleeping=false;n.work_timer=0.0f;n.wall_timer=0.0f;
+        if(newjob==9){n.scout_target=-1;n.scout_phase=0;n.scout_timer=0.0f;n.wait=30.0f;}
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"JOB camp=%d %s %d->%d\n",si,n.name.c_str(),old,newjob);
+        n.job=newjob;
+    };
+    std::vector<int> workers[10];
+    std::vector<int> pool;
+    for(int i=0;i<(int)list_.size();i++){
+        Npc&n=list_[i];if(n.health<=0||n.home_settlement!=si||n.role!=0)continue;
+        int j=n.job;
+        if(valid(j))workers[j].push_back(i);else pool.push_back(i);
+    }
+    // Remove only overstaffed jobs so the rest of the workers keep their roles.
+    for(int j=0;j<10;j++){
+        if(!valid(j))continue;
+        while((int)workers[j].size()>desired[j]){
+            int idx=workers[j].back();workers[j].pop_back();
+            reset_to(idx,-1);pool.push_back(idx);
+        }
+    }
+    // Fill requested vacancies immediately from the unemployed pool.
+    for(int j=0;j<10;j++){
+        if(!valid(j))continue;
+        while((int)workers[j].size()<desired[j]&&!pool.empty()){
+            int idx=pool.back();pool.pop_back();
+            reset_to(idx,j);workers[j].push_back(idx);
+        }
+    }
+    for(int j=0;j<10;j++)sm->jobs[j]=valid(j)?(int)workers[j].size():0;
+    rebalance_farm_fields(si);
+    // rebalancing may promote a logger for an orchard; reflect real counts.
+    for(int j=0;j<10;j++)sm->jobs[j]=0;
+    for(auto&n:list_)if(n.health>0&&n.home_settlement==si&&n.role==0&&n.job>=0&&n.job<10)sm->jobs[n.job]++;
+}
+bool NpcSystem::work_wall_orders(Npc&n,int idx,int si,float dt){
+    (void)idx;
+    if(!settlements_||!workbenches_||!chests_)return false;
+    Settlement* sm=settlements_->get_mut(si);if(!sm||sm->wall_orders.empty()){n.wall_timer=0.0f;return false;}
+    int needed=(int)sm->wall_orders.size();
+    int carry=0,wood=0;
+    for(int i=0;i<16;i++)if(n.inv_count[i]>0){
+        if(n.inv[i]==ITEM_WALL)carry+=n.inv_count[i];
+        if(is_wood_item(n.inv[i]))wood+=n.inv_count[i];
+    }
+    auto consume_wood=[&](int amount)->bool{
+        int left=amount;
+        for(int i=0;i<16&&left>0;i++)if(n.inv_count[i]>0&&is_wood_item(n.inv[i])){
+            int k=std::min(left,n.inv_count[i]);n.inv_count[i]-=k;left-=k;
+            if(n.inv_count[i]<=0){n.inv[i]=0;n.inv_count[i]=0;n.inv_grade[i]=-1;}
+        }
+        return left==0;
+    };
+    auto station_pos=[&](float&sx,float&sy)->bool{
+        static const int kinds[3]={0,1,2};
+        for(int ki=0;ki<3;ki++){
+            int kind=kinds[ki];float bd=1e30f;bool found=false;float bx=0,by=0;
+            for(auto&w:workbenches_->all()){
+                if(w.kind!=kind)continue;
+                float cx=(w.rot==0?(w.bx+1.0f):(w.bx+0.5f))*32.0f;
+                float cy=(w.rot==0?(w.by+0.5f):(w.by+1.0f))*32.0f;
+                if(std::hypot(cx-sm->x,cy-sm->y)>std::max(2000.0f,sm->clear_radius+300.0f))continue;
+                float d=std::hypot(cx-n.x,cy-n.y);
+                if(d<bd){bd=d;bx=cx;by=cy;found=true;}
+            }
+            if(found){sx=bx;sy=by;return true;}
+        }
+        return false;
+    };
+    // Once the carried walls cover the pending orders (or there is no more
+    // wood to turn into walls), place them exactly on the ordered tiles.
+    if(carry>0&&(carry>=needed||wood<5)){
+        WallOrder o=sm->wall_orders.front();
+        bool occupied=(blocks_&&blocks_->occupied(o.tx,o.ty,0))||(chests_&&chests_->occupied(o.tx,o.ty))||(workbenches_&&workbenches_->occupied(o.tx,o.ty,0));
+        if(occupied){sm->wall_orders.erase(sm->wall_orders.begin());return true;}
+        float tx=o.tx*32.0f+16.0f,ty=o.ty*32.0f+16.0f;
+        if(walk_to(n,tx,ty,18.0f,dt))return true;
+        occupied=(blocks_&&blocks_->occupied(o.tx,o.ty,0))||(chests_&&chests_->occupied(o.tx,o.ty))||(workbenches_&&workbenches_->occupied(o.tx,o.ty,0));
+        if(!occupied&&workbenches_->place(o.tx,o.ty,0,o.rot,8)){
+            int g=3;if(npc_take_item(n,ITEM_WALL,1,&g)>0){
+                sm->wall_orders.erase(sm->wall_orders.begin());
+                if(std::getenv("BP_TRACE"))fprintf(stderr,"WALL BUILT camp=%d tile=%d,%d rot=%d by=%s remaining=%zu\n",si,o.tx,o.ty,o.rot,n.name.c_str(),sm->wall_orders.size());
+            }
+        } else {
+            sm->wall_orders.erase(sm->wall_orders.begin());
+        }
+        return true;
+    }
+    // Enough wood: walk to the settlement workbench and craft all carried wood
+    // into the walls needed before heading out to place them.
+    if(wood>=5&&carry<needed){
+        float sx=0,sy=0;if(!station_pos(sx,sy))return false;
+        if(walk_to(n,sx,sy,34.0f,dt))return true;
+        n.wall_timer+=dt;
+        if(n.wall_timer<0.45f)return true;
+        n.wall_timer=0.0f;
+        if(consume_wood(5)){
+            add_npc_item(n,ITEM_WALL,1,3);
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"WALL CRAFT camp=%d by=%s walls=%d\n",si,n.name.c_str(),carry+1);
+        }
+        return true;
+    }
+    // Fetch wood from a local settlement chest.
+    if(wood<5){
+        int want=std::min(500,std::max(5,needed*5-wood));
+        int bestChest=-1;float bd=1e30f;
+        for(int k=0;k<chests_->count();k++){
+            const ChestEntity*c=chests_->get(k);if(!c)continue;
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            if(std::hypot(cx-sm->x,cy-sm->y)>std::max(2000.0f,sm->clear_radius+300.0f))continue;
+            float d=std::hypot(cx-n.x,cy-n.y);if(d>=bd)continue;
+            bool hasWood=false;
+            for(int j=0;j<64;j++)if(c->ids[j]>0&&c->counts[j]>0&&is_wood_item(c->ids[j])){hasWood=true;break;}
+            if(hasWood){bd=d;bestChest=k;}
+        }
+        if(bestChest<0)return false;
+        const ChestEntity*c=chests_->get(bestChest);if(!c)return false;
+        float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+        if(walk_to(n,cx,cy,22.0f,dt))return true;
+        int left=want;
+        for(int j=0;j<64&&left>0;j++){
+            int id=c->ids[j];if(id<=0||c->counts[j]<=0||!is_wood_item(id))continue;
+            int room=npc_room_for(n,id);if(room<=0)continue;
+            int take=std::min(left,std::min(c->counts[j],room));if(take<=0)continue;
+            int g=3;int got=chests_->take(bestChest,id,take,g);
+            if(got>0){int before=npc_item_count(n,id);add_npc_item(n,id,got,g);int added=npc_item_count(n,id)-before;left-=added;}
+        }
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"WALL WOOD camp=%d by=%s took=%d wood_now=%d\n",si,n.name.c_str(),want-left,wood+(want-left));
+        return true;
+    }
+    return false;
+}
 void NpcSystem::work_logger(Npc&n,int idx,float dt){
+    (void)idx;
     Settlement* sm=settlements_?settlements_->get_mut(n.food_si):nullptr;
-    if(!sm||n.orchard_group<0)return;
+    if(!sm)sm=settlements_?settlements_->get_mut(n.home_settlement):nullptr;
+    if(!sm)return;
+    if(n.orchard_group<0){
+        // A logger without an orchard claims any orchard group nobody tends.
+        for(auto&f:sm->fields){
+            if(!f.active||f.type!=1)continue;
+            bool owned=false;
+            for(auto&q:list_)if(q.health>0&&q.home_settlement==n.home_settlement&&q.role==0&&q.job==1&&&q!=&n&&q.orchard_group==f.group){owned=true;break;}
+            if(!owned){n.orchard_group=f.group;break;}
+        }
+        if(n.orchard_group<0)return;
+    }
+    int wood_carry=0;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&(n.inv[i]>=2&&n.inv[i]<=4))wood_carry+=n.inv_count[i];
+    if(wood_carry>=300&&!n.hauling)n.hauling=true;
+    if(n.hauling){
+        if(chest_deposit_surplus(n,chests_,dt,10,10))return;
+        n.hauling=false;
+        if(wood_carry>=1590)return;   // pack full and no chest room: wait
+    }
     int cut_fi=-1,plant_fi=-1;
     for(size_t i=0;i<sm->fields.size();i++){
         auto&f=sm->fields[i];if(!f.active||f.type!=1||f.group!=n.orchard_group)continue;
-        // Only the pre-marked 3x3 anchors are tree slots.
+        // Only the orchard-grid slot tiles carry a tree.
         if(f.span!=1)continue;
         if(f.kind>=1&&f.age>=180.0f&&cut_fi<0)cut_fi=(int)i;
         if(f.kind<0&&plant_fi<0)plant_fi=(int)i;
     }
-    if(cut_fi<0&&plant_fi<0){
-        // Stay with the orchard while saplings grow.
-        float tx=0,ty=0;int count=0;
-        for(auto&f:sm->fields)if(f.active&&f.type==1&&f.group==n.orchard_group){tx+=f.tx*32.0f+16.0f;ty+=f.ty*32.0f+16.0f;count++;}
-        if(count){tx/=count;ty/=count;walk_to(n,tx,ty,40.0f,dt);}
+    if(cut_fi>=0||plant_fi>=0){
+        int fi=cut_fi>=0?cut_fi:plant_fi;auto&f=sm->fields[fi];
+        float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
+        if(walk_to(n,tx,ty,20.0f,dt))return;
+        if(cut_fi>=0){
+            // produce_acc is our own action timer; work_timer is decremented by
+            // the global update every frame, which used to make cutting never
+            // complete.
+            n.produce_acc+=dt;
+            if(n.produce_acc<1.8f)return;
+            n.produce_acc=0.0f;
+            int amount=10+(int)(frand()*21.0f);
+            int before=npc_item_count(n,ITEM_WOOD);
+            add_npc_item(n,ITEM_WOOD,amount);
+            int added=npc_item_count(n,ITEM_WOOD)-before;
+            int lvl=(int)n.farming_skill;n.farming_skill=std::min(8.0f,n.farming_skill+(lvl<5?0.30f:0.01f));
+            f.kind=-1;f.age=0.0f;f.chop_strikes=0;
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"LOGGER cut camp=%d tile=%d,%d wood=+%d carry=%d\n",n.food_si,f.tx,f.ty,added,before+added);
+            return;
+        } else {
+            f.kind=0;f.age=0.0f;
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"LOGGER plant camp=%d tile=%d,%d\n",n.food_si,f.tx,f.ty);
+            return;
+        }
+    }
+    n.produce_acc=0.0f;
+    // Nothing to cut/replant right now: patrol the orchard rows all work-day
+    // (same schedule as the farmers) instead of wandering around.
+    size_t cnt=sm->fields.size();
+    for(size_t tries=0;tries<cnt;tries++){
+        int fi=(n.next_field+(int)tries)%(int)cnt;
+        auto&f=sm->fields[fi];
+        if(!f.active||f.type!=1||f.group!=n.orchard_group||f.span!=1)continue;
+        float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
+        float dx=tx-n.x,dy=ty-n.y,d=std::hypot(dx,dy);
+        if(d>10.0f){
+            npc_move_toward(n,tx,ty,8.0f,n.speed*0.5f,dt);
+        } else if(n.work_timer<=0.0f){
+            n.next_field=(fi+1)%(int)cnt;n.work_timer=0.35f;
+        }
+        break;
+    }
+}
+// Camp courier: camp -> ship -> camp.  Carries manufactured products
+// (artisan goods + brewed drinks) to the faction ship, picks up ammo and
+// gold there and brings them back to the camp chests.
+// The commander weighs a scout report: if (our warriors - enemy warriors -
+// garrison of 2) beats 1.5x the enemy warriors, he sends ceil(1.5x enemy)
+// warriors to take the place; killing all its warriors flips the settlement.
+void NpcSystem::commander_decide(int si,const ScoutReport&rep){
+    if(!settlements_)return;
+    Settlement*home=settlements_->get_mut(si);if(!home)return;
+    int ti=rep.settlement;Settlement*tgt=settlements_->get_mut(ti);if(!tgt)return;
+    if(tgt->faction==home->faction)return;
+    // Never attack a settlement of a power we are allied with.
+    if(diplomacy_&&diplomacy_->allyBetween(home->faction,tgt->faction))return;
+    const int myf0=home->faction;
+    const int myf=home->faction;
+    // Strength is counted over the WHOLE faction (all its camps), not just the
+    // reporting camp: a 2-camp power has 20 warriors, not 10.
+    auto free_warriors=[&](){int c=0;for(auto&q:list_){
+        if(q.health<=0||q.role<=0||q.attack_target>=0)continue;
+        const Settlement*qs=settlements_->get(q.home_settlement);
+        if(qs&&qs->faction==myf)c++;
+    }return c;};
+    auto defenders_at=[&](int i){int e=0;for(auto&q:list_)
+        if(q.health>0&&q.role>0&&q.home_settlement==i)e++;return e;};
+    auto can_take=[&](int i){int e=defenders_at(i);if(e<=0)return free_warriors()>=1;
+        int k=(int)std::ceil(1.5f*(float)e);if(k<1)k=1;
+        return free_warriors()>=k+2;};
+    // No undeclared wars: if the scout reported a European camp of a power we
+    // are at peace with, look for the nearest native camp we can take instead
+    // of doing nothing.
+    if(tgt->faction>=1&&tgt->faction<=4&&!at_war(myf0,tgt->faction)){
+        int alt=-1,ae=1<<30;float ad=1e30f;
+        for(int i=0;i<settlements_->count();i++){
+            const Settlement*s=settlements_->get(i);if(!s||s->faction!=0)continue;
+            if(!can_take(i))continue;
+            float d=std::hypot(s->x-home->x,s->y-home->y);
+            if(d>520000.0f)continue;
+            int e=defenders_at(i);
+            if(e<ae||(e==ae&&d<ad)){ae=e;ad=d;alt=i;}
+        }
+        if(alt<0)return;
+        ti=alt;tgt=settlements_->get_mut(ti);if(!tgt)return;
+    }
+    // War before natives: when we are at war with a European power, prefer the
+    // WEAKEST of its settlements we can actually take (not the nearest 10-man
+    // capital we would just sit in front of forever).  If none is takeable,
+    // fall back to the reported target (e.g. a native camp).
+    if(!at_war(myf,tgt->faction)){
+        int alt=-1,ae=1<<30;float ad=1e30f;
+        for(int i=0;i<settlements_->count();i++){
+            const Settlement*s=settlements_->get(i);if(!s)continue;
+            if(s->faction<=0||s->faction==myf)continue;
+            if(!at_war(myf,s->faction))continue;
+            float d=std::hypot(s->x-home->x,s->y-home->y);
+            if(d>520000.0f)continue;
+            if(!can_take(i))continue;
+            int e=defenders_at(i);
+            if(e<ae||(e==ae&&d<ad)){ae=e;ad=d;alt=i;}
+        }
+        if(alt>=0){ti=alt;tgt=settlements_->get_mut(ti);if(!tgt)return;}
+    }
+    int ours=free_warriors(),enemies=defenders_at(ti);
+    float lhs=(float)ours-(float)enemies-2.0f;
+    float need=1.5f*(float)enemies;
+    int k=(int)std::ceil(need);if(k<1)k=1;
+    // An undefended camp needs just one man to walk in and take it.
+    bool attack=(enemies<=0)?(ours>=1):(ours>=k+2);
+    if(std::getenv("BP_TRACE"))fprintf(stderr,"COMMANDER camp=%d (%s): report %s target %s(%s) enemies=%d ours=%d lhs=%.1f need=%.1f -> %s (send %d)\n",
+        si,faction_name(home->faction),rep.city.c_str(),tgt->name.c_str(),at_war(home->faction,tgt->faction)?"AT WAR":"peace",enemies,ours,lhs,need,attack?"ATTACK":"HOLD",k);
+    if(!attack)return;
+    int sent=0;
+    for(int pass=0;pass<2&&sent<k;pass++)
+        for(auto &q:list_){
+            if(sent>=k)break;
+            if(q.health<=0||q.role<=0||q.attack_target>=0)continue;
+            const Settlement*qs=settlements_->get(q.home_settlement);
+            if(!qs||qs->faction!=myf)continue;
+            if(pass==0&&q.home_settlement!=si)continue;
+            if(pass==1&&q.home_settlement==si)continue;
+            q.attack_target=ti;q.ammo=100;sent++;
+        }
+    if(sent>0&&std::getenv("BP_TRACE"))fprintf(stderr,"ATTACK %s sends %d warriors to %s (%d)\n",faction_name(home->faction),sent,tgt->name.c_str(),ti);
+}
+// Turn a freshly conquered camp into a European-style colony: same chest set
+// (ammo + leaves/food/seeds/goods/gold), the artisan and brewer tables, and
+// the full job roster (artisan, brewer, courier, commander, scout) with the
+// freed fields handed to the remaining farmers.
+bool NpcSystem::europeanize_camp(int ti){
+    if(!settlements_)return false;
+    Settlement*sm=settlements_->get_mut(ti);if(!sm)return false;
+    int newf=sm->faction;if(newf<1||newf>4)return false;
+    int bx0=(int)std::floor(sm->x/32.0f),by0=(int)std::floor(sm->y/32.0f);
+    float ring_tiles=(sm->ring+2.0f)*32.0f;
+    auto tile_free=[&](int tx,int ty,float min_r)->bool{
+        for(auto&f:sm->fields)if(std::abs(f.tx-tx)<=1&&std::abs(f.ty-ty)<=1)return false;
+        float wx=(tx+.5f)*32.0f,wy=(ty+.5f)*32.0f;
+        if(std::hypot(wx-sm->x,wy-sm->y)<min_r)return false;
+        for(auto&b:sm->beds)if(std::hypot(wx-b.x,wy-b.y)<80.0f)return false;
+        for(int ox=-1;ox<=1;ox++)for(int oy=-1;oy<=1;oy++){
+            if(chests_&&chests_->occupied(tx+ox,ty+oy))return false;
+            if(workbenches_&&workbenches_->occupied(tx+ox,ty+oy,0))return false;
+        }
+        return true;
+    };
+    auto find_tile=[&](float r0,float r1,float minr,int&ox,int&oy,bool two_cell)->bool{
+        for(float r=r0;r<=r1;r+=0.5f)for(int a=0;a<24;a++){
+            float ang=a*6.2831853f/24.0f;
+            int tx=bx0+(int)std::lround(std::cos(ang)*r),ty=by0+(int)std::lround(std::sin(ang)*r);
+            if(!tile_free(tx,ty,minr))continue;
+            if(two_cell&&!tile_free(tx+1,ty,minr))continue;
+            ox=tx;oy=ty;return true;
+        }
+        return false;
+    };
+    auto cropFood=[](int k)->int{switch(k){case 0:return 8;case 2:return 29;case 4:return 30;case 8:return 18;case 10:return 5;case 7:return 16;case 17:return 28;case 18:return 84;case 20:return 89;default:return 0;}};
+    auto cropLeaf=[](int k)->int{switch(k){case 1:return 7;case 3:return 31;case 5:return 32;case 7:return 16;case 9:return 20;case 11:return 6;case 16:return 25;case 19:return 85;case 21:return 90;default:return 0;}};
+    auto cropSeed=[](int k)->int{switch(k){case 0:return 33;case 1:return 9;case 2:return 10;case 3:return 11;case 4:return 12;case 5:return 13;case 6:return 15;case 7:return 17;case 8:return 19;case 9:return 21;case 10:return 22;case 11:return 23;case 17:return 24;case 16:return 26;case 18:return 87;case 19:return 88;case 20:return 92;case 21:return 93;default:return 0;}};
+    auto artisanOut=[](int leaf)->int{switch(leaf){case 7:return 54;case 31:return 55;case 20:return 56;case 6:return 57;case 25:return 58;case 85:return 94;case 89:return 95;default:return 54;}};
+    // 1. artisan + brewer tables, exactly like the original European camps
+    if(workbenches_){
+        if(!workbenches_->has_kind_near(sm->x,sm->y,1,2500.0f)){
+            int tx,ty;
+            if(find_tile(sm->ring+3.0f,sm->ring+20.0f,ring_tiles+40.0f,tx,ty,true))workbenches_->place(tx,ty,0,0,1);
+        }
+        if(!workbenches_->has_kind_near(sm->x,sm->y,2,2500.0f)){
+            int tx,ty;
+            if(find_tile(sm->ring+3.0f,sm->ring+20.0f,ring_tiles+40.0f,tx,ty,true))workbenches_->place(tx,ty,0,0,2);
+        }
+    }
+    // 2. the chest bank: ammo chest + one storage chest per category, seeded
+    // from the faction's own treasury (up to 100 coins for the new coin chest)
+    if(chests_){
+        int near_chests=0;bool ammo_chest=false;
+        for(int k=0;k<chests_->count();k++){
+            const ChestEntity*c=chests_->get(k);if(!c)continue;
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            if(std::hypot(cx-sm->x,cy-sm->y)>2500.0f)continue;
+            near_chests++;
+            if(c->filter==ITEM_AMMO)ammo_chest=true;
+        }
+        if(!ammo_chest){
+            int tx,ty;
+            if(find_tile(2.0f,3.5f,70.0f,tx,ty,false)&&chests_->place(tx,ty)){
+                if(ChestEntity*ce=chests_->get(chests_->count()-1))ce->filter=ITEM_AMMO;
+            }
+        }
+        if(near_chests<4){
+            int leafId=cropLeaf(sm->leaf_kind),foodId=cropFood(sm->food_kind),seedId=cropSeed(sm->food_kind);
+            int primer[6]={leafId,foodId,seedId,artisanOut(leafId),ITEM_WOOD,ITEM_COIN};
+            int seed_coin=0;
+            for(int k=0;k<chests_->count()&&seed_coin<100;k++){
+                const ChestEntity*c=chests_->get(k);if(!c)continue;
+                float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                bool ours=false;
+                for(int m=0;m<settlements_->count()&&!ours;m++){
+                    const Settlement*ks=settlements_->get(m);if(!ks||ks->faction!=newf)continue;
+                    if(std::hypot(cx-ks->x,cy-ks->y)<=2500.0f)ours=true;
+                }
+                if(!ours)continue;
+                int have=chests_->count_of(k,ITEM_COIN);if(have<=0)continue;
+                int g=3;int got=chests_->take(k,ITEM_COIN,std::min(100-seed_coin,have),g);
+                seed_coin+=got;
+            }
+            for(int pi=0;pi<6;pi++){
+                int tx,ty;
+                if(!find_tile(sm->ring+2.0f,sm->ring+28.0f,ring_tiles+30.0f,tx,ty,false))continue;
+                if(!chests_->place(tx,ty))continue;
+                int ci=chests_->count()-1;
+                int pcnt=(pi==1?60:1);
+                if(primer[pi]>0&&chests_->get(ci))chests_->add(ci,primer[pi],pcnt,-1);
+                if(pi==5&&seed_coin>0&&chests_->get(ci))chests_->add(ci,ITEM_COIN,seed_coin,-1);
+            }
+        }
+    }
+    // 3. the job roster: artisan, brewer, courier, commander, scout, logger (one each)
+    const int want[6]={2,6,7,8,9,1};
+    for(int wi=0;wi<6;wi++){
+        int job=want[wi];bool has=false;
+        for(auto&q:list_)if(q.health>0&&q.home_settlement==ti&&q.role==0&&q.job==job){has=true;break;}
+        if(has)continue;
+        Npc*pick=nullptr;Npc*heir=nullptr;size_t heir_n=(size_t)-1;
+        for(auto&q:list_){
+            if(q.health<=0||q.home_settlement!=ti||q.role>0||q.job!=0)continue;
+            if(!pick){pick=&q;continue;}
+            if(q.fields.size()<heir_n){heir_n=q.fields.size();heir=&q;}
+        }
+        if(!pick)continue;
+        if(!heir){
+            for(auto&q:list_){
+                if(&q==pick)continue;
+                if(q.health<=0||q.home_settlement!=ti||q.role>0||q.job!=0)continue;
+                if(q.fields.size()<heir_n){heir_n=q.fields.size();heir=&q;}
+            }
+        }
+        if(heir){
+            int heir_idx=(int)(heir-list_.data());
+            for(int fi:pick->fields){
+                heir->fields.push_back(fi);
+                if(Settlement*ms=settlements_->get_mut(ti))if(fi>=0&&fi<(int)ms->field_owner.size())ms->field_owner[fi]=heir_idx;
+            }
+        }
+        pick->fields.clear();pick->task_fi=-1;pick->task_action=0;
+        if(workbenches_)workbenches_->release_owner((int)(pick-list_.data()));
+        pick->bench_idx=-1;pick->produce_acc=0.0f;
+        pick->job=job;
+    }
+    if(std::getenv("BP_TRACE")){
+        int near_chests=0,keyjobs=0;bool t1=false,t2=false;
+        if(chests_)for(int k=0;k<chests_->count();k++){
+            const ChestEntity*c=chests_->get(k);if(!c)continue;
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            if(std::hypot(cx-sm->x,cy-sm->y)<=2500.0f)near_chests++;
+        }
+        if(workbenches_){t1=workbenches_->has_kind_near(sm->x,sm->y,1,2500.0f);t2=workbenches_->has_kind_near(sm->x,sm->y,2,2500.0f);}
+        for(auto&q:list_)if(q.health>0&&q.home_settlement==ti&&q.role==0){
+            if(q.job==2||q.job==6||q.job==7||q.job==8||q.job==9)keyjobs++;
+        }
+        fprintf(stderr,"EURO camp=%d (%s) chests=%d tables=%d/%d keyjobs=%d\n",ti,faction_name(newf),near_chests,(int)t1,(int)t2,keyjobs);
+    }
+    return true;
+}
+void NpcSystem::field_battles(float dt){
+    if(!settlements_)return;
+    if(std::getenv("BP_TRACE")){
+        static float acc=0.0f;acc+=dt;
+        if(acc>=600.0f){acc=0.0f;int busy=0,shown=0;
+            for(auto&q:list_){
+                if(q.health<=0||q.attack_target<0)continue;
+                busy++;
+                if(shown<6){shown++;
+                    const Settlement*t=settlements_->get(q.attack_target);
+                    float d=t?std::hypot(t->x-q.x,t->y-q.y):-1.0f;
+                    fprintf(stderr,"ATTACKER camp=%d fac=%d name=%s tgt=%d dist=%.0f cd=%.1f ammo=%d hp=%.0f role=%d speed=%.0f dt=%.2f clock=%.0f tfac=%d\n",q.home_settlement,0,q.name.c_str(),q.attack_target,d,q.attack_cd,q.ammo,q.health,q.role,q.speed,dt,clock_,t?t->faction:-9);
+                }
+            }
+            if(busy)fprintf(stderr,"ATTACKERS busy=%d\n",busy);
+        }
+    }
+    int nsc=settlements_->count();if(nsc<=0)return;
+    static std::vector<std::vector<int>> home_idx,atk_idx;
+    home_idx.resize(nsc);atk_idx.resize(nsc);
+    for(int k=0;k<nsc;k++){home_idx[k].clear();atk_idx[k].clear();}
+    int nattackers=0;
+    for(size_t i=0;i<list_.size();i++){
+        auto&q=list_[i];if(q.health<=0||q.role<=0)continue;
+        if(q.home_settlement>=0&&q.home_settlement<nsc)home_idx[q.home_settlement].push_back((int)i);
+        if(q.attack_target>=0&&q.attack_target<nsc){atk_idx[q.attack_target].push_back((int)i);nattackers++;}
+    }
+    if(nattackers==0)return;
+    for(size_t i=0;i<list_.size();i++){
+        auto &a=list_[i];if(a.health<=0||a.role<=0)continue;
+        if(a.attack_target>=0){
+            const Settlement*t=settlements_->get(a.attack_target);if(!t){a.attack_target=-1;continue;}
+            const Settlement*h=settlements_->get(a.home_settlement);
+            int hf=h?h->faction:0,tf=t->faction;
+            if(hf==tf){a.attack_target=-1;continue;}
+            // Peace (or an alliance) cancels an attack in flight.
+            if(tf>=1&&tf<=4&&!at_war(hf,tf)){a.attack_target=-1;continue;}
+            if(h&&diplomacy_&&diplomacy_->allyBetween(hf,tf)){a.attack_target=-1;continue;}
+            float dx=t->x-a.x,dy=t->y-a.y,d=std::sqrt(dx*dx+dy*dy);
+            float stopAt=a.sniper?2400.0f:560.0f;
+            if(d>stopAt+60.0f){
+                npc_move_toward(a,t->x,t->y,stopAt,a.speed*(a.sniper?6.0f:12.0f),dt);
+                continue;
+            }
+            if(a.attack_cd>0.0f)continue;
+            Npc*best=nullptr;float bd=1e30f;
+            int ti=a.attack_target;if(ti>=0&&ti<nsc){
+                for(int qi:home_idx[ti]){
+                    auto&q=list_[qi];
+                    if(q.health<=0||q.home_settlement!=ti||q.role<=0)continue;
+                    float dd=std::hypot(q.x-a.x,q.y-a.y);if(dd<bd){bd=dd;best=&q;}
+                }
+            }
+            if(!best)continue;
+            if(a.sniper&&bd>3800.0f)continue;
+            a.attack_cd=a.sniper?3.6f:2.4f;
+            int dmg=a.musket?(a.sniper?120:26):12;
+            if(a.musket){if(a.ammo>0)a.ammo--;else dmg=a.sniper?20:8;}
+            best->health-=dmg;best->hurt=0.3f;
+        } else {
+            const Settlement*h=settlements_->get(a.home_settlement);if(!h)continue;
+            if(a.attack_cd>0.0f)continue;
+            Npc*best=nullptr;float bd=1e30f;
+            int hi=a.home_settlement;
+            if(hi>=0&&hi<nsc){
+                for(int qi:atk_idx[hi]){
+                    auto&q=list_[qi];
+                    if(q.health<=0||q.attack_target!=hi||q.role<=0)continue;
+                    float dd=std::hypot(q.x-a.x,q.y-a.y);if(dd<bd){bd=dd;best=&q;}
+                }
+            }
+            // A sniper kills from very far away: 3800 units vs 900 for a
+            // regular musket defender (4x+ the range).
+            float range=a.sniper?3800.0f:900.0f;
+            if(!best||bd>range)continue;
+            a.attack_cd=a.sniper?3.6f:2.4f;
+            int dmg=a.musket?(a.sniper?120:26):12;
+            if(a.musket){if(a.ammo>0)a.ammo--;else dmg=a.sniper?20:8;}
+            best->health-=dmg;best->hurt=0.3f;
+        }
+    }
+    // Conquest: an attacked settlement whose defenders are all dead changes
+    // hands; the attackers become its garrison.
+    for(size_t i=0;i<list_.size();i++){
+        auto &a=list_[i];if(a.attack_target<0||a.health<=0)continue;
+        int ti=a.attack_target;
+        const Settlement*t=settlements_->get(ti);if(!t)continue;
+        bool defenders=false;
+        if(ti>=0&&ti<nsc){
+            for(int qi:home_idx[ti]){auto&q=list_[qi];if(q.health>0&&q.home_settlement==ti&&q.role>0){defenders=true;break;}}
+        }
+        if(defenders)continue;
+        Settlement*sm=settlements_->get_mut(ti);
+        const Settlement*h=settlements_->get(a.home_settlement);
+        int newf=h?h->faction:0;
+        if(sm){sm->faction=newf;sm->conquered=false;if(sm->scouted_by==0)sm->scouted_by=newf;}
+        invalidate_chest_owner();
+        // The new owners build the camp up like one of their own colonies:
+        // tables, full chest bank and the whole job roster.
+        europeanize_camp(ti);
+        if(ti>=0&&ti<nsc){
+            for(int qi:atk_idx[ti]){
+                auto&q=list_[qi];if(q.attack_target==ti&&q.health>0){
+                    q.home_settlement=ti;q.home_x=t->x;q.home_y=t->y;q.home_r=std::max(100.0f,t->ring*32.0f*1.15f);
+                    q.attack_target=-1;q.ammo=100;
+                }
+            }
+        }else{
+            for(auto &q:list_)if(q.attack_target==ti&&q.health>0){
+                q.home_settlement=ti;q.home_x=t->x;q.home_y=t->y;q.home_r=std::max(100.0f,t->ring*32.0f*1.15f);
+                q.attack_target=-1;q.ammo=100;
+            }
+        }
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"CONQUEST camp=%d now belongs to %s (was %s)\n",ti,faction_name(newf),sm?sm->name.c_str():"?");
+    }
+}
+// Scout: walks up to a nearby foreign settlement, stops a few hundred blocks
+// out, observes it for a few seconds and files a Report.  The first European
+// nation to scout a settlement names it.
+void NpcSystem::work_scout(Npc&n,int idx,float dt){
+    if(!settlements_)return;
+    const Settlement*home=settlements_->get(n.home_settlement);
+    int myf=home?home->faction:0;
+    if(myf<=0)return;
+    // Scouts ride a horse from their settlement's pool: very fast (a day is
+    // 900 s); without a horse they are much slower on foot.
+    bool mounted=false;
+    if(horses_&&myf>=1&&myf<=4&&home){
+        if(n.ride_horse>=0){
+            horses_->move_reserved_horse(n.ride_horse,n.x,n.y,std::atan2(n.fy,n.fx));
+            mounted=true;
+        }else{
+            float camp_r=std::max(100.0f,home->ring*32.0f*1.15f);
+            // keep at least two free horses at home for breeding
+            if(horses_->count_free_horses_near(home->x,home->y,camp_r+900.0f)>=3){
+                int h=horses_->reserve_free_horse(home->x,home->y,camp_r+900.0f,idx);
+                if(h>=0){n.ride_horse=h;mounted=true;horses_->move_reserved_horse(h,n.x,n.y,std::atan2(n.fy,n.fx));}
+            }
+        }
+    }
+    n.speed*=(mounted?45.0f:12.0f);
+    if(n.wait>0.0f){n.wait-=dt;return;}   // rest between reports
+    if(n.scout_phase==2){
+        // returning with the report: bring it to the commander
+        float tx=n.home_x,ty=n.home_y;
+        for(auto &q:list_)if(q.health>0&&q.home_settlement==n.home_settlement&&q.role==0&&q.job==8){tx=q.x;ty=q.y;break;}
+        float dx=tx-n.x,dy=ty-n.y,d=std::sqrt(dx*dx+dy*dy);
+        if(d>90.0f){
+            npc_move_toward(n,tx,ty,70.0f,n.speed*0.52f,dt);
+            return;
+        }
+        if(!n.reports.empty()){
+            ScoutReport&rep=n.reports.back();
+            if(!rep.delivered){
+                rep.delivered=true;
+                commander_decide(n.home_settlement,rep);
+            }
+        }
+        n.scout_phase=0;n.scout_target=-1;n.scout_timer=0;
+        n.wait=120.0f;   // re-check the front again later
         return;
     }
-    int fi=cut_fi>=0?cut_fi:plant_fi;auto&f=sm->fields[fi];
-    float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
-    if(walk_to(n,tx,ty,20.0f,dt))return;
-    if(cut_fi>=0){
-        n.work_timer+=dt;
-        if(n.work_timer<1.8f)return;
-        n.work_timer=0.0f;
-        int amount=10+(int)(frand()*21.0f);
-        add_npc_item(n,ITEM_WOOD,amount);
-        int lvl=(int)n.farming_skill;n.farming_skill=std::min(8.0f,n.farming_skill+(lvl<5?0.30f:0.01f));
-        f.kind=-1;f.age=0.0f;
-        chest_deposit_surplus(n,chests_,dt,10,10);
-    } else {
-        f.kind=0;f.age=0.0f;
+    int tgt=n.scout_target;bool valid=false;
+    if(tgt>=0&&tgt<settlements_->count()){
+        const Settlement*s=settlements_->get(tgt);
+        valid=s&&s->faction!=myf;
     }
+    if(!valid){
+        // Which settlement to go and look at next: a nation we are at war
+        // with is chosen before native camps (all else equal), and camps we
+        // have never scouted come before ones already scouted by us.
+        float best=1e30f;int bi=-1;
+        for(int i=0;i<settlements_->count();i++){
+            const Settlement*s=settlements_->get(i);if(!s)continue;
+            if(s->faction==myf)continue;
+            float d=std::hypot(s->x-n.x,s->y-n.y);
+            if(d>520000.0f)continue;
+            float score=d-(at_war(myf,s->faction)?260000.0f:0.0f)-(s->scouted_by!=myf?80000.0f:0.0f);
+            if(score<best){best=score;bi=i;}
+        }
+        n.scout_target=bi;n.scout_phase=0;n.scout_timer=0;
+        if(bi<0)return;
+        tgt=bi;
+    }
+    const Settlement*s=settlements_->get(tgt);if(!s)return;
+    float dx=s->x-n.x,dy=s->y-n.y,d=std::sqrt(dx*dx+dy*dy);
+    const float STANDOFF=18000.0f;   // ~560 blocks out: not too close, not too far
+    if(n.scout_phase==0){
+        if(d>STANDOFF+400.0f){
+            npc_move_toward(n,s->x,s->y,STANDOFF,n.speed*0.52f,dt);
+            return;
+        }
+        n.scout_phase=1;n.scout_timer=0;return;
+    }
+    if(d<STANDOFF*0.45f||d>STANDOFF*1.7f){n.scout_phase=0;return;}
+    n.scout_timer+=dt;
+    if(n.scout_timer<6.0f)return;
+    bool named=settlements_->name_settlement(tgt,myf);
+    const Settlement*ts=settlements_->get(tgt);
+    int warriors=0,villagers=0;
+    for(auto &q:list_)if(q.home_settlement==tgt){if(q.role>0)warriors++;else villagers++;}
+    ScoutReport rep;rep.clock=clock_;rep.settlement=tgt;rep.city=ts?ts->name:"";rep.people=villagers;rep.warriors=warriors;
+    n.reports.push_back(rep);
+    add_npc_item(n,ITEM_SCOUT_REPORT,1);
+    if(std::getenv("BP_TRACE"))fprintf(stderr,"SCOUT %s -> %s (%d) people=%d warriors=%d t=%.0f%s\n",
+        n.name.c_str(),rep.city.c_str(),tgt,villagers,warriors,clock_,named?" [NAMED]":"");
+    n.scout_phase=2;   // carry the report home to the commander
+    n.scout_timer=0;
+}
+// Every 5 coins the faction owns buys one more settler soldier (musket +
+// 100 rounds), up to 10 soldiers per settlement.
+void NpcSystem::ensure_chest_cache() const{
+    if(!chests_||!settlements_)return;
+    int n=chests_->count();
+    if(!chest_owner_dirty_&&(int)chest_owner_cache_.size()==n)return;
+    chest_owner_cache_.assign(n,0);
+    for(int ci=0;ci<n;ci++){
+        const ChestEntity*c=chests_->get(ci);if(!c)continue;
+        float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+        for(int k=0;k<settlements_->count();k++){
+            const Settlement*ks=settlements_->get(k);if(!ks||ks->faction<1||ks->faction>4)continue;
+            float dx=cx-ks->x,dy=cy-ks->y;
+            if(dx*dx+dy*dy<=2500.0f*2500.0f){chest_owner_cache_[ci]=ks->faction;break;}
+        }
+    }
+    chest_owner_dirty_=false;
+}
+int NpcSystem::chest_owner_fac(int k) const{
+    ensure_chest_cache();
+    return (k>=0&&k<(int)chest_owner_cache_.size())?chest_owner_cache_[k]:0;
+}
+void NpcSystem::faction_recruit(){
+    if(!settlements_||!chests_)return;
+    ensure_chest_cache();
+    int facCoins[5]={0,0,0,0,0};
+    bool facCoinsDone[5]={false,false,false,false,false};
+    for(int si=0;si<settlements_->count();si++){
+        const Settlement*s=settlements_->get(si);if(!s||s->faction<=0||s->conquered)continue;
+        if(s->faction>4)continue;
+        if(!facCoinsDone[s->faction]){
+            facCoinsDone[s->faction]=true;
+            int total=0;
+            for(int ci=0;ci<chests_->count();ci++){
+                if(chest_owner_fac(ci)!=s->faction)continue;
+                total+=chests_->count_of(ci,ITEM_COIN);
+            }
+            facCoins[s->faction]=total;
+        }
+        int warriors=0;for(auto &n:list_)if(n.home_settlement==si&&n.role>0)warriors++;
+        if(warriors>=10)continue;
+        // The pool is the FACTION's total gold: every coin chest of every
+        // settlement this empire owns counts.
+        int&coins=facCoins[s->faction];
+        int made=0;
+        int reserve=ai_reserve_[s->faction];
+        // A soldier costs 100 coins (same price the player pays at the ship).
+        // Gold the empire is saving up for research (bench/hire/card) is left
+        // alone so research is funded "whenever possible".
+        while(warriors+made<10&&coins>=100+reserve){
+            int ci=-1;float bd=1e30f;
+            for(int k=0;k<chests_->count();k++){
+                if(chest_owner_fac(k)!=s->faction)continue;
+                if(chests_->count_of(k,ITEM_COIN)<100)continue;
+                const ChestEntity*c=chests_->get(k);if(!c)continue;
+                float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                float d=std::hypot(cx-s->x,cy-s->y);
+                if(d>=bd)continue;
+                bd=d;ci=k;
+            }
+            if(ci<0)break;
+            int g=3;int got=chests_->take(ci,ITEM_COIN,100,g);
+            if(got<100)break;
+            coins-=100;
+            Npc n;n.home_settlement=si;n.home_x=s->x;n.home_y=s->y;
+            n.home_r=std::max(100.0f,s->ring*32.0f*1.15f);
+            for(int q=0;q<16;q++)n.inv_grade[q]=-1;
+            n.role=1;n.warrior_idx=2+made;n.food_si=si;
+            n.musket=true;n.ammo=100;
+            n.bed_x=s->x;n.bed_y=s->y;n.axe_skill=0.5f;n.health=147.5f;n.shooting_skill=0.5f;n.movement_skill=0.0f;
+            n.name=faction_person_name(s->faction,200+si*11+made+warriors);
+            n.speed=65.0f;n.phase=frand()*6.2831853f;n.dfx=1.0f;n.dfy=0.0f;
+            float a=frand()*6.2831853f,r=100.0f+frand()*120.0f;
+            n.x=s->x+std::cos(a)*r;n.y=s->y+std::sin(a)*r;n.tx=n.x;n.ty=n.y;
+            list_.push_back(n);
+            made++;
+        }
+    }
+}
+int NpcSystem::spawn_player_unit(float x,float y,int home_si,int faction,int kind,const std::string&name){
+    const Settlement*ss=settlements_?settlements_->get(home_si):nullptr;
+    bool commander=(kind==1),sniper=(kind==2),medic=(kind==3),grenadier=(kind==4);
+    Npc n;n.home_settlement=home_si;
+    n.home_x=ss?ss->x:x;n.home_y=ss?ss->y:y;
+    n.home_r=std::max(100.0f,ss?ss->ring*32.0f*1.15f:400.0f);
+    for(int q=0;q<16;q++)n.inv_grade[q]=-1;
+    n.role=1;n.warrior_idx=commander?3:(sniper?4:(medic?5:(grenadier?6:2)));n.food_si=home_si;
+    n.musket=!(medic||grenadier);n.ammo=medic?30:(grenadier?10:(sniper?50:100));
+    n.sniper=sniper;n.medic=medic;n.grenadier=grenadier;
+    n.health=commander?220.0f:(sniper?110.0f:((medic||grenadier)?130.0f:147.5f));
+    n.bed_x=ss?ss->x:x;n.bed_y=ss?ss->y:y;
+    n.axe_skill=0.5f;n.shooting_skill=commander?0.8f:(sniper?0.95f:0.5f);n.movement_skill=commander?0.15f:0.0f;
+    n.name=name.empty()?(std::string(commander?"TEAM COMMANDER":(sniper?"SNIPER":(medic?"MEDIC":(grenadier?"GRENADIER":"INFANTRYMAN"))))+" "+faction_person_name(faction,(int)(frand()*20.0f))):name;
+    n.speed=65.0f;n.phase=frand()*6.2831853f;n.dfx=1.0f;n.dfy=0.0f;
+    n.x=x;n.y=y;n.tx=x;n.ty=y;
+    n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
+    n.moustache=commander;
+    list_.push_back(n);
+    return (int)list_.size()-1;
+}
+static float npc_base_health(const NpcSystem::Npc&n){
+    return n.moustache?220.0f:(n.sniper?110.0f:((n.medic||n.grenadier)?130.0f:(n.musket?147.5f:100.0f)));
+}
+// Combat medic: when at least one friendly soldier of the same faction (or
+// the player, same faction) is wounded, throw a MEDICINE healing grenade at
+// them.  On landing it bursts and heals everyone friendly in range by +30%
+// of their maximum health.
+void NpcSystem::update_medics(float dt,float px,float py){
+    for(size_t i=0;i<heal_bursts_.size();){
+        heal_bursts_[i].t+=dt;
+        if(heal_bursts_[i].t>=heal_bursts_[i].dur)heal_bursts_.erase(heal_bursts_.begin()+i);else i++;
+    }
+    for(size_t i=0;i<heal_grenades_.size();){
+        HealGrenade&g=heal_grenades_[i];
+        g.t+=dt;
+        if(g.t>=g.dur){
+            float gx=g.tx,gy=g.ty;int gf=g.faction;
+            if(g.kind==0){
+            HealBurst hb;hb.x=gx;hb.y=gy;hb.t=0.0f;hb.dur=1.25f;hb.faction=gf;hb.kind=0;
+            heal_bursts_.push_back(hb);
+            const float R=700.0f;
+            for(auto&q:list_){
+                if(q.health<=0||q.role<=0)continue;
+                const Settlement*qs=settlements_?settlements_->get(q.home_settlement):nullptr;
+                if(!qs||qs->faction!=gf)continue;
+                if(std::hypot(q.x-gx,q.y-gy)>R)continue;
+                float mh=npc_base_health(q);
+                if(q.health<mh)q.health=std::min(mh,q.health+0.30f*mh);
+            }
+            // A medicine burst heals the player regardless of who threw it
+            // (own medic, allied medic, or even an enemy medic's packet).
+            if(std::hypot(px-gx,py-gy)<=R)
+                player_heal_pending_+=0.30f*player_max_hp_;
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"MEDIC healing burst at %.0f %.0f (fac %d)\n",gx,gy,gf);
+            } else {
+            // POMEGRANADE: explosive blast, hurts everyone in range -- the
+            // player too, no matter who threw it (including the player's own).
+            HealBurst hb;hb.x=gx;hb.y=gy;hb.t=0.0f;hb.dur=0.95f;hb.faction=gf;hb.kind=1;
+            heal_bursts_.push_back(hb);
+            const float R=380.0f;
+            for(auto&q:list_){
+                if(q.health<=0)continue;
+                float d=std::hypot(q.x-gx,q.y-gy);
+                if(d>R)continue;
+                float dmg=30.0f+150.0f*(1.0f-d/R);
+                q.health-=dmg;q.hurt=0.6f;
+            }
+            float pd=std::hypot(px-gx,py-gy);
+            if(pd<R)player_damage_pending_+=25.0f+80.0f*(1.0f-pd/R);
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"POMEGRANADE explosion at %.0f %.0f\n",gx,gy);
+            }
+            heal_grenades_.erase(heal_grenades_.begin()+i);
+            continue;
+        }
+        i++;
+    }
+    for(auto&n:list_){
+        if(!n.medic||n.health<=0)continue;
+        if(n.heal_cd>0.0f){n.heal_cd=std::max(0.0f,n.heal_cd-dt);continue;}
+        if(n.ammo<=0)continue;
+        const Settlement*ms=settlements_?settlements_->get(n.home_settlement):nullptr;
+        int myf=ms?ms->faction:0;
+        float bestD=2400.0f,tx=0,ty=0;bool found=false;
+        for(auto&q:list_){
+            if(q.health<=0||q.role<=0||&q==&n)continue;
+            const Settlement*qs=settlements_?settlements_->get(q.home_settlement):nullptr;
+            if(!qs||qs->faction!=myf)continue;
+            float mh=npc_base_health(q);
+            if(q.health>=mh-0.5f)continue;
+            float d=std::hypot(q.x-n.x,q.y-n.y);
+            if(d<bestD){bestD=d;tx=q.x;ty=q.y;found=true;}
+        }
+        if(!found&&myf==player_faction_&&player_hp_<player_max_hp_-0.5f){
+            float d=std::hypot(px-n.x,py-n.y);
+            if(d<2400.0f){bestD=d;tx=px;ty=py;found=true;}
+        }
+        if(!found)continue;
+        float d=std::hypot(tx-n.x,ty-n.y);
+        HealGrenade g;
+        g.sx=n.x;g.sy=n.y;g.sz=52.0f;g.tx=tx;g.ty=ty;
+        g.dur=std::clamp(d/1400.0f,0.45f,1.6f);
+        g.faction=myf;g.t=0.0f;
+        heal_grenades_.push_back(g);
+        n.ammo--;
+        n.heal_cd=4.5f;
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"MEDIC throws medicine grenade -> %.0f %.0f (dur %.2f, medicine left %d)\n",tx,ty,g.dur,n.ammo);
+    }
+    // Grenadiers: when an enemy warrior is within reach, throw a POMEGRANADE
+    // at them (same 3D packet + explosive burst as the player's throw).
+    for(auto&n:list_){
+        if(!n.grenadier||n.health<=0)continue;
+        if(n.heal_cd>0.0f){n.heal_cd=std::max(0.0f,n.heal_cd-dt);continue;}
+        if(n.ammo<=0)continue;
+        const Settlement*ms=settlements_?settlements_->get(n.home_settlement):nullptr;
+        int myf=ms?ms->faction:0;
+        if(myf<=0)continue;
+        float bestD=1500.0f,tx=0,ty=0;bool found=false;
+        // Never throw if the blast (380) would also catch friendlies or the player.
+        auto friendly_near=[&](float gx,float gy)->bool{
+            if(myf==player_faction_&&std::hypot(px-gx,py-gy)<=420.0f)return true;
+            for(auto&q:list_){
+                if(q.health<=0||&q==&n)continue;
+                const Settlement*qs=settlements_?settlements_->get(q.home_settlement):nullptr;
+                int qf=qs?qs->faction:0;
+                if(qf!=myf)continue;
+                if(std::hypot(q.x-gx,q.y-gy)<=420.0f)return true;
+            }
+            return false;
+        };
+        for(auto&q:list_){
+            if(q.health<=0||q.role<=0||&q==&n)continue;
+            const Settlement*qs=settlements_?settlements_->get(q.home_settlement):nullptr;
+            int qf=qs?qs->faction:0;
+            bool enemy=false;
+            if(qf>0&&diplomacy_&&diplomacy_->atWarBetween(myf,qf))enemy=true;
+            if(qf==0&&qs&&qs->conflict)enemy=true;                 // natives being attacked
+            if(!enemy)continue;
+            float d=std::hypot(q.x-n.x,q.y-n.y);
+            if(d>=bestD)continue;
+            if(friendly_near(q.x,q.y))continue;                   // unsafe: friendlies in blast
+            bestD=d;tx=q.x;ty=q.y;found=true;
+        }
+        if(!found)continue;
+        float d=std::hypot(tx-n.x,ty-n.y);
+        HealGrenade g;
+        g.sx=n.x;g.sy=n.y;g.sz=52.0f;g.tx=tx;g.ty=ty;
+        g.dur=std::clamp(d/1400.0f,0.35f,1.6f);
+        g.faction=myf;g.kind=1;g.t=0.0f;
+        heal_grenades_.push_back(g);
+        n.ammo--;
+        n.heal_cd=5.5f;
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"GRENADIER throws pomegranade -> %.0f %.0f (dur %.2f, pomegranades left %d)\n",tx,ty,g.dur,n.ammo);
+    }
+}
+void NpcSystem::work_rider(Npc&n,int idx,float dt){
+    if(!chests_)return;
+    int si=n.home_settlement;
+    const Settlement*my_s=settlements_?settlements_->get(si):nullptr;
+    int myf=my_s?my_s->faction:0;
+    // Courier rides a horse from his settlement's pool: fast and he can haul
+    // a lot more products (120 instead of 40).  On foot he is much slower and
+    // carries only 40.
+    bool mounted=false;
+    if(horses_&&myf>=1&&myf<=4&&my_s){
+        if(n.ride_horse>=0){
+            horses_->move_reserved_horse(n.ride_horse,n.x,n.y,std::atan2(n.fy,n.fx));
+            mounted=true;
+        }else{
+            float camp_r=std::max(100.0f,my_s->ring*32.0f*1.15f);
+            // keep at least two free horses at home for breeding
+            if(horses_->count_free_horses_near(my_s->x,my_s->y,camp_r+900.0f)>=3){
+                int h=horses_->reserve_free_horse(my_s->x,my_s->y,camp_r+900.0f,idx);
+                if(h>=0){n.ride_horse=h;mounted=true;horses_->move_reserved_horse(h,n.x,n.y,std::atan2(n.fy,n.fx));}
+            }
+        }
+    }
+    n.speed*=(mounted?14.0f:4.0f);
+    int capacity=mounted?120:40;
+    // Player-owned colonies deliver to the PLAYER's ship (so the goods show up
+    // in your ship hold), AI colonies to the rival ship.
+    ShipSystem* ship=(myf>0&&myf==player_faction_&&player_ship_)?player_ship_:faction_ship_;
+    float ax=ship_ax(si),ay=ship_ay(si);
+    if(ax==0.0f&&ay==0.0f&&my_s){
+        // Conquered settlements created after the initial three colonies had no
+        // anchor yet: give them their own coastal ship anchor (not (0,0)).
+        settlement_ship_anchor(my_s->x,my_s->y,(int)seed_,ax,ay);
+        if(si>=0&&si<(int)ship_ax_.size()){ship_ax_[si]=ax;ship_ay_[si]=ay;}
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"COURIER anchor camp=%d dist=%.0f\n",si,std::hypot(ax-my_s->x,ay-my_s->y));
+    }
+    if(ship==player_ship_&&ship){ax=ship->anchor_x();ay=ship->anchor_y();}
+    static const int GOODS[]={54,55,56,57,58,59,60,61,62,63,64,67,68,69,70,71,72,73,78,79,80,81,82,94,95,96,97,98};
+    auto chest_room=[&](const ChestEntity*c,int item)->bool{
+        if(!c)return false;
+        if(c->filter!=0&&c->filter!=item)return false;
+        for(int s=0;s<64;s++){if(c->ids[s]==item&&c->counts[s]<100)return true;if(c->ids[s]==0)return true;}
+        return false;
+    };
+    if(n.rider_phase==0){
+        // gather finished products from the camp chests
+        int loaded=0;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_good(n.inv[i]))loaded+=n.inv_count[i];
+        if(loaded>=capacity){n.rider_phase=1;return;}
+        bool any=false;
+        for(int ci=0;ci<chests_->count();ci++){
+            const ChestEntity*c=chests_->get(ci);if(!c)continue;
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            if(std::hypot(cx-n.home_x,cy-n.home_y)>2500.0f)continue;
+            for(int id:GOODS){
+                int have=chests_->count_of(ci,id);if(have<=0)continue;
+                any=true;
+                if(walk_to(n,cx,cy,22.0f,dt))return;
+                int room=capacity-loaded;if(room<=0){n.rider_phase=1;return;}
+                int g=3;int got=chests_->take(ci,id,std::min(have,std::min(20,room)),g);
+                if(got>0)add_npc_item(n,id,got,g);
+                return;
+            }
+        }
+        if(!any){
+            // Nothing left in the camp chests: only leave once he has a real
+            // load (otherwise wait for the artisans/brewers to make more).
+            if(loaded>=8&&loaded>0){n.rider_phase=1;return;}
+            return;
+        }
+        return;
+    }
+    if(n.rider_phase==1){
+        if(walk_to(n,ax,ay,62.0f,dt))return;
+        n.rider_phase=2;return;
+    }
+    if(n.rider_phase==2){
+        // unload the goods onto the ship; the empire's market pays for them
+        // (base price * supply/demand factor * quality)
+        int earned=0;
+        for(int i=0;i<16;i++){
+            if(n.inv_count[i]<=0)continue;int id=n.inv[i];
+            if(!npc_is_good(id))continue;
+            int cnt=n.inv_count[i];int gr=n.inv_grade[i];
+            bool stored=ship&&ship->hold_add(id,cnt,gr);
+            // If the ship's hold is full the goods are still sold straight into
+            // the empire's market instead of blocking the courier forever.
+            if(stored||ship){
+                npc_take_item(n,id,cnt);
+                if(market_&&myf>=1&&myf<=4)earned+=market_->sell(myf,id,cnt,gr);
+                else earned+=100;
+            }
+        }
+        n.rider_cash+=earned;
+        // Load ammo from the ship ONLY if the faction's soldiers are not
+        // already fully stocked: if every musket man already carries 100
+        // rounds there is no need to haul more ammo into a full chest.
+        int need=0;
+        if(settlements_)for(auto&q:list_){
+            if(q.role<=0||!q.musket||q.ammo>=100)continue;
+            const Settlement*qs=settlements_->get(q.home_settlement);
+            if(!qs||qs->faction!=myf)continue;
+            need+=100-q.ammo;
+        }
+        if(need>0){
+            int stored=0;
+            for(int k=0;k<chests_->count();k++){
+                const ChestEntity*c=chests_->get(k);if(!c)continue;
+                float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                bool ours=false;
+                for(int m=0;m<settlements_->count()&&!ours;m++){
+                    const Settlement*ks=settlements_->get(m);if(!ks||ks->faction!=myf)continue;
+                    if(std::hypot(cx-ks->x,cy-ks->y)<=2500.0f)ours=true;
+                }
+                if(ours)stored+=chests_->count_of(k,ITEM_AMMO);
+            }
+            int load=std::min(200,std::max(0,need-stored));
+            if(load>0)add_npc_item(n,ITEM_AMMO,load);
+        }
+        n.rider_trips++;              // one completed trip (counted at the ship)
+        if(std::getenv("BP_TRACE")&&earned>0&&n.rider_trips<=2)
+            fprintf(stderr,"COURIER sale camp=%d (%s) earned=%d cash=%d\n",si,faction_name(myf),earned,n.rider_cash);
+        n.rider_phase=3;return;
+    }
+    // phase 3: back at camp, deposit what fits into chests that actually have
+    // room (ammo chest for ammo, any free chest for gold). If a chest is full
+    // it is skipped instead of blocking the courier forever.
+    if(n.rider_cash>0){
+        int ci=-1;float bd=1e30f;
+        for(int pass=0;pass<2&&ci<0;pass++)for(int k=0;k<chests_->count();k++){
+            const ChestEntity*c=chests_->get(k);if(!c)continue;
+            if(!chests_->accepts(k,ITEM_COIN))continue;
+            if(!chest_room(c,ITEM_COIN))continue;
+            if(pass==0&&c->filter!=ITEM_COIN)continue;
+            if(pass==1&&c->filter!=0)continue;
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            float d=std::hypot(cx-n.home_x,cy-n.home_y);
+            if(d>2500.0f)continue;
+            if(d<bd){bd=d;ci=k;}
+        }
+        if(ci>=0){
+            const ChestEntity*c=chests_->get(ci);if(c){
+                float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                if(walk_to(n,cx,cy,22.0f,dt))return;
+                int g=3;int got=chests_->add(ci,ITEM_COIN,n.rider_cash,g);
+                if(got>0)n.rider_cash-=got;
+                return;
+            }
+        }
+    }
+    for(int id=0;id<2;id++){
+        int item=id==0?ITEM_AMMO:ITEM_COIN;
+        int have=npc_item_count(n,item);if(have<=0)continue;
+        int ci=-1;float bd=1e30f;
+        for(int pass=0;pass<2&&ci<0;pass++){
+            for(int k=0;k<chests_->count();k++){
+                const ChestEntity*c=chests_->get(k);if(!c)continue;
+                if(!chests_->accepts(k,item))continue;   // right item category/filter
+                if(!chest_room(c,item))continue;
+                if(pass==0&&c->filter!=item)continue;     // preferred (dedicated) chest
+                if(pass==1&&c->filter!=0)continue;        // fallback: any chest
+                float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                float d=std::hypot(cx-n.home_x,cy-n.home_y);
+                if(d>2500.0f)continue;
+                if(d<bd){bd=d;ci=k;}
+            }
+        }
+        if(ci<0)continue;                                 // nowhere to put it: keep it
+        const ChestEntity*c=chests_->get(ci);if(!c)continue;
+        float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+        if(walk_to(n,cx,cy,22.0f,dt))return;
+        int g=3;int got=chests_->add(ci,item,std::min(have,100),g);
+        if(got>0)npc_take_item(n,item,got);
+        return;
+    }
+    n.rider_phase=0;
 }
 void NpcSystem::work_artisan(Npc&n,int idx,float dt){
     if(!workbenches_||!chests_)return;
     if(n.bench_idx<0||workbenches_->owner_of(n.bench_idx)!=idx)n.bench_idx=workbenches_->claim(1,idx,n.x,n.y);
     if(n.bench_idx<0)return;
     float bx,by;if(!workbenches_->bench_pos(n.bench_idx,bx,by)){n.bench_idx=-1;return;}
+    int out_count=0;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_artisan_out(n.inv[i]))out_count+=n.inv_count[i];
+    if(out_count>=WORKER_HAUL&&!n.hauling){n.hauling=true;if(std::getenv("BP_TRACE"))fprintf(stderr,"HAUL artisan camp=%d goods=%d\n",n.food_si,out_count);}
+    if(n.hauling&&out_count>0){
+        if(deposit_finished(n,chests_,dt,true))return;
+        // No proper product chest/room: keep the goods and keep working
+        // another batch until the inventory is full.
+    }
+    if(out_count==0)n.hauling=false;
     // Pull missing dusts from the artisan chest before deciding whether this
     // is a gunpowder batch.  Without this, finished dust is deposited first
     // and the two halves never meet.
     if(npc_item_count(n,ITEM_BLACK_DUST)<10){
-        int ci=chests_->find_with(n.x,n.y,ITEM_BLACK_DUST,10);
+        int ci=chests_->find_with(n.x,n.y,ITEM_BLACK_DUST,10,2500.0f);
         if(ci>=0){chest_fetch(n,chests_,ITEM_BLACK_DUST,10,dt);return;}
     }
     if(npc_item_count(n,ITEM_BOOM_DUST)<10){
-        int ci=chests_->find_with(n.x,n.y,ITEM_BOOM_DUST,10);
+        int ci=chests_->find_with(n.x,n.y,ITEM_BOOM_DUST,10,2500.0f);
         if(ci>=0){chest_fetch(n,chests_,ITEM_BOOM_DUST,10,dt);return;}
     }
     // Black Dust and Boom Dust are ordinary artisan recipes.  Only their
@@ -494,22 +1957,31 @@ void NpcSystem::work_artisan(Npc&n,int idx,float dt){
         n.farming_skill=std::min(8.0f,n.farming_skill+0.02f);
         return;
     }
-    bool has_out=false;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_artisan_out(n.inv[i]))has_out=true;
-    if(has_out){deposit_finished(n,chests_,dt,true);return;}
-    int leaf=0;
-    for(int id:{7,31,20,6,25,85,89})if(npc_item_count(n,id)>=10){leaf=id;break;}
-    if(!leaf){
-        for(int id:{7,31,20,6,25,85,89})if(chests_->find_with(n.x,n.y,id,10)>=0){chest_fetch(n,chests_,id,10,dt);return;}
-        walk_to(n,bx,by,26.0f,dt);return;
+    // One batch = 300 units of one leaf -> 300 products (same 10->10 ratio).
+    static const int LEAVES[7]={7,31,20,6,25,85,89};
+    int leaf=0,have=0;
+    for(int id:LEAVES){
+        int h=npc_item_count(n,id);
+        if(h>=WORKER_HAUL){leaf=id;have=h;break;}
+        int need=WORKER_HAUL-h;
+        if(chests_->find_with(n.x,n.y,id,need,2500.0f)>=0){leaf=id;have=h;break;}
+    }
+    if(!leaf){walk_to(n,bx,by,26.0f,dt);return;}
+    int out0=artisan_product_for(leaf);
+    if(!out0){walk_to(n,bx,by,26.0f,dt);return;}
+    if(npc_room_for(n,out0)+have<WORKER_HAUL){walk_to(n,bx,by,26.0f,dt);return;}
+    if(have<WORKER_HAUL){
+        if(npc_room_for(n,leaf)<WORKER_HAUL-have){walk_to(n,bx,by,26.0f,dt);return;}
+        if(chest_fetch(n,chests_,leaf,WORKER_HAUL,dt))return;
+        return;
     }
     if(walk_to(n,bx,by,26.0f,dt))return;
     n.produce_acc+=dt;
-    if(n.produce_acc<4.0f)return;
+    const float batch_time=4.0f;
+    if(n.produce_acc<batch_time)return;
     n.produce_acc=0.0f;
-    int lg=3;if(npc_take_item(n,leaf,10,&lg)!=10)return;
-    int out=artisan_product_for(leaf);if(!out)return;
-    // A master may invent one local style.  The roll is the Python 25%
-    // chance and a recipe already known by a living master is not repeated.
+    int lg=3;if(npc_take_item(n,leaf,WORKER_HAUL,&lg)!=WORKER_HAUL)return;
+    int out=out0;
     int variant=0;
     if(n.farming_skill>=6.4f){
         int extra=(out==57?16:(out==54||out==58?28:0));
@@ -527,30 +1999,49 @@ void NpcSystem::work_artisan(Npc&n,int idx,float dt){
             if(made)out=variant;
         }
     }
+    if(out!=out0&&npc_room_for(n,out)<WORKER_HAUL)out=out0;
     int hands=leaf_grade(n.farming_skill);int og=quality_clamp((int)std::llround((hands+lg)/2.0));
-    add_npc_item(n,out,10,og);
+    add_npc_item(n,out,WORKER_HAUL,og);
     if(ship_)ship_->unlock_item(out);
-    n.farming_skill=std::min(8.0f,n.farming_skill+0.05f);
+    n.farming_skill=std::min(8.0f,n.farming_skill+0.05f*(float)(WORKER_HAUL/10));
 }
 void NpcSystem::work_brewer(Npc&n,int idx,float dt){
     if(!workbenches_||!chests_)return;
     if(n.bench_idx<0||workbenches_->owner_of(n.bench_idx)!=idx)n.bench_idx=workbenches_->claim(2,idx,n.x,n.y);
     if(n.bench_idx<0)return;
     float bx,by;if(!workbenches_->bench_pos(n.bench_idx,bx,by)){n.bench_idx=-1;return;}
-    bool has_out=false;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_drink(n.inv[i]))has_out=true;
-    if(has_out){deposit_finished(n,chests_,dt,false);return;}
-    int mash=0;
-    for(int id:MASH_ITEMS)if(npc_item_count(n,id)>=5){mash=id;break;}
-    if(!mash){
-        for(int id:MASH_ITEMS)if(chests_->find_with(n.x,n.y,id,5)>=0){chest_fetch(n,chests_,id,5,dt);return;}
-        walk_to(n,bx,by,26.0f,dt);return;
+    int out_count=0;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_drink(n.inv[i]))out_count+=n.inv_count[i];
+    if(out_count>=WORKER_HAUL&&!n.hauling){n.hauling=true;if(std::getenv("BP_TRACE"))fprintf(stderr,"HAUL brewer camp=%d drinks=%d\n",n.food_si,out_count);}
+    if(n.hauling&&out_count>0){
+        if(deposit_finished(n,chests_,dt,false))return;
+        // No proper product chest/room: keep the drinks and keep working
+        // another batch until the inventory is full.
+    }
+    if(out_count==0)n.hauling=false;
+    // One batch = 300 units of one mash -> 300 drinks (same 5->5 ratio).
+    int mash=0,have=0;
+    for(int id:MASH_ITEMS){
+        int h=npc_item_count(n,id);
+        if(h>=WORKER_HAUL){mash=id;have=h;break;}
+        int need=WORKER_HAUL-h;
+        if(chests_->find_with(n.x,n.y,id,need,2500.0f)>=0){mash=id;have=h;break;}
+    }
+    if(!mash){walk_to(n,bx,by,26.0f,dt);return;}
+    int out0=brew_product_for(mash);
+    if(!out0){walk_to(n,bx,by,26.0f,dt);return;}
+    if(npc_room_for(n,out0)+have<WORKER_HAUL){walk_to(n,bx,by,26.0f,dt);return;}
+    if(have<WORKER_HAUL){
+        if(npc_room_for(n,mash)<WORKER_HAUL-have){walk_to(n,bx,by,26.0f,dt);return;}
+        if(chest_fetch(n,chests_,mash,WORKER_HAUL,dt))return;
+        return;
     }
     if(walk_to(n,bx,by,26.0f,dt))return;
     n.produce_acc+=dt;
-    if(n.produce_acc<4.0f)return;
+    const float batch_time=4.0f;
+    if(n.produce_acc<batch_time)return;
     n.produce_acc=0.0f;
-    int mg=3;if(npc_take_item(n,mash,5,&mg)!=5)return;
-    int out=brew_product_for(mash);if(!out)return;
+    int mg=3;if(npc_take_item(n,mash,WORKER_HAUL,&mg)!=WORKER_HAUL)return;
+    int out=out0;
     int variant=0;
     if(n.farming_skill>=6.4f){
         int extra=0;
@@ -575,17 +2066,17 @@ void NpcSystem::work_brewer(Npc&n,int idx,float dt){
             if(made)out=variant;
         }
     }
+    if(out!=out0&&npc_room_for(n,out)<WORKER_HAUL)out=out0;
     int hands=leaf_grade(n.farming_skill);int og=quality_clamp((int)std::llround((hands+mg)/2.0));
-    add_npc_item(n,out,5,og);
+    add_npc_item(n,out,WORKER_HAUL,og);
     if(ship_)ship_->unlock_item(out);
-    n.farming_skill=std::min(8.0f,n.farming_skill+0.025f);
+    n.farming_skill=std::min(8.0f,n.farming_skill+0.025f*(float)(WORKER_HAUL/5));
 }
 static bool delivery_move_to(NpcSystem::Npc&n,float tx,float ty,float stop,float dt){
     float dx=tx-n.x,dy=ty-n.y,d=std::sqrt(dx*dx+dy*dy);
     if(d<=stop)return false;
-    float step=std::min(d-stop,520.0f*dt);
-    if(step>0.0f){n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
-    return true;
+    npc_move_toward(n,tx,ty,stop,520.0f,dt);
+    return std::hypot(tx-n.x,ty-n.y)>stop+0.35f;
 }
 void NpcSystem::work_delivery(Npc&n,int idx,float dt){
     if(!delivery_||!chests_||!horses_||!ship_||!settlements_)return;
@@ -693,20 +2184,128 @@ void NpcSystem::work_delivery(Npc&n,int idx,float dt){
     }
 }
 bool NpcSystem::craft_bench_errand(Npc&n,int job,int idx,float dt){
-    if(job==0){work_artisan(n,idx,dt);return true;}
+    if(job==2){work_artisan(n,idx,dt);return true;}
     if(job==6){work_brewer(n,idx,dt);return true;}
     return false;
 }
-void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
-    chat_timer=std::max(0.0f,chat_timer-dt);
+static void npc_col_info(BlockWorld*b,int bx,int by,float z,float&sup,bool&blk){
+    sup=0.0f;blk=false;if(!b)return;
+    for(int bz=0;bz<=24;bz++){
+        if(!b->occupied(bx,by,bz))continue;
+        float bo=bz*32.0f,to=bo+32.0f;
+        if(to<=z+32.01f){if(to>sup)sup=to;}
+        else if(bo<z+58.0f&&to>z+32.0f)blk=true;
+    }
+}
+void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
+    static const bool nonav=std::getenv("BP_NONAV")!=nullptr;
+    auto _upd0=std::chrono::steady_clock::now();
+    static double _upd_acc=0.0;static int _upd_n=0;
+    if(clock_<prev_clock_-1.0f)settlement_horses_daily();
+    prev_clock_=clock_;
+    chat_timer=std::max(0.0f,chat_timer-frame_dt);
     bool night=clock_>=600.0f;
     bool redistribute=clock_>=480.0f&&clock_<600.0f;
+    int wall_nsc=settlements_?settlements_->count():0;
+    std::vector<int> wall_builder(wall_nsc,-1);
+    if(settlements_&&workbenches_&&chests_){
+        for(int si=0;si<wall_nsc;si++){
+            Settlement*sm=settlements_->get_mut(si);if(!sm||sm->wall_orders.empty())continue;
+            int b=-1;
+            for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==-1){b=(int)i;break;}}
+            if(b<0)for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==0){b=(int)i;break;}}
+            wall_builder[si]=b;
+        }
+    }
     for(size_t ni=0;ni<list_.size();++ni){
         auto &n=list_[ni];int idx=(int)ni;
+        float dt=frame_dt;
+        // Distant NPCs (outside the player's camp neighbourhood) simulate at
+        // ~8 Hz with the accumulated dt; nearby NPCs still update every frame.
+        {
+            float ddx=n.x-px,ddy=n.y-py;
+            if(ddx*ddx+ddy*ddy>2600.0f*2600.0f){
+                n.defer_dt+=frame_dt;
+                if(n.defer_dt<0.5f)continue;
+                dt=n.defer_dt;n.defer_dt=0.0f;
+            } else n.defer_dt=0.0f;
+        }
         n.phase+=dt*5.0f;
+        // Ground/blocks: stand on the block under the feet; walls are solid
+        // and blocked by the grid pathfinder (doors are simply gaps).
+        if(!nonav&&(blocks_||g_npc_wb)){
+            float oldx=n.prev_x,oldy=n.prev_y;bool hadPrev=n.prev_ok;
+            n.nav_probe_cd-=dt;
+            if(n.nav_probe_cd<=0.0f){
+                n.nav_probe_cd=0.5f;
+                n.nav_near=blocks_&&blocks_->has_blocks_near((int)std::floor(n.x/32.0f),(int)std::floor(n.y/32.0f));
+            }
+            int bx=(int)std::floor(n.x/32.0f),by=(int)std::floor(n.y/32.0f);
+            float sup=n.z;bool pass=npc_cell_passable(blocks_,bx,by,n.z,sup);
+            if(!pass){
+                bool moved=false;
+                for(int r=1;r<=6&&!moved;r++){
+                    for(int dx=-r;dx<=r&&!moved;dx++)for(int dy=-r;dy<=r&&!moved;dy++){
+                        if(std::max(std::abs(dx),std::abs(dy))!=r)continue;
+                        float s2=0.0f;
+                        if(npc_cell_passable(blocks_,bx+dx,by+dy,n.z,s2)&&npc_point_clear(blocks_,(bx+dx+0.5f)*32.0f,(by+dy+0.5f)*32.0f,n.z)){
+                            n.x=(bx+dx+0.5f)*32.0f;n.y=(by+dy+0.5f)*32.0f;n.z=s2;moved=true;
+                        }
+                    }
+                }
+                if(!moved){n.x=n.home_x;n.y=n.home_y;npc_cell_passable(blocks_,(int)std::floor(n.x/32.0f),(int)std::floor(n.y/32.0f),n.z,sup);n.z=sup;}
+            } else n.z=sup;
+            if(!hadPrev){n.prev_x=n.x;n.prev_y=n.y;n.prev_ok=true;}
+            float md=hadPrev?std::hypot(n.x-oldx,n.y-oldy):0.0f;
+            n.walking=(md>0.02f&&md<80.0f);
+            if(n.walking){n.walk_phase=std::fmod(n.walk_phase+md*0.22f,6.2831853f);}
+            n.prev_x=n.x;n.prev_y=n.y;
+        } else {
+            if(!n.prev_ok){n.prev_x=n.x;n.prev_y=n.y;n.prev_ok=true;}
+            float md=std::hypot(n.x-n.prev_x,n.y-n.prev_y);
+            n.walking=(md>0.02f&&md<80.0f);
+            if(n.walking){n.walk_phase=std::fmod(n.walk_phase+md*0.22f,6.2831853f);}
+            n.prev_x=n.x;n.prev_y=n.y;
+        }
+        // Workers run away when attacked (player or an enemy soldier storming
+        // the camp) instead of standing in the field.
+        if(n.role==0&&n.hurt>0.05f){
+            float thx=0,thy=0,bd=1.0e30f;bool threat=false;
+            for(auto&q:list_){
+                if(&q==&n||q.health<=0||q.role<=0)continue;
+                if(q.attack_target!=n.home_settlement)continue;
+                float dd=std::hypot(q.x-n.x,q.y-n.y);
+                if(dd<bd){bd=dd;thx=q.x;thy=q.y;threat=true;}
+            }
+            if(!threat&&settlements_&&player_attack_faction_>0){
+                const Settlement*hs=settlements_->get(n.home_settlement);
+                if(hs&&hs->faction==player_attack_faction_){
+                    float dd=std::hypot(px-n.x,py-n.y);
+                    if(dd<1200.0f){thx=px;thy=py;threat=true;}
+                }
+            }
+            if(threat){
+                float dx=n.x-thx,dy=n.y-thy,d=std::hypot(dx,dy);
+                if(d<1.0f){dx=std::cos(n.phase);dy=std::sin(n.phase);d=1.0f;}
+                float st=n.speed*0.9f*dt;
+                npc_move_toward(n,n.x+dx/d*800.0f,n.y+dy/d*800.0f,0.0f,n.speed*0.9f,dt);
+                n.sleeping=false;
+                continue;
+            }
+        }
         if(night){
+            // Soldiers on a campaign (marching to an enemy settlement) stay in
+            // the field instead of walking back to their bed every night.
+            if(n.attack_target>=0){
+                n.speed=220.0f*(0.75f+0.75f*n.movement_skill);
+                n.hurt=std::max(0.0f,n.hurt-dt);
+                n.attack_cd=std::max(0.0f,n.attack_cd-dt);
+                if(n.hunger>=50.0f&&take_any_food(n))n.hunger=std::max(0.0f,n.hunger-50.0f);
+                else if(n.hunger>70.0f)n.hunger=70.0f;   // forage on campaign
+                continue;
+            }
             float dx=n.bed_x-n.x,dy=n.bed_y-n.y,d=std::sqrt(dx*dx+dy*dy);
-            if(d>9.0f){float st=std::min(d-6.0f,n.speed*0.7f*dt);n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+            if(d>9.0f){npc_move_toward(n,n.bed_x,n.bed_y,6.0f,n.speed*0.7f,dt);}
             else n.sleeping=true;
             continue;
         }
@@ -716,20 +2315,56 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
         n.attack_cd=std::max(0.0f,n.attack_cd-dt);
         n.hunger=std::min(130.0f,n.hunger+dt*0.35f);
         n.work_timer=std::max(0.0f,n.work_timer-dt);
-        if(redistribute){
-            if(chest_eat(n,chests_,dt))continue;
-            chest_deposit_surplus(n,chests_,dt,10,10);
+        // Every worker (farmers, artisans, brewers, loggers, couriers,
+        // researchers, commanders, scouts, deliverymen) keeps working through
+        // the evening too; the old redistribution break is gone.  Workers
+        // only stop to eat (chest_eat below), sleep at night, or run when hurt.
+        if(n.role>0&&n.attack_target>=0){
+            // Attacking soldiers eat from their pack only; they never abandon
+            // the assault to walk back to a camp food chest.  When the pack is
+            // empty they forage on the march instead of starving.
+            if(n.hunger>=50.0f&&take_any_food(n))n.hunger=std::max(0.0f,n.hunger-50.0f);
+            else if(n.hunger>70.0f)n.hunger=70.0f;
+        } else if(chest_eat(n,chests_,dt))continue;
+        // Musket soldiers top up at the camp ammo chest below 30 rounds (the
+        // courier keeps it stocked from the faction ship).
+        if(n.musket&&n.ammo<30&&n.attack_target<0){
+            int ci=chests_?chests_->find_with(n.x,n.y,ITEM_AMMO,1,2500.0f):-1;
+            if(ci>=0){
+                const ChestEntity*c=chests_->get(ci);
+                if(c){
+                    float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                    if(walk_to(n,cx,cy,24.0f,dt))continue;
+                    int g=3;int got=chests_->take(ci,ITEM_AMMO,100-n.ammo,g);
+                    n.ammo+=got;
+                }
+            } else {
+                float ax=ship_ax(n.home_settlement),ay=ship_ay(n.home_settlement);
+                if(ax==0.0f&&ay==0.0f&&settlements_){
+                    const Settlement*hs=settlements_->get(n.home_settlement);
+                    if(hs){
+                        settlement_ship_anchor(hs->x,hs->y,(int)seed_,ax,ay);
+                        if(n.home_settlement>=0&&n.home_settlement<(int)ship_ax_.size()){ship_ax_[n.home_settlement]=ax;ship_ay_[n.home_settlement]=ay;}
+                    }
+                }
+                float dd=std::hypot(ax-n.x,ay-n.y);
+                if(dd<180.0f)n.ammo=100;
+                else if(dd>0.0f)npc_move_toward(n,ax,ay,150.0f,n.speed*0.8f,dt);
+            }
             continue;
         }
-        if(chest_eat(n,chests_,dt))continue;
         Settlement* sm=settlements_?settlements_->get_mut(n.food_si):nullptr;
-        if(n.conquered&&(n.job==2||n.job==6)){
+        bool faction_camp=false;
+        if(settlements_&&n.home_settlement>=0&&n.home_settlement<settlements_->count()){
+            const Settlement*fs=settlements_->get(n.home_settlement);faction_camp=fs&&fs->faction>0;
+        }
+        if((n.conquered||faction_camp)&&(n.job==2||n.job==6)){
             int want=n.job==2?1:2;
             bool has=workbenches_&&workbenches_->has_kind_near(n.home_x,n.home_y,want,1.0e9f);
             if(!has){
                 n.chat_cd=std::max(0.0f,n.chat_cd-dt);
                 float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
-                if(d>80.0f&&d<1200.0f){float st=std::min(d-60.0f,n.speed*0.8f*dt);n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+                if(d>80.0f&&d<1200.0f)npc_move_toward(n,px,py,60.0f,n.speed*0.8f,dt);
                 if(n.chat_cd<=0.0f&&d<260.0f){
                     float cp=std::cos(pitch),sp=std::sin(pitch);float fwx=std::cos(yaw)*cp,fwy=std::sin(yaw)*cp;
                     float vx=(n.x-px)/std::max(1.0f,d),vy=(n.y-py)/std::max(1.0f,d);
@@ -737,29 +2372,53 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
                 }
                 continue;
             }
-            craft_bench_errand(n,n.job==2?0:6,idx,dt);
+            craft_bench_errand(n,n.job,idx,dt);
             continue;
         }
+        if((n.job==0||n.job==-1)&&n.home_settlement>=0&&n.home_settlement<wall_nsc&&wall_builder[n.home_settlement]==(int)idx){
+            if(work_wall_orders(n,idx,n.home_settlement,dt))continue;
+        }
+        if(n.job==8){work_commander(n,idx,dt);continue;}
+        if(n.job==3){work_researcher(n,idx,dt);continue;}
+        if(n.job==7){work_rider(n,idx,dt);continue;}
+        if(n.job==9){work_scout(n,idx,dt);continue;}
         if(n.job==1){work_logger(n,idx,dt);continue;}
         if(n.job==2){work_artisan(n,idx,dt);continue;}
         if(n.job==6){work_brewer(n,idx,dt);continue;}
         if(n.job==5){work_delivery(n,idx,dt);continue;}
         if(n.job!=0){continue;}
         if(sm){
+            // Haul harvest surplus to the camp chests, then keep working the
+            // fields (don't let chest trips replace field work).
+            int cg=0,cf=0,cs=0,raw=0,leaf=0;
+            for(int i=0;i<16;i++)if(n.inv_count[i]>0){
+                int id=n.inv[i];
+                if(npc_is_food(id))cf+=n.inv_count[i];
+                else if(npc_is_seed(id))cs+=n.inv_count[i];
+                else if(id==ITEM_WHEAT)raw+=n.inv_count[i];
+                else if(npc_is_leaf(id)||npc_is_good(id)){if(npc_is_leaf(id))leaf+=n.inv_count[i];cg+=n.inv_count[i];}
+            }
+            if(leaf>=40||raw>=40||cg>=300||cf>=300||cs>=300){if(!n.hauling&&std::getenv("BP_TRACE")&&n.food_si>=152)fprintf(stderr,"HAUL farmer camp=%d goods=%d food=%d seeds=%d raw=%d leaf=%d\n",n.food_si,cg,cf,cs,raw,leaf);n.hauling=true;}
+            if(n.hauling){
+                if(chest_deposit_surplus(n,chests_,dt,200,200))continue;
+                n.hauling=false;
+            }
             // Farmers tend one tile at a time.  Pick a real task, walk to the
             // tile, then perform exactly one action; there is no remote
             // harvesting or replanting.
             int task_fi=-1,task_action=0;
             if(n.task_fi>=0){task_fi=n.task_fi;task_action=n.task_action;}
             else if(!n.fields.empty()){
+                // Untilled ground first, then harvest, then plant — a freshly
+                // designated field is tilled before anything else.
                 for(int pass=0;pass<3&&task_fi<0;pass++){
                     for(size_t k=0;k<n.fields.size();k++){
                         int fi=n.fields[(n.next_field+(int)k)%n.fields.size()];
                         if(fi<0||fi>=(int)sm->fields.size())continue;
                         auto &f=sm->fields[fi];
                         if(!f.active||f.type==1)continue;
-                        if(pass==0&&f.kind>=0&&f.age>=180.0f){task_fi=fi;task_action=1;n.task_action=1;break;}
-                        if(pass==1&&!f.tilled){task_fi=fi;task_action=3;n.task_action=3;break;}
+                        if(pass==0&&!f.tilled){task_fi=fi;task_action=3;n.task_action=3;break;}
+                        if(pass==1&&f.tilled&&f.kind>=0&&f.age>=180.0f){task_fi=fi;task_action=1;n.task_action=1;break;}
                         if(pass==2&&f.tilled&&f.kind<0){task_fi=fi;task_action=2;n.task_action=2;break;}
                     }
                 }
@@ -767,14 +2426,27 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
             if(task_fi>=0){
                 n.task_fi=task_fi;n.task_action=task_action;
                 auto &f=sm->fields[task_fi];
+                int seed_kind=(f.target_kind>=0?f.target_kind:(f.span==2?sm->food_kind:sm->leaf_kind));
+                if(task_action==2){
+                    // Planting needs a seed: fetch a batch from the camp seed
+                    // chest before walking to the tile (no silent skips).
+                    int sd=crop_seed_item(seed_kind);
+                    if(sd&&npc_item_count(n,sd)<=0&&chests_&&chests_->find_with(n.x,n.y,sd,1,2500.0f)>=0){
+                        chest_fetch(n,chests_,sd,20,dt);
+                        continue;
+                    }
+                }
                 float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
                 float dx=tx-n.x,dy=ty-n.y,d=std::sqrt(dx*dx+dy*dy);
                 if(d>18.0f){
-                    float step=std::min(d-8.0f,n.speed*0.5f*dt);
-                    if(step>0.0f){n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;}
+                    npc_move_toward(n,tx,ty,8.0f,n.speed*0.5f,dt);
                     continue;
                 } else if(n.work_timer<=0.0f){
-                    int kind=(f.target_kind>=0?f.target_kind:(f.span==2?sm->food_kind:sm->leaf_kind));
+                    int target_kind=(f.target_kind>=0?f.target_kind:(f.span==2?sm->food_kind:sm->leaf_kind));
+                    // Harvesting yields the crop that is physically in the ground;
+                    // the designated target only decides what gets planted next.
+                    int kind=(task_action==1&&f.kind>=0)?f.kind:target_kind;
+                    if(task_action==2&&std::getenv("BP_TRACE"))fprintf(stderr,"FARMER PLANT camp=%d tile=%d,%d target_kind=%d plant_kind=%d\n",n.food_si,f.tx,f.ty,f.target_kind,kind);
                     if(task_action==1){
                         int leaf=crop_leaf_item(kind);int lg=leaf?leaf_grade(n.farming_skill):-1;
                         int yield=std::max(1,(int)std::round(2.0f*(1.0f+2.0f*n.farming_skill/8.0f)));
@@ -789,27 +2461,101 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
                             if(leaf)lg=settlements_->crop_quality_floor(n.food_si,kind,lg);
                         }
                         add_npc_item(n,crop_food_item(kind),yield);
+                        if(kind==0)add_npc_item(n,ITEM_WHEAT,yield);
                         add_npc_item(n,leaf,yield,lg);
-                        int seed_n=1;
-                        if(sm&&sm->conquered)seed_n=std::max(1,(int)std::round(1.0f+settlements_->crop_seed_bonus(n.food_si,kind)));
+                        int seed_n=1+(int)(frand()*3.0f);
+                        if(sm&&sm->conquered)seed_n+=std::max(0,(int)std::round(settlements_->crop_seed_bonus(n.food_si,kind)));
                         add_npc_item(n,crop_seed_item(kind),seed_n);
                         {int lvl=(int)n.farming_skill;float rate=(lvl<5?0.30f:0.01f);n.farming_skill=std::min(8.0f,n.farming_skill+rate);}
                         f.kind=-1;f.age=0.0f;
+                        // The farmer immediately sows the designated crop on the
+                        // tile he just harvested, from a real seed in his pack.
+                        int want=(f.target_kind>=0?f.target_kind:(f.span==2?sm->food_kind:sm->leaf_kind));
+                        int wseed=crop_seed_item(want);
+                        if(wseed&&take_npc_item(n,wseed,1)){
+                            f.kind=want;f.age=0.0f;
+                            if(std::getenv("BP_TRACE"))fprintf(stderr,"FARMER SOW camp=%d tile=%d,%d kind=%d (designated=%d)\n",n.food_si,f.tx,f.ty,want,f.target_kind);
+                        }
                     } else if(task_action==3){
                         f.tilled=true;
                     } else if(f.tilled){
                         int seed=crop_seed_item(kind);
+                        if(seed&&npc_item_count(n,seed)<=0&&chests_&&chests_->find_with(n.x,n.y,seed,1,2500.0f)>=0){
+                            // Out of seeds: walk to the camp seed chest and fetch
+                            // a batch instead of silently skipping this tile.
+                            chest_fetch(n,chests_,seed,20,dt);
+                            return;
+                        }
                         if(seed&&take_npc_item(n,seed,1)){f.kind=kind;f.age=0.0f;int lvl=(int)n.farming_skill;n.farming_skill=std::min(8.0f,n.farming_skill+(lvl<5?0.30f:0.01f));}
                     }
                     n.task_fi=-1;n.task_action=0;n.work_timer=0.45f;
                     for(size_t k=0;k<n.fields.size();k++)if(n.fields[k]==task_fi){n.next_field=(int)((k+1)%n.fields.size());break;}
-                    chest_deposit_surplus(n,chests_,dt,10,10);
+                    int goods=0,food=0,seeds=0,raw=0,leaf=0;
+                    for(int i=0;i<16;i++)if(n.inv_count[i]>0){
+                        int id=n.inv[i];
+                        if(npc_is_food(id))food+=n.inv_count[i];
+                        else if(npc_is_seed(id))seeds+=n.inv_count[i];
+                        else if(id==ITEM_WHEAT)raw+=n.inv_count[i];
+                        else if(npc_is_leaf(id)||npc_is_good(id)){if(npc_is_leaf(id))leaf+=n.inv_count[i];goods+=n.inv_count[i];}
+                    }
+                    if(leaf>=40||raw>=40||goods>=300||food>=300||seeds>=300){if(!n.hauling&&std::getenv("BP_TRACE")&&n.food_si>=152)fprintf(stderr,"HAUL farmer camp=%d goods=%d food=%d seeds=%d raw=%d leaf=%d\n",n.food_si,goods,food,seeds,raw,leaf);n.hauling=true;}
+                    if(n.hauling){
+                        if(chest_deposit_surplus(n,chests_,dt,200,200))continue;
+                        n.hauling=false;
+                    }
                     continue;
                 } else n.task_fi=task_fi;
             }
-            if(n.hunger>=100.0f)n.health=0.0f;
+            if(n.hunger>=100.0f){
+                if(std::getenv("BP_TRACE")&&n.health>0.0f){
+                    int ci_near=chests_?chests_->find_food(n.x,n.y,2500.0f):-1;
+                    int nchest=0,foodtot=0;
+                    if(chests_)for(int k=0;k<chests_->count();k++){
+                        const ChestEntity*c=chests_->get(k);if(!c)continue;
+                        if(std::hypot((c->bx+.5f)*32.0f-n.x,(c->by+.5f)*32.0f-n.y)>2500.0f)continue;
+                        nchest++;
+                        for(int j=0;j<64;j++)if(c->ids[j]>0&&c->counts[j]>0&&npc_is_food(c->ids[j]))foodtot+=c->counts[j];
+                    }
+                    int invfood=0;for(int j=0;j<16;j++)if(n.inv_count[j]>0&&npc_is_food(n.inv[j]))invfood+=n.inv_count[j];
+                    fprintf(stderr,"STARVE camp=%d fac=%d role=%d job=%d name=%s hunger=%.0f x=%.0f y=%.0f near=%d nchest=%d foodtot=%d invfood=%d fields=%d\n",n.home_settlement,sm?sm->faction:0,n.role,n.job,n.name.c_str(),n.hunger,n.x,n.y,ci_near,nchest,foodtot,invfood,(int)n.fields.size());
+                }
+                n.health=0.0f;
+            }
         }
-        if(n.role>0)continue;
+        // Farmers stay on their field all day: with nothing to harvest/plant
+        // right now they walk from tile to tile of their assigned field instead
+        // of wandering around the camp or idling.
+        if(n.role==0&&n.job==0){
+            if(sm&&!n.fields.empty()){
+                size_t cnt=n.fields.size();
+                for(size_t tries=0;tries<cnt;tries++){
+                    int fi=n.fields[(n.next_field+(int)tries)%(int)cnt];
+                    if(fi<0||fi>=(int)sm->fields.size())continue;
+                    auto&f=sm->fields[fi];
+                    if(!f.active||f.type==1)continue;
+                    float tx=f.tx*32.0f+16.0f,ty=f.ty*32.0f+16.0f;
+                    float dx=tx-n.x,dy=ty-n.y,d=std::hypot(dx,dy);
+                    if(d>10.0f){
+                        npc_move_toward(n,tx,ty,8.0f,n.speed*0.5f,dt);
+                    } else if(n.work_timer<=0.0f){
+                        n.next_field=(n.next_field+1)%(int)cnt;n.work_timer=0.35f;
+                    }
+                    break;
+                }
+            }
+            continue;
+        }
+        if(n.role>0){
+            // Idle soldiers march back to their home camp (recruited men spawn
+            // next to the ship).
+            if(n.attack_target<0){
+                float dx=n.home_x-n.x,dy=n.home_y-n.y,d=std::sqrt(dx*dx+dy*dy);
+                if(d>n.home_r+40.0f){
+                    npc_move_toward(n,n.home_x,n.home_y,n.home_r,n.speed*0.55f,dt);
+                }
+            }
+            continue;
+        }
         if(n.wait>0.0f){
             n.wait-=dt;
             if(n.wait<=0.0f)retarget(n,n.home_x,n.home_y,n.home_r);
@@ -817,15 +2563,35 @@ void NpcSystem::update(float dt,float px,float py,float yaw,float pitch){
         }
         float dx=n.tx-n.x,dy=n.ty-n.y,d=std::sqrt(dx*dx+dy*dy);
         if(d<7.0f){n.wait=0.45f+frand()*1.1f;retarget(n,n.home_x,n.home_y,n.home_r);continue;}
-        float step=std::min(d,n.speed*dt);
-        if(step>0.0001f){
-            n.x+=dx/d*step;n.y+=dy/d*step;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
+        if(d>=7.0f){
+            npc_move_toward(n,n.tx,n.ty,0.0f,n.speed,dt);
         }
     }
+    auto _loop_end=std::chrono::steady_clock::now();
+    g_upd_loop_ms+=std::chrono::duration<double,std::milli>(_loop_end-_upd0).count();
+    field_battles(frame_dt);
+    auto _fb_end=std::chrono::steady_clock::now();
+    g_fb_ms+=std::chrono::duration<double,std::milli>(_fb_end-_loop_end).count();
     for(int i=(int)list_.size()-1;i>=0;--i)if(list_[i].health<=0.0f){
+        if(std::getenv("BP_TRACE")){
+            const Settlement*ds=settlements_?settlements_->get(list_[i].home_settlement):nullptr;
+            fprintf(stderr,"KILL camp=%d fac=%d role=%d job=%d name=%s\n",list_[i].home_settlement,ds?ds->faction:0,list_[i].role,list_[i].job,list_[i].name.c_str());
+        }
         if(horses_&&list_[i].delivery_horse>=0)horses_->release_delivery_horse(list_[i].delivery_horse);
+        if(horses_&&list_[i].ride_horse>=0){horses_->release_npc_horse(list_[i].ride_horse);list_[i].ride_horse=-1;}
         if(delivery_&&!list_[i].delivery_orders.empty())delivery_->release_trip(list_[i].delivery_orders,20.0f);
         if(workbenches_)workbenches_->npc_removed(i);list_.erase(list_.begin()+i);
+    }
+    update_medics(frame_dt,px,py);
+    ai_research_update(frame_dt);
+    recruit_timer_-=frame_dt;
+    if(recruit_timer_<=0.0f){recruit_timer_=1.0f;faction_recruit();}
+    auto _upd_end=std::chrono::steady_clock::now();
+    g_rest_ms+=std::chrono::duration<double,std::milli>(_upd_end-_fb_end).count();
+    _upd_acc+=std::chrono::duration<double,std::milli>(_upd_end-_upd0).count();
+    if(std::getenv("BP_NAVSTATS")&&++_upd_n%60==0){
+        fprintf(stderr,"NPCTIME upd=%.2fms nav=%.2fms paths=%d fail=%d loop=%.2f fb=%.2f rest=%.2f\n",_upd_acc/60.0,g_nav_ms/60.0,g_nav_paths,g_nav_fail,g_upd_loop_ms/60.0,g_fb_ms/60.0,g_rest_ms/60.0);
+        _upd_acc=0.0;g_nav_ms=0.0;g_nav_paths=g_nav_fail=0;g_upd_loop_ms=g_fb_ms=g_rest_ms=0.0;
     }
 }
 void NpcSystem::collide_player(float &x,float &y,float r) const{
@@ -855,11 +2621,14 @@ void NpcSystem::draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float 
     }
 }
 void NpcSystem::draw_zzz(SDL_Renderer*r,int W,int H,const NpcCamera&cam,float time) const{
-    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float f=W*.5f/fov_tan();
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
     for(auto&n:list_){
         if(!n.sleeping)continue;
+        // Sleeping Zzz only for NPCs close to the player (his own camp area),
+        // not for every sleeper across the whole island.
+        if(std::hypot(n.x-cam.x,n.y-cam.y)>1500.0f)continue;
         float dx=n.x-cam.x,dy=n.y-cam.y,dz=42.0f-cam.z;float d=fx*dx+fy*dy+fz*dz;if(d<1)continue;
         int sx=(int)(W*.5f+f*(rx*dx+ry*dy)/d),sy=(int)(H*.5f-f*(ux*dx+uy*dy+uz*dz)/d);
         if(sx<-20||sx>W+20||sy<-20||sy>H+20)continue;
@@ -869,9 +2638,175 @@ void NpcSystem::draw_zzz(SDL_Renderer*r,int W,int H,const NpcCamera&cam,float ti
         draw5(r,"Z",sx+30,sy-30+bob*0.5f,1,190,200,230);
     }
 }
+// Healing grenade burst: expanding light-blue ring + light-blue healing cross
+// particles flying out and up (screen space, drawn after the 3D scene).
+void NpcSystem::draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const{
+    if(heal_bursts_.empty())return;
+    float f=W*.5f/fov_tan();
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    auto proj=[&](float wx,float wy,float wz,float&sx,float&sy)->bool{
+        float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;float d=fx*dx+fy*dy+fz*dz;
+        if(d<8.0f)return false;
+        sx=W*.5f+f*(rx*dx+ry*dy)/d;sy=H*.5f-f*(ux*dx+uy*dy+uz*dz)/d;return true;
+    };
+    for(auto&b:heal_bursts_){
+        float u=std::clamp(b.t/b.dur,0.0f,1.0f);
+        float fade=1.0f-u;
+        if(b.kind==1){
+            // POMEGRANADE explosion: fire ring, flash, sparks and smoke puffs
+            int alpha=(int)(230*fade);
+            float fdist=std::max(40.0f,std::hypot(b.x-cam.x,b.y-cam.y));
+            float rad=60.0f+480.0f*u;
+            const int SEG=28;int px0=0,py0=0;bool has=false;
+            for(int i=0;i<=SEG;i++){
+                float a=i*6.2831853f/SEG;
+                float sx,sy;bool ok=proj(b.x+std::cos(a)*rad,b.y+std::sin(a)*rad,6.0f,sx,sy);
+                if(ok&&has){SDL_SetRenderDrawColor(r,255,150,50,(Uint8)alpha);SDL_RenderDrawLine(r,px0,py0,(int)sx,(int)sy);}
+                has=ok;px0=(int)sx;py0=(int)sy;
+            }
+            // fire sparks flying out and up
+            const int NP=18;
+            for(int k=0;k<NP;k++){
+                float ang=k*6.2831853f/NP+b.x*0.017f;
+                float dist=60.0f+520.0f*u*(0.55f+0.45f*std::fmod(k*0.41f,1.0f));
+                float hz=20.0f+260.0f*std::sin(3.14159265f*std::min(1.0f,u*1.2f))+40.0f*std::fmod(k*0.57f,1.0f);
+                float sx,sy;if(!proj(b.x+std::cos(ang)*dist,b.y+std::sin(ang)*dist,hz,sx,sy))continue;
+                int sz=(int)std::clamp(f*22.0f/fdist*(0.5f+0.7f*fade),3.0f,16.0f);
+                int cx=(int)sx,cy=(int)sy;
+                SDL_SetRenderDrawColor(r,255,160,50,(Uint8)alpha);
+                SDL_Rect p{cx-sz/2,cy-sz/2,sz+1,sz+1};SDL_RenderFillRect(r,&p);
+                SDL_SetRenderDrawColor(r,255,235,150,(Uint8)alpha);
+                SDL_Rect q{cx-sz/4,cy-sz/4,std::max(1,sz/2),std::max(1,sz/2)};SDL_RenderFillRect(r,&q);
+            }
+            // smoke puffs rising
+            for(int k=0;k<6;k++){
+                float ang=k*1.047f+b.x*0.01f;
+                float dist=40.0f+200.0f*u;
+                float hz=60.0f+180.0f*u;
+                float sx,sy;if(!proj(b.x+std::cos(ang)*dist,b.y+std::sin(ang)*dist,hz,sx,sy))continue;
+                int sz=(int)std::clamp(f*80.0f/fdist*(0.5f+0.8f*u),8.0f,60.0f);
+                SDL_SetRenderDrawColor(r,70,66,64,(Uint8)(int)(110*fade));
+                SDL_Rect s{(int)sx-sz/2,(int)sy-sz/2,sz,sz};SDL_RenderFillRect(r,&s);
+            }
+            // initial fireball flash
+            if(u<0.35f){
+                float sx,sy;if(proj(b.x,b.y,40.0f,sx,sy)){
+                    int a2=(int)(210*(1.0f-u/0.35f));
+                    float rr=80.0f+200.0f*(u/0.35f);
+                    SDL_SetRenderDrawColor(r,255,190,80,(Uint8)a2);
+                    SDL_Rect c{(int)(sx-rr/2),(int)(sy-rr/2),(int)rr,(int)rr};SDL_RenderFillRect(r,&c);
+                }
+            }
+            continue;
+        }
+        int alpha=(int)(220*fade);
+        float fdist=std::max(40.0f,std::hypot(b.x-cam.x,b.y-cam.y));
+        // expanding ring on the ground
+        float rad=140.0f+560.0f*u;
+        const int SEG=28;int px0=0,py0=0;bool has=false;
+        for(int i=0;i<=SEG;i++){
+            float a=i*6.2831853f/SEG;
+            float sx,sy;bool ok=proj(b.x+std::cos(a)*rad,b.y+std::sin(a)*rad,6.0f,sx,sy);
+            if(ok&&has){SDL_SetRenderDrawColor(r,140,220,250,(Uint8)alpha);SDL_RenderDrawLine(r,px0,py0,(int)sx,(int)sy);}
+            has=ok;px0=(int)sx;py0=(int)sy;
+        }
+        // light-blue healing crosses flying out and up
+        const int NP=14;
+        for(int k=0;k<NP;k++){
+            float ang=k*6.2831853f/NP+b.x*0.013f;
+            float dist=80.0f+520.0f*u*(0.6f+0.4f*std::fmod(k*0.37f,1.0f));
+            float hz=30.0f+220.0f*std::sin(3.14159265f*std::min(1.0f,u*1.15f))+40.0f*std::fmod(k*0.53f,1.0f);
+            float sx,sy;if(!proj(b.x+std::cos(ang)*dist,b.y+std::sin(ang)*dist,hz,sx,sy))continue;
+            float sz=f*26.0f/fdist*(0.6f+0.6f*fade);
+            int arm=(int)std::clamp(sz,3.0f,20.0f);
+            int cx=(int)sx,cy=(int)sy;
+            SDL_SetRenderDrawColor(r,170,235,255,(Uint8)alpha);
+            SDL_Rect v{cx-arm/2,cy-arm,arm+1,arm*2+1};SDL_RenderFillRect(r,&v);
+            SDL_Rect hh{cx-arm,cy-arm/2,arm*2+1,arm+1};SDL_RenderFillRect(r,&hh);
+            SDL_SetRenderDrawColor(r,235,252,255,(Uint8)alpha);
+            SDL_Rect v2{cx-arm/2+1,cy-arm+1,std::max(1,arm-1),arm*2-1};SDL_RenderFillRect(r,&v2);
+            SDL_Rect h2{cx-arm+1,cy-arm/2+1,arm*2-1,std::max(1,arm-1)};SDL_RenderFillRect(r,&h2);
+        }
+        // initial flash at the centre
+        if(u<0.30f){
+            float sx,sy;if(proj(b.x,b.y,30.0f,sx,sy)){
+                int a2=(int)(170*(1.0f-u/0.30f));
+                float rr=60.0f+120.0f*(u/0.30f);
+                SDL_SetRenderDrawColor(r,150,225,255,(Uint8)a2);
+                SDL_Rect c{(int)(sx-rr/2),(int)(sy-rr/2),(int)rr,(int)rr};SDL_RenderFillRect(r,&c);
+            }
+        }
+    }
+}
+void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const{
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw;
+    static GlNpcMesh native_mesh,euro_mesh;static bool mesh_ready=false;
+    if(!mesh_ready){
+        auto build=[&](const NpcMeshTri* tris,int count)->GlNpcMesh{
+            std::vector<GlNpcVertex> v;v.reserve((size_t)count*3);
+            for(int i=0;i<count;i++){
+                const NpcMeshTri&t=tris[i];
+                float X[3]={t.ax,t.bx,t.cx},Y[3]={t.ay,t.by,t.cy},Z[3]={t.az,t.bz,t.cz};
+                for(int k=0;k<3;k++){
+                    GlNpcVertex q{};
+                    q.x=X[k];q.y=Y[k];q.z=Z[k];
+                    q.r=t.r/255.0f;q.g=t.g/255.0f;q.b=t.b/255.0f;
+                    q.shade=t.shade/255.0f;q.group=(float)t.group;q.slot=(float)t.slot;
+                    v.push_back(q);
+                }
+            }
+            return gl.createNpcMesh(v);
+        };
+        native_mesh=build(NPC_NATIVE_TRIS,NPC_NATIVE_TRI_COUNT);
+        euro_mesh=build(NPC_EURO_TRIS,NPC_EURO_TRI_COUNT);
+        mesh_ready=true;
+    }
+    static std::vector<GlNpcInstance> native_inst,euro_inst;
+    native_inst.clear();euro_inst.clear();
+    native_inst.reserve(64);euro_inst.reserve(64);
+    for(auto&n:list_){
+        float dx=n.x-px,dy=n.y-py;
+        if(dx*dx+dy*dy>3200.0f*3200.0f)continue;
+        float depth=fx*(n.x-cam.x)+fy*(n.y-cam.y)+fz*(0.0f-cam.z);
+        float side=rx*(n.x-cam.x)+ry*(n.y-cam.y);
+        if(depth<-90.0f)continue;
+        if(depth>0.0f&&std::fabs(side)>depth*1.05f+90.0f)continue;
+        int fac=0;
+        if(settlements_&&n.home_settlement>=0&&n.home_settlement<settlements_->count()){
+            const Settlement*ss=settlements_->get(n.home_settlement);if(ss)fac=ss->faction;
+        }
+        bool euro=(fac>=1&&fac<=4);
+        float cf=n.dfx,sf=n.dfy;float fl=std::hypot(cf,sf);
+        if(fl<1e-4f){cf=0.0f;sf=1.0f;}else{cf/=fl;sf/=fl;}
+        float sw=n.walking?std::sin(n.walk_phase):0.0f;
+        float legA=sw*0.60f,armA=sw*0.55f;
+        bool sleeping=n.sleeping;
+        GlNpcInstance in{};
+        in.x=n.x;in.y=n.y;in.z=n.z;
+        in.cf=cf;in.sf=sf;
+        in.cArm=std::cos(armA);in.sArm=std::sin(armA);
+        in.cLeg=std::cos(legA);in.sLeg=std::sin(legA);
+        in.bob=(n.walking&&!sleeping)?std::fabs(sw)*1.9f:0.0f;
+        in.sleeping=sleeping?1.0f:0.0f;
+        in.hurt=(n.hurt>0.0f)?1.0f:0.0f;
+        in.useFac=euro?1.0f:0.0f;
+        if(fac>=1&&fac<=4){
+            in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
+            in.accR=NPC_FAC_ACC[fac][0]/255.0f;in.accG=NPC_FAC_ACC[fac][1]/255.0f;in.accB=NPC_FAC_ACC[fac][2]/255.0f;
+        } else {in.coatR=in.coatG=in.coatB=1.0f;in.accR=in.accG=in.accB=1.0f;}
+        if(euro)euro_inst.push_back(in);else native_inst.push_back(in);
+    }
+    if(!native_inst.empty())gl.drawNpcInstances(native_mesh,native_inst,
+        NPC_NATIVE_MODEL_HIP_X,NPC_NATIVE_MODEL_HIP_Z,NPC_NATIVE_MODEL_ARM_X,NPC_NATIVE_MODEL_ARM_Z,NPC_NATIVE_MODEL_SHOULDER_Y);
+    if(!euro_inst.empty())gl.drawNpcInstances(euro_mesh,euro_inst,
+        NPC_EURO_MODEL_HIP_X,NPC_EURO_MODEL_HIP_Z,NPC_EURO_MODEL_ARM_X,NPC_EURO_MODEL_ARM_Z,NPC_EURO_MODEL_SHOULDER_Y);
+}
 void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
                         SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const{
-    if(!sheet)return;
+    (void)sheet;(void)silhouette;
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw;
     for(auto&n:list_){
@@ -879,50 +2814,148 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
         if(dx*dx+dy*dy>3200.0f*3200.0f)continue;
         float depth=fx*(n.x-cam.x)+fy*(n.y-cam.y)+fz*(0.0f-cam.z);
         float side=rx*(n.x-cam.x)+ry*(n.y-cam.y);
-        if(depth<-70.0f)continue;
-        if(depth>0.0f&&std::fabs(side)>depth*1.05f+70.0f)continue;
-        float ang=std::atan2(n.dfy,n.dfx);
-        if(ang<0.0f)ang+=6.2831853f;
-        int dir=(int)std::floor(ang/(6.2831853f/NPC_DIRS)+0.5f)%NPC_DIRS;
-        if(dir<0)dir+=NPC_DIRS;
-        int frame=n.variant*NPC_DIRS+dir;
-        float u0=frame*(float)NPC_FRAME/NPC_SHEET_W+0.5f/NPC_SHEET_W;
-        float u1=(frame+1)*(float)NPC_FRAME/NPC_SHEET_W-0.5f/NPC_SHEET_W;
-        int frame_row=n.sleeping?2:(n.hurt>0.0f?1:(n.role>0?3:0));
-        float vtop=(frame_row*NPC_FRAME+0.5f)/(NPC_FRAME*NPC_ROWS);
-        float vbottom=((frame_row+1)*NPC_FRAME-0.5f)/(NPC_FRAME*NPC_ROWS);
-        float bob=std::sin(n.phase)*1.6f;
-        float uv[4][2]={{u0,vbottom},{u1,vbottom},{u1,vtop},{u0,vtop}};
-        if(n.sleeping){
-            // Lying on the bedroll, face up: the closed-eyes sleep frame is
-            // projected as a flat world-space card on the ground.
-            float hw=NPC_W*.55f;
-            float z=3.0f;
-            float q[4][3]={{n.x-hw,n.y-hw,z},{n.x+hw,n.y-hw,z},
-                           {n.x+hw,n.y+hw,z},{n.x-hw,n.y+hw,z}};
-            addTexturedQuad(out,q,uv,sheet,cam,W,H,3);
-            continue;
+        if(depth<-90.0f)continue;
+        if(depth>0.0f&&std::fabs(side)>depth*1.05f+90.0f)continue;
+        // A camp owned by a European power wears that power's colours.
+        int fac=0;
+        if(settlements_&&n.home_settlement>=0&&n.home_settlement<settlements_->count()){
+            const Settlement*ss=settlements_->get(n.home_settlement);if(ss)fac=ss->faction;
         }
-        float z0=0.0f+bob,z1=NPC_H+bob;
-        // Camera-facing card.  The baked Python frame carries the real
-        // silhouette; the black copy behind it is the extruded short side.
-        float rightx=-syw,righty=cyw;
-        float hw=NPC_W*.5f;
-        float q[4][3]={{n.x-rightx*hw,n.y-righty*hw,z0},
-                       {n.x+rightx*hw,n.y+righty*hw,z0},
-                       {n.x+rightx*hw,n.y+righty*hw,z1},
-                       {n.x-rightx*hw,n.y-righty*hw,z1}};
-        if(silhouette){
-            float sw=hw+0.35f,sh=NPC_H+0.7f;
-            float fwx=std::cos(cam.yaw),fwy=std::sin(cam.yaw);
-            float bx=n.x-fwx*1.25f,by=n.y-fwy*1.25f;
-            float bq[4][3]={{bx-rightx*sw,by-righty*sw,z0-0.35f},
-                            {bx+rightx*sw,by+righty*sw,z0-0.35f},
-                            {bx+rightx*sw,by+righty*sw,z0-0.35f+sh},
-                            {bx-rightx*sw,by-righty*sw,z0-0.35f+sh}};
-            addTexturedQuad(out,bq,uv,silhouette,cam,W,H,3,100.0f);
+        bool euro=(fac>=1&&fac<=4);
+        const NpcMeshTri* mtris=euro?NPC_EURO_TRIS:NPC_NATIVE_TRIS;
+        int mtricount=euro?NPC_EURO_TRI_COUNT:NPC_NATIVE_TRI_COUNT;
+        float hipx=euro?NPC_EURO_MODEL_HIP_X:NPC_NATIVE_MODEL_HIP_X;
+        float hipz=euro?NPC_EURO_MODEL_HIP_Z:NPC_NATIVE_MODEL_HIP_Z;
+        float armx=euro?NPC_EURO_MODEL_ARM_X:NPC_NATIVE_MODEL_ARM_X;
+        float armz=euro?NPC_EURO_MODEL_ARM_Z:NPC_NATIVE_MODEL_ARM_Z;
+        float shy=euro?NPC_EURO_MODEL_SHOULDER_Y:NPC_NATIVE_MODEL_SHOULDER_Y;
+        float cf=n.dfx,sf=n.dfy;float fl=std::hypot(cf,sf);
+        if(fl<1e-4f){cf=0.0f;sf=1.0f;}else{cf/=fl;sf/=fl;}
+        bool sleeping=n.sleeping;
+        float sw=n.walking?std::sin(n.walk_phase):0.0f;
+        float legA=sw*0.60f,armA=sw*0.55f;
+        float bob=(n.walking&&!sleeping)?std::fabs(std::sin(n.walk_phase))*1.9f:0.0f;
+        bool hurt=n.hurt>0.0f;
+        for(int ti=0;ti<mtricount;ti++){
+            const NpcMeshTri&t=mtris[ti];
+            int cr=t.r,cg=t.g,cb=t.b;
+            if(fac>=1&&fac<=4){
+                if(t.slot==1){
+                    cr=NPC_FAC_COAT[fac][0]*t.shade/255;cg=NPC_FAC_COAT[fac][1]*t.shade/255;cb=NPC_FAC_COAT[fac][2]*t.shade/255;
+                } else if(t.slot==2){
+                    cr=NPC_FAC_ACC[fac][0]*t.shade/255;cg=NPC_FAC_ACC[fac][1]*t.shade/255;cb=NPC_FAC_ACC[fac][2]*t.shade/255;
+                }
+            }
+            if(hurt){
+                cr=(int)(cr*0.55f+200*0.45f);cg=(int)(cg*0.55f+40*0.45f);cb=(int)(cb*0.55f+30*0.45f);
+            }
+            Uint8 rr=(Uint8)std::clamp(cr,0,255),gg=(Uint8)std::clamp(cg,0,255),bb=(Uint8)std::clamp(cb,0,255);
+            float pp[3][3]={{t.ax,t.ay,t.az},{t.bx,t.by,t.bz},{t.cx,t.cy,t.cz}};
+            for(int vi=0;vi<3;vi++){
+                float x=pp[vi][0],y=pp[vi][1],z=pp[vi][2];
+                if(sleeping){
+                    if(t.group==1||t.group==2){
+                        // Fold the arms down along the body for lying on the back.
+                        const float a=1.5707963f;
+                        float dx2=x-armx,dz2=z-armz;
+                        x=armx+dx2*std::cos(a)+dz2*std::sin(a);
+                        z=armz-dx2*std::sin(a)+dz2*std::cos(a);
+                    }
+                    pp[vi][0]=x;pp[vi][1]=y;pp[vi][2]=z;
+                } else {
+                    if(t.group==1||t.group==2){
+                        int sgn=(t.group==1?1:-1);
+                        float px2=armx,py2=sgn*shy;
+                        float dx2=x-px2,dy2=y-py2;
+                        x=px2+dx2*std::cos(armA)-dy2*std::sin(armA);
+                        y=py2+dx2*std::sin(armA)+dy2*std::cos(armA);
+                    } else if(t.group==3||t.group==4){
+                        float a=(t.group==3?-legA:legA);
+                        float px2=hipx,pz2=hipz;
+                        float dx2=x-px2,dz2=z-pz2;
+                        x=px2+dx2*std::cos(a)+dz2*std::sin(a);
+                        z=pz2-dx2*std::sin(a)+dz2*std::cos(a);
+                    }
+                    z+=bob;
+                    pp[vi][0]=x;pp[vi][1]=y;pp[vi][2]=z;
+                }
+            }
+            float wp[3][3];
+            if(sleeping){
+                const float ss=0.80f;
+                for(int vi=0;vi<3;vi++){
+                    wp[vi][0]=n.x+pp[vi][1]*ss;
+                    wp[vi][1]=n.y+(pp[vi][2]-32.0f)*ss;
+                    wp[vi][2]=n.z+4.0f+pp[vi][0]*ss;
+                }
+            } else {
+                for(int vi=0;vi<3;vi++){
+                    float x=pp[vi][0],y=pp[vi][1];
+                    wp[vi][0]=n.x+(x*cf-y*sf);
+                    wp[vi][1]=n.y+(x*sf+y*cf);
+                    wp[vi][2]=n.z+pp[vi][2];
+                }
+            }
+            addSolidTri(out,wp,rr,gg,bb,cam,W,H,t.slot==3?2.2f:(t.slot==4?0.9f:0.0f));
         }
-        addTexturedQuad(out,q,uv,sheet,cam,W,H,4);
+    }
+    // Healing grenades: the MEDICINE item icon extruded into a 3D packet: the
+    // same icon on both faces, black walls where the alpha silhouette ends.
+    if((med_icon_&&med_w_>0&&med_h_>0&&!med_alpha_.empty())||(pome_icon_&&pome_w_>0&&pome_h_>0&&!pome_alpha_.empty())){
+        float fwx=cyw,fwy=syw;               // camera forward (horizontal)
+        float rgx=-syw,rgy=cyw;              // camera right (horizontal)
+        for(auto&g:heal_grenades_){
+            SDL_Texture* gicon=(g.kind==1)?pome_icon_:med_icon_;
+            const std::vector<uint8_t>& galpha=(g.kind==1)?pome_alpha_:med_alpha_;
+            int gw=(g.kind==1)?pome_w_:med_w_, gh=(g.kind==1)?pome_h_:med_h_;
+            if(!gicon||gw<=0||gh<=0||galpha.empty())continue;
+            float u=std::clamp(g.t/g.dur,0.0f,1.0f);
+            float x=g.sx+(g.tx-g.sx)*u, y=g.sy+(g.ty-g.sy)*u;
+            float z=52.0f*(1.0f-u)+18.0f*u+std::sin(3.14159265f*u)*150.0f;
+            const int NCELL=10;
+            float size=46.0f,cs=size/NCELL,thick=9.0f;
+            auto occ=[&](int i,int j)->bool{
+                if(i<0||j<0||i>=NCELL||j>=NCELL)return false;
+                int mx=(int)((i+0.5f)/NCELL*gw),my=(int)((j+0.5f)/NCELL*gh);
+                if(mx<0||my<0||mx>=gw||my>=gh)return false;
+                return galpha[(size_t)my*gw+mx]>30;
+            };
+            auto corner=[&](float lx,float ly,float depth,float o[3]){
+                o[0]=x+rgx*lx+fwx*depth;o[1]=y+rgy*lx+fwy*depth;o[2]=z+ly;
+            };
+            for(int j=0;j<NCELL;j++)for(int i=0;i<NCELL;i++){
+                if(!occ(i,j))continue;
+                float lx=-size/2+i*cs, ly=-size/2+j*cs;
+                float u0=(float)i/NCELL,u1=(float)(i+1)/NCELL;
+                float v0=1.0f-(float)(j+1)/NCELL,v1=1.0f-(float)j/NCELL;
+                float uvF[4][2]={{u0,v0},{u1,v0},{u1,v1},{u0,v1}};
+                float lc[4][2]={{lx,ly+cs},{lx+cs,ly+cs},{lx+cs,ly},{lx,ly}};
+                float qF[4][3],qB[4][3];
+                for(int k=0;k<4;k++)corner(lc[k][0],lc[k][1],-thick*0.5f,qF[k]);
+                addQuadRaw(out,qF,uvF,gicon,cam,W,H);
+                for(int k=0;k<4;k++)corner(lc[k][0],lc[k][1],thick*0.5f,qB[k]);
+                addQuadRaw(out,qB,uvF,gicon,cam,W,H);
+                static const int nb[4][2]={{-1,0},{1,0},{0,-1},{0,1}};
+                for(int d=0;d<4;d++){
+                    int ni=i+nb[d][0],nj=j+nb[d][1];
+                    if(occ(ni,nj))continue;
+                    float e0[2],e1[2];
+                    if(d==0){e0[0]=lx;e0[1]=ly;e1[0]=lx;e1[1]=ly+cs;}
+                    else if(d==1){e0[0]=lx+cs;e0[1]=ly;e1[0]=lx+cs;e1[1]=ly+cs;}
+                    else if(d==2){e0[0]=lx;e0[1]=ly;e1[0]=lx+cs;e1[1]=ly;}
+                    else{e0[0]=lx;e0[1]=ly+cs;e1[0]=lx+cs;e1[1]=ly+cs;}
+                    float wq[4][3];
+                    corner(e0[0],e0[1],-thick*0.5f,wq[0]);
+                    corner(e1[0],e1[1],-thick*0.5f,wq[1]);
+                    corner(e1[0],e1[1], thick*0.5f,wq[2]);
+                    corner(e0[0],e0[1], thick*0.5f,wq[3]);
+                    static const float zerouv[4][2]={{0,0},{0,0},{0,0},{0,0}};
+                    size_t before=out.size();
+                    addQuadRaw(out,wq,zerouv,nullptr,cam,W,H);
+                    for(size_t t=before;t<out.size();t++){out[t].r=12;out[t].g=12;out[t].b=14;}
+                }
+            }
+        }
     }
 }
 
@@ -960,13 +2993,272 @@ float NpcSystem::npc_hunger(int idx) const{return idx>=0&&idx<(int)list_.size()?
 int NpcSystem::npc_settlement_id(int idx) const{return idx>=0&&idx<(int)list_.size()?list_[idx].settlement_id:(-1);}
 std::string NpcSystem::npc_settlement_name(int idx) const{return idx>=0&&idx<(int)list_.size()?list_[idx].settlement_name:"";}
 float NpcSystem::npc_skill(int idx,int skill) const{if(idx<0||idx>=(int)list_.size())return 0;auto&n=list_[idx];return skill==0?n.axe_skill:skill==1?n.farming_skill:skill==2?n.shooting_skill:skill==3?n.movement_skill:skill==4?n.research_skill:n.smithing_skill;}
+// ---- Daily horse care in European wheat settlements: the farmer has a
+// random chance of feeding two horses wheat (taken from the camp's own
+// wheat), which triggers reproduction.  Only while the settlement has 10 or
+// fewer horses around it. -------------------------------------------------
+void NpcSystem::settlement_horses_daily(){
+    if(!settlements_||!horses_||!chests_)return;
+    for(int si=0;si<settlements_->count();si++){
+        const Settlement*sm=settlements_->get(si);if(!sm)continue;
+        int f=sm->faction;if(f<1||f>4)continue;
+        bool wheat=(sm->food_kind==0);
+        if(!wheat)for(auto&fl:sm->fields)if(fl.active&&(fl.kind==0||fl.target_kind==0)){wheat=true;break;}
+        if(!wheat)continue;
+        float camp_r=std::max(100.0f,sm->ring*32.0f*1.15f);
+        float area=camp_r+500.0f;
+        int cnt=horses_->count_horses_near(sm->x,sm->y,area);
+        if(cnt>10)continue;   // feed only while 10 or fewer horses
+        if(frand()>=0.35f)continue;   // random chance the farmer feeds them today
+        // two wheat-feed units from the camp's own supply: raw wheat if the
+        // chest has it, otherwise bread baked from the camp's wheat harvest
+        static const int FEED_IDS[2]={ITEM_WHEAT,ITEM_BREAD};
+        int need=2;
+        for(int k=0;k<chests_->count()&&need>0;k++){
+            const ChestEntity*c=chests_->get(k);if(!c)continue;
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            if(std::hypot(cx-sm->x,cy-sm->y)>2500.0f)continue;
+            for(int id:FEED_IDS){
+                if(need<=0)break;
+                int have=chests_->count_of(k,id);if(have<=0)continue;
+                int g=3;int got=chests_->take(k,id,std::min(need,have),g);
+                need-=got;
+            }
+        }
+        if(need>0){
+            for(auto&q:list_){
+                if(need<=0)break;
+                if(q.health<=0||q.home_settlement!=si||q.role!=0||q.job!=0)continue;
+                for(int id:FEED_IDS){
+                    if(need<=0)break;
+                    int have=npc_item_count(q,id);if(have<=0)continue;
+                    int g=3;int got=npc_take_item(q,id,std::min(need,have),&g);
+                    need-=got;
+                }
+            }
+        }
+        if(need>0)continue;
+        if(horses_->start_npc_breeding(sm->x,sm->y,area)){
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"HORSES fed camp=%d (%s) count=%d -> breeding\n",si,faction_name(f),cnt);
+        }
+    }
+}
+// ---- AI research: European empires hire one researcher per settlement, the
+// commander builds the research bench, and the empire randomly researches one
+// card at a time until the whole tree is done. ------------------------------
+int NpcSystem::faction_coins(int fac) const{
+    if(!chests_||!settlements_)return 0;
+    ensure_chest_cache();
+    int total=0;
+    for(int k=0;k<chests_->count();k++){
+        if(chest_owner_fac(k)!=fac)continue;
+        total+=chests_->count_of(k,ITEM_COIN);
+    }
+    return total;
+}
+int NpcSystem::faction_take_coins(int fac,int amount){
+    if(!chests_||!settlements_||amount<=0)return 0;
+    if(faction_coins(fac)<amount)return 0;
+    ensure_chest_cache();
+    int left=amount;
+    for(int k=0;k<chests_->count()&&left>0;k++){
+        if(chest_owner_fac(k)!=fac)continue;
+        int have=chests_->count_of(k,ITEM_COIN);if(have<=0)continue;
+        int g=3;int got=chests_->take(k,ITEM_COIN,std::min(left,have),g);
+        left-=got;
+    }
+    return amount-left;
+}
+int NpcSystem::ai_research_done(int f) const{return (f>=1&&f<=4)?ai_res_[f].doneCount():0;}
+int NpcSystem::ai_research_spent(int f) const{return (f>=1&&f<=4)?ai_spent_[f]:0;}
+int NpcSystem::ai_research_active(int f) const{return (f>=1&&f<=4)?ai_res_[f].active:-1;}
+float NpcSystem::ai_research_pts(int f) const{return (f>=1&&f<=4)?ai_res_[f].pts:0.0f;}
+int NpcSystem::ai_research_researchers(int f) const{
+    int n=0;
+    for(auto&q:list_){
+        if(q.health<=0||q.role!=0||q.job!=3)continue;
+        const Settlement*qs=settlements_?settlements_->get(q.home_settlement):nullptr;
+        if(qs&&qs->faction==f)n++;
+    }
+    return n;
+}
+int NpcSystem::ai_research_benches(int f) const{
+    int n=0;
+    if(!settlements_||!workbenches_)return 0;
+    for(int si=0;si<settlements_->count();si++){
+        const Settlement*s=settlements_->get(si);
+        if(!s||s->faction!=f)continue;
+        if(workbenches_->has_kind_near(s->x,s->y,7,2500.0f))n++;
+    }
+    return n;
+}
+void NpcSystem::work_researcher(Npc&n,int idx,float dt){
+    (void)idx;
+    if(!workbenches_||!settlements_)return;
+    const Settlement*hs=settlements_->get(n.home_settlement);
+    int f=hs?hs->faction:0;
+    if(f<1||f>4||f==player_faction_)return;   // player's own researchers use the research UI
+    float bx=0,by=0;
+    if(workbenches_->nearest_kind(n.home_x,n.home_y,7,2500.0f,bx,by))
+        walk_to(n,bx,by,34.0f,dt);
+}
+void NpcSystem::work_commander(Npc&n,int idx,float dt){
+    (void)idx;
+    (void)dt;
+    for(size_t i=0;i<bench_orders_.size();i++){
+        BenchOrder&o=bench_orders_[i];
+        if(o.si!=n.home_settlement)continue;
+        float tx=(o.tx+.5f)*32.0f,ty=(o.ty+.5f)*32.0f;
+        if(walk_to(n,tx,ty,26.0f,dt))return;
+        int f=0;
+        if(settlements_){const Settlement*s=settlements_->get(o.si);if(s)f=s->faction;}
+        bool ok=workbenches_&&workbenches_->place(o.tx,o.ty,0,o.rot,7);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"AI BENCH %s camp=%d tile=%d,%d %s\n",faction_name(f),o.si,o.tx,o.ty,ok?"placed":"FAILED");
+        bench_orders_.erase(bench_orders_.begin()+i);
+        return;
+    }
+}
+void NpcSystem::ai_research_update(float dt){
+    if(!settlements_||!chests_||!workbenches_)return;
+    ai_order_timer_-=dt;
+    bool do_orders=false;
+    if(ai_order_timer_<=0.0f){ai_order_timer_=std::max(1.0f,dt*2.0f);do_orders=true;}
+    int pf=player_faction_;
+    for(int f=1;f<=4;f++){
+        if(f==pf){ai_reserve_[f]=0;continue;}
+        // progress with this empire's researchers (all settlements contribute)
+        int rn=0;float rs=0.0f;
+        for(auto&q:list_){
+            if(q.health<=0||q.role!=0||q.job!=3)continue;
+            const Settlement*qs=settlements_->get(q.home_settlement);
+            if(!qs||qs->faction!=f)continue;
+            rn++;rs+=std::max(0.25f,q.research_skill);
+        }
+        ai_res_[f].update(dt,rn,rs);
+        if(ai_res_[f].justCompleted>=0){
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"AI RESEARCH %s completed %s (%d/%d)\n",faction_name(f),ai_res_[f].card(ai_res_[f].justCompleted).name,ai_res_[f].doneCount(),ResearchSystem::N);
+            ai_res_[f].justCompleted=-1;
+        }
+        if(!do_orders)continue;   // heavy economic pass runs about once a second
+        int coinsPool=faction_coins(f);
+        {
+            // hire a researcher + order his bench for every settlement of f
+            for(int si=0;si<settlements_->count();si++){
+                Settlement*sm=settlements_->get_mut(si);
+                if(!sm||sm->faction!=f)continue;
+                bool has_bench=workbenches_->has_kind_near(sm->x,sm->y,7,2500.0f);
+                bool has_res=false;
+                for(auto&q:list_)if(q.health>0&&q.role==0&&q.job==3&&q.home_settlement==si){has_res=true;break;}
+                bool pending=false;
+                for(auto&o:bench_orders_)if(o.si==si){pending=true;break;}
+                int cost=(has_res?0:100)+((has_bench||pending)?0:100);
+                if(cost<=0)continue;
+                if(coinsPool<cost)continue;
+                if(!has_res){
+                    Npc*pick=nullptr;Npc*heir=nullptr;size_t hn=(size_t)-1;
+                    for(auto&q:list_){
+                        if(q.health<=0||q.home_settlement!=si||q.role>0||q.job!=0)continue;
+                        if(!pick){pick=&q;continue;}
+                        if(q.fields.size()<hn){hn=q.fields.size();heir=&q;}
+                    }
+                    if(!pick)continue;
+                    if(!heir)for(auto&q:list_){
+                        if(&q==pick)continue;
+                        if(q.health<=0||q.home_settlement!=si||q.role>0||q.job!=0)continue;
+                        if(q.fields.size()<hn){hn=q.fields.size();heir=&q;}
+                    }
+                    if(faction_take_coins(f,100)<100)continue;
+                    ai_spent_[f]+=100;
+                    coinsPool-=100;
+                    if(heir){
+                        int hi=(int)(heir-list_.data());
+                        for(int fi:pick->fields){
+                            heir->fields.push_back(fi);
+                            if(fi>=0&&fi<(int)sm->field_owner.size())sm->field_owner[fi]=hi;
+                        }
+                    }
+                    pick->fields.clear();pick->task_fi=-1;pick->task_action=0;
+                    workbenches_->release_owner((int)(pick-list_.data()));
+                    pick->bench_idx=-1;pick->produce_acc=0.0f;pick->job=3;
+                    has_res=true;
+                    if(std::getenv("BP_TRACE"))fprintf(stderr,"AI HIRE %s researcher %s camp=%d cost=100\n",faction_name(f),pick->name.c_str(),si);
+                }
+                if(!has_bench&&!pending){
+                    int bx0=(int)std::floor(sm->x/32.0f),by0=(int)std::floor(sm->y/32.0f);
+                    float ring_tiles=(sm->ring+2.0f)*32.0f;
+                    auto tile_free=[&](int tx,int ty,float min_r)->bool{
+                        for(auto&fl:sm->fields)if(std::abs(fl.tx-tx)<=1&&std::abs(fl.ty-ty)<=1)return false;
+                        float wx=(tx+.5f)*32.0f,wy=(ty+.5f)*32.0f;
+                        if(std::hypot(wx-sm->x,wy-sm->y)<min_r)return false;
+                        for(auto&b:sm->beds)if(std::hypot(wx-b.x,wy-b.y)<80.0f)return false;
+                        for(int ox=-1;ox<=1;ox++)for(int oy=-1;oy<=1;oy++){
+                            if(chests_->occupied(tx+ox,ty+oy))return false;
+                            if(workbenches_->occupied(tx+ox,ty+oy,0))return false;
+                        }
+                        return true;
+                    };
+                    bool found=false;int ftx=0,fty=0,frot=0;
+                    for(float r=sm->ring+3.0f;r<=sm->ring+30.0f&&!found;r+=0.5f)
+                        for(int a=0;a<24&&!found;a++){
+                            float ang=a*6.2831853f/24.0f;
+                            int tx=bx0+(int)std::lround(std::cos(ang)*r),ty=by0+(int)std::lround(std::sin(ang)*r);
+                            if(!tile_free(tx,ty,ring_tiles+35.0f))continue;
+                            if(tile_free(tx+1,ty,ring_tiles+35.0f)){ftx=tx;fty=ty;frot=0;found=true;}
+                            else if(tile_free(tx,ty+1,ring_tiles+35.0f)){ftx=tx;fty=ty;frot=1;found=true;}
+                        }
+                    if(found&&coinsPool>=100&&faction_take_coins(f,100)>=100){
+                        coinsPool-=100;ai_spent_[f]+=100;
+                        BenchOrder o;o.si=si;o.tx=ftx;o.ty=fty;o.rot=frot;bench_orders_.push_back(o);
+                        if(std::getenv("BP_TRACE"))fprintf(stderr,"AI ORDER %s bench camp=%d tile=%d,%d rot=%d cost=100\n",faction_name(f),si,ftx,fty,frot);
+                    } else if(!found&&std::getenv("BP_TRACE")){
+                        fprintf(stderr,"AI ORDER %s bench camp=%d NO FREE TILE\n",faction_name(f),si);
+                    }
+                }
+            }
+        }
+        // pick the random next card and try to pay for it
+        if(ai_res_[f].active<0){
+            if(ai_target_[f]<0||ai_res_[f].state(ai_target_[f])!=1){
+                std::vector<int> av;
+                for(int i=0;i<ResearchSystem::N;i++)if(ai_res_[f].state(i)==1)av.push_back(i);
+                ai_target_[f]=av.empty()?-1:av[(int)(frand()*av.size())%av.size()];
+            }
+            if(ai_target_[f]>=0){
+                int cost=ai_res_[f].card(ai_target_[f]).cost;
+                if(coinsPool>=cost&&faction_take_coins(f,cost)>=cost){
+                    coinsPool-=cost;
+                    ai_spent_[f]+=cost;
+                    ai_res_[f].start(ai_target_[f]);
+                    if(std::getenv("BP_TRACE"))fprintf(stderr,"AI RESEARCH %s starts %s cost=%d\n",faction_name(f),ai_res_[f].card(ai_target_[f]).name,cost);
+                    ai_target_[f]=-1;
+                }
+            }
+        }
+        // reserve gold for the next research purchase so recruiting soldiers
+        // doesn't eat it every frame
+        int reserve=0;
+        for(int si=0;si<settlements_->count();si++){
+            const Settlement*sm=settlements_->get(si);
+            if(!sm||sm->faction!=f)continue;
+            bool has_bench=workbenches_->has_kind_near(sm->x,sm->y,7,2500.0f);
+            bool has_res=false;
+            for(auto&q:list_)if(q.health>0&&q.role==0&&q.job==3&&q.home_settlement==si){has_res=true;break;}
+            bool pending=false;for(auto&o:bench_orders_)if(o.si==si){pending=true;break;}
+            int c=(has_res?0:100)+((has_bench||pending)?0:100);
+            if(c>0){reserve=c;break;}
+        }
+        if(reserve==0&&ai_res_[f].active<0&&ai_target_[f]>=0)
+            reserve=ai_res_[f].card(ai_target_[f]).cost;
+        ai_reserve_[f]=reserve;
+    }
+}
 void NpcSystem::save(std::ostream&o) const{
     wpod(o,war_alarms_);wpod(o,captures_);wpod(o,(uint32_t)list_.size());
     for(auto&n:list_){
         wpod(o,n.x);wpod(o,n.y);wpod(o,n.z);wpod(o,n.tx);wpod(o,n.ty);wpod(o,n.fx);wpod(o,n.fy);wpod(o,n.dfx);wpod(o,n.dfy);
         wpod(o,n.speed);wpod(o,n.wait);wpod(o,n.hurt);wpod(o,n.health);wpod(o,n.hunger);wpod(o,n.axe_skill);
         wpod(o,n.food_si);wpod(o,n.next_field);wpod(o,n.task_fi);wpod(o,n.task_action);wpod(o,n.work_timer);wpod(o,n.produce_acc);wpod(o,n.bench_idx);wpod(o,n.orchard_group);wpod(o,n.known_style);wpod(o,n.phase);wpod(o,n.variant);
-        wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.job);wpod(o,n.chat_cd);wpod(o,n.sleeping);wpod(o,n.bed_x);wpod(o,n.bed_y);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);
+        wpod(o,n.home_settlement);wpod(o,n.role);wpod(o,n.job);wpod(o,n.chat_cd);wpod(o,n.sleeping);wpod(o,n.bed_x);wpod(o,n.bed_y);wpod(o,n.warrior_idx);wpod(o,n.attack_cd);wpod(o,n.home_x);wpod(o,n.home_y);wpod(o,n.home_r);wpod(o,n.ammo);wpod(o,(int)(n.musket?1:0));
         wpod(o,n.conquered);wstr(o,n.settlement_name);wpod(o,n.settlement_id);wstr(o,n.name);
         wpod(o,n.farming_skill);wpod(o,n.shooting_skill);wpod(o,n.movement_skill);wpod(o,n.research_skill);wpod(o,n.smithing_skill);
         for(int j=0;j<16;j++){wpod(o,n.inv[j]);wpod(o,n.inv_count[j]);wpod(o,n.inv_grade[j]);}
@@ -974,7 +3266,13 @@ void NpcSystem::save(std::ostream&o) const{
         wpod(o,(uint32_t)n.delivery_counts.size());for(int v:n.delivery_counts)wpod(o,v);
         wpod(o,n.delivery_horse);wpod(o,n.delivery_phase);wpod(o,n.delivery_cash);
         wpod(o,(uint32_t)n.fields.size());for(int v:n.fields)wpod(o,v);
+        wpod(o,n.scout_phase);wpod(o,n.scout_target);wpod(o,n.scout_timer);wpod(o,n.attack_target);
+        wpod(o,(int)(n.moustache?1:0));wpod(o,(int)(n.sniper?1:0));wpod(o,(int)(n.medic?1:0));wpod(o,(int)(n.grenadier?1:0));
+        wpod(o,(uint32_t)n.reports.size());for(auto&r:n.reports){wpod(o,r.clock);wpod(o,r.settlement);wstr(o,r.city);wpod(o,r.people);wpod(o,r.warriors);wpod(o,(int)(r.delivered?1:0));}
     }
+    wpod(o,(uint32_t)bench_orders_.size());
+    for(auto&b:bench_orders_){wpod(o,b.si);wpod(o,b.tx);wpod(o,b.ty);wpod(o,b.rot);}
+    for(int f=1;f<=4;f++)ai_res_[f].save(o);
 }
 void NpcSystem::load(std::istream&i){
     list_.clear();rpod(i,war_alarms_);rpod(i,captures_);uint32_t n=0;rpod(i,n);
@@ -982,7 +3280,7 @@ void NpcSystem::load(std::istream&i){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
         rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);
         rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.produce_acc);rpod(i,x.bench_idx);rpod(i,x.orchard_group);rpod(i,x.known_style);rpod(i,x.phase);rpod(i,x.variant);
-        rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.sleeping);rpod(i,x.bed_x);rpod(i,x.bed_y);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);
+        rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.sleeping);rpod(i,x.bed_x);rpod(i,x.bed_y);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);rpod(i,x.ammo);int _mk=0;rpod(i,_mk);x.musket=_mk!=0;
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);
         for(int j=0;j<16;j++){rpod(i,x.inv[j]);rpod(i,x.inv_count[j]);rpod(i,x.inv_grade[j]);}
@@ -990,6 +3288,17 @@ void NpcSystem::load(std::istream&i){
         uint32_t cm=0;rpod(i,cm);x.delivery_counts.resize(cm);for(uint32_t j=0;j<cm;j++)rpod(i,x.delivery_counts[j]);
         rpod(i,x.delivery_horse);rpod(i,x.delivery_phase);rpod(i,x.delivery_cash);
         x.delivery_orders.clear();x.delivery_counts.clear();x.delivery_horse=-1;x.delivery_phase=0;x.delivery_cash=0;
-        uint32_t m=0;rpod(i,m);x.fields.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,x.fields[j]);list_.push_back(x);
+        x.ride_horse=-1;
+        uint32_t m=0;rpod(i,m);x.fields.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,x.fields[j]);
+        rpod(i,x.scout_phase);rpod(i,x.scout_target);rpod(i,x.scout_timer);rpod(i,x.attack_target);
+        {int _mo=0;rpod(i,_mo);x.moustache=_mo!=0;}
+        {int _sn=0;rpod(i,_sn);x.sniper=_sn!=0;}
+        {int _md=0;rpod(i,_md);x.medic=_md!=0;}
+        {int _gr=0;rpod(i,_gr);x.grenadier=_gr!=0;}
+        uint32_t rm=0;rpod(i,rm);x.reports.resize(rm);for(uint32_t j=0;j<rm;j++){rpod(i,x.reports[j].clock);rpod(i,x.reports[j].settlement);x.reports[j].city=rstr(i);rpod(i,x.reports[j].people);rpod(i,x.reports[j].warriors);int dl=0;rpod(i,dl);x.reports[j].delivered=dl!=0;}
+        list_.push_back(x);
     }
+    uint32_t bo=0;rpod(i,bo);bench_orders_.resize(bo);
+    for(uint32_t j=0;j<bo;j++){rpod(i,bench_orders_[j].si);rpod(i,bench_orders_[j].tx);rpod(i,bench_orders_[j].ty);rpod(i,bench_orders_[j].rot);}
+    for(int f=1;f<=4;f++)ai_res_[f].load(i);
 }

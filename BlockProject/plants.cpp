@@ -1,6 +1,8 @@
+#include "fov.hpp"
 #include "plants.hpp"
 #include "biomes.hpp"
 #include "plants_assets.hpp"
+#include "gl_scene.hpp"
 #include <cmath>
 #include <vector>
 #include <algorithm>
@@ -58,8 +60,8 @@ PlantTile PlantSystem::at(int tx,int ty,float now) const {
     uint32_t hh=ph((uint32_t)tx,(uint32_t)ty,(uint32_t)seed_);
     float wx=tx*TS+16,wy=ty*TS+16;
     if(blocked_&&blocked_(wx,wy))return out;
-    GroundSample gs; bp_ground_sample(wx,wy,seed_,0,0,0,&gs);
-    int b=gs.biome;
+    TileInfo gs = bp_tile_info(tx, ty, seed_);
+    int b = gs.biome;
     // Tropical bananas/cocoa are TREE fruit, not ground plants.  Do not
     // spawn the small ground variants here as duplicates.  Barren rock gets
     // its metal-red hardberries/pipeleaf; desert gets cactus/agave.
@@ -72,7 +74,7 @@ PlantTile PlantSystem::at(int tx,int ty,float now) const {
         static const int fl[5]={14,12,13,15,16};
         kind=fl[(r%100)%5];
         if((r%100)<5)kind=17;
-    } else if(gs.weights[2]>.5f){kind=(hh>>8)&1?3:2;}
+    } else if(gs.snow){kind=(hh>>8)&1?3:2;}
     else if(b==9){kind=((hh>>8)&1)?9:8;}
     else if(b==6){kind=((hh>>8)&1)?5:4;}
     else if(b==7&&((hh>>4)&3)==0){kind=6;}
@@ -98,7 +100,7 @@ void PlantSystem::draw(SDL_Renderer*r,int W,int H,const PlantCamera&cam,float px
     const int T=32;
     int tx0=(int)std::floor((px-radius)/T),tx1=(int)std::ceil((px+radius)/T);
     int ty0=(int)std::floor((py-radius)/T),ty1=(int)std::ceil((py+radius)/T);
-    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float f=W*.5f/fov_tan();
     float cy=std::cos(cam.yaw),sy=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cy*cp,fy=sy*cp,fz=sp,rx=-sy,ry=cy,ux=-sp*cy,uy=-sp*sy,uz=cp;
     struct CV{float x,y,z;};
@@ -141,4 +143,24 @@ void PlantSystem::draw(SDL_Renderer*r,int W,int H,const PlantCamera&cam,float px
         }
     }
     if(!vv.empty())SDL_RenderGeometry(r,nullptr,vv.data(),(int)vv.size(),nullptr,0);
+}
+void PlantSystem::draw_gl(GlScene&gl,const PlantCamera&cam,float px,float py,
+                          float now,float radius) const{
+    (void)cam;
+    static std::vector<GlInstance> by_kind[24];
+    for(int i=0;i<24;i++)by_kind[i].clear();
+    const int T=32;
+    int tx0=(int)std::floor((px-radius)/T),tx1=(int)std::ceil((px+radius)/T);
+    int ty0=(int)std::floor((py-radius)/T),ty1=(int)std::ceil((py+radius)/T);
+    for(int ty=ty0;ty<=ty1;ty++)for(int tx=tx0;tx<=tx1;tx++){
+        float wx=tx*TS+16,wy=ty*TS+16;
+        if(std::hypot(wx-px,wy-py)>radius)continue;
+        PlantTile pt=at(tx,ty,now);
+        if(pt.kind<0||pt.kind>=24)continue;
+        float s=0.42f+pt.stage*0.19f,V=3.0f*s;
+        GlInstance in{};in.x=wx;in.y=wy;in.z=0.0f;
+        in.sx=in.sy=in.sz=V;in.tr=in.tg=in.tb=1;in.cr=in.cg=in.cb=1;
+        by_kind[pt.kind].push_back(in);
+    }
+    for(int k=0;k<24;k++)if(!by_kind[k].empty())gl.drawCropInstances(k,by_kind[k]);
 }

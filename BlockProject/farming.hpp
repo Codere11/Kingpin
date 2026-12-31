@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include "scene.hpp"
 struct FarmCamera { float x,y,z,yaw,pitch; };
+class GlScene;
 class FarmingSystem {
 public:
     bool till(int tx,int ty);
@@ -16,6 +17,7 @@ public:
     void save(std::ostream&o) const;
     void load(std::istream&i);
     void collect(int W,int H,const FarmCamera&cam,float px,float py,SDL_Texture*soilTex,std::vector<SceneTri>&out) const;
+    void collect_gl(GlScene&gl,const FarmCamera&cam,float px,float py) const;
 private:
     struct Plot { int tx,ty,kind=-1; float age=0; };
     std::vector<Plot> plots_;

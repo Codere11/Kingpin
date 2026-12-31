@@ -43,3 +43,27 @@ So the fix is one rule: **the player cannot sell a man more than that man
 `wants` of the item**. He buys to his target -- two days' worth for food and
 fuel, one at a time for a luxury, a bench-full for a trade input -- and then he
 says he has enough, whatever is left in his purse.
+
+---
+
+## Implemented (2026-12-04) — Python `trade.py`
+
+The player→villager trade menu (`trade.py` `TradeMenu`) now caps what one buyer
+will take from the player per day:
+
+* `daily_left(npc, item)` — how many more of this the player may sell him today
+* `record_sale(npc, item, count)` — books it per `(buyer id, day)`
+
+The numbers come from the table above, not from `wants()` alone: a villager's
+stock is only fresh while the frame is walking him, so the cap is booked by
+what the player sold **that buyer today** (`_SOLD`), not by his larder.
+
+| constant | value | meaning |
+|---|---|---|
+| `DAILY_DAYS_WORTH` | 3.0 | days' worth of a good per buyer per day (not 2) |
+| `DAILY_TOOLS` | 1 | one tool or one gun per buyer per day |
+| `DAILY_SEEDS` | 30 | seeds per buyer per day, all kinds |
+| `PER_DAY` | table | bread/berries/cactus fruit/meat 2, wood 5, cigar/beer/liqueur/mezcal 1, leaf kinds 8, iron 8, ammo 10, wort 20; default 1 |
+
+This is the Python game only. The live C++ game (BlockProject) sells through
+the ship market and delivery logistics, not through this trade menu.

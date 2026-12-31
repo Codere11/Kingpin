@@ -1,73 +1,147 @@
+#include "fov.hpp"
 #include "ground_backend.hpp"
 #include "biomes.hpp"
 #include <cmath>
 #include <algorithm>
-static void q(SDL_Renderer*r,SDL_Texture*t,float ax,float ay,float bx,float by,
-              float cx,float cy,float dx,float dy,float u0,float v0,float u1,float v1,Uint8 a=255){
-    SDL_Vertex v[6];int tr[6]={0,1,2,0,2,3};
-    float X[4]={ax,bx,cx,dx},Y[4]={ay,by,cy,dy},U[4]={u0,u1,u1,u0},V[4]={v0,v0,v1,v1};
-    for(int i=0;i<6;i++){v[i].position={X[tr[i]],Y[tr[i]]};v[i].color={255,255,255,a};v[i].tex_coord={U[tr[i]],V[tr[i]]};}
-    SDL_RenderGeometry(r,t,v,6,nullptr,0);
+#include <vector>
+#include <cstdint>
+
+// Ground rendering.
+//   * The map is static, so every tile's sample (biome + tint) is cached
+//     (biomes.cpp: bp_tile_info) and shared with plants and trees.
+//   * Quads are batched per texture layer: one SDL_RenderGeometry call per
+//     layer instead of one per tile.
+//   * Three LOD rings: full-resolution 1-block tiles inside `range`, 16-block
+//     chunks out to `far_range`, then 64-block chunks out to the horizon,
+//     fogged into the sky colour so the ground reaches the horizon with no
+//     hard cut-off (things standing past the ground edge used to look like
+//     they were floating in the sky until you walked close enough for the
+//     ground under them to be drawn).
+namespace {
+static inline uint32_t tile_sample(int tx, int ty, int seed){
+    TileInfo t = bp_tile_info(tx, ty, seed);
+    return ((uint32_t)(uint8_t)(t.biome + 2) << 24) |
+           ((uint32_t)t.r << 16) | ((uint32_t)t.g << 8) | t.b;
 }
-static bool proj(float px,float py,float yaw,float pitch,float eye_z,int vw,int vh,
-                 float wx,float wy,float&sx,float&sy){
-    float cy=std::cos(yaw),syaw=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
-    float fx=cy*cp,fy=syaw*cp,fz=sp,rx=-syaw,ry=cy,ux=-sp*cy,uy=-sp*syaw,uz=cp;
-    float dx=wx-px,dy=wy-py,dz=-eye_z,cz=fx*dx+fy*dy+fz*dz;if(cz<.2f)return false;
-    float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
-    float f=vw*.5f/std::tan(39.f*3.14159265f/180.f);
-    sx=vw*.5f+f*xx/cz;sy=vh*.5f-f*yy/cz;return true;
+static inline int layer_of(int biome){ return biome >= 0 ? biome : (biome == -1 ? 18 : 17); }
+static const int HORIZON_TILES = 1400;      // 1.4 km: fogged into the sky
+static const int HORIZON_CHUNK = 64;        // tiles per far-chunk
 }
+
 void bp_draw_ground(SDL_Renderer*r,const TerrainWorld&w,const BlockAtlas&a,
                     float px,float py,float yaw,float pitch,float eye_z,
-                    int vw,int vh,int range,int far_range){
-    int center_x=(int)std::floor(px/32.f),center_y=(int)std::floor(py/32.f);
-    // Far terrain is drawn as large low-detail chunks.  A full-resolution
-    // grid out there would be thousands of quads per frame for no benefit.
-    if(far_range>range){
-        const int chunk=8;
-        int firstx=center_x-far_range,firsty=center_y-far_range;
-        int lastx=center_x+far_range,lasty=center_y+far_range;
-        auto overlap_near=[&](int x0,int y0,int x1,int y1){
-            return x1>=center_x-range&&x0<=center_x+range&&
-                   y1>=center_y-range&&y0<=center_y+range;
-        };
-        for(int cy=firsty;cy<=lasty;cy+=chunk)for(int cx=firstx;cx<=lastx;cx+=chunk){
-            int x0=cx,y0=cy,x1=cx+chunk-1,y1=cy+chunk-1;
-            if(overlap_near(x0,y0,x1,y1))continue;
-            float wx=x0*32.f,wy=y0*32.f,wx1=(cx+chunk)*32.f,wy1=(cy+chunk)*32.f;
-            float sx[4],sy[4];
-            if(!proj(px,py,yaw,pitch,eye_z,vw,vh,wx,wy,sx[0],sy[0]))continue;
-            if(!proj(px,py,yaw,pitch,eye_z,vw,vh,wx1,wy,sx[1],sy[1]))continue;
-            if(!proj(px,py,yaw,pitch,eye_z,vw,vh,wx1,wy1,sx[2],sy[2]))continue;
-            if(!proj(px,py,yaw,pitch,eye_z,vw,vh,wx,wy1,sx[3],sy[3]))continue;
-            // Discard chunks completely outside the screen.
-            if((sx[0]<0&&sx[1]<0&&sx[2]<0&&sx[3]<0)||
-               (sx[0]>vw&&sx[1]>vw&&sx[2]>vw&&sx[3]>vw)||
-               (sy[0]<0&&sy[1]<0&&sy[2]<0&&sy[3]<0)||
-               (sy[0]>vh&&sy[1]>vh&&sy[2]>vh&&sy[3]>vh))continue;
-            GroundSample gs;bp_ground_sample((cx+chunk*.5f)*32.f,(cy+chunk*.5f)*32.f,w.seed(),0,0,0,&gs);
-            int layer=gs.biome>=0?gs.biome:(gs.biome==-1?13:12);
-            if(!a.layer[layer])continue;
-            SDL_SetTextureColorMod(a.layer[layer],gs.rgb[0],gs.rgb[1],gs.rgb[2]);
-            q(r,a.layer[layer],sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],0,0,1,1);
-            SDL_SetTextureColorMod(a.layer[layer],255,255,255);
+                    int vw,int vh,int range,int far_range,
+                    int skyR,int skyG,int skyB)
+{
+    const int seed = w.seed();
+    float cyw=std::cos(yaw), syw=std::sin(yaw), cp=std::cos(pitch), sp=std::sin(pitch);
+    float fx=cyw*cp, fy=syw*cp, fz=sp;
+    float rx=-syw, ry=cyw;
+    float ux=-sp*cyw, uy=-sp*syw, uz=cp;
+    float focal = vw * .5f / fov_tan();
+
+    static std::vector<SDL_Vertex> verts[19];
+    static std::vector<int> inds[19];
+    for (int i = 0; i < 19; i++) { verts[i].clear(); inds[i].clear(); }
+
+    auto proj=[&](float wx,float wy,float&sx,float&sy)->bool{
+        float dx=wx-px, dy=wy-py, dz=-eye_z;
+        float cz=fx*dx+fy*dy+fz*dz;
+        if(cz<0.2f)return false;
+        float xx=rx*dx+ry*dy, yy=ux*dx+uy*dy+uz*dz;
+        sx=vw*.5f+focal*xx/cz;
+        sy=vh*.5f-focal*yy/cz;
+        return true;
+    };
+    auto offscreen=[&](float x0,float y0,float x1,float y1,float x2,float y2,float x3,float y3)->bool{
+        return (x0<0&&x1<0&&x2<0&&x3<0)||(x0>vw&&x1>vw&&x2>vw&&x3>vw)||
+               (y0<0&&y1<0&&y2<0&&y3<0)||(y0>vh&&y1>vh&&y2>vh&&y3>vh);
+    };
+    auto push=[&](int layer,
+                  float x0,float y0,float x1,float y1,float x2,float y2,float x3,float y3,
+                  float u0,float v0,float u1,float v1,uint32_t val,float fog){
+        if(!a.layer[layer])return;
+        float cr=(float)((val>>16)&255), cg=(float)((val>>8)&255), cb=(float)(val&255);
+        if(fog>0.0f){
+            cr+=(skyR-cr)*fog; cg+=(skyG-cg)*fog; cb+=(skyB-cb)*fog;
+        }
+        SDL_Color col{(Uint8)std::clamp((int)cr,0,255),(Uint8)std::clamp((int)cg,0,255),(Uint8)std::clamp((int)cb,0,255),255};
+        int b=(int)verts[layer].size();
+        SDL_Vertex v; v.color=col;
+        v.position={x0,y0}; v.tex_coord={u0,v0}; verts[layer].push_back(v);
+        v.position={x1,y1}; v.tex_coord={u1,v0}; verts[layer].push_back(v);
+        v.position={x2,y2}; v.tex_coord={u1,v1}; verts[layer].push_back(v);
+        v.position={x3,y3}; v.tex_coord={u0,v1}; verts[layer].push_back(v);
+        inds[layer].push_back(b); inds[layer].push_back(b+1); inds[layer].push_back(b+2);
+        inds[layer].push_back(b); inds[layer].push_back(b+2); inds[layer].push_back(b+3);
+    };
+
+    int center_tx=(int)std::floor(px/32.f), center_ty=(int)std::floor(py/32.f);
+    float near_lo_x=(float)(center_tx-range)*32.f, near_hi_x=(float)(center_tx+range+1)*32.f;
+    float near_lo_y=(float)(center_ty-range)*32.f, near_hi_y=(float)(center_ty+range+1)*32.f;
+    float farw=far_range*32.f;
+    float far_lo_x=px-farw, far_hi_x=px+farw, far_lo_y=py-farw, far_hi_y=py+farw;
+    float fogNear=800.f, fogFar=5000.f;   // 25 m .. 156 m (soft haze, horizon melts into the sky)
+
+    // HORIZON RING: 64-block chunks from the far edge out to HORIZON_TILES,
+    // fogged into the sky so ground and sky meet without a visible edge.
+    {
+        const int chunk=HORIZON_CHUNK;
+        float cs=chunk*32.f;
+        int c0x=(int)std::floor((px-fogFar)/cs), c1x=(int)std::floor((px+fogFar)/cs);
+        int c0y=(int)std::floor((py-fogFar)/cs), c1y=(int)std::floor((py+fogFar)/cs);
+        for(int cy=c0y;cy<=c1y;cy++)for(int cx=c0x;cx<=c1x;cx++){
+            float wx0=cx*cs, wy0=cy*cs, wx1=wx0+cs, wy1=wy0+cs;
+            if(wx1>far_lo_x&&wx0<far_hi_x&&wy1>far_lo_y&&wy0<far_hi_y)continue;
+            float mcx=(wx0+wx1)*.5f, mcy=(wy0+wy1)*.5f;
+            float dist=std::hypot(mcx-px,mcy-py);
+            if(dist>fogFar)continue;
+            float sx0,sy0,sx1,sy1,sx2,sy2,sx3,sy3;
+            if(!proj(wx0,wy0,sx0,sy0)||!proj(wx1,wy0,sx1,sy1)||!proj(wx1,wy1,sx2,sy2)||!proj(wx0,wy1,sx3,sy3))continue;
+            if(offscreen(sx0,sy0,sx1,sy1,sx2,sy2,sx3,sy3))continue;
+            uint32_t val=tile_sample(cx*chunk+chunk/2, cy*chunk+chunk/2, seed);
+            int layer=layer_of((int)(val>>24)-2);
+            float fog=std::clamp((dist-fogNear)/(fogFar-fogNear),0.0f,1.0f);
+            fog=fog*fog*(3.0f-2.0f*fog);
+            push(layer,sx0,sy0,sx1,sy1,sx2,sy2,sx3,sy3,0,0,1,1,val,fog);
         }
     }
-    int n=2*range+1;
-    for(int gy=0;gy<n;gy++)for(int gx=0;gx<n;gx++){
-        int tx=(int)std::floor(px/32.f)-range+gx,ty=(int)std::floor(py/32.f)-range+gy;
-        float x0=tx*32.f,y0=ty*32.f,sx[4],sy[4];
-        if(!proj(px,py,yaw,pitch,eye_z,vw,vh,x0,y0,sx[0],sy[0]))continue;
-        if(!proj(px,py,yaw,pitch,eye_z,vw,vh,x0+32,y0,sx[1],sy[1]))continue;
-        if(!proj(px,py,yaw,pitch,eye_z,vw,vh,x0+32,y0+32,sx[2],sy[2]))continue;
-        if(!proj(px,py,yaw,pitch,eye_z,vw,vh,x0,y0+32,sx[3],sy[3]))continue;
-        GroundSample gs; bp_ground_sample(x0,y0,w.seed(),0,0,0,&gs);
-        int layer=gs.biome>=0?gs.biome:(gs.biome==-1?13:12);
-        if(!a.layer[layer])continue;
-        SDL_SetTextureColorMod(a.layer[layer],gs.rgb[0],gs.rgb[1],gs.rgb[2]);
-        q(r,a.layer[layer],sx[0],sy[0],sx[1],sy[1],sx[2],sy[2],sx[3],sy[3],
-          (tx&15)/16.f,(ty&15)/16.f,((tx&15)+1)/16.f,((ty&15)+1)/16.f);
-        SDL_SetTextureColorMod(a.layer[layer],255,255,255);
+    // MID: 16-block chunks from `range` out to far_range.
+    if(far_range>range){
+        const int chunk=16;
+        float cs=chunk*32.f;
+        int c0x=(int)std::floor((px-farw)/cs), c1x=(int)std::floor((px+farw)/cs);
+        int c0y=(int)std::floor((py-farw)/cs), c1y=(int)std::floor((py+farw)/cs);
+        for(int cy=c0y;cy<=c1y;cy++)for(int cx=c0x;cx<=c1x;cx++){
+            float wx0=cx*cs, wy0=cy*cs, wx1=wx0+cs, wy1=wy0+cs;
+            // Skip a chunk only when the near tiles cover it COMPLETELY: the
+            // near square is block-aligned, not 16-block aligned, so a partial
+            // overlap used to leave a strip of missing ground between the two
+            // rings (the "ground split from itself" hole).
+            if(wx0>=near_lo_x&&wx1<=near_hi_x&&wy0>=near_lo_y&&wy1<=near_hi_y)continue;
+            float sx0,sy0,sx1,sy1,sx2,sy2,sx3,sy3;
+            if(!proj(wx0,wy0,sx0,sy0)||!proj(wx1,wy0,sx1,sy1)||!proj(wx1,wy1,sx2,sy2)||!proj(wx0,wy1,sx3,sy3))continue;
+            if(offscreen(sx0,sy0,sx1,sy1,sx2,sy2,sx3,sy3))continue;
+            uint32_t val=tile_sample(cx*chunk+chunk/2, cy*chunk+chunk/2, seed);
+            int layer=layer_of((int)(val>>24)-2);
+            float mcx=(wx0+wx1)*.5f, mcy=(wy0+wy1)*.5f;
+            float dist=std::hypot(mcx-px,mcy-py);
+            float fog=std::clamp((dist-fogNear)/(fogFar-fogNear),0.0f,1.0f);
+            fog=fog*fog*(3.0f-2.0f*fog);
+            push(layer,sx0,sy0,sx1,sy1,sx2,sy2,sx3,sy3,0,0,1,1,val,fog);
+        }
     }
+    // NEAR: full-resolution 1-block tiles.
+    for(int ty=center_ty-range;ty<=center_ty+range;ty++)for(int tx=center_tx-range;tx<=center_tx+range;tx++){
+        float x0=(float)tx*32.f, y0=(float)ty*32.f;
+        float sx0,sy0,sx1,sy1,sx2,sy2,sx3,sy3;
+        if(!proj(x0,y0,sx0,sy0)||!proj(x0+32.f,y0,sx1,sy1)||!proj(x0+32.f,y0+32.f,sx2,sy2)||!proj(x0,y0+32.f,sx3,sy3))continue;
+        if(offscreen(sx0,sy0,sx1,sy1,sx2,sy2,sx3,sy3))continue;
+        uint32_t val=tile_sample(tx,ty,seed);
+        int layer=layer_of((int)(val>>24)-2);
+        push(layer,sx0,sy0,sx1,sy1,sx2,sy2,sx3,sy3,
+             (tx&15)/16.f,(ty&15)/16.f,((tx&15)+1)/16.f,((ty&15)+1)/16.f,val,0.0f);
+    }
+    for(int l=0;l<19;l++) if(!verts[l].empty())
+        SDL_RenderGeometry(r,a.layer[l],verts[l].data(),(int)verts[l].size(),inds[l].data(),(int)inds[l].size());
 }

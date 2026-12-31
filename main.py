@@ -287,6 +287,28 @@ def main() -> None:
         pygame.quit()
         return
     g.slot, g.test_mode = g.chosen
+    # THE MENU IS PYTHON, THE GAME IS C++: hand the chosen slot straight to the
+    # native game (BlockProject/blockproject_native) and let it run the world.
+    # SETTLEWEST_PY_GAME=1 keeps the old Python world for debug only.
+    if os.environ.get("SETTLEWEST_PY_GAME", "0") != "1":
+        _root = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
+                 else os.path.dirname(os.path.abspath(__file__)))
+        _cpp = os.path.join(_root, "BlockProject", "blockproject_native")
+        if os.path.exists(_cpp):
+            _new = bool(getattr(menu, "started_new", False)) or bool(os.environ.get("KINGPIN_OBSERVE"))
+            if os.environ.get("KINGPIN_LOAD"):
+                _new = False
+            _args = [_cpp, "--slot", str(int(g.slot)), "--new" if _new else "--load"]
+            _seed = int(getattr(menu, "chosen_seed", 0) or 0)
+            if _new and _seed:
+                _args += ["--seed", str(_seed)]
+            _env = dict(os.environ)
+            _env["SETTLEWEST_SAVE_DIR"] = persist.DIR
+            try:
+                pygame.quit()
+            except Exception:
+                pass
+            os.execve(_cpp, _args, _env)
     # NO BACKSTORY. No trade, no town, no debt, nothing owed to anybody. He
     # starts in the middle of the country with an axe and that is all -- the
     # picker and the letter are still in menu.py, unused, if that changes.
@@ -305,9 +327,22 @@ def main() -> None:
     try:
         g._load_manifest = savemod.load_manifest(g.slot)
     except Exception as _se:
-        # A damaged NEW save must not be silently replaced by a new game.
-        plog.log("SAVE-HEADER-ERROR", repr(_se)[:240])
-        raise
+        if "world layout" in str(_se):
+            # THE WORLD GENERATOR CHANGED (rings gone: bounded 50 km map,
+            # latitude climate).  An old save's positions no longer mean
+            # anything on the new ground, so start a fresh world in this slot
+            # rather than refusing to launch.
+            plog.log("SAVE-WORLD-VERSION", str(_se)[:240])
+            try:
+                savemod.delete(g.slot)
+                savemod.new_game(g.slot, random.randint(1, 2 ** 31 - 1))
+            except Exception:
+                pass
+            g._load_manifest = None
+        else:
+            # A damaged NEW save must not be silently replaced by a new game.
+            plog.log("SAVE-HEADER-ERROR", repr(_se)[:240])
+            raise
     _seed = (int(g._load_manifest["seed"])
              if g._load_manifest is not None
              else savemod.initial_seed(g.slot))
@@ -481,29 +516,19 @@ def main() -> None:
     else:
         print("SETTLEMENT SPAWN  %.0f,%.0f  in %s"
               % (g._hx, g._hy, getattr(g._home, "name", "?")))
-    # ---- THE COLONIAL COAST ----------------------------------------------
-    # He wakes on the beach: the ocean to his right, the ship just offshore,
-    # and the land stretching away west. The first biome is never snow, so
-    # the coast is walked until the ground is warm enough.
+    # ---- THE BOUNDED WORLD'S LANDING -------------------------------------
+    # 50 km x 50 km map: north is cold, south is hot, the map edge is sea.
+    # The player wakes just off the ship on the east shore at mid-latitude;
+    # the ship is anchored 120 units offshore of the landing.
     import world as _world
     import biomes as _bio
-    _sx = _world.coast_x(0.0, g.world.seed) - 44.0
-    _sy = 0.0
-    for _i in range(1, 400):
-        _found = False
-        for _sgn in (-1, 1):
-            _y = _sgn * _i * 3000.0
-            _x = _world.coast_x(_y, g.world.seed) - 44.0
-            if _bio.temperature(_x, _y, g.world.seed) >= 0.40:
-                _sx, _sy = _x, _y
-                _found = True
-                break
-        if _found:
-            break
+    _sx, _sy = _world.spawn_point(int(g.world.seed))
+    _shx, _shy = _world.ship_anchor(int(g.world.seed))
     g._spawn = (_sx, _sy)
-    # ONE LOAD-TIME OCEAN RULE: everything east of the spawn is ocean.
+    g._ship_pos = (_shx, _shy)
+    # ONE LOAD-TIME OCEAN RULE: the four sea borders of the bounded map.
     # Invalidate terrain decisions that may have been sampled before the
-    # spawn was known, otherwise the tile cache keeps land east of the shore.
+    # spawn was known.
     g.world.set_ocean_edge(float(_sx), float(_sy))
     try:
         g.ground._cache.clear()
@@ -519,8 +544,7 @@ def main() -> None:
     # every other person -- no separate ship-click coordinate math that can
     # drift out of step with the camera.
     g.ship_npc = SimpleNamespace(
-        x=float(_world.coast_x(_sy, g.world.seed) + 56.0),
-        y=float(_sy), alive=True, name="Ship",
+        x=float(_shx), y=float(_shy), alive=True, name="Ship",
         is_ship=True, conquered=False, is_truth_teller=False)
     g._hx, g._hy = _sx, _sy
     g._home = None
@@ -1630,10 +1654,12 @@ def main() -> None:
         return min(boxes, key=lambda b: (b.x - g.player.x) ** 2 + (b.y - g.player.y) ** 2)
 
     def ship_pos():
-        """The ship, anchored off the coast at the player's spawn."""
+        """The ship, anchored offshore just east of the landing."""
+        sp = getattr(g, "_ship_pos", None)
+        if sp is not None:
+            return (float(sp[0]), float(sp[1]))
         import world as _world
-        _sy = getattr(g, "_spawn", (0.0, 0.0))[1]
-        return (_world.coast_x(_sy, g.world.seed) + 56.0, _sy)
+        return _world.ship_anchor(int(g.world.seed))
 
     def open_horse(horse) -> None:
         g.horse_sel = horse
@@ -1935,6 +1961,11 @@ def main() -> None:
         if _spawn and len(_spawn) >= 2:
             g._spawn = (float(_spawn[0]), float(_spawn[1]))
             biomes.set_spawn(*g._spawn)
+            try:
+                import world as _world
+                g._ship_pos = _world.ship_anchor(int(g.world.seed))
+            except Exception:
+                pass
             biomes.set_seed(int(g.world.seed))
         _ship = _man.get("ship")
         if _ship and len(_ship) >= 2 and getattr(g, "ship_npc", None) is not None:
@@ -1971,7 +2002,7 @@ def main() -> None:
             import native as _native
             import world as _w
             _nseed = (int(g.world.seed) ^ 0x7E7E) & 0xFFFFFFFF
-            _ns_x = _w.coast_x(g.player.y, g.world.seed) - 300 * 32.0
+            _ns_x = float(g._spawn[0]) - 300 * 32.0
             _home = _native.build(g, _ns_x, g.player.y, _nseed)
             _home.cell = None
             g.native_settlements["home"] = _home

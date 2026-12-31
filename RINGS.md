@@ -1,5 +1,11 @@
 # SettleWest — The Ten Rings
 
+> **Discontinued (2026-12-19).** The ring world structure is gone in BOTH
+> games (BlockProject and the Python SettleWest): the map is now a bounded
+> 50 km × 50 km world with north-cold / south-hot climate and natural biome
+> distribution (see `HANDOVER.md`, "World map"). This file is kept as the
+> content inventory for the biomes and their assets/production chains.
+
 This is the working high-level design for the ten-ring progression.
 
 ## Core rule

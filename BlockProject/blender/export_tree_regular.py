@@ -1,0 +1,147 @@
+"""Export ~/Documents/tree_regular.blend to tree_regular_assets.hpp.
+
+Run:  blender -b ~/Documents/tree_regular.blend --python blender/export_tree_regular.py
+
+Each polygon becomes one flat-coloured quad (triangles repeat their last
+vertex).  Colour = material base colour converted linear -> sRGB, shaded by
+the face normal (top bright, sides mid, bottom dark) like the old box trees.
+leaf = 1 for green materials (foliage), 0 for brown wood.
+"""
+import bpy, os, math
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "tree_regular_assets.hpp")
+
+
+def srgb(c):
+    c = max(0.0, min(1.0, c))
+    return int(round((c ** (1.0 / 2.2)) * 255.0))
+
+
+def mat_colour(m):
+    if m.use_nodes and m.node_tree:
+        for n in m.node_tree.nodes:
+            if n.type == 'BSDF_PRINCIPLED':
+                v = n.inputs['Base Color'].default_value
+                return (v[0], v[1], v[2])
+    d = m.diffuse_color
+    return (d[0], d[1], d[2])
+
+
+faces = []
+minz = 1e9
+maxz = -1e9
+minx = 1e9; maxx = -1e9; miny = 1e9; maxy = -1e9
+for o in bpy.data.objects:
+    if o.type != 'MESH':
+        continue
+    mw = o.matrix_world
+    me = o.data
+    mats = [mat_colour(m) for m in me.materials] or [(0.8, 0.8, 0.8)]
+    wv = [mw @ v.co for v in me.vertices]
+    for v in wv:
+        minz = min(minz, v.z); maxz = max(maxz, v.z)
+        minx = min(minx, v.x); maxx = max(maxx, v.x)
+        miny = min(miny, v.y); maxy = max(maxy, v.y)
+    for p in me.polygons:
+        idx = list(p.vertices)
+        if len(idx) == 3:
+            idx = idx + [idx[2]]
+        elif len(idx) > 4:
+            idx = idx[:4]
+        pts = [wv[i] for i in idx]
+        c = mats[p.material_index] if p.material_index < len(mats) else mats[0]
+        leaf = 1 if (c[1] > c[0] and c[1] > c[2]) else 0
+        n = (mw.to_3x3() @ p.normal)
+        nz = n.z / max(1e-6, n.length)
+        shade = 1.0 if nz > 0.6 else (0.85 if nz > -0.2 else 0.68)
+        faces.append((pts, int(round(shade * 255)), leaf))
+
+# --- LOD: low-poly version of the SAME model (no Blender ops needed) --------
+#  * icosphere crown  -> 6-sided bipyramid fitted to its bounding box
+#  * leaf clusters    -> octahedra fitted to each cluster's bounding box
+#  * trunk            -> 4 vertical quads of its bounding box
+#  * thin sticks      -> dropped (a pixel wide at LOD range, hidden by leaves)
+lod_faces = []
+try:
+    import bpy as _b
+    def bbox_of(o):
+        mw = o.matrix_world
+        ws = [mw @ v.co for v in o.data.vertices]
+        xs = [v.x for v in ws]; ys = [v.y for v in ws]; zs = [v.z for v in ws]
+        return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+    def face_nz(pts):
+        (ax,ay,az),(bx,by,bz),(cx,cy,cz) = pts[0],pts[1],pts[2]
+        ux,uy,uz = bx-ax,by-ay,bz-az
+        vx,vy,vz = cx-ax,cy-ay,cz-az
+        nx,ny,nz = uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx
+        l = (nx*nx+ny*ny+nz*nz) ** 0.5
+        if l < 1e-9:
+            return 0.0
+        return nz / l
+    def add_poly(pts, leaf):
+        nz = face_nz(pts)
+        shade = 1.0 if nz > 0.6 else (0.85 if nz > -0.2 else 0.68)
+        lod_faces.append((pts, int(round(shade * 255)), leaf))
+    for o in list(_b.data.objects):
+        if o.type != 'MESH':
+            continue
+        x0, x1, y0, y1, z0, z1 = bbox_of(o)
+        cx, cy, cz = (x0+x1)*.5, (y0+y1)*.5, (z0+z1)*.5
+        rx, ry, rz = (x1-x0)*.5, (y1-y0)*.5, (z1-z0)*.5
+        green = False
+        if o.data.materials:
+            c = mat_colour(o.data.materials[0])
+            green = c[1] > c[0] and c[1] > c[2]
+        if o.name == 'Icosphere':
+            # 6-sided bipyramid
+            ring = []
+            for k in range(6):
+                a = k * 6.2831853 / 6.0
+                ring.append((cx + rx*math.cos(a), cy + ry*math.sin(a), cz))
+            top = (cx, cy, cz + rz); bot = (cx, cy, cz - rz)
+            for k in range(6):
+                a0 = ring[k]; a1 = ring[(k+1) % 6]
+                add_poly([top, a0, a1, a1], 1)
+                add_poly([bot, a1, a0, a0], 1)
+        elif green:
+            # leaf cluster -> octahedron
+            px = (cx+rx, cy, cz); nx = (cx-rx, cy, cz)
+            py = (cx, cy+ry, cz); ny = (cx, cy-ry, cz)
+            pz = (cx, cy, cz+rz); nzz = (cx, cy, cz-rz)
+            for tri in [(pz,px,py),(pz,py,nx),(pz,nx,ny),(pz,ny,px),
+                        (nzz,py,px),(nzz,nx,py),(nzz,ny,nx),(nzz,px,ny)]:
+                add_poly([tri[0],tri[1],tri[2],tri[2]], 1)
+        elif o.name == 'Cube':
+            # trunk: four side quads of the bounding box
+            B = [(x0,y0,z0),(x1,y0,z0),(x1,y1,z0),(x0,y1,z0),
+                 (x0,y0,z1),(x1,y0,z1),(x1,y1,z1),(x0,y1,z1)]
+            for q in [(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]:
+                add_poly([B[q[0]],B[q[1]],B[q[2]],B[q[3]]], 0)
+        # sticks (brown Cube.001..) are skipped
+except Exception as e:
+    print("LOD build failed:", e)
+
+with open(OUT, "w") as f:
+    f.write("// Generated by blender/export_tree_regular.py from ~/Documents/tree_regular.blend\n")
+    f.write("#pragma once\n#include <cstdint>\n")
+    f.write("struct TreeFace { float x[4],y[4],z[4]; uint8_t shade,leaf; };\n")
+    f.write("// model bounds: x %.2f..%.2f  y %.2f..%.2f  z %.2f..%.2f\n" % (minx, maxx, miny, maxy, minz, maxz))
+    f.write("static const float TREE_MODEL_HEIGHT = %.3ff;\n" % (maxz - minz))
+    f.write("static const TreeFace TREE_REGULAR_FACES[] = {\n")
+    for pts, shade, leaf in faces:
+        xs = ",".join("%.3ff" % p.x for p in pts)
+        ys = ",".join("%.3ff" % p.y for p in pts)
+        zs = ",".join("%.3ff" % (p.z - minz) for p in pts)
+        f.write("  {{%s},{%s},{%s},%d,%d},\n" % (xs, ys, zs, shade, leaf))
+    f.write("};\n")
+    f.write("static const int TREE_REGULAR_FACE_COUNT = (int)(sizeof(TREE_REGULAR_FACES)/sizeof(TREE_REGULAR_FACES[0]));\n")
+    f.write("static const TreeFace TREE_LOD_FACES[] = {\n")
+    for pts, shade, leaf in lod_faces:
+        xs = ",".join("%.3ff" % p[0] for p in pts)
+        ys = ",".join("%.3ff" % p[1] for p in pts)
+        zs = ",".join("%.3ff" % (p[2] - minz) for p in pts)
+        f.write("  {{%s},{%s},{%s},%d,%d},\n" % (xs, ys, zs, shade, leaf))
+    f.write("};\n")
+    f.write("static const int TREE_LOD_FACE_COUNT = (int)(sizeof(TREE_LOD_FACES)/sizeof(TREE_LOD_FACES[0]));\n")
+print("wrote", OUT, len(faces), "faces, height %.2f" % (maxz - minz))

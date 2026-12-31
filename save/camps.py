@@ -186,7 +186,7 @@ def prepare(g, manifest: dict, chunks: dict, ctx: "_context.Context") -> None:
     if "home" not in g.native_settlements:
         try:
             nseed = (int(g.world.seed) ^ 0x7E7E) & 0xFFFFFFFF
-            hx = world_mod.coast_x(g.player.y, g.world.seed) - 300 * 32.0
+            hx = float(getattr(g, '_spawn', (g.player.x, g.player.y))[0]) - 300 * 32.0
             camp = native_mod.build(g, hx, g.player.y, nseed)
             camp.cell = None
             g.native_settlements["home"] = camp

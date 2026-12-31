@@ -17,7 +17,7 @@ import biomes
 import crop
 import industry
 import village as village_mod
-from world import TILE, coast_x
+from world import TILE, coast_x, is_water, shore_dist, LAND_HALF
 
 
 # a native camp is a small place: they sit about this far apart, shaken by a
@@ -80,8 +80,8 @@ def spawn_starter_camps(g) -> list:
         r = rng.uniform(18000.0, 55000.0)
         cx = px + math.cos(ang) * r
         cy = py + math.sin(ang) * r
-        if cx > coast_x(cy, seed):        # the ocean holds no camp
-            continue
+        if is_water(cx, cy, seed) or float(shore_dist(cx, cy, seed)) < 3000.0:
+            continue                      # the ocean holds no camp
         if any(math.hypot(cx - s.x, cy - s.y) < 12000.0 for s in made):
             continue
         _seed = ((int(cx) * 73856093) ^ (int(cy) * 19349663)
@@ -106,11 +106,12 @@ def camp_positions(px: float, py: float, radius: float, seed: int) -> list:
     y1 = int(math.floor((py + radius) / NATIVE_SPACING))
     for gy in range(y0, y1 + 1):
         for gx in range(x0, x1 + 1):
-            if gx >= 0:
-                continue
             cx, cy = native_center(gx, gy, seed)
-            if math.hypot(cx - px, cy - py) <= radius:
-                out.append((cx, cy, gx, gy))
+            if math.hypot(cx - px, cy - py) > radius:
+                continue
+            if is_water(cx, cy, seed) or float(shore_dist(cx, cy, seed)) < 3000.0:
+                continue
+            out.append((cx, cy, gx, gy))
     return out
 
 
@@ -596,13 +597,13 @@ def ensure_near(g, px: float, py: float, radius: float = NATIVE_RADIUS):
     y1 = int(math.floor((py + radius) / NATIVE_SPACING))
     for gy in range(y0, y1 + 1):
         for gx in range(x0, x1 + 1):
-            if gx >= 0:
-                continue                    # the ocean holds no camp
             if (gx, gy) in reg:
                 continue
             cx, cy = native_center(gx, gy, g.world.seed)
             if math.hypot(cx - px, cy - py) > radius:
                 continue
+            if is_water(cx, cy, g.world.seed) or float(shore_dist(cx, cy, g.world.seed)) < 3000.0:
+                continue                    # the sea holds no camp
             # the home camp already stands on its own ground: do not build
             # another camp right on top of it
             if _home is not None and math.hypot(cx - _home.x, cy - _home.y) < NATIVE_SPACING * 0.4:

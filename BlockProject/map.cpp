@@ -1,20 +1,27 @@
 #include <cstdio>
+#include <cstdlib>
 #include "map.hpp"
+#include "factions.hpp"
 #include "biomes.hpp"
 #include "delivery.hpp"
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 #include <vector>
 #include <cstdint>
 #include <string>
+#include <map>
+#include <ostream>
+#include <istream>
 void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
-static const int N=280;
-static const float MIN_HALF=1200.0f,MAX_HALF=2400000.0f;
+static const int N=160;
+static const float MIN_HALF=6000.0f,MAX_HALF=BP_WORLD_HALF;
 static const Uint8 PAPER[3]={72,66,54},OCEAN[3]={30,92,150},BORDER[3]={18,16,20};
 static const Uint8 SNOW[3]={236,246,255},DESERT[3]={246,214,132},FOREST[3]={104,184,96},SAVANNA[3]={232,198,92};
 static const Uint8 BARREN[3]={158,158,150},TROPICS[3]={42,178,96},FLOWER[3]={190,120,214},BLACK[3]={52,44,66},BLAST[3]={184,78,48},COLORFUL[3]={104,190,142},STONE[3]={150,144,132},CLAY[3]={186,132,100};
 static const Uint8 TREE[3]={58,156,78},TRUNK[3]={126,88,50},CACTUS[3]={64,178,94},BANANA[3]={255,218,64},ACACIA[3]={190,174,78};
 static const Uint8 FLOWER_P[3]={142,74,196},FLOWER_L[3]={204,142,240};
+static const Uint8 TAIGA_S[3]={40,96,80};
 static void put(std::vector<Uint8>&p,int x,int y,const Uint8 c[3]){if(x<0||y<0||x>=N||y>=N)return;int o=(y*N+x)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;}
 static void line(std::vector<Uint8>&p,int x0,int y0,int x1,int y1,const Uint8 c[3]){int dx=std::abs(x1-x0),sx=x0<x1?1:-1,dy=-std::abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;for(;;){put(p,x0,y0,c);if(x0==x1&&y0==y1)break;int e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}}
 static int cls(const GroundSample&g){return g.biome;}
@@ -22,13 +29,62 @@ static void biome_col(int b,Uint8*c){
     if(b==-1){c[0]=30;c[1]=92;c[2]=150;return;}
     if(b==-2){c[0]=236;c[1]=210;c[2]=158;return;}
     static const Uint8 p[17][3]={
-        {228,240,252},{150,174,104},{192,220,240},{128,198,82},{84,174,74},
+        {214,210,198},{150,174,104},{72,132,110},{128,198,82},{84,174,74},
         {66,144,84},{246,212,132},{232,198,92},{42,170,82},{158,158,150},
         {34,184,104},{196,128,222},{52,44,66},{184,78,48},{104,190,142},{150,144,132},{186,132,100}};
     c[0]=p[b][0];c[1]=p[b][1];c[2]=p[b][2];
 }
-static const Uint8* stroke(int b){if(b==0||b==2)return SNOW;if(b==6)return DESERT;if(b==7)return SAVANNA;if(b==9)return BARREN;if(b==10)return TROPICS;if(b==11)return FLOWER;if(b==12)return BLACK;if(b==13)return BLAST;if(b==14)return COLORFUL;if(b==15)return STONE;if(b==16)return CLAY;return FOREST;}
+static const Uint8* stroke(int b){if(b==0)return SNOW;if(b==2)return TAIGA_S;if(b==6)return DESERT;if(b==7)return SAVANNA;if(b==9)return BARREN;if(b==10)return TROPICS;if(b==11)return FLOWER;if(b==12)return BLACK;if(b==13)return BLAST;if(b==14)return COLORFUL;if(b==15)return STONE;if(b==16)return CLAY;return FOREST;}
 struct MapIcon { int w=0,h=0; std::vector<uint8_t> px; };
+// ---- messenger pigeon icon (two wing-flap frames, side view facing right) ----
+static void ic_set(std::vector<Uint8>&p,int S,int x,int y,int r,int g,int b){
+    if(x<0||y<0||x>=S||y>=S)return;
+    int o=(y*S+x)*4;p[o]=(Uint8)r;p[o+1]=(Uint8)g;p[o+2]=(Uint8)b;p[o+3]=255;
+}
+static void ic_ellipse(std::vector<Uint8>&p,int S,float cx,float cy,float rx,float ry,int r,int g,int b){
+    for(int y=(int)std::floor(cy-ry);y<=(int)std::ceil(cy+ry);y++)
+    for(int x=(int)std::floor(cx-rx);x<=(int)std::ceil(cx+rx);x++){
+        float dx=(x+0.5f-cx)/rx,dy=(y+0.5f-cy)/ry;
+        if(dx*dx+dy*dy<=1.0f)ic_set(p,S,x,y,r,g,b);
+    }
+}
+static void ic_tri(std::vector<Uint8>&p,int S,float ax,float ay,float bx,float by,float cx,float cy,int r,int g,int b){
+    float minx=std::min(ax,std::min(bx,cx)),maxx=std::max(ax,std::max(bx,cx));
+    float miny=std::min(ay,std::min(by,cy)),maxy=std::max(ay,std::max(by,cy));
+    auto e=[&](float x1,float y1,float x2,float y2,float px,float py){return (px-x1)*(y2-y1)-(py-y1)*(x2-x1);};
+    for(int y=(int)std::floor(miny);y<=(int)std::ceil(maxy);y++)
+    for(int x=(int)std::floor(minx);x<=(int)std::ceil(maxx);x++){
+        float px=x+0.5f,py=y+0.5f;
+        float d1=e(ax,ay,bx,by,px,py),d2=e(bx,by,cx,cy,px,py),d3=e(cx,cy,ax,ay,px,py);
+        bool neg=(d1<0)||(d2<0)||(d3<0),pos=(d1>0)||(d2>0)||(d3>0);
+        if(!(neg&&pos))ic_set(p,S,x,y,r,g,b);
+    }
+}
+static SDL_Texture* make_pigeon_icon(SDL_Renderer*r,int frame){
+    const int S=32;std::vector<Uint8> p((size_t)S*S*4,0);
+    ic_tri(p,S,10,17,1,12,1,21,196,198,212);                  // tail
+    ic_tri(p,S,10,17,2,15,2,18,216,218,230);
+    ic_ellipse(p,S,16,17,8,4.5f,236,236,244);                 // body
+    ic_ellipse(p,S,16,18.4f,6.5f,2.6f,206,208,220);
+    ic_ellipse(p,S,21,13,3.4f,3.6f,236,236,244);              // neck
+    ic_ellipse(p,S,23.5f,10.5f,3.3f,3.1f,244,244,250);        // head
+    ic_tri(p,S,26,9.4f,31,11.2f,26,12.8f,238,158,66);         // beak
+    ic_ellipse(p,S,24.8f,10.2f,1.15f,1.15f,26,26,34);         // eye
+    if(frame==0){                                             // wings up
+        ic_tri(p,S,10,17,22,15,11,0,118,122,140);
+        ic_tri(p,S,11,16.5f,20,15,12,2,184,188,206);
+        ic_tri(p,S,12,16,18,15,12,6,210,214,228);
+    }else{                                                    // wings down
+        ic_tri(p,S,10,18,22,16,12,31,118,122,140);
+        ic_tri(p,S,11,18,20,16.5f,13,29,184,188,206);
+        ic_tri(p,S,12,18.5f,18,17,13,25,210,214,228);
+    }
+    SDL_Texture*t=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,S,S);
+    if(!t)return nullptr;
+    SDL_UpdateTexture(t,nullptr,p.data(),S*4);
+    SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
+    return t;
+}
 static MapIcon load_map_icon(const char*name){
     MapIcon o;char path[128];std::snprintf(path,sizeof(path),"map_icons/%s.bmp",name);
     SDL_Surface*raw=SDL_LoadBMP(path);if(!raw)return o;
@@ -47,6 +103,20 @@ static void blit_icon(std::vector<Uint8>&p,const MapIcon&ic,int x,int y){
         int o=(yy*N+xx)*4;p[o]=c[0];p[o+1]=c[1];p[o+2]=c[2];p[o+3]=255;
     }
 }
+static std::map<std::pair<const MapIcon*,int>,SDL_Texture*> g_icon_tex_plain;
+static void screen_icon_cached(SDL_Renderer*r,const MapIcon&ic,int x,int y,int sc){
+    auto key=std::make_pair(&ic,sc);auto it=g_icon_tex_plain.find(key);
+    if(it==g_icon_tex_plain.end()){
+        int w=ic.w*sc,h=ic.h*sc;
+        SDL_Surface*s=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_RGBA32);
+        SDL_FillRect(s,nullptr,SDL_MapRGBA(s->format,0,0,0,0));
+        for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){const Uint8*q=&ic.px[(j*ic.w+i)*4];if(q[3]<24)continue;SDL_Rect p{i*sc,j*sc,sc,sc};SDL_FillRect(s,&p,SDL_MapRGBA(s->format,q[0],q[1],q[2],q[3]));}
+        SDL_Texture*t=SDL_CreateTextureFromSurface(r,s);SDL_FreeSurface(s);
+        if(t)SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
+        it=g_icon_tex_plain.emplace(key,t).first;
+    }
+    if(it->second){SDL_Rect d{x-ic.w*sc/2,y-ic.h*sc/2,ic.w*sc,ic.h*sc};SDL_RenderCopy(r,it->second,nullptr,&d);}
+}
 static void screen_icon(SDL_Renderer*r,const MapIcon&ic,int x,int y,int sc){
     for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
         const Uint8*q=&ic.px[(j*ic.w+i)*4];if(q[3]<24)continue;
@@ -54,19 +124,36 @@ static void screen_icon(SDL_Renderer*r,const MapIcon&ic,int x,int y,int sc){
         SDL_SetRenderDrawColor(r,q[0],q[1],q[2],255);SDL_RenderFillRect(r,&p);
     }
 }
+// Icon with a 2 px black silhouette, rendered from a cached texture (a per-pixel
+// SDL_RenderFillRect loop asked for 512 draw calls per marker -- with the map
+// zoomed out to 100 camps that alone stalled the map).
+static std::map<const MapIcon*,std::pair<SDL_Texture*,int>> g_icon_tex;
 static void screen_icon_outlined(SDL_Renderer*r,const MapIcon&ic,int x,int y,int sc){
-    // Black silhouette first, then the exact icon pixels on top.
-    SDL_SetRenderDrawColor(r,8,7,7,255);
-    for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
-        if(ic.px[(j*ic.w+i)*4+3]<24)continue;
-        SDL_Rect p{x+(i-ic.w/2)*sc-2,y+(j-ic.h/2)*sc-2,sc+4,sc+4};
-        SDL_RenderFillRect(r,&p);
+    auto it=g_icon_tex.find(&ic);
+    if(it==g_icon_tex.end()||it->second.second!=sc){
+        int w=ic.w*sc+4,h=ic.h*sc+4;
+        SDL_Surface*s=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_RGBA32);
+        SDL_FillRect(s,nullptr,SDL_MapRGBA(s->format,0,0,0,0));
+        for(int pass=0;pass<2;pass++){
+            for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
+                const Uint8*q=&ic.px[(j*ic.w+i)*4];
+                if(q[3]<24)continue;
+                SDL_Rect p = (pass==0) ? SDL_Rect{i*sc,j*sc,sc+4,sc+4}
+                                       : SDL_Rect{i*sc+2,j*sc+2,sc,sc};
+                SDL_FillRect(s,&p,SDL_MapRGBA(s->format,
+                    pass==0?8:q[0],pass==0?7:q[1],pass==0?7:q[2],255));
+            }
+        }
+        SDL_Texture*t=SDL_CreateTextureFromSurface(r,s);
+        SDL_FreeSurface(s);
+        if(t)SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
+        g_icon_tex[&ic]={t,sc};
+        it=g_icon_tex.find(&ic);
     }
-    for(int j=0;j<ic.h;j++)for(int i=0;i<ic.w;i++){
-        const Uint8*q=&ic.px[(j*ic.w+i)*4];if(q[3]<24)continue;
-        SDL_Rect p{x+(i-ic.w/2)*sc,y+(j-ic.h/2)*sc,sc,sc};
-        SDL_SetRenderDrawColor(r,q[0],q[1],q[2],255);SDL_RenderFillRect(r,&p);
-    }
+    SDL_Texture*t=it->second.first;
+    if(!t)return;
+    SDL_Rect dst{x-(ic.w*sc)/2-2,y-(ic.h*sc)/2-2,ic.w*sc+4,ic.h*sc+4};
+    SDL_RenderCopy(r,t,nullptr,&dst);
 }
 static void tree_icon(std::vector<Uint8>&p,int x,int y,bool snow){put(p,x,y+1,TRUNK);put(p,x+1,y+1,TRUNK);line(p,x-3,y+1,x+4,y+1,snow?SNOW:TREE);line(p,x-2,y,x+3,y,snow?SNOW:TREE);put(p,x,y-1,snow?SNOW:TREE);put(p,x+1,y-1,snow?SNOW:TREE);}
 static void black_tree(std::vector<Uint8>&p,int x,int y){const Uint8 t[3]={42,38,44},c[3]={34,30,38};put(p,x,y+1,t);put(p,x+1,y+1,t);line(p,x-3,y+1,x+4,y+1,c);line(p,x-2,y,x+3,y,c);put(p,x,y-1,c);}
@@ -126,29 +213,144 @@ static void order_list_geom(int&ox,int&oy,int&ow,int&rowh){ox=18;oy=78;ow=300;ro
 static void order_editor_geom(int W,int H,int&ex,int&ey,int&ew,int&eh){
     ew=360;eh=294;ex=W-ew-18;ey=H-eh-78;
 }
+int MapSystem::territory_at(float wx,float wy,const SettlementSystem& settlements) const{
+    int best=-1;float bd=1e30f;
+    for(int i=0;i<settlements.count();i++){
+        const Settlement*s=settlements.get(i);if(!s)continue;
+        float dx=wx-s->x,dy=wy-s->y;float d=dx*dx+dy*dy;
+        if(d<bd){bd=d;best=i;}
+    }
+    return best;
+}
+void MapSystem::ensure_discovery_size(int n){
+    if(n<0)n=0;
+    if((int)visited_.size()<n){visited_.resize(n,0);}
+    if((int)visited_biome_.size()<n){visited_biome_.resize(n,-1);}
+}
+void MapSystem::discover_home(int si,int faction){
+    ensure_discovery_size(si+1);
+    if(si>=0&&si<(int)visited_.size()){
+        visited_[si]=1;
+        if(visited_biome_[si]<0&&settlements_){
+            const Settlement*s=settlements_->get(si);
+            if(s){GroundSample gs;bp_ground_sample(s->x,s->y,(int)seed_,0,0,0,&gs);visited_biome_[si]=gs.biome;}
+        }
+    }
+    if(faction>0&&faction<5)known_fac_[faction]=1;
+    discovery_changed_=true;chart_disc_sig_=0;mini_disc_sig_=0;terr_sig_=0;
+}
+void MapSystem::discover_territory(int si){
+    ensure_discovery_size(si+1);
+    if(si<0||si>=(int)visited_.size())return;
+    if(visited_[si])return;
+    visited_[si]=1;
+    if(visited_biome_[si]<0&&settlements_){
+        const Settlement*s=settlements_->get(si);
+        if(s){GroundSample gs;bp_ground_sample(s->x,s->y,(int)seed_,0,0,0,&gs);visited_biome_[si]=gs.biome;}
+    }
+    if(settlements_){
+        const Settlement*s=settlements_->get(si);
+        if(s&&s->faction>0&&s->faction<5){
+            known_fac_[s->faction]=1;
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"DISCOVER territory=%d faction=%d biome=%d\n",si,s->faction,visited_biome_[si]);
+        } else if(std::getenv("BP_TRACE"))fprintf(stderr,"DISCOVER territory=%d faction=0 biome=%d\n",si,visited_biome_[si]);
+    }
+    discovery_changed_=true;chart_disc_sig_=0;mini_disc_sig_=0;terr_sig_=0;
+}
+bool MapSystem::territory_visited(int si) const{
+    return si>=0&&si<(int)visited_.size()&&visited_[si]!=0;
+}
+int MapSystem::territory_biome(int si) const{
+    if(si<0||si>=(int)visited_biome_.size())return -1;
+    return visited_biome_[si];
+}
+uint32_t MapSystem::discovery_sig() const{
+    uint32_t h=2166136261u;
+    for(uint8_t v:visited_){h^=(uint32_t)v;h*=16777619u;}
+    h^=(uint32_t)visited_.size();h*=16777619u;
+    for(int f=0;f<5;f++){h^=(uint32_t)known_fac_[f];h*=16777619u;}
+    return h;
+}
+void MapSystem::save(std::ostream&o) const{
+    uint32_t n=(uint32_t)visited_.size();o.write((const char*)&n,4);
+    if(n)o.write((const char*)visited_.data(),n);
+    for(uint32_t i=0;i<n;i++){int32_t b=i<(uint32_t)visited_biome_.size()?visited_biome_[i]:-1;o.write((const char*)&b,4);}
+    for(int f=0;f<5;f++)o.write((const char*)&known_fac_[f],1);
+}
+void MapSystem::load(std::istream&i){
+    uint32_t n=0;if(!i.read((char*)&n,4)||n>100000)return;
+    visited_.assign(n,0);if(n)i.read((char*)visited_.data(),n);
+    visited_biome_.assign(n,-1);
+    for(uint32_t k=0;k<n;k++){int32_t b=-1;i.read((char*)&b,4);visited_biome_[k]=b;}
+    for(int f=0;f<5;f++)i.read((char*)&known_fac_[f],1);
+    discovery_changed_=true;chart_disc_sig_=0;mini_disc_sig_=0;terr_sig_=0;
+}
 int MapSystem::hit_settlement(int x,int y,int W,int H,const SettlementSystem&settlements) const{
     int x0,y0,size;map_geom(W,H,x0,y0,size);
     if(x<x0||y<y0||x>x0+size||y>y0+size)return -1;
     for(int i=0;i<settlements.count();i++){
         const Settlement*s=settlements.get(i);if(!s)continue;
+        if(!territory_visited(i))continue;
         if(logistics_&&!s->conquered)continue;
-        int mx=x0+(int)((s->x-(cx_-half_))/(2*half_)*size);
-        int my=y0+(int)((s->y-(cy_-half_))/(2*half_)*size);
+        int mx=x0+(int)((s->x-vx0_)/vw_*size);
+        int my=y0+(int)((s->y-vy0_)/vh_*size);
         if(std::abs(x-mx)<=22&&std::abs(y-my)<=22)return i;
     }
     return -1;
 }
 bool MapSystem::hit_ship(int x,int y,int W,int H,float ship_x,float ship_y) const{
     int x0,y0,size;map_geom(W,H,x0,y0,size);
-    int sx=x0+(int)((ship_x-(cx_-half_))/(2*half_)*size);
-    int sy=y0+(int)((ship_y-(cy_-half_))/(2*half_)*size);
+    int sx=x0+(int)((ship_x-vx0_)/vw_*size);
+    int sy=y0+(int)((ship_y-vy0_)/vh_*size);
     sx=std::clamp(sx,x0+14,x0+size-14);sy=std::clamp(sy,y0+14,y0+size-14);
     return std::abs(x-sx)<=22&&std::abs(y-sy)<=22;
 }
 void MapSystem::mouse_down(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y){
     if(!open_)return;mouse_x_=x;mouse_y_=y;
-    int bw=210,bh=40,bx=W/2-bw/2,by=H-58;
-    if(x>=bx&&x<bx+bw&&y>=by&&y<by+bh){logistics_=!logistics_;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    if(diplo_si_>=0){
+        int pw=600,ph=340,px=W/2-pw/2,py=H/2-ph/2;
+        int bx=px+176,byy=py+150,bw=260,bh=44;
+        if(x>=px&&x<px+pw&&y>=py&&y<py+ph){
+            const Settlement*ds=settlements.get(diplo_si_);
+            if(ds&&ds->faction>0&&pigeon_count_>0){
+                bool atwar=diplomacy_&&diplomacy_->atWar(ds->faction);
+                bool allied=diplomacy_&&diplomacy_->allied(ds->faction);
+                if(x>=bx&&x<bx+bw&&y>=byy&&y<byy+bh){
+                    // row 1: DECLARE WAR (peace, not allied) / OFFER PEACE (at war)
+                    if(atwar){diplo_action_=2;diplo_faction_=ds->faction;diplo_si_=-1;}
+                    else if(!allied){diplo_action_=1;diplo_faction_=ds->faction;diplo_si_=-1;}
+                } else if(!atwar&&!allied&&x>=bx&&x<bx+bw&&y>=byy+52&&y<byy+52+bh){
+                    // row 2: PROPOSE ALLIANCE
+                    diplo_action_=3;diplo_faction_=ds->faction;diplo_si_=-1;
+                }
+            }
+            return;
+        }
+        diplo_si_=-1;
+        return;
+    }
+    int bw=210,bh=40,by=H-58,bxL=W/2-216,bxR=W/2+6;
+    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){territory_=!territory_;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    // Click a settlement of another European power -> diplomacy popup.
+    {
+        int x0,y0,size;map_geom(W,H,x0,y0,size);
+        if(x>=x0&&y>=y0&&x<=x0+size&&y<=y0+size){
+            for(int i=0;i<settlements.count();i++){
+                const Settlement*s=settlements.get(i);if(!s)continue;
+                int mx=x0+(int)((s->x-vx0_)/vw_*size);
+                int my=y0+(int)((s->y-vy0_)/vh_*size);
+                if(std::abs(x-mx)<=22&&std::abs(y-my)<=22){
+                    if(s->faction>0&&s->faction!=player_faction_&&territory_visited(i)&&faction_known(s->faction)){
+                        diplo_si_=i;diplo_open_t_=SDL_GetTicks()/1000.0f;
+                        dragging_=false;drag_from_=-1;selected_order_=-1;
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+    }
     if(!logistics_)return;
     if(selected_order_>=0&&delivery_&&delivery_->get(selected_order_)){
         int ex,ey,ew,eh;order_editor_geom(W,H,ex,ey,ew,eh);
@@ -185,17 +387,38 @@ void MapSystem::mouse_up(int x,int y,int W,int H,const SettlementSystem&settleme
     if(id<=0)return;
     selected_order_=delivery_->count()-1;
 }
-void MapSystem::toggle(float px,float py){open_=!open_;if(!open_){dragging_=false;drag_from_=-1;}if(open_){cx_=px;cy_=py;half_=120000.0f;}}
+void MapSystem::toggle(float px,float py){
+    open_=!open_;if(!open_){dragging_=false;drag_from_=-1;}
+    if(open_){cx_=px;cy_=py;half_=120000.0f;}
+}
 void MapSystem::click(int x,int y,int W,int H){
     if(!open_)return;mouse_x_=x;mouse_y_=y;
-    int bw=210,bh=40,bx=W/2-bw/2,by=H-58;
-    if(x>=bx&&x<bx+bw&&y>=by&&y<by+bh)logistics_=!logistics_;
+    int bw=210,bh=40,by=H-58,bxL=W/2-216,bxR=W/2+6;
+    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh)logistics_=!logistics_;
+    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh)territory_=!territory_;
 }
 void MapSystem::zoom(float factor){
     if(!open_)return;
     half_=std::clamp(half_/factor,MIN_HALF,MAX_HALF);
 }
 void MapSystem::update(float px,float py,float dt){
+    if(settlements_){
+        int n=settlements_->count();ensure_discovery_size(n);
+        int owner=territory_at(px,py,*settlements_);
+        if(owner>=0){
+            if(!visited_[owner]){
+                visited_[owner]=1;
+                GroundSample gs;bp_ground_sample(px,py,(int)seed_,0,0,0,&gs);
+                visited_biome_[owner]=gs.biome;
+                const Settlement*s=settlements_->get(owner);
+                if(s&&s->faction>0&&s->faction<5)known_fac_[s->faction]=1;
+                discovery_changed_=true;chart_disc_sig_=0;mini_disc_sig_=0;terr_sig_=0;
+                if(std::getenv("BP_TRACE"))fprintf(stderr,"DISCOVER territory=%d faction=%d biome=%d\n",owner,s?s->faction:0,gs.biome);
+            } else if(visited_biome_[owner]<0){
+                GroundSample gs;bp_ground_sample(px,py,(int)seed_,0,0,0,&gs);visited_biome_[owner]=gs.biome;
+            }
+        }
+    }
     if(!open_)return;
     const Uint8*k=SDL_GetKeyboardState(nullptr);float sp=half_*0.9f*dt;
     if(k[SDL_SCANCODE_A]||k[SDL_SCANCODE_LEFT])cx_-=sp;
@@ -206,17 +429,38 @@ void MapSystem::update(float px,float py,float dt){
     if(k[SDL_SCANCODE_E])half_=std::max(MIN_HALF,half_/1.03f);
     if(k[SDL_SCANCODE_C]){cx_=px;cy_=py;}
     half_=std::clamp(half_,MIN_HALF,MAX_HALF);
-    float lim=std::max(0.0f,2400000.0f-half_);cx_=std::clamp(cx_,-lim,lim);cy_=std::clamp(cy_,-lim,lim);
+    float lim=std::max(0.0f,BP_WORLD_HALF-half_);cx_=std::clamp(cx_,-lim,lim);cy_=std::clamp(cy_,-lim,lim);
 }
 void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements){
     const int MN=64;const float half=10000.0f;
-    if(!mini_tex_||std::hypot(px-mini_px_,py-mini_py_)>600.0f){
-        mini_px_=px;mini_py_=py;
-        std::vector<Uint8> p(MN*MN*4,0);std::vector<int> c(MN*MN);
+    uint32_t msig=discovery_sig();
+    if(!mini_tex_||msig!=mini_disc_sig_||std::hypot(px-mini_px_,py-mini_py_)>600.0f){
+        mini_px_=px;mini_py_=py;mini_disc_sig_=msig;
+        std::vector<Uint8> p(MN*MN*4,0);std::vector<int> c(MN*MN);std::vector<uint8_t> visv(MN*MN,0);
         for(int j=0;j<MN;j++)for(int i=0;i<MN;i++){
             float wx=px-half+(i+.5f)*2*half/MN,wy=py-half+(j+.5f)*2*half/MN;
-            GroundSample g;bp_ground_sample(wx,wy,(int)seed_,0,0,0,&g);Uint8 rgb[3];biome_col(g.biome,rgb);
-            c[j*MN+i]=g.biome;int o=(j*MN+i)*4;p[o]=rgb[0];p[o+1]=rgb[1];p[o+2]=rgb[2];p[o+3]=255;
+            int bm=bp_tile_info((int)std::floor(wx/32.f),(int)std::floor(wy/32.f),(int)seed_).biome;
+            int owner=territory_at(wx,wy,settlements);
+            int o=(j*MN+i)*4;
+            c[j*MN+i]=bm;
+            if(owner<0||!territory_visited(owner)){
+                if(bm==-1){Uint8 rgb[3];biome_col(-1,rgb);p[o]=rgb[0];p[o+1]=rgb[1];p[o+2]=rgb[2];p[o+3]=255;}
+                else{p[o]=94;p[o+1]=94;p[o+2]=100;p[o+3]=255;}
+                continue;
+            }
+            visv[j*MN+i]=1;
+            Uint8 rgb[3];biome_col(bm,rgb);
+            p[o]=rgb[0];p[o+1]=rgb[1];p[o+2]=rgb[2];p[o+3]=255;
+        }
+        for(int j=0;j<MN;j++)for(int i=0;i<MN;i++){
+            int idx=j*MN+i;if(visv[idx]||c[idx]==-1)continue;
+            bool coast=false;
+            for(int dy=-1;dy<=1&&!coast;dy++)for(int dx=-1;dx<=1;dx++){
+                if(!dx&&!dy)continue;
+                int ni=i+dx,nj=j+dy;if(ni<0||nj<0||ni>=MN||nj>=MN)continue;
+                if(c[nj*MN+ni]==-1){coast=true;break;}
+            }
+            if(coast){int o=idx*4;p[o]=8;p[o+1]=8;p[o+2]=10;}
         }
         static MapIcon sn=load_map_icon("snowtree"),fr=load_map_icon("forest"),bt=load_map_icon("blacktree"),bl=load_map_icon("blasttree"),ca=load_map_icon("cactus"),ac=load_map_icon("acacia"),pa=load_map_icon("palm"),fl=load_map_icon("flower"),ro=load_map_icon("rock"),rgb=load_map_icon("rgbtree"),sc=load_map_icon("stoneclump"),cc=load_map_icon("clayclump");
         auto blitMini=[&](const MapIcon&ic,int x,int y){
@@ -227,7 +471,9 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
             }
         };
         for(int j=8;j<MN;j+=14)for(int i=8;i<MN;i+=14){
-            int b=c[j*MN+i];if(b<0)continue;const MapIcon*ic=&fr;
+            int idx=j*MN+i;
+            if(!visv[idx])continue;
+            int b=c[idx];if(b<0)continue;const MapIcon*ic=&fr;
             if(b==0||b==2)ic=&sn;else if(b==6)ic=&ca;else if(b==7)ic=&ac;else if(b==9)ic=&ro;else if(b==10)ic=&pa;else if(b==11)ic=&fl;else if(b==12)ic=&bt;else if(b==13)ic=&bl;else if(b==14)ic=&rgb;else if(b==15)ic=&sc;else if(b==16)ic=&cc;
             blitMini(*ic,i,j);
         }
@@ -252,6 +498,7 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
     player_marker(r,cx,cy,yaw,9);
     static MapIcon minicamp=load_map_icon("campfire"),miniflag=load_map_icon("flag");
     for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;
+        if(!territory_visited(i))continue;
         float dx=s->x-px,dy=s->y-py;if(std::fabs(dx)>half||std::fabs(dy)>half)continue;
         int sx=cx+(int)(dx/(2*half)*size),sy=cy+(int)(dy/(2*half)*size);
         float ddx=sx-cx,ddy=sy-cy;if(ddx*ddx+ddy*ddy>(size*.5f-12)*(size*.5f-12))continue;
@@ -261,37 +508,108 @@ void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float 
 
 void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements,float ship_x,float ship_y){
     if(!open_)return;
-    if(!tex_||cache_cx_!=cx_||cache_cy_!=cy_||cache_half_!=half_){
-        cache_cx_=cx_;cache_cy_=cy_;cache_half_=half_;
+    // The chart covers 1.6x the view: panning and zooming just crop/scale it,
+    // and it is only rebuilt when the view leaves the chart or gets much
+    // smaller than it.
+    uint32_t discSig=discovery_sig();
+    bool need_chart=!tex_
+        ||discSig!=chart_disc_sig_
+        ||half_>chart_half_*0.95f
+        ||half_<chart_half_*0.30f
+        ||std::fabs(cx_-chart_cx_)+half_>chart_half_*0.95f
+        ||std::fabs(cy_-chart_cy_)+half_>chart_half_*0.95f;
+    if(need_chart){
+        chart_disc_sig_=discSig;
+        chart_cx_=cx_;chart_cy_=cy_;chart_half_=half_*1.6f;
         std::vector<Uint8>p(N*N*4,0);std::vector<int>c(N*N);
-        // Sample a coarser biome lattice, then fill its blocks.  This keeps
-        // biomes clumped on the chart instead of showing per-cell noise.
+        std::vector<int> ownv((size_t)N*N,-1);
         const int CH=1; const int CN=N/CH;
         std::vector<int> coarse(CN*CN);
-        float step=2*half_/N,x0=cx_-half_,y0=cy_-half_;
+        float step=2*chart_half_/N,x0=chart_cx_-chart_half_,y0=chart_cy_-chart_half_;
+        for(int j=0;j<N;j++)for(int i=0;i<N;i++){
+            ownv[(size_t)j*N+i]=territory_at(x0+(i+.5f)*step,y0+(j+.5f)*step,settlements);
+        }
+        // When zoomed out one chart pixel can be several biome cells wide:
+        // majority-vote a small grid of samples per pixel instead of aliasing.
+        int sub=step>6000.0f?3:(step>2600.0f?2:1);
         for(int cj=0;cj<CN;cj++)for(int ci=0;ci<CN;ci++){
-            float wx=x0+(ci*CH+CH*.5f)*step,wy=y0+(cj*CH+CH*.5f)*step;
-            GroundSample g;bp_ground_sample(wx,wy,(int)seed_,0,0,0,&g);coarse[cj*CN+ci]=cls(g);
+            int bm=-3;
+            if(sub==1){
+                float wx=x0+(ci+.5f)*step,wy=y0+(cj+.5f)*step;
+                bm=bp_tile_info((int)std::floor(wx/32.f),(int)std::floor(wy/32.f),(int)seed_).biome;
+            }else{
+                int hist[19]={0};int centreB=0;
+                for(int b=0;b<sub;b++)for(int a=0;a<sub;a++){
+                    float wx=x0+(ci+(a+.5f)/sub)*step,wy=y0+(cj+(b+.5f)/sub)*step;
+                    int t=bp_tile_info((int)std::floor(wx/32.f),(int)std::floor(wy/32.f),(int)seed_).biome;
+                    hist[t+2]++;
+                    if(b==sub/2&&a==sub/2)centreB=t;
+                }
+                int bestc=-1;
+                for(int k=0;k<19;k++)if(hist[k]>bestc){bestc=hist[k];bm=k-2;}
+                // ties: prefer the centre sample, and never let sea win a tie
+                if(hist[centreB+2]==bestc)bm=centreB;
+                if(bm<0)for(int k=2;k<19;k++)if(hist[k]==bestc){bm=k-2;break;}
+            }
+            coarse[cj*CN+ci]=bm;
         }
+        static const Uint8 UNEXPLORED[3]={94,94,100};
+        static const Uint8 COAST_BLACK[3]={8,8,10};
+        auto visible=[&](int idx){int o=ownv[(size_t)idx];return o>=0&&territory_visited(o);};
         for(int j=0;j<N;j++)for(int i=0;i<N;i++){
-            int ci=(i/CH),cj=(j/CH);int cc=coarse[cj*CN+ci];c[j*N+i]=cc;Uint8 rgb[3];biome_col(cc,rgb);put(p,i,j,rgb);
+            int ci=(i/CH),cj=(j/CH);int cc=coarse[cj*CN+ci];c[j*N+i]=cc;
+            if(!visible(j*N+i)){
+                if(cc==-1){Uint8 rgb[3];biome_col(-1,rgb);put(p,i,j,rgb);}
+                else put(p,i,j,UNEXPLORED);
+            }else {Uint8 rgb[3];biome_col(cc,rgb);put(p,i,j,rgb);}
         }
+        // Unexplored shore: plain grey island silhouette with a black coastline.
         for(int j=0;j<N;j++)for(int i=0;i<N;i++){
-            int k=c[j*N+i];if(i+1<N&&c[j*N+i+1]!=k){put(p,i,j,BORDER);put(p,i+1,j,BORDER);}
-            if(j+1<N&&c[(j+1)*N+i]!=k){put(p,i,j,BORDER);put(p,i,j+1,BORDER);}
+            int idx=j*N+i;
+            if(!visible(idx)&&c[idx]!=-1){
+                bool coast=false;
+                for(int dy=-1;dy<=1&&!coast;dy++)for(int dx=-1;dx<=1;dx++){
+                    if(!dx&&!dy)continue;
+                    int ni=i+dx,nj=j+dy;if(ni<0||nj<0||ni>=N||nj>=N)continue;
+                    if(c[nj*N+ni]==-1){coast=true;break;}
+                }
+                if(coast){put(p,i,j,COAST_BLACK);continue;}
+            }
+            if(!visible(idx))continue;
+            int k=c[idx];
+            if(i+1<N&&visible(idx+1)&&c[idx+1]!=k){put(p,i,j,BORDER);put(p,i+1,j,BORDER);}
+            if(j+1<N&&visible(idx+N)&&c[idx+N]!=k){put(p,i,j,BORDER);put(p,i,j+1,BORDER);}
         }
         // sparse grass/sand/snow strokes, exact map.py language
         for(int j=1;j<N;j+=4)for(int i=1;i<N;i+=4){
+            if(!visible(j*N+i))continue;
             int k=c[j*N+i];const Uint8*cc=stroke(k);
             if(k>=0)line(p,i,j,i+2,j,cc);
         }
-        // exact Python map icons
-        static MapIcon isnow=load_map_icon("snowtree"),iforest=load_map_icon("forest"),iblack=load_map_icon("blacktree"),iblast=load_map_icon("blasttree"),icactus=load_map_icon("cactus"),iacacia=load_map_icon("acacia"),ipalm=load_map_icon("palm"),iflower=load_map_icon("flower"),irock=load_map_icon("rock"),irgb=load_map_icon("rgbtree"),isc=load_map_icon("stoneclump"),icc=load_map_icon("clayclump");
-        for(int j=8;j<N;j+=24)for(int i=8;i<N;i+=24){
-            int k=c[j*N+i];if(k<0)continue;const MapIcon*ic=nullptr;
-            if(k==0||k==2)ic=&isnow;else if(k==6)ic=&icactus;else if(k==7)ic=&iacacia;else if(k==9)ic=&irock;else if(k==10)ic=&ipalm;else if(k==11)ic=&iflower;else if(k==12)ic=&iblack;else if(k==13)ic=&iblast;else if(k==14)ic=&irgb;else if(k==15)ic=&isc;else if(k==16)ic=&icc;else ic=&iforest;
-            if(ic)blit_icon(p,*ic,i,j);
+        // Biome icons are NOT baked into the chart any more (baking made them
+        // 96 px blobs at default zoom and made them jump when the chart was
+        // rebuilt).  Record their world positions; draw() blits them in screen
+        // space at a constant size, glued to the terrain at every zoom.
+        icon_spots_.clear();
+        {
+            // World-anchored grid (multiples of S from the world origin) so an
+            // icon stays on the same spot when the zoom level changes; S only
+            // doubles/halves, so finer levels are a sub-grid of coarser ones.
+            float S=57600.0f;
+            while(S>12.0f*step)S*=0.5f;
+            while(S<6.0f*step)S*=2.0f;
+            int i0=(int)std::floor((chart_cx_-chart_half_)/S),i1=(int)std::ceil((chart_cx_+chart_half_)/S);
+            int j0=(int)std::floor((chart_cy_-chart_half_)/S),j1=(int)std::ceil((chart_cy_+chart_half_)/S);
+            for(int j=j0;j<=j1;j++)for(int i=i0;i<=i1;i++){
+                float wx=i*S,wy=j*S;
+                if(std::fabs(wx)>BP_WORLD_HALF||std::fabs(wy)>BP_WORLD_HALF)continue;
+                int bm=bp_tile_info((int)std::floor(wx/32.f),(int)std::floor(wy/32.f),(int)seed_).biome;
+                if(bm<0)continue;
+                int oi=territory_at(wx,wy,settlements);
+                icon_spots_.push_back({wx,wy,bm,oi});
+            }
         }
+        dbg_px_=p;dbg_x0_=x0;dbg_y0_=y0;dbg_step_=step;
         if(!tex_)tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,N,N);
         SDL_UpdateTexture(tex_,nullptr,p.data(),N*4);SDL_SetTextureBlendMode(tex_,SDL_BLENDMODE_BLEND);
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"0");
@@ -302,8 +620,88 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     SDL_Rect panel{x0-10,y0-10,size+20,size+20};
     SDL_SetRenderDrawColor(r,logistics_?36:58,logistics_?38:50,logistics_?43:38,255);SDL_RenderFillRect(r,&panel);
     SDL_SetRenderDrawColor(r,logistics_?102:150,logistics_?106:116,logistics_?112:70,255);SDL_RenderDrawRect(r,&panel);
-    SDL_Rect src{0,0,N,N},dst{x0,y0,size,size};
-    if(logistics_){
+    SDL_Rect src{0,0,N,N};
+    SDL_Rect dstrect{x0,y0,size,size};
+    float stepc=2*chart_half_/(float)N;
+    {
+        float cx0=(cx_-half_-(chart_cx_-chart_half_))/(2*chart_half_)*(float)N;
+        float cy0=(cy_-half_-(chart_cy_-chart_half_))/(2*chart_half_)*(float)N;
+        float cw=2*half_/(2*chart_half_)*(float)N;
+        src=(SDL_Rect){(int)std::lround(cx0),(int)std::lround(cy0),(int)std::lround(cw),(int)std::lround(cw)};
+        if(src.w<1)src.w=1; if(src.h<1)src.h=1;
+        if(src.x<0){src.w+=src.x;src.x=0;} if(src.y<0){src.h+=src.y;src.y=0;}
+        if(src.x+src.w>N)src.w=N-src.x; if(src.y+src.h>N)src.h=N-src.y;
+    }
+    // The markers use the SAME rectangle that is actually copied from the
+    // chart (integer crop), so a camp can never drift off its own pixel.
+    vx0_=chart_cx_-chart_half_+src.x*stepc;vy0_=chart_cy_-chart_half_+src.y*stepc;
+    vw_=src.w*stepc;vh_=src.h*stepc;
+    auto mapxy=[&](float wx,float wy,int&mx,int&my){mx=x0+(int)((wx-vx0_)/vw_*size);my=y0+(int)((wy-vy0_)/vh_*size);};
+    SDL_Rect dst=dstrect;
+    bool terr_ok=territory_&&!logistics_;
+    if(terr_ok){
+        // Political view: every point of the map belongs to its nearest
+        // settlement (Voronoi), coloured by the nation that owns it.  No
+        // biomes, no terrain -- just who controls what.
+        uint32_t sig=1469598103u;
+        for(int i=0;i<settlements.count();i++){
+            const Settlement*s=settlements.get(i);
+            int v=territory_visited(i)?1:0;
+            sig=(sig^(uint32_t)(((s?s->faction:0)+7)*3+v))*(uint32_t)16777619u;
+        }
+        const int TN=512;
+        if(!terr_tex_)terr_tex_=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,TN,TN);
+        if(terr_tex_&&sig!=terr_sig_){
+            static std::vector<int> own;static std::vector<Uint8> tp;static std::vector<uint8_t> isSea,isVis;
+            own.assign((size_t)TN*TN,-1);tp.assign((size_t)TN*TN*4,0);isSea.assign((size_t)TN*TN,0);isVis.assign((size_t)TN*TN,0);
+            int n=settlements.count();
+            static std::vector<float> sxs,sys;static std::vector<int> sf;
+            sxs.resize(n);sys.resize(n);sf.resize(n);
+            for(int i=0;i<n;i++){const Settlement*s=settlements.get(i);sxs[i]=s?s->x:0;sys[i]=s?s->y:0;sf[i]=s?s->faction:0;}
+            for(int j=0;j<TN;j++){
+                float wy=-BP_WORLD_HALF+(j+.5f)*(2.0f*BP_WORLD_HALF/TN);
+                for(int i=0;i<TN;i++){
+                    float wx=-BP_WORLD_HALF+(i+.5f)*(2.0f*BP_WORLD_HALF/TN);
+                    int best=0;float bd=1e30f;
+                    for(int k=0;k<n;k++){float dx=wx-sxs[k],dy=wy-sys[k];float d=dx*dx+dy*dy;if(d<bd){bd=d;best=k;}}
+                    size_t idx=(size_t)j*TN+i;
+                    own[idx]=best;
+                    int bm=bp_tile_info((int)std::floor(wx/32.f),(int)std::floor(wy/32.f),(int)seed_).biome;
+                    bool sea=(bm==-1);isSea[idx]=sea?1:0;
+                    bool vis=territory_visited(best);isVis[idx]=vis?1:0;
+                    unsigned char cr,cg,cb;
+                    if(sea){cr=30;cg=92;cb=150;}
+                    else if(!vis){cr=94;cg=94;cb=100;}
+                    else if(sf[best]>0)faction_rgb(sf[best],cr,cg,cb);else{cr=150;cg=136;cb=108;}
+                    size_t o=idx*4;tp[o]=cr;tp[o+1]=cg;tp[o+2]=cb;tp[o+3]=255;
+                }
+            }
+            for(int j=0;j<TN;j++)for(int i=0;i<TN;i++){
+                size_t idx=(size_t)j*TN+i;
+                bool sea0=isSea[idx]!=0;
+                if(!sea0){
+                    bool coast=false;
+                    for(int dy=-1;dy<=1&&!coast;dy++)for(int dx=-1;dx<=1;dx++){
+                        if(!dx&&!dy)continue;
+                        int ni=i+dx,nj=j+dy;if(ni<0||nj<0||ni>=TN||nj>=TN)continue;
+                        if(isSea[(size_t)nj*TN+ni]){coast=true;break;}
+                    }
+                    if(coast){size_t o=idx*4;tp[o]=8;tp[o+1]=8;tp[o+2]=10;continue;}
+                    int o0=own[idx];
+                    if(i+1<TN&&!isSea[idx+1]&&own[idx+1]!=o0){size_t o=idx*4;tp[o]=24;tp[o+1]=22;tp[o+2]=20;}
+                    if(j+1<TN&&!isSea[idx+TN]&&own[idx+TN]!=o0){size_t o=idx*4;tp[o]=24;tp[o+1]=22;tp[o+2]=20;}
+                }
+            }
+            SDL_UpdateTexture(terr_tex_,nullptr,tp.data(),TN*4);
+            terr_sig_=sig;
+        }
+        float sc=(float)TN/(2.0f*BP_WORLD_HALF);
+        SDL_Rect ts{(int)std::lround((vx0_+BP_WORLD_HALF)*sc),(int)std::lround((vy0_+BP_WORLD_HALF)*sc),(int)std::lround(vw_*sc)+1,(int)std::lround(vh_*sc)+1};
+        if(ts.x<0){ts.w+=ts.x;ts.x=0;}if(ts.y<0){ts.h+=ts.y;ts.y=0;}
+        if(ts.x+ts.w>TN)ts.w=TN-ts.x;if(ts.y+ts.h>TN)ts.h=TN-ts.y;
+        if(ts.w<1)ts.w=1;if(ts.h<1)ts.h=1;
+        if(terr_tex_)SDL_RenderCopy(r,terr_tex_,&ts,&dst);
+    } else if(logistics_){
         // Logistics is a planning board, not a second terrain map.  A clean
         // charcoal field keeps flags, names and hover cards readable without
         // drawing the old biome chart underneath them.
@@ -315,7 +713,18 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         SDL_RenderCopy(r,tex_,&src,&dst);
     }
     SDL_SetRenderDrawColor(r,logistics_?102:150,logistics_?106:116,logistics_?112:70,255);SDL_RenderDrawRect(r,&dst);
-    auto mapxy=[&](float wx,float wy,int&mx,int&my){mx=x0+(int)((wx-(cx_-half_))/(2*half_)*size);my=y0+(int)((wy-(cy_-half_))/(2*half_)*size);};
+    if(!logistics_&&!terr_ok){
+        static MapIcon i_snow=load_map_icon("snowtree"),i_forest=load_map_icon("forest"),i_black=load_map_icon("blacktree"),i_blast=load_map_icon("blasttree"),i_cactus=load_map_icon("cactus"),i_acacia=load_map_icon("acacia"),i_palm=load_map_icon("palm"),i_flower=load_map_icon("flower"),i_rock=load_map_icon("rock"),i_rgb=load_map_icon("rgbtree"),i_sc=load_map_icon("stoneclump"),i_cc=load_map_icon("clayclump");
+        int isc=half_<90000.0f?2:1;
+        for(const auto&sp:icon_spots_){
+            if(sp.si<0||!territory_visited(sp.si))continue;
+            int ix,iy;mapxy(sp.x,sp.y,ix,iy);
+            if(ix<x0+8||ix>x0+size-8||iy<y0+8||iy>y0+size-8)continue;
+            const MapIcon*ic=&i_forest;int k=sp.kind;
+            if(k==0||k==2)ic=&i_snow;else if(k==6)ic=&i_cactus;else if(k==7)ic=&i_acacia;else if(k==9)ic=&i_rock;else if(k==10)ic=&i_palm;else if(k==11)ic=&i_flower;else if(k==12)ic=&i_black;else if(k==13)ic=&i_blast;else if(k==14)ic=&i_rgb;else if(k==15)ic=&i_sc;else if(k==16)ic=&i_cc;
+            screen_icon_cached(r,*ic,ix,iy,isc);
+        }
+    }
     int mx,my;mapxy(px,py,mx,my);
     if(delivery_&&logistics_){
         for(int i=0;i<delivery_->count();i++){
@@ -335,17 +744,23 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     static MapIcon camp=load_map_icon("campfire"),flag=load_map_icon("flag");
     int hover_si=-1;
     for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;
+        if(!territory_visited(i))continue;
         if(logistics_&&!s->conquered)continue;
         mapxy(s->x,s->y,mx,my);
         if(mx<x0+12||mx>x0+size-12||my<y0+12||my>y0+size-12)continue;
-        screen_icon_outlined(r,s->conquered?flag:camp,mx,my,2);
-        if(logistics_&&s->conquered&&std::abs(mouse_x_-mx)<=18&&std::abs(mouse_y_-my)<=18)hover_si=i;
-        if(s->conquered){
-            std::string nm=s->name;if(nm.empty())nm="SETTLEMENT "+std::to_string(i+1);
+        int isc=half_>250000.0f?1:2;
+        screen_icon_outlined(r,s->conquered?flag:camp,mx,my,isc);
+        int hitr=isc==1?11:18;
+        if(logistics_&&s->conquered&&std::abs(mouse_x_-mx)<=hitr&&std::abs(mouse_y_-my)<=hitr)hover_si=i;
+        if(s->conquered||s->faction>0){
+            std::string nm=s->name;
+            if(nm.empty())nm=(s->faction>0)?faction_name(s->faction):("SETTLEMENT "+std::to_string(i+1));
             for(char&c:nm)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+            unsigned char tr=245,tg=241,tb=228;
+            if(s->faction>0&&!s->conquered)faction_rgb(s->faction,tr,tg,tb);
             int tw=(int)nm.size()*6-1;int tx=mx-tw/2,ty=my+14;
             for(int oy=-1;oy<=1;oy++)for(int ox=-1;ox<=1;ox++)if(ox||oy)draw5(r,nm,tx+ox,ty+oy,1,8,7,7);
-            draw5(r,nm,tx,ty,1,245,241,228);
+            draw5(r,nm,tx,ty,1,tr,tg,tb);
         }
     }
     // The ship is part of both the normal chart and the Logistics board.  It
@@ -418,8 +833,9 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             draw5(r,"ONCE = ONE TRIP   INDEFINITE = REPEAT",ex+14,ey+270,1,158,154,142);
         }else selected_order_=-1;
     }
-    int bw=210,bh=40,bx=W/2-bw/2,by=H-58;
-    bool button_hover=mouse_x_>=bx&&mouse_x_<bx+bw&&mouse_y_>=by&&mouse_y_<by+bh;
+    int bw=210,bh=40,by=H-58,bxL=W/2-216,bxR=W/2+6;
+    bool button_hover=mouse_x_>=bxL&&mouse_x_<bxL+bw&&mouse_y_>=by&&mouse_y_<by+bh;
+    bool territory_hover=mouse_x_>=bxR&&mouse_x_<bxR+bw&&mouse_y_>=by&&mouse_y_<by+bh;
     if(hover_si>=0&&!button_hover&&!ui_hover){
         const Settlement*s=settlements.get(hover_si);
         std::vector<std::string> products;
@@ -465,11 +881,156 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     }
     // Lower-screen Logistics toggle.  This is only a view filter for now;
     // delivery routes and their configuration will be added later.
-    SDL_Rect bshadow{bx+4,by+4,bw,bh};SDL_SetRenderDrawColor(r,8,7,7,220);SDL_RenderFillRect(r,&bshadow);
-    SDL_SetRenderDrawColor(r,button_hover?54:40,button_hover?58:38,button_hover?40:30,255);SDL_Rect bb{bx,by,bw,bh};SDL_RenderFillRect(r,&bb);
-    SDL_SetRenderDrawColor(r,button_hover?238:176,button_hover?204:144,button_hover?110:82,255);SDL_RenderDrawRect(r,&bb);
-    draw5(r,"LOGISTICS",bx+16,by+13,2,238,224,190);
-    draw5(r,logistics_?"ON":"OFF",bx+150,by+13,2,logistics_?126:158,logistics_?218:150,logistics_?112:132);
+    for(int bi=0;bi<2;bi++){
+        int bx=bi==0?bxL:bxR;bool hov=bi==0?button_hover:territory_hover;bool on=bi==0?logistics_:territory_;
+        SDL_Rect bshadow{bx+4,by+4,bw,bh};SDL_SetRenderDrawColor(r,8,7,7,220);SDL_RenderFillRect(r,&bshadow);
+        SDL_SetRenderDrawColor(r,hov?54:40,hov?58:38,hov?40:30,255);SDL_Rect bb{bx,by,bw,bh};SDL_RenderFillRect(r,&bb);
+        SDL_SetRenderDrawColor(r,hov?238:176,hov?204:144,hov?110:82,255);SDL_RenderDrawRect(r,&bb);
+        draw5(r,bi==0?"LOGISTICS":"TERRITORY",bx+16,by+13,2,238,224,190);
+        draw5(r,on?"ON":"OFF",bx+150,by+13,2,on?126:158,on?218:150,on?112:132);
+    }
+    // ---- pigeon flights: real-time icon + dotted route with arrowhead -----
+    if(flight_n_>0){
+        if(!ptex_init_){
+            ptex_[0]=make_pigeon_icon(r,0);ptex_[1]=make_pigeon_icon(r,1);ptex_init_=true;
+        }
+        SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+        int x0f,y0f,szf;map_geom(W,H,x0f,y0f,szf);
+        SDL_Rect clip{x0f,y0f,szf,szf};SDL_RenderSetClipRect(r,&clip);
+        int frame=(int)((SDL_GetTicks()/120)%2);
+        for(int i=0;i<flight_n_;i++){
+            const MapFlight&fl=flights_[i];
+            int mx=x0f+(int)((fl.x-vx0_)/vw_*szf),my=y0f+(int)((fl.y-vy0_)/vh_*szf);
+            int tx=x0f+(int)((fl.tx-vx0_)/vw_*szf),ty=y0f+(int)((fl.ty-vy0_)/vh_*szf);
+            float dx=(float)(tx-mx),dy=(float)(ty-my),len=std::sqrt(dx*dx+dy*dy);
+            Uint8 cr=fl.returning?150:250,cg=fl.returning?200:234,cb=fl.returning?250:170;
+            if(len>26.0f){
+                float ux=dx/len,uy=dy/len;
+                for(float t=18.0f;t<len-14.0f;t+=14.0f){
+                    int px_=(int)std::lround(mx+ux*t),py_=(int)std::lround(my+uy*t);
+                    SDL_SetRenderDrawColor(r,cr,cg,cb,235);
+                    SDL_Rect d{px_-2,py_-1,4,3};SDL_RenderFillRect(r,&d);
+                }
+                // arrowhead pointing at the destination
+                float ah=14.0f,hw=7.5f;
+                float bx_=(float)tx-ux*ah,by_=(float)ty-uy*ah;
+                SDL_Vertex v[3];
+                SDL_Color col{cr,cg,cb,255};
+                v[0].position={(float)tx,(float)ty};v[0].color=col;v[0].tex_coord={0,0};
+                v[1].position={bx_-uy*hw,by_+ux*hw};v[1].color=col;v[1].tex_coord={0,0};
+                v[2].position={bx_+uy*hw,by_-ux*hw};v[2].color=col;v[2].tex_coord={0,0};
+                SDL_RenderGeometry(r,nullptr,v,3,nullptr,0);
+            }
+            SDL_Texture*pt=ptex_[frame];
+            if(pt){
+                int isz=26;SDL_Rect dst{mx-isz/2,my-isz/2-2,isz,isz};
+                SDL_RenderCopyEx(r,pt,nullptr,&dst,0,nullptr,dx<0?SDL_FLIP_HORIZONTAL:SDL_FLIP_NONE);
+            }
+        }
+        SDL_RenderSetClipRect(r,nullptr);
+    }
+    // ---- diplomacy popup -------------------------------------------------
+    if(diplo_si_>=0&&diplo_si_<settlements.count()){
+        const Settlement*ds=settlements.get(diplo_si_);
+        if(!ds||ds->faction<=0||!territory_visited(diplo_si_)||!faction_known(ds->faction))diplo_si_=-1;
+        else{
+            int pw=600,ph=340,px=W/2-pw/2,py=H/2-ph/2;
+            SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r,8,8,12,180);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
+            SDL_Rect pan{px,py,pw,ph};
+            SDL_SetRenderDrawColor(r,24,22,26,252);SDL_RenderFillRect(r,&pan);
+            SDL_SetRenderDrawColor(r,150,116,60,255);SDL_RenderDrawRect(r,&pan);
+            SDL_Rect pan2{px+1,py+1,pw-2,ph-2};SDL_SetRenderDrawColor(r,150,116,60,255);SDL_RenderDrawRect(r,&pan2);
+            // portrait: faction commander sprite (warrior row, front view) x4
+            int PX=px+24,PY=py+24,PS=128;
+            SDL_Rect pbox{PX-4,PY-4,PS+8,PS+8};
+            SDL_SetRenderDrawColor(r,16,16,20,255);SDL_RenderFillRect(r,&pbox);
+            SDL_SetRenderDrawColor(r,90,90,100,255);SDL_RenderDrawRect(r,&pbox);
+            SDL_Texture* sheet=fsheet_[ds->faction];
+            float tnow=SDL_GetTicks()/1000.0f;
+            float since=tnow-diplo_open_t_;
+            int op=diplomacy_?diplomacy_->opinionOf(ds->faction):0;
+            bool angry=op<-50;
+            if(!angry){
+                int bob=(int)std::lround(std::sin(tnow*1.6f)*2.0f);
+                if(sheet){
+                    SDL_Rect src{6*32,3*32,32,32};
+                    SDL_Rect dst{PX,PY+bob,PS,PS};
+                    SDL_RenderCopy(r,sheet,&src,&dst);
+                }
+                // blink every ~3.4 s for a moment: closed eyes = skin bar
+                if(std::fmod(std::max(0.0f,since),3.4f)<0.16f){
+                    SDL_SetRenderDrawColor(r,216,172,132,255);
+                    SDL_Rect lids{PX+14*4,PY+bob+13*4,12*4,3*4};
+                    SDL_RenderFillRect(r,&lids);
+                }
+            } else {
+                // Opinion under -50: the commander wears the angry face (hurt/
+                // rage row 1) and boils over: trembling, pulsing red tint.
+                if(sheet){
+                    int jx=(int)std::lround(std::sin(tnow*43.0f)*2.0f+std::sin(tnow*67.0f)*1.0f);
+                    int jy=(int)std::lround(std::cos(tnow*39.0f)*1.6f);
+                    float pulse=0.5f+0.5f*std::sin(tnow*6.0f);
+                    Uint8 gb=(Uint8)(110.0f+90.0f*(1.0f-pulse));
+                    SDL_SetTextureColorMod(sheet,255,gb,gb);
+                    SDL_Rect src{6*32,1*32,32,32};
+                    SDL_Rect dst{PX+jx,PY+jy,PS,PS};
+                    SDL_RenderCopy(r,sheet,&src,&dst);
+                    SDL_SetTextureColorMod(sheet,255,255,255);
+                }
+                // red rage frame pulsing around the portrait box
+                float pulse=0.5f+0.5f*std::sin(tnow*6.0f);
+                SDL_SetRenderDrawColor(r,(Uint8)(150+80*pulse),40,34,255);
+                SDL_Rect rb{PX-5,PY-5,PS+10,PS+10};SDL_RenderDrawRect(r,&rb);
+            }
+            // opinion value under the portrait
+            {
+                draw5(r,"OPINION",PX,PY+PS+10,1,170,164,150);
+                char ob[16];std::snprintf(ob,sizeof(ob),"%+d",op);
+                Uint8 orr,ogg,obb;
+                if(op>=0){orr=136;ogg=210;obb=150;}
+                else if(op>-50){orr=232;ogg=206;obb=120;}
+                else{orr=234;ogg=92;obb=84;}
+                draw5(r,ob,PX,PY+PS+24,2,orr,ogg,obb);
+            }
+            // faction name top-right + state (button column below it only)
+            unsigned char fr,fg,fb;faction_rgb(ds->faction,fr,fg,fb);
+            const char*nm=faction_name(ds->faction);
+            draw5(r,nm,px+176,py+28,3,fr,fg,fb);
+            bool atwar=diplomacy_&&diplomacy_->atWar(ds->faction);
+            bool allied=diplomacy_&&diplomacy_->allied(ds->faction);
+            if(atwar)draw5(r,"AT WAR",px+176,py+68,2,226,74,64);
+            else if(allied)draw5(r,"ALLIED",px+176,py+68,2,120,200,232);
+            else draw5(r,"AT PEACE",px+176,py+68,2,120,200,130);
+            {std::string cn=ds->name;if(cn.empty())cn="SETTLEMENT";
+             for(char&c:cn)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+             draw5(r,cn,px+176,py+100,1,196,188,170);}
+            // action buttons: right column only, under the faction name.
+            // Only show a note when there is no pigeon; with one, send works.
+            if(pigeon_count_<=0)draw5(r,"NO PIGEON - NEED ONE IN A COOP",px+176,py+122,1,220,110,100);
+            {
+                auto draw_button=[&](int bx,int byy,int bw,int bh,const char*label,bool can){
+                    bool hov=(mouse_x_>=bx&&mouse_x_<bx+bw&&mouse_y_>=byy&&mouse_y_<byy+bh);
+                    bool hot=hov&&can;
+                    SDL_SetRenderDrawColor(r,hot?72:(can?44:32),hot?54:(can?40:32),hot?48:(can?34:34),255);
+                    SDL_Rect bb{bx,byy,bw,bh};SDL_RenderFillRect(r,&bb);
+                    SDL_SetRenderDrawColor(r,hot?236:(can?150:90),hot?196:(can?116:90),hot?110:(can?60:98),255);SDL_RenderDrawRect(r,&bb);
+                    draw5(r,label,bx+(bw-(int)strlen(label)*12)/2,byy+15,2,can?(hot?255:238):130,can?(hot?232:224):126,can?(hot?200:190):122);
+                };
+                int bx=px+176,byy=py+150,bw=260,bh=44;
+                bool can=pigeon_count_>0;
+                if(atwar){
+                    draw_button(bx,byy,bw,bh,"OFFER PEACE",can);
+                } else if(allied){
+                    draw5(r,"ALLIANCE - NO WAR POSSIBLE",px+176,byy+15,1,140,190,220);
+                } else {
+                    draw_button(bx,byy,bw,bh,"DECLARE WAR",can);
+                    draw_button(bx,byy+52,bw,bh,"PROPOSE ALLIANCE",can);
+                }
+            }
+            draw5(r,"CLICK OUTSIDE TO CLOSE",px+24,py+ph-24,1,150,146,134);
+        }
+    }
     // custom cursor
     SDL_SetRenderDrawColor(r,245,240,220,255);
     SDL_RenderDrawLine(r,mouse_x_,mouse_y_,mouse_x_+16,mouse_y_+5);
@@ -477,4 +1038,43 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     SDL_RenderDrawLine(r,mouse_x_+7,mouse_y_+14,mouse_x_,mouse_y_);
     SDL_SetRenderDrawColor(r,20,20,24,255);
     SDL_RenderDrawLine(r,mouse_x_+2,mouse_y_+2,mouse_x_+12,mouse_y_+6);
+}
+
+void MapSystem::debug_open(float px,float py){if(!open_)toggle(px,py);}
+void MapSystem::debug_view(float cx,float cy,float half){
+    if(std::getenv("BP_TERRITORY"))territory_=true;
+    open_=true;
+    if(half>0)half_=std::clamp(half,MIN_HALF,MAX_HALF);
+    float lim=std::max(0.0f,BP_WORLD_HALF-half_);
+    cx_=std::clamp(cx,-lim,lim);cy_=std::clamp(cy,-lim,lim);view_half_=-1;
+}
+void MapSystem::debug_report(FILE*f,int W,int H,const SettlementSystem&settlements) const{
+    int x0,y0,size;map_geom(W,H,x0,y0,size);
+    fprintf(f,"map open=%d cx=%.0f cy=%.0f half=%.0f chart_cx=%.0f chart_cy=%.0f chart_half=%.0f chart_step=%.1f panel=%d,%d,%d\n",
+        (int)open_,cx_,cy_,half_,chart_cx_,chart_cy_,chart_half_,dbg_step_,x0,y0,size);
+    int onSea=0,inPanel=0;
+    for(int i=0;i<settlements.count();i++){
+        const Settlement*s=settlements.get(i);if(!s)continue;
+        int mx=x0+(int)((s->x-vx0_)/vw_*size);
+        int my=y0+(int)((s->y-vy0_)/vh_*size);
+        bool in=(mx>=x0&&mx<=x0+size&&my>=y0&&my<=y0+size);
+        int cr=-1,cg=-1,cb=-1;
+        if(!dbg_px_.empty()){
+            float fx=(s->x-dbg_x0_)/dbg_step_,fy=(s->y-dbg_y0_)/dbg_step_;
+            int ci=std::clamp((int)fx,0,N-1),cj=std::clamp((int)fy,0,N-1);
+            size_t o=((size_t)cj*N+ci)*4;
+            cr=dbg_px_[o];cg=dbg_px_[o+1];cb=dbg_px_[o+2];
+        }
+        bool sea=(cr==OCEAN[0]&&cg==OCEAN[1]&&cb==OCEAN[2]);
+        if(in){inPanel++;if(sea)onSea++;}
+        fprintf(f,"camp %d x=%.0f y=%.0f mx=%d my=%d in=%d chartrgb=%d,%d,%d sea=%d conquered=%d\n",i,s->x,s->y,mx,my,(int)in,cr,cg,cb,(int)sea,(int)s->conquered);
+    }
+    fprintf(f,"SUMMARY camps=%d in_panel=%d on_sea_chart=%d\n",settlements.count(),inPanel,onSea);
+    {
+        int icons_in=0;float fx=0,fy=0;
+        for(const auto&sp:icon_spots_){int ix=x0+(int)((sp.x-vx0_)/vw_*size),iy=y0+(int)((sp.y-vy0_)/vh_*size);
+            if(ix<x0+8||ix>x0+size-8||iy<y0+8||iy>y0+size-8)continue;
+            if(!icons_in){fx=sp.x;fy=sp.y;}icons_in++;}
+        fprintf(f,"ICONS in_view=%d first_world=%.0f,%.0f\n",icons_in,fx,fy);
+    }
 }

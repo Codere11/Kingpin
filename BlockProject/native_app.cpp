@@ -1,3 +1,5 @@
+#include "fov.hpp"
+#include "gl_scene.hpp"
 // BlockProject standalone C++ first-person app: terrain, controls, jump,
 // crouch, C++ HUD and a textured block hand.  No Python in the frame.
 #include <SDL2/SDL.h>
@@ -15,13 +17,18 @@
 #include <cstdint>
 #include <unistd.h>
 #include <filesystem>
+#include <functional>
 #include "saveio.hpp"
 #include "quality.hpp"
 #include "world.hpp"
 #include "atlas.hpp"
 #include "ground_backend.hpp"
 #include "biomes.hpp"
+#include "foliage.hpp"
+#include "research.hpp"
+#include "research_ui.hpp"
 #include "hand.hpp"
+#include "pickaxe_assets.hpp"
 #include "trees.hpp"
 #include "stones.hpp"
 #include "clays.hpp"
@@ -31,18 +38,21 @@
 #include "workbench.hpp"
 #include "chest.hpp"
 #include "settlements.hpp"
+#include "factions.hpp"
 #include "npc.hpp"
 #include "weapons.hpp"
 #include "ship.hpp"
+#include "market.hpp"
 #include "horse.hpp"
 #include "pigeon.hpp"
 #include "delivery.hpp"
 #include "farming.hpp"
 #include "map.hpp"
 #include "held_items_assets.hpp"
+#include "camp_template.hpp"
 
 static const int W=1280,H=720,BLOCK=32;
-static uint32_t g_world_seed=20240501u;
+static uint32_t g_world_seed=741852963u;
 static const float PITCH_LIMIT=1.5707963f; // +/- 90 degrees: full vertical look
 static const float AXE_CD_LO=2.00f, AXE_CD_HI=0.10f, SWING_ANIM=0.32f;
 static const float SKILL_BAND=0.125f;
@@ -95,14 +105,20 @@ static const char* item_name(int id){
         case ITEM_ROSE:return "ROSE"; case ITEM_TULIP:return "TULIP"; case ITEM_VIOLET:return "VIOLET";
         case ITEM_DAISY:return "DAISY"; case ITEM_POPPY:return "POPPY";
         case ITEM_WORKBENCH:return "WORKBENCH"; case ITEM_WHEAT:return "WHEAT";
+        case ITEM_WALL:return "WALL";
+        case ITEM_BED:return "BED";
         case ITEM_CAMPFIRE:return "CAMPFIRE"; case ITEM_ARTISAN_TABLE:return "ARTISAN TABLE";
-        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_HITCHING_POST:return "HITCHING POST"; case ITEM_PIGEON_COOP:return "PIGEON COOP"; case ITEM_BLACKBERRY:return "BLACKBERRY"; case ITEM_BLACK_RESIN:return "BLACK RESIN"; case ITEM_BLACKWOOD:return "BLACKWOOD"; case ITEM_BOOM_BERRY:return "BOOM BERRY"; case ITEM_POMEGRENADE:return "POMEGRENADE"; case ITEM_REDWOOD:return "REDWOOD"; case ITEM_BOOM_BERRY_SEED:return "BOOM BERRY SEEDS"; case ITEM_POMEGRENADE_SEED:return "POMEGRENADE SEEDS"; case ITEM_BLACK_DUST:return "BLACK DUST"; case ITEM_BOOM_DUST:return "BOOM DUST"; case ITEM_GUNPOWDER:return "GUNPOWDER"; case ITEM_BLACKBERRY_LIQUEUR:return "BLACKBERRY LIQUEUR"; case ITEM_BOOM_LIQUEUR:return "BOOM LIQUEUR"; case ITEM_BLACKBERRY_SEED:return "BLACKBERRY SEEDS"; case ITEM_BLACK_RESIN_SEED:return "BLACK RESIN SEEDS"; case ITEM_CHILI_BEER:return "CHILI BEER"; case ITEM_CHILI_MEZCAL:return "CHILI MEZCAL"; case ITEM_STEEL_ALE:return "STEEL ALE"; case ITEM_STEELWORM:return "STEELWORM"; case ITEM_BANANALE:return "BANANALE"; case ITEM_BRAGGOT:return "BRAGGOT"; case ITEM_CHOCOLATE_STOUT:return "CHOCOLATE STOUT"; case ITEM_BANANA_BREAD:return "BANANA BREAD"; case ITEM_HONEY_TOAST:return "HONEY TOAST"; case ITEM_BERRY_TART:return "BERRY TART"; case ITEM_MEAT_PIE:return "MEAT PIE"; case ITEM_CHILI_CHOCOLATE:return "CHILI CHOCOLATE"; case ITEM_HONEY_CIGAR:return "HONEY CIGAR"; case ITEM_HIGHFLOWER_TEA:return "HIGHFLOWER TEA"; case ITEM_MELOMEL:return "MELOMEL"; case ITEM_CACTUS_MEAD:return "CACTUS MEAD"; case ITEM_BLOSSOMWOOD:return "BLOSSOMWOOD"; case ITEM_LILACWOOD:return "LILACWOOD"; case ITEM_GOLDENWOOD:return "GOLDENWOOD"; case ITEM_TEALWOOD:return "TEALWOOD";
+        case ITEM_BREWER_TABLE:return "BREWER TABLE"; case ITEM_CHEST:return "CHEST"; case ITEM_SHOVEL:return "SHOVEL"; case ITEM_BEDROLL:return "BEDROLL"; case ITEM_MUSKET:return "MUSKET"; case ITEM_DOUBLE_SHOT:return "DOUBLE-SHOT"; case ITEM_RIFLE:return "RIFLE"; case ITEM_SNIPER_RIFLE:return "SNIPER RIFLE"; case ITEM_MEDICINE:return "MEDICINE"; case ITEM_BOW:return "BOW"; case ITEM_ARROW:return "ARROWS"; case ITEM_AMMO:return "AMMO"; case ITEM_JOBS_POST:return "JOBS POST"; case ITEM_CIGAR:return "CIGAR"; case ITEM_DRIED_MUSHROOM:return "DRIED MUSHROOM"; case ITEM_CRUSHED_PIPELEAF:return "CRUSHED PIPELEAF"; case ITEM_CHOCOLATE:return "CHOCOLATE"; case ITEM_HIGHFLOWER_JOINT:return "HIGHFLOWER JOINT"; case ITEM_BEER:return "BEER"; case ITEM_LIQUEUR:return "LIQUEUR"; case ITEM_MEZCAL:return "MEZCAL"; case ITEM_STEELKA:return "STEELKA"; case ITEM_BANANA_LIQUEUR:return "BANANA LIQUEUR"; case ITEM_MEAD:return "MEAD"; case ITEM_COIN:return "COIN"; case ITEM_SCOUT_REPORT:return "SCOUT REPORT"; case ITEM_HITCHING_POST:return "HORSE POST"; case ITEM_PIGEON_COOP:return "PIGEON COOP"; case ITEM_BLACKBERRY:return "BLACKBERRY"; case ITEM_BLACK_RESIN:return "BLACK RESIN"; case ITEM_BLACKWOOD:return "BLACKWOOD"; case ITEM_BOOM_BERRY:return "BOOM BERRY"; case ITEM_POMEGRENADE:return "POMEGRENADE"; case ITEM_REDWOOD:return "REDWOOD"; case ITEM_BOOM_BERRY_SEED:return "BOOM BERRY SEEDS"; case ITEM_POMEGRENADE_SEED:return "POMEGRENADE SEEDS"; case ITEM_BLACK_DUST:return "BLACK DUST"; case ITEM_BOOM_DUST:return "BOOM DUST"; case ITEM_GUNPOWDER:return "GUNPOWDER"; case ITEM_BLACKBERRY_LIQUEUR:return "BLACKBERRY LIQUEUR"; case ITEM_BOOM_LIQUEUR:return "BOOM LIQUEUR"; case ITEM_BLACKBERRY_SEED:return "BLACKBERRY SEEDS"; case ITEM_BLACK_RESIN_SEED:return "BLACK RESIN SEEDS"; case ITEM_CHILI_BEER:return "CHILI BEER"; case ITEM_CHILI_MEZCAL:return "CHILI MEZCAL"; case ITEM_STEEL_ALE:return "STEEL ALE"; case ITEM_STEELWORM:return "STEELWORM"; case ITEM_BANANALE:return "BANANALE"; case ITEM_BRAGGOT:return "BRAGGOT"; case ITEM_CHOCOLATE_STOUT:return "CHOCOLATE STOUT"; case ITEM_BANANA_BREAD:return "BANANA BREAD"; case ITEM_HONEY_TOAST:return "HONEY TOAST"; case ITEM_BERRY_TART:return "BERRY TART"; case ITEM_MEAT_PIE:return "MEAT PIE"; case ITEM_CHILI_CHOCOLATE:return "CHILI CHOCOLATE"; case ITEM_HONEY_CIGAR:return "HONEY CIGAR"; case ITEM_HIGHFLOWER_TEA:return "HIGHFLOWER TEA"; case ITEM_MELOMEL:return "MELOMEL"; case ITEM_CACTUS_MEAD:return "CACTUS MEAD"; case ITEM_BLOSSOMWOOD:return "BLOSSOMWOOD"; case ITEM_LILACWOOD:return "LILACWOOD"; case ITEM_GOLDENWOOD:return "GOLDENWOOD"; case ITEM_TEALWOOD:return "TEALWOOD";
         default:return "HAND";
     }
 }
 
 static int field_crop_item(int k){static const int a[22]={8,7,29,31,30,32,14,16,18,20,5,6,0,0,0,0,25,28,84,85,89,90};return k>=0&&k<22?a[k]:0;}
 static const char* field_crop_name(int k){static const char*n[22]={"WHEAT","TOBACCO","BERRIES","MUSHROOM","CACTUS","AGAVE","COTTON","CHILI","HARDBERRY","PIPELEAF","BANANA","COCOA","","","","","HIGHFLOWER","HONEYFLOWER","BLACKBERRY","BLACK RESIN","BOOM BERRY","POMEGRENADE"};return k>=0&&k<22?n[k]:"?";}
+static int camp_crop_food_item(int k){switch(k){case 0:return ITEM_BREAD;case 2:return ITEM_BERRIES;case 4:return ITEM_CACTUS_FRUIT;case 8:return ITEM_HARDBERRIES;case 10:return ITEM_BANANAS;case 7:return ITEM_CHILI;case 17:return ITEM_RAW_HONEY;case 18:return ITEM_BLACKBERRY;case 20:return ITEM_BOOM_BERRY;default:return 0;}}
+static int camp_crop_leaf_item(int k){switch(k){case 1:return ITEM_TOBACCO;case 3:return ITEM_RED_MUSHROOM;case 5:return ITEM_AGAVE;case 7:return ITEM_CHILI;case 9:return ITEM_PIPELEAF;case 11:return ITEM_COCOA;case 16:return ITEM_HIGHFLOWER;case 19:return ITEM_BLACK_RESIN;case 21:return ITEM_POMEGRENADE;default:return 0;}}
+static int camp_artisan_out(int leaf){switch(leaf){case ITEM_TOBACCO:return ITEM_CIGAR;case ITEM_RED_MUSHROOM:return ITEM_DRIED_MUSHROOM;case ITEM_PIPELEAF:return ITEM_CRUSHED_PIPELEAF;case ITEM_COCOA:return ITEM_CHOCOLATE;case ITEM_HIGHFLOWER:return ITEM_HIGHFLOWER_JOINT;case ITEM_BLACK_RESIN:return ITEM_BLACK_DUST;case ITEM_POMEGRENADE:return ITEM_BOOM_DUST;default:return 0;}}
+static int camp_brew_out(int foodKind){switch(foodKind){case 0:return ITEM_BEER;case 2:return ITEM_LIQUEUR;case 8:return ITEM_STEELKA;case 10:return ITEM_BANANA_LIQUEUR;case 17:return ITEM_MEAD;case 18:return ITEM_BLACKBERRY_LIQUEUR;case 20:return ITEM_BOOM_LIQUEUR;default:return 0;}}
 static int seed_kind(int id){
     switch(id){
         case ITEM_SEED_BAG:return 1; case ITEM_WHEAT_SEED:return 0; case ITEM_BERRY_SEED:return 2;
@@ -129,6 +145,34 @@ static bool biome_allows_crop(int kind,int tx,int ty){
     if(kind==7)return b==7||b==4||b==3;
     return kind==0||kind==1;
 }
+static const int FIELD_PRODUCTION_CROPS[18]={0,1,2,3,4,5,6,7,8,9,10,11,16,17,18,19,20,21};
+static int field_production_options(int tx,int ty,int food_kind,int leaf_kind,int out[18]){
+    int n=0;for(int q=0;q<18;q++){int k=FIELD_PRODUCTION_CROPS[q];if(biome_allows_crop(k,tx,ty))out[n++]=k;}
+    if(n==0){
+        // Biomes with no restricted crop list (Colorful Forest / Masonry / Clay)
+        // still grow the settlement's own food + leaf crop (wheat/tobacco for a
+        // starter camp).
+        if(food_kind>=0&&food_kind<22)out[n++]=food_kind;
+        if(leaf_kind>=0&&leaf_kind<22&&leaf_kind!=food_kind)out[n++]=leaf_kind;
+        if(n==0){out[n++]=0;out[n++]=1;}
+    }
+    return n;
+}
+static void wall_line_cells(int x0,int y0,int x1,int y1,std::vector<std::pair<int,int>>&out){
+    int dx=std::abs(x1-x0),dy=std::abs(y1-y0);
+    int sx=x0<x1?1:-1,sy=y0<y1?1:-1,err=dx-dy;
+    int x=x0,y=y0;
+    for(int guard=0;guard<10000;guard++){
+        out.push_back({x,y});
+        if(x==x1&&y==y1)break;
+        int e2=2*err;
+        if(e2>-dy){err-=dy;x+=sx;}
+        if(e2<dx){err+=dx;y+=sy;}
+    }
+}
+static int wall_line_rot(int x0,int y0,int x1,int y1){
+    return std::abs(x1-x0)>=std::abs(y1-y0)?0:1;
+}
 static bool is_food_item(int id){
     // Python economy.FOOD items that exist in this native inventory.
     return id==ITEM_BREAD||id==ITEM_BERRIES||id==ITEM_CACTUS_FRUIT||id==ITEM_BLACKBERRY||id==ITEM_BOOM_BERRY||
@@ -147,7 +191,7 @@ static void project(const Player&p,int vw,int vh,float wx,float wy,float wz,floa
     if(cz<8.0f) return;
     float xx=rx*dz+ry*dy;
     float yy=ux*dz+uy*dy+uz*dh;
-    float focal=vw*0.5f/std::tan(39.0f*3.14159265f/180.0f);
+    float focal=vw*0.5f/fov_tan();
     sx=vw*0.5f+focal*xx/cz; sy=vh*0.5f-focal*yy/cz; cz=cz;
 }
 static SDL_Texture* load(SDL_Renderer*r,const char*path){
@@ -171,16 +215,121 @@ static IconMask load_icon_mask(const char*path){
     }
     SDL_FreeSurface(s);return m;
 }
-static void sort_scene_depth(std::vector<SceneTri>&v){
-    if(v.size()<256){std::sort(v.begin(),v.end(),[](const SceneTri&a,const SceneTri&b){return a.d>b.d;});return;}
+// ---- sky, sun/moon, ambient light ------------------------------------------
+// One time-of-day model feeds the sky gradient, the sun/moon disc, the stars,
+// the light applied to every collected triangle and the distance fog colour.
+struct SkyLight {
+    float sunx,suny,sunz;        // unit vector towards the sun
+    float sunR,sunG,sunB,sunI;   // sun/moon light colour (0..1) and strength
+    float ambR,ambG,ambB;        // ambient (0..1)
+    float zenR,zenG,zenB;        // zenith sky (0..255)
+    float horR,horG,horB;        // horizon sky = fog colour (0..255)
+};
+static SkyLight compute_sky(float world_clock,float daylight){
+    SkyLight s{};
+    float warm=1.0f-std::fabs(daylight*2.0f-1.0f);warm=warm*warm;   // 0 midday/night, 1 half light
+    auto mixf=[](float a,float b,float t){return a+(b-a)*t;};
+    const float zd[3]={60,120,190}, zn[3]={6,10,26}, wz[3]={110,64,120};
+    const float hd[3]={150,196,230}, hn[3]={12,18,40}, wh[3]={252,138,72};
+    float z[3],h[3];
+    for(int i=0;i<3;i++){
+        float zz=mixf(zn[i],zd[i],daylight),hh=mixf(hn[i],hd[i],daylight);
+        z[i]=mixf(zz,wz[i],warm*0.75f);h[i]=mixf(hh,wh[i],warm*0.85f);
+    }
+    s.zenR=z[0];s.zenG=z[1];s.zenB=z[2];
+    s.horR=h[0];s.horG=h[1];s.horB=h[2];
+    // sunrise at clock 840, sunset at 540 (600-unit day), dusk+night 300 units
+    float ph=std::fmod(world_clock-840.0f+900.0f,900.0f);
+    float prog=ph<600.0f?ph/600.0f:1.0f+(ph-600.0f)/300.0f;
+    float elev=std::sin(3.14159265f*prog)*1.05f,az=3.14159265f*prog;
+    float dx=std::cos(az),dy=std::sin(az)*0.45f,dz=elev;
+    float len=std::sqrt(dx*dx+dy*dy+dz*dz);if(len<1e-4f)len=1.0f;
+    s.sunx=dx/len;s.suny=dy/len;s.sunz=dz/len;
+    float up=std::max(0.0f,std::min(1.0f,elev*1.6f));
+    s.sunR=1.0f;s.sunG=mixf(0.58f,0.94f,daylight);s.sunB=mixf(0.30f,0.82f,daylight);
+    s.sunI=up*0.45f;
+    if(daylight<0.05f){ // moonlight takes over at night
+        s.sunR=0.55f;s.sunG=0.68f;s.sunB=1.0f;s.sunI=0.14f;
+    }
+    s.ambR=mixf(0.10f,0.62f,daylight)+warm*0.08f;
+    s.ambG=mixf(0.12f,0.63f,daylight)+warm*0.02f;
+    s.ambB=mixf(0.20f,0.65f,daylight);
+    return s;
+}
+static void draw_sky_gradient(SDL_Renderer*ren,int W,int H,float horizonY,const SkyLight&s){
+    SDL_SetRenderDrawColor(ren,(Uint8)s.horR,(Uint8)s.horG,(Uint8)s.horB,255);
+    SDL_RenderClear(ren);
+    float hy=std::clamp(horizonY,0.0f,(float)H);
+    if(hy<=1.0f)return;
+    SDL_Vertex v[4];
+    v[0].position={0,0};v[1].position={(float)W,0};v[2].position={(float)W,hy};v[3].position={0,hy};
+    SDL_Color zc={(Uint8)s.zenR,(Uint8)s.zenG,(Uint8)s.zenB,255};
+    SDL_Color hc={(Uint8)s.horR,(Uint8)s.horG,(Uint8)s.horB,255};
+    v[0].color=zc;v[1].color=zc;v[2].color=hc;v[3].color=hc;
+    for(int i=0;i<4;i++)v[i].tex_coord={0,0};
+    int idx[6]={0,1,2,0,2,3};
+    SDL_Vertex tri[6];for(int i=0;i<6;i++)tri[i]=v[idx[i]];
+    SDL_RenderGeometry(ren,nullptr,tri,6,nullptr,0);
+}
+static void draw_sun_moon_stars(SDL_Renderer*ren,int W,int H,float f,float yaw,float pitch,const SkyLight&s,float daylight){
+    float cy=std::cos(yaw),sy=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
+    float fx=cy*cp,fy=sy*cp,fz=sp,rx=-sy,ry=cy,ux=-sp*cy,uy=-sp*sy,uz=cp;
+    auto projdir=[&](float dx,float dy,float dz,float&sx,float&syy,float&d){
+        d=fx*dx+fy*dy+fz*dz; if(d<=0.05f)return false;
+        float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+        sx=W*0.5f+f*xx/d; syy=H*0.5f-f*yy/d; return true;
+    };
+    auto disc=[&](float cx,float cy2,float r,SDL_Color c){
+        SDL_Vertex t[3];
+        for(int k=0;k<3;k++){t[k].color=c;t[k].tex_coord={0,0};}
+        for(int i=0;i<16;i++){
+            float a0=i*6.2831853f/16,a1=(i+1)*6.2831853f/16;
+            t[0].position={cx,cy2};
+            t[1].position={cx+std::cos(a0)*r,cy2+std::sin(a0)*r};
+            t[2].position={cx+std::cos(a1)*r,cy2+std::sin(a1)*r};
+            SDL_RenderGeometry(ren,nullptr,t,3,nullptr,0);
+        }
+    };
+    SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+    float night=1.0f-daylight;
+    if(night>0.02f){
+        uint32_t h=12345u;
+        for(int i=0;i<140;i++){
+            h=h*1664525u+1013904223u;float a=(float)(h&0xFFFF)/65536.0f*6.2831853f;
+            h=h*1664525u+1013904223u;float zz=0.06f+(float)(h&0xFFFF)/65536.0f*0.94f;
+            float r2=std::sqrt(std::max(0.0f,1.0f-zz*zz));
+            float sx,syy,d;
+            if(!projdir(r2*std::cos(a),r2*std::sin(a),zz,sx,syy,d))continue;
+            if(sx<0||sx>=W||syy<0||syy>=H)continue;
+            Uint8 br=(Uint8)((110+(int)((h>>8)&127))*night);
+            SDL_SetRenderDrawColor(ren,br,br,(Uint8)std::min(255,(int)br+30),(Uint8)(255*night));
+            SDL_Rect r{(int)sx,(int)syy,2,2};SDL_RenderFillRect(ren,&r);
+        }
+    }
+    float sx,syy,d;
+    if(s.sunz>-0.04f&&projdir(s.sunx,s.suny,s.sunz,sx,syy,d)){
+        float r=f*0.045f;
+        Uint8 cr=255,cg=(Uint8)std::clamp(255.0f*(0.82f+0.18f*daylight),0.0f,255.0f),cb=(Uint8)std::clamp(255.0f*(0.55f+0.36f*daylight),0.0f,255.0f);
+        disc(sx,syy,r,SDL_Color{cr,cg,cb,255});
+    }
+    if(s.sunz<-0.02f&&projdir(-s.sunx,-s.suny,-s.sunz,sx,syy,d)){
+        disc(sx,syy,f*0.032f,SDL_Color{214,224,246,255});
+    }
+}
+static void sort_scene_depth(const std::vector<SceneTri>&v,std::vector<int>&order){
+    size_t n=v.size();order.resize(n);
+    if(n<256){for(size_t i=0;i<n;i++)order[i]=(int)i;std::sort(order.begin(),order.end(),[&](int a,int b){return v[a].d>v[b].d;});return;}
     float mn=v[0].d,mx=v[0].d;for(auto&t:v){if(t.d<mn)mn=t.d;if(t.d>mx)mx=t.d;}
-    const int B=512;std::vector<int> count(B+1,0);
-    float range=std::max(1e-5f,mx-mn);
-    for(auto&t:v){int k=(int)((mx-t.d)/range*B);if(k<0)k=0;if(k>=B)k=B-1;count[k+1]++;}
+    const int B=8192;
+    static std::vector<int> count,keys;
+    count.assign(B+1,0);keys.resize(n);
+    float range=std::max(1e-5f,mx-mn),scale=(float)B/range;
+    for(size_t i=0;i<n;i++){
+        int k=(int)((mx-v[i].d)*scale);if(k<0)k=0;if(k>=B)k=B-1;
+        keys[i]=k;count[k+1]++;
+    }
     for(int i=0;i<B;i++)count[i+1]+=count[i];
-    std::vector<SceneTri> out(v.size());
-    for(auto&t:v){int k=(int)((mx-t.d)/range*B);if(k<0)k=0;if(k>=B)k=B-1;out[count[k]++]=t;}
-    v.swap(out);
+    for(size_t i=0;i<n;i++)order[count[keys[i]]++]=(int)i;
 }
 static SDL_Texture* item_icon_tex(SDL_Renderer*r,int id){
     static std::map<int,SDL_Texture*> cache;
@@ -350,6 +499,56 @@ static void draw_weapon_view(SDL_Renderer*r,int W,int H,SDL_Texture*tex,int id,c
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
     SDL_RenderCopy(r,tex,&src,&dst);
 }
+// Sniper rifle scope: black surround with a round aperture, scope ring,
+// crosshair with mil ticks and a red centre dot.
+static void draw_scope_overlay(SDL_Renderer*r,int W,int H){
+    static SDL_Texture* tex=nullptr;
+    if(!tex){
+        const int S=512;std::vector<uint8_t> p((size_t)S*S*4,0);
+        for(int y=0;y<S;y++)for(int x=0;x<S;x++){
+            float dx=((x+0.5f)/S)*2.0f-1.0f,dy=((y+0.5f)/S)*2.0f-1.0f;
+            float d=std::sqrt(dx*dx+dy*dy);
+            uint8_t*q=&p[((size_t)y*S+x)*4];
+            if(d<0.86f){
+                q[0]=0;q[1]=0;q[2]=0;q[3]=0;
+                if(d>0.76f)q[3]=(uint8_t)((d-0.76f)/0.10f*130.0f);   // lens vignette
+            } else if(d<0.90f){
+                q[0]=34;q[1]=34;q[2]=40;q[3]=255;                // scope ring
+            } else {
+                q[0]=5;q[1]=5;q[2]=7;q[3]=255;                   // black surround
+            }
+        }
+        tex=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,S,S);
+        if(tex){SDL_UpdateTexture(tex,nullptr,p.data(),S*4);SDL_SetTextureBlendMode(tex,SDL_BLENDMODE_BLEND);}
+    }
+    int size=(int)(H*1.06f);
+    SDL_Rect dst{W/2-size/2,H/2-size/2,size,size};
+    // black around the scope texture so the whole screen outside the lens
+    // aperture is covered (the texture square is narrower than the screen)
+    SDL_SetRenderDrawColor(r,5,5,7,255);
+    if(dst.x>0){SDL_Rect l{0,0,dst.x,H};SDL_RenderFillRect(r,&l);}
+    if(dst.x+dst.w<W){SDL_Rect rr{dst.x+dst.w,0,W-(dst.x+dst.w),H};SDL_RenderFillRect(r,&rr);}
+    if(dst.y>0){SDL_Rect t{0,0,W,dst.y};SDL_RenderFillRect(r,&t);}
+    if(dst.y+dst.h<H){SDL_Rect b{0,dst.y+dst.h,W,H-(dst.y+dst.h)};SDL_RenderFillRect(r,&b);}
+    if(tex){SDL_RenderCopy(r,tex,nullptr,&dst);}
+    float R=size*0.5f*0.85f;
+    SDL_SetRenderDrawColor(r,8,8,10,255);
+    // crosshair with a centre gap
+    SDL_Rect hl0{W/2-(int)R,H/2-1,(int)(R-9),3};SDL_RenderFillRect(r,&hl0);
+    SDL_Rect hl1{W/2+9,H/2-1,(int)(R-9),3};SDL_RenderFillRect(r,&hl1);
+    SDL_Rect vt0{W/2-1,H/2-(int)R,3,(int)(R-9)};SDL_RenderFillRect(r,&vt0);
+    SDL_Rect vt1{W/2-1,H/2+9,3,(int)(R-9)};SDL_RenderFillRect(r,&vt1);
+    // mil ticks
+    for(int k=1;k<=3;k++){
+        int d=(int)(k*R/4.0f);
+        SDL_Rect a{W/2+d,H/2-7,2,14};SDL_RenderFillRect(r,&a);
+        SDL_Rect b{W/2-d-2,H/2-7,2,14};SDL_RenderFillRect(r,&b);
+        SDL_Rect c{W/2-7,H/2+d,14,2};SDL_RenderFillRect(r,&c);
+        SDL_Rect e{W/2-7,H/2-d-2,14,2};SDL_RenderFillRect(r,&e);
+    }
+    SDL_SetRenderDrawColor(r,190,32,28,255);
+    SDL_Rect dot{W/2-2,H/2-2,5,5};SDL_RenderFillRect(r,&dot);
+}
 static void draw_shovel_view(SDL_Renderer*r,int W,int H,float swing){
     // Same 3D hand-space footprint and swing pivot as the axe, with a long
     // wooden handle and a broad steel spade blade.
@@ -393,6 +592,60 @@ static void draw_shovel_view(SDL_Renderer*r,int W,int H,float swing){
     prism(edge,5,7.4f,236,244,250,154,168,182);
     float socket[]={ 23,9, 19,13, 22,18, 27,17, 28,12 };
     prism(socket,5,7.8f,120,82,42,68,46,26);
+}
+static void draw_pickaxe_view(SDL_Renderer*r,int W,int H,float swing){
+    // Your new pickaxe.blend in true 3D first-person view.  The shaft slants
+    // from the bottom-right grip up toward the centre; the long pick head
+    // crosses left-right with both tips visible, seen from its broad side.
+    float w=W,h=H;
+    float focal=std::min(w,h)/(2.0f*std::tan(78.0f*3.14159265f/360.0f));
+    auto norm3=[](float x,float y,float z,float&ox,float&oy,float&oz){
+        float l=std::sqrt(x*x+y*y+z*z);ox=x/l;oy=y/l;oz=z/l;
+    };
+    float aux,auy,auz; norm3(-0.336f,0.904f,-0.263f,aux,auy,auz);  // shaft up (model +Z), slightly toward camera
+    // Pick head (model +Y, both sharp points): points AWAY from the player,
+    // straight into the view (toward what he is looking at), slightly up.
+    // That is the world forward axis (0,0,1) projected onto the plane
+    // perpendicular to the shaft.
+    float bvx=-aux*auz,bvy=-auy*auz,bvz=1.0f-auz*auz;
+    norm3(bvx,bvy,bvz,bvx,bvy,bvz);
+    float xvx=auy*bvz-auz*bvy,xvy=auz*bvx-aux*bvz,xvz=aux*bvy-auy*bvx; // model X (blade width)
+    const float S=0.30f;
+    const float grip_z=0.78f;
+    const float basex=0.44f,basey=-0.46f,basez=1.35f;
+    float pivx=w*0.70f,pivy=h*0.88f;
+    float cang=1.0f,sang=0.0f;
+    if(swing>0.001f){float ang=-1.35f*std::sin(swing*3.14159265f);cang=std::cos(ang);sang=std::sin(ang);}
+    struct PV{float x,y,d;};
+    static std::vector<PV> pv;
+    static std::vector<int> ord;
+    pv.resize((size_t)PICKAXE_TRI_COUNT*3);
+    ord.resize(PICKAXE_TRI_COUNT);
+    for(int i=0;i<PICKAXE_TRI_COUNT;i++){
+        const PickaxeTri&t=PICKAXE_TRIS[i];
+        float mx[3]={t.ax,t.bx,t.cx},my[3]={t.ay,t.by,t.cy},mz[3]={t.az,t.bz,t.cz};
+        for(int k=0;k<3;k++){
+            float lx=mx[k],ly=my[k],lz=mz[k]-grip_z;
+            float vx=basex+(aux*lz+bvx*ly+xvx*lx)*S;
+            float vy=basey+(auy*lz+bvy*ly+xvy*lx)*S;
+            float vz=basez+(auz*lz+bvz*ly+xvz*lx)*S;
+            if(vz<0.05f)vz=0.05f;
+            float ox=w*0.5f+focal*vx/vz,oy=h*0.5f-focal*vy/vz;
+            if(swing>0.001f){float dx=ox-pivx,dy=oy-pivy;ox=pivx+dx*cang-dy*sang;oy=pivy+dx*sang+dy*cang;}
+            pv[(size_t)i*3+k]={ox,oy,vz};
+        }
+        ord[i]=i;
+    }
+    std::sort(ord.begin(),ord.end(),[&](int a,int b){
+        float da=pv[(size_t)a*3].d+pv[(size_t)a*3+1].d+pv[(size_t)a*3+2].d;
+        float db=pv[(size_t)b*3].d+pv[(size_t)b*3+1].d+pv[(size_t)b*3+2].d;
+        return da>db;
+    });
+    for(int i:ord){
+        const PickaxeTri&t=PICKAXE_TRIS[i];
+        const PV&a=pv[(size_t)i*3];const PV&b=pv[(size_t)i*3+1];const PV&c=pv[(size_t)i*3+2];
+        hquad(r,a.x,a.y,b.x,b.y,c.x,c.y,c.x,c.y,t.r,t.g,t.b);
+    }
 }
 static void draw_shovel_sprite(SDL_Renderer*r,int W,int H,SDL_Texture*tex,float swing){
     if(!tex)return;
@@ -683,7 +936,7 @@ static bool project_cam(const GhostCam&c,float wx,float wy,float wz,int W,int H,
     float cy=std::cos(c.yaw),syaw=std::sin(c.yaw),cp=std::cos(c.pitch),sp=std::sin(c.pitch);
     float fx=cy*cp,fy=syaw*cp,fz=sp,rx=-syaw,ry=cy,ux=-sp*cy,uy=-sp*syaw,uz=cp;
     float dx=wx-c.x,dy=wy-c.y,dz=wz-c.z;float cz=fx*dx+fy*dy+fz*dz;if(cz<1)return false;
-    float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;float f=W*.5f/fov_tan();
     sx=W*.5f+f*xx/cz;sy=H*.5f-f*yy/cz;return true;
 }
 static void debug_hand_cube(SDL_Renderer*r,const GhostCam&c,int W,int H,float hx,float hy,float hz){
@@ -772,13 +1025,21 @@ static const std::map<char,std::array<const char*,7>>& font5(){
 }
 void draw5(SDL_Renderer*r,const std::string&txt,int x,int y,int sc,Uint8 cr,Uint8 cg,Uint8 cb){
     auto &F=font5(); int cx=x;
+    static std::vector<SDL_Vertex> vb;vb.clear();if(vb.capacity()<4096)vb.reserve(4096);
+    auto quad=[&](float px,float py){
+        SDL_Vertex v;v.color={cr,cg,cb,255};v.tex_coord={0,0};
+        float x0=px,x1=px+sc,y0=py,y1=py+sc;
+        v.position={x0,y0};vb.push_back(v);v.position={x1,y0};vb.push_back(v);v.position={x1,y1};vb.push_back(v);
+        v.position={x0,y0};vb.push_back(v);v.position={x1,y1};vb.push_back(v);v.position={x0,y1};vb.push_back(v);
+    };
     for(char ch:txt){
         auto it=F.find(ch);
         if(it==F.end()){cx+=4*sc;continue;}
         for(int row=0;row<7;row++)for(int col=0;col<5;col++)
-            if(it->second[row][col]=='1'){SDL_Rect p{cx+col*sc,y+row*sc,sc,sc};SDL_SetRenderDrawColor(r,cr,cg,cb,255);SDL_RenderFillRect(r,&p);}
+            if(it->second[row][col]=='1')quad((float)(cx+col*sc),(float)(y+row*sc));
         cx+=6*sc;
     }
+    if(!vb.empty())SDL_RenderGeometry(r,nullptr,vb.data(),(int)vb.size(),nullptr,0);
 }
 
 static void grade_tooltip(SDL_Renderer*r,int id,int grade,int x,int y){
@@ -916,6 +1177,43 @@ static void draw_level_fx(SDL_Renderer*r,int W,int H,float timer,float life,int 
     draw5(r,txt,(int)cx-tw/2,(int)(cy+72),3,255,234,154);
 }
 
+// Team Commander sprite sheet: the faction sheet with a funny handlebar
+// moustache painted on the face of every walking/warrior frame.  Only skin
+// pixels (216,172,132) are overwritten, so eyes, nose, hat and hair stay
+// exactly as they are.
+static SDL_Texture* make_moustache_sheet(SDL_Renderer*r,const char*path){
+    SDL_Surface*raw=SDL_LoadBMP(path);if(!raw)return nullptr;
+    SDL_Surface*s=SDL_ConvertSurfaceFormat(raw,SDL_PIXELFORMAT_RGBA32,0);SDL_FreeSurface(raw);
+    if(!s)return nullptr;
+    const int FW=32,FH=32;
+    int rows[2]={0,3};
+    for(int ri=0;ri<2;ri++){
+        int y0=rows[ri]*FH;
+        for(int col=0;col*FW<s->w;col++){
+            int x0=col*FW;
+            int ex0=999,ex1=-1,ey0=999,ey1=-1;
+            for(int y=0;y<FH&&y+y0<s->h;y++)for(int x=0;x<FW&&x+x0<s->w;x++){
+                Uint8*q=(Uint8*)s->pixels+(y+y0)*s->pitch+(x+x0)*4;
+                if(q[0]>=240&&q[1]>=240&&q[2]>=244&&q[3]>128){if(x<ex0)ex0=x;if(x>ex1)ex1=x;if(y<ey0)ey0=y;if(y>ey1)ey1=y;}
+            }
+            if(ex1<0)continue;
+            auto paint=[&](int x,int y){
+                if(x<0||x>=FW||y<0||y>=FH||y+y0>=s->h||x+x0>=s->w)return;
+                Uint8*q=(Uint8*)s->pixels+(y+y0)*s->pitch+(x+x0)*4;
+                if(!(q[0]==216&&q[1]==172&&q[2]==132))return;   // skin only
+                q[0]=74;q[1]=48;q[2]=30;
+            };
+            int cy=ey1+2;
+            for(int x=ex0;x<=ex1;x++)paint(x,cy);              // bar under the nose
+            for(int x=ex0-2;x<=ex1+2;x++)paint(x,cy+1);        // flare
+            for(int x=ex0-5;x<=ex0-2;x++)paint(x,cy-1);        // curled tips
+            for(int x=ex1+2;x<=ex1+5;x++)paint(x,cy-1);
+            for(int x=ex0-6;x<=ex0-5;x++)paint(x,cy-2);
+            for(int x=ex1+5;x<=ex1+6;x++)paint(x,cy-2);
+        }
+    }
+    SDL_Texture*t=SDL_CreateTextureFromSurface(r,s);SDL_FreeSurface(s);return t;
+}
 static void draw_naming_overlay(SDL_Renderer*r,int W,int H,const std::string&text,const std::string&placeholder){
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(r,8,8,12,225);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
@@ -930,6 +1228,34 @@ static void draw_naming_overlay(SDL_Renderer*r,int W,int H,const std::string&tex
     for(char&c:shown)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
     draw5(r,shown.c_str(),box.x+18,box.y+17,2,text.empty()?150:238,text.empty()?144:224,text.empty()?128:190);
     draw5(r,"ENTER CONFIRM    ESC USE DEFAULT",px+118,py+220,2,178,170,154);
+}
+static void draw_war_popup(SDL_Renderer*r,int W,int H,int faction,int mx,int my,int kind){
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r,8,8,12,210);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
+    int pw=720,ph=260,px=W/2-pw/2,py=H/2-ph/2;
+    bool war=(kind==0);
+    SDL_Rect panel{px,py,pw,ph};SDL_SetRenderDrawColor(r,30,28,34,252);SDL_RenderFillRect(r,&panel);
+    SDL_SetRenderDrawColor(r,war?190:80,war?84:150,war?70:190,255);SDL_RenderDrawRect(r,&panel);
+    SDL_Rect panel2{px+1,py+1,pw-2,ph-2};SDL_SetRenderDrawColor(r,war?110:46,war?52:84,war?46:110,255);SDL_RenderDrawRect(r,&panel2);
+    draw5(r,"DIPLOMATIC MESSAGE",px+250,py+26,2,190,182,164);
+    unsigned char fr,fg,fb;faction_rgb(faction,fr,fg,fb);
+    std::string msg=std::string(faction_name(faction))+(war?" DECLARED WAR ON YOU":" PROPOSES AN ALLIANCE");
+    draw5(r,msg,px+(pw-(int)msg.size()*12)/2,py+86,2,fr,fg,fb);
+    auto button=[&](int bx,int by,int bw,int bh,const char*lab){
+        bool hov=(mx>=bx&&mx<bx+bw&&my>=by&&my<by+bh);
+        SDL_SetRenderDrawColor(r,hov?88:54,hov?66:46,hov?58:40,255);
+        SDL_Rect bb{bx,by,bw,bh};SDL_RenderFillRect(r,&bb);
+        SDL_SetRenderDrawColor(r,hov?240:170,hov?206:132,hov?120:70,255);SDL_RenderDrawRect(r,&bb);
+        draw5(r,lab,bx+(bw-(int)strlen(lab)*12)/2,by+18,2,240,230,204);
+    };
+    if(war){
+        int bw=340,bh=52,bx=px+(pw-bw)/2,by=py+ph-86;
+        button(bx,by,bw,bh,"ACKNOWLEDGE");
+    } else {
+        int bw=260,bh=52,gap=40,bx=px+(pw-(bw*2+gap))/2,by=py+ph-86;
+        button(bx,by,bw,bh,"ACCEPT");
+        button(bx+bw+gap,by,bw,bh,"DECLINE");
+    }
 }
 static void draw_game_over(SDL_Renderer*r,int W,int H,int mx,int my){
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
@@ -949,6 +1275,9 @@ static void draw_game_over(SDL_Renderer*r,int W,int H,int mx,int my){
     draw5(r,"QUIT GAME",rx+118,qy+14,2,248,198,168);
 }
 static std::string save_dir(){
+    // The Python menu passes its save directory so both halves of the game
+    // see the same slots.
+    if(const char*e=std::getenv("SETTLEWEST_SAVE_DIR");e&&*e){std::string d=e;std::filesystem::create_directories(d);return d;}
     const char*home=std::getenv("HOME");std::string d=home?home:".";
     d+="/.local/share/SettleWest/saves";std::filesystem::create_directories(d);return d;
 }
@@ -957,17 +1286,21 @@ static bool save_exists(int slot){return std::filesystem::exists(save_path(slot)
 struct MenuChoice { bool quit=false,load=false; int slot=-1; };
 static bool read_save_seed(const std::string&path,uint32_t&seed){
     std::ifstream in(path,std::ios::binary);if(!in)return false;char magic[6];sread(in,magic,6);
-    if(std::string(magic,6)!="SWCP21")return false;uint32_t ver=0;rpod(in,ver);if(ver<21)return false;rpod(in,seed);return true;
+    if(std::string(magic,6)!="SWCP21")return false;uint32_t ver=0;rpod(in,ver);if(ver<39)return false;rpod(in,seed);return true;
 }
 static uint32_t fresh_world_seed(){
-    std::random_device rd;uint32_t s=((uint32_t)rd()^((uint32_t)std::time(nullptr)<<1));if(s==0)s=1;return s;
+    // always a NEW world: random device + performance counter + wall clock
+    std::random_device rd;
+    uint64_t t=(uint64_t)SDL_GetPerformanceCounter();
+    uint32_t s=(uint32_t)(rd()^(uint32_t)(t>>7)^((uint32_t)SDL_GetTicks()<<13)^((uint32_t)std::time(nullptr)<<1));
+    if(s==0)s=1;return s;
 }
 static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
                       const int inv[32],const int ic[32],const int hg[8],const int ig[32],int selected,const WeaponState&ws,int captured,float world_clock,uint32_t world_seed,
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
-                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays){
+                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=21;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=41;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -977,14 +1310,14 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
     for(int i=0;i<8;i++)wpod(o,hg[i]);for(int i=0;i<32;i++)wpod(o,ig[i]);
     wpod(o,selected);wpod(o,captured);wpod(o,world_clock);
     for(int i=0;i<3;i++)wpod(o,ws.mags[i]);wpod(o,ws.reload);wpod(o,ws.reload_total);wpod(o,ws.reload_slot);wpod(o,ws.gun_cd);wpod(o,ws.bow_charge);wpod(o,ws.bow_holding);wpod(o,ws.aim);wpod(o,ws.aim_t);
-    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);horses.save(o);deliveries.save(o);stones.save(o);clays.save(o);
+    blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);horses.save(o);deliveries.save(o);stones.save(o);clays.save(o);markets.save(o);worldmap.save(o);
     return o.good();
 }
 static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],int inv[32],int ic[32],int&selected,
                       WeaponState&ws,int&captured,float&world_clock,uint32_t& world_seed,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
-                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,StoneSystem&clays,int hg[8],int ig[32]){
+                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,StoneSystem&clays,int hg[8],int ig[32],MarketSystem&markets,MapSystem&worldmap){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP21")return false;uint32_t ver;rpod(in,ver);if(ver<21)return false;rpod(in,world_seed);
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP21")return false;uint32_t ver;rpod(in,ver);if(ver<39)return false;rpod(in,world_seed);
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -994,7 +1327,8 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
     for(int i=0;i<8;i++)rpod(in,hg[i]);for(int i=0;i<32;i++)rpod(in,ig[i]);
     rpod(in,selected);rpod(in,captured);rpod(in,world_clock);
     for(int i=0;i<3;i++)rpod(in,ws.mags[i]);rpod(in,ws.reload);rpod(in,ws.reload_total);rpod(in,ws.reload_slot);rpod(in,ws.gun_cd);rpod(in,ws.bow_charge);rpod(in,ws.bow_holding);rpod(in,ws.aim);rpod(in,ws.aim_t);
-    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in);npcs.load(in);ship.load(in);horses.load(in);deliveries.load(in);stones.load(in);clays.load(in);
+    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in,ver);npcs.load(in);ship.load(in);horses.load(in);deliveries.load(in);stones.load(in);clays.load(in);markets.load(in);
+    if(ver>=40)worldmap.load(in);
     return in.good();
 }
 static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
@@ -1046,36 +1380,61 @@ static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
     return out;
 }
 int main(int argc,char**argv){
-    int cli_slot=-1;bool cli_load=false,cli_new=false;
-    // Launcher mode: no arguments means show the real Python SettleWest
-    // menu, then this same binary is re-entered with --slot/--load or
-    // --slot/--new.  Arguments bypass the menu (used by the launcher).
-    if(argc==1){
+    // Assets (map_icons/, item_icons/, atlas, sounds) live next to the game
+    // data.  When launched as ./SettleWest from the project root, hop into
+    // BlockProject/ so every relative asset path resolves.
+    {
         char exe[1024];ssize_t n=readlink("/proc/self/exe",exe,sizeof(exe)-1);
-        if(n>0){
-            exe[n]=0;std::filesystem::path dir=std::filesystem::path(exe).parent_path();
-            std::filesystem::path launcher=dir/"launcher.py";
-            const char*env=getenv("SETTLEWEST_PYTHON");std::string py=env?env:(std::string(getenv("HOME")?getenv("HOME"):".")+"/.kingpin-buildenv/bin/python3");
-            if(std::filesystem::exists(launcher)&&access(py.c_str(),X_OK)==0)
-                execl(py.c_str(),py.c_str(),launcher.c_str(),(char*)nullptr);
+        if(n>0){exe[n]=0;std::string dir=exe;size_t sl=dir.find_last_of('/');
+            if(sl!=std::string::npos){dir=dir.substr(0,sl);
+                if(!std::filesystem::exists(dir+"/map_icons")&&std::filesystem::exists(dir+"/BlockProject/map_icons"))dir+="/BlockProject";
+                if(std::filesystem::exists(dir+"/map_icons")){if(chdir(dir.c_str())!=0){}}
+            }
         }
     }
+    int cli_slot=-1;bool cli_load=false,cli_new=false;
+    // No Python in the C++ game: with no arguments the native C++ menu
+    // (show_cpp_menu) is the title screen.
+    // --seed N           deterministic world
+    // --shot screen|map  render real frames, save <out>.bmp + <out>.txt, exit
+    // --out PATH         output base path for --shot (default /tmp/bp_shot)
+    // --zoom HALF        map view half-size for --shot map (800000 = whole world)
+    // --at X,Y           map centre for --shot map
+    std::string cli_shot,cli_out="/tmp/bp_shot";float cli_zoom=0,cli_atx=0,cli_aty=0;bool cli_atset=false,cli_seedset=false;uint32_t cli_seed=0;
     for(int i=1;i<argc;i++){
         if(std::string(argv[i])=="--slot"&&i+1<argc)cli_slot=std::atoi(argv[++i]);
         else if(std::string(argv[i])=="--load")cli_load=true;
         else if(std::string(argv[i])=="--new")cli_new=true;
+        else if(std::string(argv[i])=="--seed"&&i+1<argc){cli_seed=(uint32_t)std::strtoul(argv[++i],nullptr,10);cli_seedset=true;}
+        else if(std::string(argv[i])=="--shot"&&i+1<argc)cli_shot=argv[++i];
+        else if(std::string(argv[i])=="--out"&&i+1<argc)cli_out=argv[++i];
+        else if(std::string(argv[i])=="--zoom"&&i+1<argc)cli_zoom=(float)std::atof(argv[++i]);
+        else if(std::string(argv[i])=="--at"&&i+1<argc){if(sscanf(argv[++i],"%f,%f",&cli_atx,&cli_aty)==2)cli_atset=true;}
     }
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)) return 1;
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER,"opengl");
     SDL_Window*win=SDL_CreateWindow("SettleWest",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_RESIZABLE);
     if(win)SDL_RaiseWindow(win);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"0");
     SDL_Renderer*ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED);
     SDL_RenderSetLogicalSize(ren,W,H);
+    GlScene gl;
+    bool gl_ok=gl.init(win,ren);
+    if(!gl_ok&&std::getenv("BP_TRACE"))fprintf(stderr,"GL init failed; using SDL fallback\n");
     bool fullscreen=false;
     auto set_fullscreen=[&](bool fs){
+        if(fs==fullscreen)return;
         fullscreen=fs;
+        // Desktop fullscreen: covers the whole screen instantly, no video mode
+        // switch, window size is restored automatically when leaving it.
         SDL_SetWindowFullscreen(win,fs?SDL_WINDOW_FULLSCREEN_DESKTOP:0);
-        if(!fs){SDL_SetWindowSize(win,W,H);SDL_SetWindowPosition(win,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);}
+        SDL_RenderSetLogicalSize(ren,W,H);
+        if(std::getenv("BP_TRACE")){
+            int ww=0,wh=0,ow=0,oh=0;SDL_GetWindowSize(win,&ww,&wh);SDL_GetRendererOutputSize(ren,&ow,&oh);
+            fprintf(stderr,"FULLSCREEN %s window=%dx%d output=%dx%d\n",fs?"ON":"OFF",ww,wh,ow,oh);
+        }
     };
     auto logical_point=[&](int wx,int wy,int&lx,int&ly){
         float fx=(float)wx,fy=(float)wy;
@@ -1089,6 +1448,7 @@ int main(int argc,char**argv){
     int game_slot=choice.slot;
     uint32_t world_seed=fresh_world_seed();
     if(choice.load)read_save_seed(save_path(game_slot),world_seed);
+    if(cli_seedset)world_seed=cli_seed;
     g_world_seed=world_seed;
     TerrainWorld world((int)world_seed);
     TreeSystem trees((int)world_seed);
@@ -1098,12 +1458,25 @@ int main(int argc,char**argv){
     PlantSystem plants((int)world_seed);
     SettlementSystem settlements((int)world_seed);
     ShipSystem ship;
+    ship.set_seed((int)world_seed);
     HorseSystem horses(world_seed);
     NpcSystem npcs(settlements,(int)world_seed);
+    ShipSystem rivalShip;   // the rival power's supply ship, anchored off its camp
+    MarketSystem markets;   // per-empire ship markets (supply & demand)
+    if(settlements.rival_settlement>=0&&settlements.rival_settlement<settlements.count()){
+        rivalShip.ax_=npcs.ship_ax(settlements.rival_settlement);
+        rivalShip.ay_=npcs.ship_ay(settlements.rival_settlement);
+    }
+    npcs.set_faction_ship(&rivalShip);
+    npcs.set_player_ship(&ship);
     MapSystem worldmap(world_seed);
     trees.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
     plants.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
-    bp_set_spawn(0.0f, 0.0f);
+    stones.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
+    clays.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
+    float spawn_x=0.0f,spawn_y=0.0f;
+    bp_spawn_point((int)world_seed,spawn_x,spawn_y);
+    bp_set_spawn(spawn_x,spawn_y);
     BlockAtlas atlas;
     bp_load_atlas(ren, atlas);
     SDL_Texture *hand = bp_make_minecraft_skin(ren);
@@ -1112,7 +1485,69 @@ int main(int argc,char**argv){
     SDL_Texture *soilTex = load(ren,"tilled_soil.bmp");
     SDL_Texture *npcSheet = load(ren,"npc_sheet.bmp");
     SDL_Texture *npcSilhouette = load(ren,"npc_silhouette.bmp");
-    SDL_Texture *weaponTex[4]={load(ren,"weapon_47.bmp"),load(ren,"weapon_48.bmp"),load(ren,"weapon_49.bmp"),load(ren,"weapon_50.bmp")};
+    SDL_Texture *npcSheetMingland = load(ren,"npc_sheet_mingland.bmp");
+    SDL_Texture *npcSheetCance = load(ren,"npc_sheet_cance.bmp");
+    SDL_Texture *npcSheetKrain = load(ren,"npc_sheet_krain.bmp");
+    SDL_Texture *npcSheetTortugal = load(ren,"npc_sheet_tortugal.bmp");
+    npcs.set_faction_sheets(npcSheetMingland,npcSheetCance,npcSheetKrain,npcSheetTortugal);
+    npcs.set_moustache_sheets(make_moustache_sheet(ren,"npc_sheet_mingland.bmp"),
+                              make_moustache_sheet(ren,"npc_sheet_cance.bmp"),
+                              make_moustache_sheet(ren,"npc_sheet_krain.bmp"),
+                              make_moustache_sheet(ren,"npc_sheet_tortugal.bmp"));
+    PlayerDiplomacy diplomacy;
+    diplomacy.setPlayer(settlements.player_faction);
+    worldmap.set_player_faction(settlements.player_faction);
+    worldmap.set_settlements(&settlements);
+    worldmap.set_diplomacy(&diplomacy);
+    worldmap.set_faction_sheets(npcSheetMingland,npcSheetCance,npcSheetKrain,npcSheetTortugal);
+    npcs.set_diplomacy(&diplomacy,settlements.player_faction);
+    // A diplomatic message sent by another European power (war declaration or
+    // alliance proposal): its pigeon flies to the player's settlement, the
+    // popup shows, and then the pigeon flies back to where it came from.
+    // (Never drawn on the map: the map only shows the player's own pigeons.)
+    struct IncomingWar { int faction=0; float from_x=0,from_y=0,to_x=0,to_y=0,t=0,dur=1; int phase=0; int kind=0; };
+    IncomingWar incoming;
+    // NPC<->NPC diplomatic pigeons (war declarations, alliance proposals and
+    // allies joining a war): same travel time, invisible on the map like the
+    // NPC's pigeon to the player.
+    struct NpcPigeon { int from=0,to=0; float from_x=0,from_y=0,to_x=0,to_y=0,t=0,dur=1; int kind=0; };
+    std::vector<NpcPigeon> npc_pigeons;
+    bool war_popup=false;int war_popup_faction=0;int war_popup_kind=0;
+    uint32_t diplo_rng=(uint32_t)world_seed*2654435761u+1013904223u;
+    auto diplo_rand=[&]()->float{diplo_rng=diplo_rng*1664525u+1013904223u;return (float)(diplo_rng>>8)*(1.0f/16777216.0f);};
+    // border troops of A : B summed over the settlements whose territories touch
+    auto border_warriors=[&](int A,int B,const std::vector<std::pair<int,int>>&bp,int&wa,int&wb){
+        wa=0;wb=0;
+        for(auto&pr:bp){
+            const Settlement*s1=settlements.get(pr.first),*s2=settlements.get(pr.second);
+            if(!s1||!s2)continue;
+            if(s1->faction==A&&s2->faction==B){wa+=npcs.warriors_at(pr.first);wb+=npcs.warriors_at(pr.second);}
+            else if(s2->faction==A&&s1->faction==B){wa+=npcs.warriors_at(pr.second);wb+=npcs.warriors_at(pr.first);}
+        }
+    };
+    // 2:1 +50%, >=3:1 +80%, 1:2 -50%, <=1:3 -80%
+    auto ratio_mod=[&](int wa,int wb)->float{
+        float ratio=(wb>0)?((float)wa/(float)wb):(wa>0?99.0f:1.0f);
+        if(ratio>=3.0f)return 0.80f; if(ratio>=2.0f)return 0.50f;
+        if(ratio<=1.0f/3.0f)return -0.80f; if(ratio<=0.50f)return -0.50f;
+        return 0.0f;
+    };
+    auto diplo_roll=[&]()->float{
+        if(const char*wr=std::getenv("BP_WAR_ROLL"))return (float)std::atof(wr);
+        return diplo_rand();
+    };
+    if(const char*o0=std::getenv("BP_OPINION")){
+        int v=std::atoi(o0);
+        bool has[5]={false,false,false,false,false};
+        for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(s&&s->faction>=1&&s->faction<=FACTION_KINDS)has[s->faction]=true;}
+        for(int a=1;a<=FACTION_KINDS;a++)for(int b=a+1;b<=FACTION_KINDS;b++)
+            if(has[a]&&has[b])diplomacy.setOpinionBetween(a,b,v);
+    }
+    if(std::getenv("BP_ALLIANCE")&&settlements.rival_settlement>=0){
+        const Settlement*rs=settlements.get(settlements.rival_settlement);
+        if(rs)diplomacy.makeAllianceBetween(settlements.player_faction,rs->faction);
+    }
+    SDL_Texture *weaponTex[5]={load(ren,"weapon_47.bmp"),load(ren,"weapon_48.bmp"),load(ren,"weapon_49.bmp"),load(ren,"weapon_50.bmp"),load(ren,"weapon_161.bmp")};
     SDL_Texture *bananaIcon = load(ren,"banana32.bmp");
     SDL_Texture *orchardIcon = load(ren,"map_icons/orchard.bmp");
     SDL_Texture *cocoaIcon = load(ren,"cocoa32.bmp");
@@ -1129,6 +1564,10 @@ int main(int argc,char**argv){
     for(int id=ITEM_TERRACOTTA;id<=ITEM_BLACK_CLAY;id++)
         blockTex[id]=bp_make_item_texture(ren,id);
     IconMask tobaccoMask=load_icon_mask("item_icons/7.bmp");
+    {IconMask medMask=load_icon_mask("item_icons/162.bmp");
+     npcs.set_medicine_visual(item_icon_tex(ren,ITEM_MEDICINE),medMask.alpha,medMask.w,medMask.h);}
+    {IconMask pomeMask=load_icon_mask("item_icons/90.bmp");
+     npcs.set_pomegranade_visual(item_icon_tex(ren,ITEM_POMEGRENADE),pomeMask.alpha,pomeMask.w,pomeMask.h);}
     SDL_Texture *portrait = nullptr;
     SDL_Surface *psurf = SDL_LoadBMP("settlewest_player_portrait.bmp");
     if(psurf){portrait=SDL_CreateTextureFromSurface(ren,psurf);SDL_FreeSurface(psurf);}
@@ -1219,6 +1658,16 @@ int main(int argc,char**argv){
     float level_fx=0.0f, level_fx_life=1.4f;
     int level_fx_level=0;
     bool inventory = false;
+    bool research_open = std::getenv("BP_RESEARCH")!=nullptr;
+    int research_open_state_cache_rn=0;float research_open_state_cache_rs=0.0f;
+    ResearchSystem research;
+    if(std::getenv("BP_UNLOCK_SNIPER"))research.debugComplete("sniper_soldiers");
+    if(std::getenv("BP_UNLOCK_MEDIC"))research.debugComplete("combat_medics");
+    if(std::getenv("BP_UNLOCK_GRENADIER"))research.debugComplete("grenadier");
+    ResearchUi rui;
+    if(const char*z=std::getenv("BP_RESEARCH_ZOOM"))rui.zoom=std::clamp((float)std::atof(z),0.3f,3.0f);
+    if(research_open)research_fit_view(rui,W,H);
+    bool rui_panning=false;int rui_px=0,rui_py=0;float rui_camx0=0,rui_camy0=0;
     bool crafting = false;
     bool workbench_menu = false;
     int wb_scroll=0;
@@ -1228,15 +1677,19 @@ int main(int argc,char**argv){
     int open_npc=-1;
     bool jobs_menu=false;int jobs_si=-1;
     bool field_menu=false;int field_si=-1;int field_crop=0;
-    bool market_menu=false;int market_selected=0,market_scroll=0;
+    int build_page=0;   // 0 = root (Construction / Production), 1 = production, 2 = construction
+    int wall_tool=-1;bool wall_drag=false,wall_erase=false,wall_drag_moved=false;int wall_start_tx=0,wall_start_ty=0;
+    bool market_menu=false;int market_selected=0,market_scroll=0;int market_tab=0;int recruit_counter=0;
     int market_drag_zone=-1,market_drag_slot=-1,market_drag_id=0,market_drag_count=0,market_drag_grade=-1;
-    float field_cam_x=0,field_cam_y=0,field_zoom=1.0f;int field_tool=0;bool field_drag=false,field_erase=false,field_drag_moved=false;int field_start_tx=0,field_start_ty=0;
+    float field_cam_x=0,field_cam_y=0,field_zoom=1.0f;int field_tool=-1;bool field_drag=false,field_erase=false,field_drag_moved=false;int field_start_tx=0,field_start_ty=0;
+    int field_sel_group=-1,field_sel_tx=0,field_sel_ty=0;
     int npc_drag_zone=-1,npc_drag_idx=-1,npc_drag_id=0,npc_drag_count=0,npc_drag_grade=-1;
     int chest_held_id=0,chest_held_count=0,chest_held_grade=-1,chest_from_zone=-1,chest_from_idx=-1;
     int inv[32]={0};
     int inv_count[32]={0};
     int inv_grade[32];for(int i=0;i<32;i++)inv_grade[i]=-1;
     int hotbar[8]={ITEM_AXE,ITEM_PICKAXE,0,0,0,0,0,0};
+    bool creative=std::getenv("BP_CREATIVE")!=nullptr;
     int hotbar_count[8]={1,1,0,0,0,0,0,0};
     int hotbar_grade[8];for(int i=0;i<8;i++)hotbar_grade[i]=-1;
     RangedSystem ranged;WeaponState wstate;
@@ -1244,6 +1697,7 @@ int main(int argc,char**argv){
     WorkbenchSystem workbenches;
     pigeons.set_workbenches(&workbenches);
     npcs.set_workbenches(&workbenches);
+    npcs.set_blocks(&blocks);
     ChestSystem chests(world_seed);
     DeliverySystem deliveries;
     deliveries.set_systems(&settlements,&chests,&ship,&horses);
@@ -1252,6 +1706,10 @@ int main(int argc,char**argv){
     npcs.set_delivery(&deliveries);
     npcs.set_ship(&ship);
     npcs.set_horses(&horses);
+    horses.set_settlements(&settlements);
+    horses.set_workbenches(&workbenches);
+    ship.set_market(&markets,settlements.player_faction);
+    npcs.set_market(&markets);
     FarmingSystem farms;
     auto add_drop=[&](int id,int amount,int grade=-1){
         int left=amount;
@@ -1271,6 +1729,55 @@ int main(int argc,char**argv){
         int left=amount;
         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==id){int n=std::min(left,hotbar_count[i]);hotbar_count[i]-=n;left-=n;if(hotbar_count[i]<=0){hotbar[i]=0;hotbar_count[i]=0;}}
         for(int i=0;i<32&&left>0;i++)if(inv[i]==id){int n=std::min(left,inv_count[i]);inv_count[i]-=n;left-=n;if(inv_count[i]<=0){inv[i]=0;inv_count[i]=0;}}
+    };
+    auto consume_selected=[&](){
+        if(creative)return;
+        hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
+    };
+    // Ship recruitment: pay coins from the player's inventory, the new soldier
+    // spawns next to the ship (on the shore) and marches home to the colony.
+    // kind: 0 = infantryman (100), 1 = team commander (300), 2 = sniper (150,
+    // only hireable once SNIPER SOLDIERS is researched).
+    auto sniper_unlocked=[&]()->bool{
+        int i=research.indexOf("sniper_soldiers");
+        return i>=0&&research.state(i)==3;
+    };
+    auto medic_unlocked=[&]()->bool{
+        int i=research.indexOf("combat_medics");
+        return i>=0&&research.state(i)==3;
+    };
+    auto grenadier_unlocked=[&]()->bool{
+        int i=research.indexOf("grenadier");
+        return i>=0&&research.state(i)==3;
+    };
+    // Which recruitment cards are shown, in order (top to bottom).
+    auto recruit_cards=[&]()->std::vector<int>{
+        std::vector<int> v={0,1};
+        if(sniper_unlocked())v.push_back(2);
+        if(medic_unlocked())v.push_back(3);
+        if(grenadier_unlocked())v.push_back(4);
+        return v;
+    };
+    // Card layout: 5 cards need a tighter pitch to fit above the hint line.
+    auto recruit_pitch=[&](size_t n)->int{return n>=5?106:124;};
+    auto recruit_height=[&](size_t n)->int{return n>=5?98:110;};
+    auto do_recruit=[&](int kind)->bool{
+        if(kind==2&&!sniper_unlocked())return false;
+        if(kind==3&&!medic_unlocked())return false;
+        if(kind==4&&!grenadier_unlocked())return false;
+        int cost=kind==1?300:(kind==2?150:(kind==4?150:(kind==3?125:100)));
+        if(count_item(ITEM_COIN)<cost)return false;
+        if(settlements.player_settlement<0)return false;
+        consume_item(ITEM_COIN,cost);
+        float sx=ship.anchor_x(),sy=ship.anchor_y();
+        bp_clamp_inland(sx,sy,(int)world_seed,320.0f);
+        float ang=recruit_counter*1.31f;recruit_counter++;
+        float ox=sx+std::cos(ang)*90.0f,oy=sy+std::sin(ang)*90.0f;
+        bp_clamp_inland(ox,oy,(int)world_seed,260.0f);
+        std::string nm=(kind==1?std::string("TEAM COMMANDER"):(kind==2?("SNIPER "+std::to_string(recruit_counter)):(kind==3?("MEDIC "+std::to_string(recruit_counter)):(kind==4?("GRENADIER "+std::to_string(recruit_counter)):("INFANTRYMAN "+std::to_string(recruit_counter))))));
+        npcs.spawn_player_unit(ox,oy,settlements.player_settlement,settlements.player_faction,kind,nm);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"RECRUIT %s at %.0f %.0f (cost %d coins)\n",nm.c_str(),ox,oy,cost);
+        return true;
     };
     auto add_harvest=[&](const PlantHarvest&ph){
         auto A=[&](int id,int n){if(id&&n>0)add_drop(id,n);};
@@ -1333,63 +1840,621 @@ int main(int argc,char**argv){
     };
     int drag_zone=-1, drag_idx=-1, mouse_x=W/2, mouse_y=H/2;
     float world_clock=0.0f;
+    if(const char*c0=std::getenv("BP_CLOCK0"))world_clock=std::fmod((float)std::atof(c0),900.0f);
     Player p; bool run=true; bool capture=true; bool jumpLatch=false; bool paused=false;
-    auto teleport_to_biome=[&](int wanted){
-        // Ring 4 begins outside the old R3 radius.  Scan the inner edge in a
-        // deterministic circle so the debug keys always land on a valid
-        // Colorful (14) or Masonry (15) tile, never in the ocean.
-        for(int pass=0;pass<8;pass++){
-            float r=1000000.0f+pass*25000.0f;
-            for(int i=0;i<360;i++){
-                float a=i*3.14159265f/180.0f;
-                float x=std::cos(a)*r,y=std::sin(a)*r;
-                GroundSample g;bp_ground_sample(x,y,(int)world_seed,0,0,0,&g);
-                if(g.biome==wanted){
-                    p.x=x;p.y=y;p.z=0.0f;p.vz=0.0f;p.yaw=a;p.pitch=-0.18f;
-                    stones.ensure_around(p.x,p.y,3200.0f);
-            clays.ensure_around(p.x,p.y,3200.0f);
-                    return true;
-                }
-            }
+    // Grenade throw: the projectile flies exactly where the crosshair points on
+    // the ground (looking straight down drops it right under the player).
+    // Works for MEDICINE (healing) and POMEGRANADE (explosive).
+    auto throw_grenade=[&](bool pome){
+        float ez=p.z+(p.crouch?38.0f:56.0f);
+        float cp=std::cos(p.pitch),sp=std::sin(p.pitch);
+        float dx=std::cos(p.yaw)*cp, dy=std::sin(p.yaw)*cp, dz=sp;
+        float tx,ty;
+        if(dz<-0.001f){
+            float t=-ez/dz;
+            if(t>4000.0f)t=4000.0f;
+            tx=p.x+dx*t;ty=p.y+dy*t;
+        } else {
+            // looking level or up: land at max range straight ahead
+            tx=p.x+std::cos(p.yaw)*1200.0f;ty=p.y+std::sin(p.yaw)*1200.0f;
         }
-        return false;
+        if(pome)npcs.player_throw_pome(p.x,p.y,ez-10.0f,tx,ty,settlements.player_faction);
+        else npcs.player_throw_heal(p.x,p.y,ez-10.0f,tx,ty,settlements.player_faction);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"PLAYER throws %s -> %.0f %.0f (dz %.2f)\n",pome?"pomegranade":"medicine",tx,ty,dz);
+    };
+    auto throw_medicine=[&](){throw_grenade(false);};
+    auto teleport_to_biome=[&](int wanted){
+        // Debug teleport: find the matching land tile nearest the player and
+        // jump there.  Scans the whole bounded map on a 750 m lattice.
+        float bx=0,by=0,bd=1e30f;bool found=false;
+        for(float y=-BP_WORLD_HALF;y<=BP_WORLD_HALF;y+=24000.0f)
+            for(float x=-BP_WORLD_HALF;x<=BP_WORLD_HALF;x+=24000.0f){
+                if(bp_shore_dist(x,y,(int)world_seed)<600.0f)continue;
+                GroundSample g;bp_ground_sample(x,y,(int)world_seed,0,0,0,&g);
+                if(g.biome!=wanted)continue;
+                float d=std::hypot(x-p.x,y-p.y);
+                if(d<bd){bd=d;bx=x;by=y;found=true;}
+            }
+        if(!found)return false;
+        p.x=bx;p.y=by;p.z=0.0f;p.vz=0.0f;p.pitch=-0.18f;
+        stones.ensure_around(p.x,p.y,3200.0f);
+        clays.ensure_around(p.x,p.y,3200.0f);
+        return true;
     };
     int pause_page=0,pause_hover=-1;bool volume_drag=false;float master_volume=1.0f;
     bool riding=false;
     bool game_over=false,restart_game=false;
     bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
 
+    bool loaded=false;
     if(choice.load){
-        if(!load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,hotbar_grade,inv_grade)){
-            /* a corrupt slot falls back to a fresh world */
+        loaded=load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,hotbar_grade,inv_grade,markets,worldmap);
+        if(loaded)npcs.recount_jobs();
+        /* a corrupt or pre-v22 (old-world) slot falls back to a fresh world */
+    }
+    // A new game starts just off the ship, on the east shore at
+    // mid-latitude (the landing picked by bp_spawn_point).
+    if(!loaded){
+        p.x=spawn_x;p.y=spawn_y;p.z=0.0f;p.vz=0.0f;
+        if(creative){
+            int pf=settlements.player_faction;
+            const Settlement*oldp=settlements.player_settlement>=0?settlements.get(settlements.player_settlement):nullptr;
+            float cx=oldp?oldp->x:spawn_x, cy=oldp?oldp->y:spawn_y;
+            settlements.setup_creative_camp(pf,cx,cy);
+            workbenches=WorkbenchSystem();
+            chests=ChestSystem(world_seed);
+            farms=FarmingSystem();
+            blocks=BlockWorld();
+            npcs.clear_all();
+            p.x=cx+240.0f;p.y=cy;p.z=0.0f;p.vz=0.0f;p.yaw=3.14159265f;p.pitch=-0.05f;
+            world_clock=300.0f;
+            // Big square enclosure / saved camp template, in creative mode.
+            {
+                int acx=(int)std::floor(cx/32.0f),acy=(int)std::floor(cy/32.0f);
+                CampTemplate ct;
+                if(ct.load(camp_template_path())){
+                    for(auto&w:ct.wbs)workbenches.place(acx+w.dx,acy+w.dy,w.bz,w.rot,w.kind);
+                    for(auto&ch:ct.chests){
+                        if(chests.place(acx+ch.dx,acy+ch.dy,ch.bz)){int ci=chests.count()-1;if(ChestEntity*ce=chests.get(ci))ce->filter=ch.filter;}
+                    }
+                    for(auto&bl:ct.blocks)blocks.place(acx+bl.dx,acy+bl.dy,bl.bz,bl.type);
+                    if(!ct.fields.empty()){
+                        if(Settlement*cs=settlements.get_mut(0)){
+                            cs->fields.clear();cs->field_owner.clear();
+                            for(auto&ft:ct.fields){
+                                SettlementField f;f.tx=acx+ft.dx;f.ty=acy+ft.dy;f.type=ft.type;f.target_kind=ft.target;f.group=ft.group;f.span=ft.span;
+                                f.active=true;f.tilled=true;f.age=181.0f;
+                                f.kind=(f.type==1)?(f.span?(ft.target>=0?ft.target:cs->leaf_kind):-1):(ft.target>=0?ft.target:cs->food_kind);
+                                cs->fields.push_back(f);cs->field_owner.push_back(-1);
+                            }
+                        }
+                    }
+                } else {
+                    const int R=44;
+                    for(int dx=-R;dx<=R;dx++){
+                        workbenches.place(acx+dx,acy+R,0,0,8);
+                        workbenches.place(acx+dx,acy-R,0,0,8);
+                    }
+                    for(int dy=-R+1;dy<=R-1;dy++){
+                        workbenches.place(acx+R,acy+dy,0,1,8);
+                        workbenches.place(acx-R,acy+dy,0,1,8);
+                    }
+                }
+            }
+            for(int i=0;i<8;i++){hotbar[i]=0;hotbar_count[i]=0;hotbar_grade[i]=-1;}
+            for(int i=0;i<32;i++){inv[i]=0;inv_count[i]=0;inv_grade[i]=-1;}
+            auto H=[&](int i,int id){hotbar[i]=id;hotbar_count[i]=100;hotbar_grade[i]=-1;};
+            H(0,ITEM_AXE);H(1,ITEM_WALL);H(2,ITEM_BED);H(3,ITEM_WORKBENCH);
+            H(4,ITEM_ARTISAN_TABLE);H(5,ITEM_BREWER_TABLE);H(6,ITEM_CHEST);H(7,ITEM_PIGEON_COOP);
+            int ii=0;
+            auto I=[&](int id){if(ii<32){inv[ii]=id;inv_count[ii]=100;inv_grade[ii]=-1;ii++;}};
+            I(ITEM_WOOD);I(ITEM_IRONWOOD);I(ITEM_TROPICAL_WOOD);I(ITEM_BLACKWOOD);I(ITEM_REDWOOD);
+            for(int id=ITEM_BLOSSOMWOOD;id<=ITEM_CORALWOOD;id++)I(id);
+            I(ITEM_JOBS_POST);I(ITEM_HITCHING_POST);I(ITEM_CAMPFIRE);
+            selected=1;
+            if(const char*wt=std::getenv("BP_TEST_WALLS")){
+                int n=std::atoi(wt);
+                int bx=(int)std::floor((p.x-200.0f)/32.0f);
+                for(int i=0;i<n;i++){
+                    int by=(int)std::floor((p.y+((i%9)-4)*32.0f)/32.0f)+((i/9)*2);
+                    workbenches.place(bx,by,0,1,8);
+                }
+            }
+        } else {
+        // ---- normal game setup ----
+        CampTemplate tpl; bool has_tpl=tpl.load(camp_template_path());
+        // ---- EUROPEAN FACTION CAMP: artisan + brewer tables, chests ---------
+        // Ammo chest right next to the campfire, two work tables and two
+        // storage chests, every tile checked free (no farm, no bed ring, no
+        // existing chest/workbench).
+        if(!has_tpl)
+        for(int si=0;si<settlements.count();si++){
+            const Settlement*rs=settlements.get(si);
+            if(!rs||rs->faction<=0)continue;
+            {
+                int bx0=(int)std::floor(rs->x/32.0f),by0=(int)std::floor(rs->y/32.0f);
+                float ring_tiles=(rs->ring+2.0f)*32.0f;
+                auto near_object=[&](int tx,int ty)->bool{
+                    // Keep at least one empty tile between chests/tables and
+                    // away from fields, bedrolls and the campfire.
+                    for(auto&f:rs->fields)if(std::abs(f.tx-tx)<=1&&std::abs(f.ty-ty)<=1)return true;
+                    for(auto&b:rs->beds)if(std::hypot((tx+.5f)*32.0f-b.x,(ty+.5f)*32.0f-b.y)<80.0f)return true;
+                    for(int ox=-1;ox<=1;ox++)for(int oy=-1;oy<=1;oy++){
+                        if(chests.occupied(tx+ox,ty+oy))return true;
+                        if(workbenches.occupied(tx+ox,ty+oy,0))return true;
+                    }
+                    return false;
+                };
+                auto tile_ok=[&](int tx,int ty,float min_r)->bool{
+                    float wx=(tx+.5f)*32.0f,wy=(ty+.5f)*32.0f;
+                    if(std::hypot(wx-rs->x,wy-rs->y)<min_r)return false;
+                    if(near_object(tx,ty))return false;
+                    return true;
+                };
+                auto find_tile=[&](float r0,float r1,float minr,int&ox,int&oy,bool two=false)->bool{
+                    for(float r=r0;r<=r1;r+=0.5f)for(int a=0;a<24;a++){
+                        float ang=a*6.2831853f/24.0f;
+                        int tx=bx0+(int)std::lround(std::cos(ang)*r),ty=by0+(int)std::lround(std::sin(ang)*r);
+                        if(!tile_ok(tx,ty,minr))continue;
+                        if(two&&!tile_ok(tx+1,ty,minr))continue;
+                        ox=tx;oy=ty;return true;
+                    }
+                    return false;
+                };
+                int tx,ty;
+                // Ammo chest right next to the campfire.
+                if(find_tile(2.0f,3.5f,70.0f,tx,ty)&&chests.place(tx,ty)){
+                    if(ChestEntity*ce=chests.get(chests.count()-1))ce->filter=ITEM_AMMO;
+                }
+                if(find_tile(rs->ring+3.0f,rs->ring+18.0f,ring_tiles+40.0f,tx,ty,true))workbenches.place(tx,ty,0,0,1);
+                if(find_tile(rs->ring+3.0f,rs->ring+18.0f,ring_tiles+40.0f,tx,ty,true))workbenches.place(tx,ty,0,0,2);
+                // Storage chests: one per category (a chest holds one category
+                // only), each primed with one unit so the category is fixed:
+                // leaves, food/mash, seeds, finished goods, gold.
+                auto cropFood=[](int k)->int{switch(k){case 0:return 8;case 2:return 29;case 4:return 30;case 8:return 18;case 10:return 5;case 7:return 16;case 17:return 28;case 18:return 84;case 20:return 89;default:return 0;}};
+                auto cropLeaf=[](int k)->int{switch(k){case 1:return 7;case 3:return 31;case 5:return 32;case 7:return 16;case 9:return 20;case 11:return 6;case 16:return 25;case 19:return 85;case 21:return 90;default:return 0;}};
+                auto cropSeed=[](int k)->int{switch(k){case 0:return 33;case 1:return 9;case 2:return 10;case 3:return 11;case 4:return 12;case 5:return 13;case 6:return 15;case 7:return 17;case 8:return 19;case 9:return 21;case 10:return 22;case 11:return 23;case 17:return 24;case 16:return 26;case 18:return 87;case 19:return 88;case 20:return 92;case 21:return 93;default:return 0;}};
+                auto artisanOut=[](int leaf)->int{switch(leaf){case 7:return 54;case 31:return 55;case 20:return 56;case 6:return 57;case 25:return 58;case 85:return 94;case 89:return 95;default:return 54;}};
+                int leafId=cropLeaf(rs->leaf_kind),foodId=cropFood(rs->food_kind),seedId=cropSeed(rs->food_kind);
+                int primer[6]={leafId,foodId,seedId,artisanOut(leafId),ITEM_WOOD,ITEM_COIN};
+                for(int k=0;k<6;k++){
+                    if(!find_tile(rs->ring+2.0f,rs->ring+24.0f,ring_tiles+30.0f,tx,ty,false))continue;
+                    if(!chests.place(tx,ty))continue;
+                    int ci=chests.count()-1;
+                    if(primer[k]>0&&chests.get(ci))chests.add(ci,primer[k],1,-1);
+                    // Start the faction with 100 gold in its coin chest so the
+                    // recruitment (5 coins per soldier) runs from the start.
+                    if(k==5&&chests.get(ci))chests.add(ci,ITEM_COIN,100,-1);
+                }
+            }
+        }
+        if(has_tpl){
+            // Stamp the saved creative camp template onto every European
+            // starting camp, rotated so its seaward side faces that shore.
+            auto seed_camp_chests=[&](const Settlement*rs){
+                if(!rs)return;
+                int ammo_ci=-1,first_empty=-1;
+                std::vector<int> camp;
+                for(int k=0;k<chests.count();k++){
+                    const ChestEntity*c=chests.get(k);if(!c)continue;
+                    float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                    if(std::hypot(cx-rs->x,cy-rs->y)>3000.0f)continue;
+                    camp.push_back(k);
+                    bool empty=true;for(int j=0;j<64;j++)if(c->ids[j]>0&&c->counts[j]>0){empty=false;break;}
+                    if(c->filter==ITEM_AMMO)ammo_ci=k;
+                    if(empty&&c->filter==0&&first_empty<0)first_empty=k;
+                }
+                if(camp.empty())return;
+                if(ammo_ci<0&&first_empty>=0){first_empty=first_empty;if(ChestEntity*c=chests.get(first_empty))c->filter=ITEM_AMMO;}
+                auto cropFood=[](int k)->int{switch(k){case 0:return 8;case 2:return 29;case 4:return 30;case 8:return 18;case 10:return 5;case 7:return 16;case 17:return 28;case 18:return 84;case 20:return 89;default:return 8;}};
+                auto cropLeaf=[](int k)->int{switch(k){case 1:return 7;case 3:return 31;case 5:return 32;case 7:return 16;case 9:return 20;case 11:return 6;case 16:return 25;case 19:return 85;case 21:return 90;default:return 7;}};
+                auto cropSeed=[](int k)->int{switch(k){case 0:return 33;case 1:return 9;case 2:return 10;case 3:return 11;case 4:return 12;case 5:return 13;case 6:return 15;case 7:return 17;case 8:return 19;case 9:return 21;case 10:return 22;case 11:return 23;case 17:return 24;case 16:return 26;case 18:return 87;case 19:return 88;case 20:return 92;case 21:return 93;default:return 33;}};
+                auto artisanOut=[](int leaf)->int{switch(leaf){case 7:return 54;case 31:return 55;case 20:return 56;case 6:return 57;case 25:return 58;case 85:return 94;case 89:return 95;default:return 54;}};
+                int leafId=cropLeaf(rs->leaf_kind),foodId=cropFood(rs->food_kind),seedId=cropSeed(rs->food_kind);
+                int primer[6]={leafId,foodId,seedId,artisanOut(leafId),ITEM_WOOD,ITEM_COIN};
+                auto camp_has=[&](int item){
+                    for(int k:camp){const ChestEntity*c=chests.get(k);if(c&&chests.count_of(k,item)>0)return true;}
+                    return false;
+                };
+                for(int q=0;q<6;q++){
+                    int item=primer[q];if(item<=0||camp_has(item))continue;
+                    int ci=-1;
+                    for(int k:camp){const ChestEntity*c=chests.get(k);if(!c)continue;if(!chests.accepts(k,item))continue;
+                        float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;if(std::hypot(cx-rs->x,cy-rs->y)<3000.0f){ci=k;break;}}
+                    if(ci<0)for(int k:camp){if(chests.accepts(k,item)){ci=k;break;}}
+                    if(ci>=0){
+                        int cnt=(q==1?60:(q==5?100:1));
+                        if(q==5&&camp_has(ITEM_COIN))continue;
+                        chests.add(ci,item,cnt,-1);
+                    }
+                }
+            };
+            for(int si=0;si<settlements.count();si++){
+                const Settlement*rs=settlements.get(si);
+                if(!rs||rs->faction<=0||!rs->tpl_used)continue;
+                int atx=(int)std::floor(rs->x/32.0f),aty=(int)std::floor(rs->y/32.0f);
+                int k=rs->tpl_rot;
+                for(auto&wb:tpl.wbs){
+                    int c[2][2],cnt=0;camp_wb_cells(wb.dx,wb.dy,wb.rot,wb.kind,c,cnt);
+                    int rminx=999999,rminy=999999;
+                    for(int i=0;i<cnt;i++){int rx,ry;camp_rotate_cell(c[i][0],c[i][1],k,rx,ry);rminx=std::min(rminx,rx);rminy=std::min(rminy,ry);}
+                    workbenches.place(atx+rminx,aty+rminy,wb.bz,wb.rot^(k&1),wb.kind);
+                }
+                std::vector<int> campChests;
+                for(auto&ch:tpl.chests){
+                    int rx,ry;camp_rotate_cell(ch.dx,ch.dy,k,rx,ry);
+                    if(chests.place(atx+rx,aty+ry,ch.bz)){
+                        int ci=chests.count()-1;
+                        if(ChestEntity*ce=chests.get(ci)){ce->filter=ch.filter;ce->cat_filter=0;}
+                        campChests.push_back(ci);
+                    }
+                }
+                // Designate the placed storeroom chests from the crops that
+                // are actually grown here: raw food, its brew, raw leaf crop,
+                // its artisan product, and wood.  Specific categories are
+                // encoded as -item_id so TOBACCO/CIGAR (not generic LEAF/PRODUCTS)
+                // shows correctly and persists in the existing save fields.
+                int foodK=-1,leafK=-1;
+                {int fcnt[22]={},lcnt[22]={};
+                 for(auto&f:rs->fields){
+                     if(!f.active||f.type==1)continue;
+                     int k=f.target_kind>=0?f.target_kind:f.kind;if(k<0||k>=22)continue;
+                     if(camp_crop_food_item(k))fcnt[k]++;
+                     if(camp_crop_leaf_item(k))lcnt[k]++;
+                 }
+                 int best=0;for(int k=0;k<22;k++)if(fcnt[k]>best){best=fcnt[k];foodK=k;}
+                 best=0;for(int k=0;k<22;k++)if(lcnt[k]>best){best=lcnt[k];leafK=k;}
+                 if(foodK<0)foodK=rs->food_kind;if(leafK<0)leafK=rs->leaf_kind;}
+                int foodItem=camp_crop_food_item(foodK);
+                int brewItem=camp_brew_out(foodK);
+                int leafItem=camp_crop_leaf_item(leafK);
+                int artItem=camp_artisan_out(leafItem);
+                int rawMashItem=(foodK==0?ITEM_WHEAT:0);
+                int CHEST_ROLES[7]={foodItem>0?-foodItem:1,
+                                     brewItem>0?-brewItem:(foodItem>0?-foodItem:1),
+                                     leafItem>0?-leafItem:2,
+                                     artItem>0?-artItem:6,
+                                     4,
+                                     rawMashItem>0?-rawMashItem:0,
+                                     3};
+                for(size_t q=0;q<campChests.size()&&q<7;q++){
+                    if(ChestEntity*ce=chests.get(campChests[q])){ce->cat_filter=CHEST_ROLES[q];ce->filter=0;}
+                }
+                if(std::getenv("BP_TRACE")){
+                    fprintf(stderr,"CHESTS camp=%d f=%d l=%d crops=%d/%d chests=%zu:",si,rs->food_kind,rs->leaf_kind,foodK,leafK,campChests.size());
+                    for(int ci:campChests){ChestEntity*ce=chests.get(ci);if(!ce)continue;int cf=ce->cat_filter;
+                        if(cf<0)fprintf(stderr," [%d,%d@%d %s]",ce->bx,ce->by,ce->bz,item_name(-cf));
+                        else fprintf(stderr," [%d,%d@%d %s]",ce->bx,ce->by,ce->bz,cf==4?"WOOD":(cf==3?"SEEDS":(cf==0?"ANY":"?")));}
+                    fprintf(stderr,"\n");
+                }
+                for(auto&bl:tpl.blocks){
+                    int rx,ry;camp_rotate_cell(bl.dx,bl.dy,k,rx,ry);
+                    blocks.place(atx+rx,aty+ry,bl.bz,bl.type);
+                }
+                // (no automatic chests/coop/crops are added to the saved camp)
+            }
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"CAMP TEMPLATE stamped: %zu workbenches %zu chests %zu fields %zu blocks\n",tpl.wbs.size(),tpl.chests.size(),tpl.fields.size(),tpl.blocks.size());
+            if(settlements.player_settlement>=0){
+                const Settlement*ps=settlements.get(settlements.player_settlement);
+                if(ps){
+                    auto coops=workbenches.pigeon_coops();
+                    for(auto&w:coops){
+                        float cx=(w.rot==0?(w.bx+1):(w.bx+0.5f))*32.0f;
+                        float cy=(w.rot==0?(w.by+0.5f):(w.by+1))*32.0f;
+                        if(std::hypot(cx-ps->x,cy-ps->y)<=3000.0f){pigeons.give_starter_pigeon(ps->x,ps->y,cx,cy);break;}
+                    }
+                }
+            }
+        }
+        // ---- NATIVE CAMPS: every native camp gets one food chest near its
+        // fire so its people and warriors eat locally (farmers shed surplus
+        // into it every evening) instead of starving or raiding other camps.
+        {int native_chests=0;
+        for(int si=0;si<settlements.count();si++){
+            const Settlement*rs=settlements.get(si);
+            if(!rs||rs->faction!=0)continue;
+            int bx0=(int)std::floor(rs->x/32.0f),by0=(int)std::floor(rs->y/32.0f);
+            float ring_tiles=(rs->ring+2.0f)*32.0f;
+            bool placed=false;
+            for(float r=rs->ring+2.0f;r<=rs->ring+16.0f&&!placed;r+=0.5f){
+                for(int a=0;a<24&&!placed;a++){
+                    float ang=a*6.2831853f/24.0f;
+                    int tx=bx0+(int)std::lround(std::cos(ang)*r),ty=by0+(int)std::lround(std::sin(ang)*r);
+                    float wx=(tx+.5f)*32.0f,wy=(ty+.5f)*32.0f;
+                    if(std::hypot(wx-rs->x,wy-rs->y)<ring_tiles+30.0f)continue;
+                    if(chests.occupied(tx,ty))continue;
+                    bool near_obj=false;
+                    for(int ox=-1;ox<=1&&!near_obj;ox++)for(int oy=-1;oy<=1;oy++){
+                        if(chests.occupied(tx+ox,ty+oy)||workbenches.occupied(tx+ox,ty+oy,0)){near_obj=true;break;}
+                    }
+                    if(near_obj)continue;
+                    bool on_field=false;
+                    for(auto&f:rs->fields)if(std::abs(f.tx-tx)<=1&&std::abs(f.ty-ty)<=1){on_field=true;break;}
+                    if(on_field)continue;
+                    for(auto&b:rs->beds)if(std::hypot(wx-b.x,wy-b.y)<80.0f){on_field=true;break;}
+                    if(on_field)continue;
+                    if(!chests.place(tx,ty))continue;
+                    int ci=chests.count()-1;
+                    if(ChestEntity*ce=chests.get(ci))ce->filter=0;
+                    int foodId=0;
+                    switch(rs->food_kind){case 0:foodId=8;break;case 2:foodId=29;break;case 4:foodId=30;break;case 8:foodId=18;break;case 10:foodId=5;break;case 7:foodId=16;break;case 17:foodId=28;break;case 18:foodId=84;break;case 20:foodId=89;break;default:foodId=8;break;}
+                    if(chests.get(ci))chests.add(ci,foodId,60,-1);
+                    placed=true;native_chests++;
+                }
+            }
+        }
+        if(std::getenv("BP_TRACE")){
+            int fc=0;for(int k=0;k<chests.count();k++)if(chests.has_food(k))fc++;
+            fprintf(stderr,"NATIVE CHESTS placed=%d total_chests=%d food_chests=%d\n",native_chests,chests.count(),fc);
+        }}
+        // ---- PLAYER START: the camp nearest the landing is yours, with a
+        // Sniper Rifle + ammo for testing and a pigeon coop with one tamed
+        // pigeon so diplomacy messages can fly ----
+        add_drop(ITEM_SNIPER_RIFLE,1);
+        add_drop(ITEM_AMMO,100);
+        add_drop(ITEM_MEDICINE,5);
+        add_drop(ITEM_POMEGRENADE,5);
+        if(!has_tpl&&settlements.player_settlement>=0){
+            const Settlement*ps=settlements.get(settlements.player_settlement);
+            if(ps){
+                int bx0=(int)std::floor(ps->x/32.0f),by0=(int)std::floor(ps->y/32.0f);
+                float ring_tiles=(ps->ring+2.0f)*32.0f;
+                int ctx=0,cty=0;bool placed=false;
+                for(float r=ps->ring+2.0f;r<=ps->ring+18.0f&&!placed;r+=0.5f)for(int a=0;a<24;a++){
+                    float ang=a*6.2831853f/24.0f;
+                    int tx=bx0+(int)std::lround(std::cos(ang)*r),ty=by0+(int)std::lround(std::sin(ang)*r);
+                    float wx=(tx+.5f)*32.0f,wy=(ty+.5f)*32.0f;
+                    if(std::hypot(wx-ps->x,wy-ps->y)<ring_tiles)continue;
+                    bool bad=false;
+                    for(auto&f:ps->fields)if(std::abs(f.tx-tx)<=1&&std::abs(f.ty-ty)<=1)bad=true;
+                    for(auto&b:ps->beds)if(std::hypot(wx-b.x,wy-b.y)<80.0f)bad=true;
+                    // Coop footprint is two tiles: keep both cells and their
+                    // 3x3 neighbourhood clear of chests/tables/other builds.
+                    for(int ci=0;ci<2&&!bad;ci++){
+                        int cx2=tx+ci,cy2=ty;
+                        if(blocks.occupied(cx2,cy2,0))bad=true;
+                        for(int ox=-1;ox<=1&&!bad;ox++)for(int oy=-1;oy<=1;oy++){
+                            if(chests.occupied(cx2+ox,cy2+oy)||workbenches.occupied(cx2+ox,cy2+oy,0)){bad=true;break;}
+                        }
+                    }
+                    if(bad)continue;
+                    if(workbenches.place(tx,ty,0,0,6)){ctx=tx;cty=ty;placed=true;break;}
+                }
+                if(placed){
+                    float cox=(ctx+1.0f)*32.0f,coy=(cty+0.5f)*32.0f;
+                    pigeons.give_starter_pigeon(ps->x,ps->y,cox,coy);
+                }
+            }
+        }
+        // Showcase palisade wall: 5 wall segments in a line a few blocks in
+        // front of the player, plus 3 more wall items to place by hand.
+        {
+            float cf=std::cos(p.yaw),sf=std::sin(p.yaw);
+            int wall_rot=(std::abs(cf)>=std::abs(sf))?1:0;
+            for(int i=-2;i<=2;i++){
+                float wx=p.x+cf*96.0f+(-sf)*(float)i*32.0f;
+                float wy=p.y+sf*96.0f+( cf)*(float)i*32.0f;
+                int bx=(int)std::floor(wx/32.0f),by=(int)std::floor(wy/32.0f);
+                workbenches.place(bx,by,0,wall_rot,8);
+            }
+            add_drop(ITEM_WALL,3);
+        }
         }
     }
-    // New games keep the previous origin spawn, but ensure a random seed
-    // does not put the player in the sea.
-    if(!choice.load){
-        float sx=0.0f;GroundSample sg;
-        for(int i=0;i<20;i++){bp_ground_sample(sx,0.0f,(int)world_seed,0,0,0,&sg);if(sg.biome>=0)break;sx-=64.0f;}
-        if(sg.biome<0)sx=std::min(0.0f,bp_coast_at(0.0f,(int)world_seed,0,0)-160.0f);
-        p.x=sx;p.y=0.0f;
+    {
+        // Every European settlement gets three horse posts on the side
+        // opposite the pigeon coops, inside the wall and near it.  New camps
+        // already receive them from the template; this also upgrades older
+        // saves that were stamped before the posts existed.
+        CampTemplate hpt; bool has_hpt=hpt.load(camp_template_path());
+        static const int HP[3][2]={{-13,-39},{-7,-39},{-1,-39}};
+        for(int si=0;si<settlements.count();si++){
+            Settlement*rs=settlements.get_mut(si);
+            if(!rs||rs->faction<1||rs->faction>4)continue;
+            int near=0;
+            for(auto&w:workbenches.all())if(w.kind==5){
+                float cx=(w.bx+0.5f)*32.0f,cy=(w.by+0.5f)*32.0f;
+                if(std::hypot(cx-rs->x,cy-rs->y)<=rs->clear_radius+300.0f)near++;
+            }
+            if(near>=3)continue;
+            int atx=(int)std::floor(rs->x/32.0f),aty=(int)std::floor(rs->y/32.0f);
+            if(rs->tpl_used&&has_hpt){
+                for(auto&p:HP){
+                    if(near>=3)break;
+                    int rx,ry;camp_rotate_cell(p[0],p[1],rs->tpl_rot,rx,ry);
+                    int tx=atx+rx,ty=aty+ry;
+                    if(blocks.occupied(tx,ty,0)||chests.occupied(tx,ty)||workbenches.occupied(tx,ty,0)||settlements.has_field(tx,ty))continue;
+                    if(workbenches.place(tx,ty,0,0,5))near++;
+                }
+            }
+            if(near<3){
+                float rr=std::max(90.0f,rs->clear_radius*0.45f);
+                for(int a=0;a<3&&near<3;a++){
+                    for(int tryi=0;tryi<16;tryi++){
+                        float ang=-2.35f+a*0.55f+tryi*0.18f;
+                        int tx=atx+(int)std::lround(std::cos(ang)*rr/32.0f);
+                        int ty=aty+(int)std::lround(std::sin(ang)*rr/32.0f);
+                        if(blocks.occupied(tx,ty,0)||chests.occupied(tx,ty)||workbenches.occupied(tx,ty,0)||settlements.has_field(tx,ty))continue;
+                        if(workbenches.place(tx,ty,0,0,5)){near++;break;}
+                    }
+                }
+            }
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"HORSE POSTS camp=%d count=%d near=(%.0f,%.0f)\n",si,near,rs->x,rs->y);
+        }
     }
+    {
+        // One JOBS POST next to the settlement campfire (never on a field),
+        // on the free strip beside it.  Covers new template camps and upgrades
+        // older saves that predate the template entry.
+        CampTemplate jpt; bool has_jpt=jpt.load(camp_template_path());
+        for(int si=0;si<settlements.count();si++){
+            Settlement*rs=settlements.get_mut(si);
+            if(!rs||rs->faction<1||rs->faction>4)continue;
+            bool near=false;
+            for(auto&w:workbenches.all())if(w.kind==4){
+                float cx=(w.bx+0.5f)*32.0f,cy=(w.by+0.5f)*32.0f;
+                if(std::hypot(cx-rs->x,cy-rs->y)<=rs->clear_radius+300.0f){near=true;break;}
+            }
+            if(near)continue;
+            int atx=(int)std::floor(rs->x/32.0f),aty=(int)std::floor(rs->y/32.0f);
+            bool placed=false;
+            if(rs->tpl_used&&has_jpt){
+                int rx,ry;camp_rotate_cell(1,0,rs->tpl_rot,rx,ry);
+                int tx=atx+rx,ty=aty+ry;
+                if(!blocks.occupied(tx,ty,0)&&!chests.occupied(tx,ty)&&!workbenches.occupied(tx,ty,0)&&!settlements.has_field(tx,ty))
+                    placed=workbenches.place(tx,ty,0,1^(rs->tpl_rot&1),4);
+            }
+            if(!placed){
+                for(int r=1;r<=6&&!placed;r++){
+                    for(int dx=-r;dx<=r&&!placed;dx++)for(int dy=-r;dy<=r&&!placed;dy++){
+                        if(std::max(std::abs(dx),std::abs(dy))!=r)continue;
+                        int tx=atx+dx,ty=aty+dy;
+                        if(blocks.occupied(tx,ty,0)||chests.occupied(tx,ty)||workbenches.occupied(tx,ty,0)||settlements.has_field(tx,ty))continue;
+                        if(workbenches.place(tx,ty,0,1,4))placed=true;
+                    }
+                }
+            }
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"JOBS POST camp=%d placed=%d\n",si,placed?1:0);
+        }
+    }
+    npcs.auto_assign_jobs();
+    npcs.recount_jobs();
+    if(settlements.player_settlement>=0)worldmap.discover_home(settlements.player_settlement,settlements.player_faction);
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);
     SDL_SetWindowMouseGrab(win, SDL_TRUE);
     SDL_ShowCursor(SDL_DISABLE);
+    bool creative_fly=false;
+    float creative_toast=0.0f;
+    auto save_creative_camp=[&](){
+        const Settlement*cs=settlements.get(settlements.player_settlement);
+        if(!cs)return;
+        CampTemplate t;
+        int atx=(int)std::floor(cs->x/32.0f),aty=(int)std::floor(cs->y/32.0f);
+        for(auto&w:workbenches.all())t.wbs.push_back({w.bx-atx,w.by-aty,w.bz,w.rot,w.kind});
+        for(int ci=0;ci<chests.count();ci++){const ChestEntity*c=chests.get(ci);if(c)t.chests.push_back({c->bx-atx,c->by-aty,c->bz,c->filter});}
+        for(auto&f:cs->fields)if(f.active)t.fields.push_back({f.tx-atx,f.ty-aty,f.type,f.target_kind,f.group,f.span});
+        for(auto&b:blocks.entries())t.blocks.push_back({b.bx-atx,b.by-aty,b.bz,b.type});
+        bool ok=t.save(camp_template_path());
+        creative_toast=4.0f;
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"CAMP TEMPLATE saved=%d wbs=%zu chests=%zu fields=%zu blocks=%zu\n",ok?1:0,t.wbs.size(),t.chests.size(),t.fields.size(),t.blocks.size());
+    };
     float pigeon_last_x=p.x,pigeon_last_y=p.y;
     GhostCam gc{p.x,p.y,56.0f,0.0f,-0.18f};
     bool ghost=false;
+    int speed_idx=0;
+    if(const char*sp=std::getenv("BP_SPEED"))speed_idx=std::clamp(std::atoi(sp)-1,0,4);
+    static const float SPEED_MULT[5]={1.0f,2.0f,4.0f,8.0f,16.0f};
     SDL_SetRelativeMouseMode(SDL_FALSE);
     float last=SDL_GetTicks()/1000.0f;
     const bool PROF=std::getenv("BP_PROFILE")!=nullptr;
+    const bool TRACE=std::getenv("BP_TRACE")!=nullptr;
+    int DIPLO_AUTO=0;if(const char*dav=std::getenv("BP_DIPLO_AUTO")){DIPLO_AUTO=std::atoi(dav);if(DIPLO_AUTO<=0)DIPLO_AUTO=1;}
+    bool diplo_auto_done=false;
+    int sim_atk_faction=0;
+    // Diplomatic pigeon dispatch: messages to the player use the popup pigeon
+    // (incoming), NPC<->NPC messages get their own invisible flight in
+    // npc_pigeons.  kind: 0 = war declaration, 1 = alliance proposal.
+    std::function<bool(int,int,int)> launch_diplo_pigeon=[&](int Afac,int Bfac,int kind)->bool{
+        if(Afac==Bfac||Afac<=0||Bfac<=0)return false;
+        if(Bfac==settlements.player_faction&&!worldmap.faction_known(Afac))return false;
+        std::vector<std::pair<int,int>> bp;settlements.border_settlement_pairs(bp);
+        int oi=-1,ti=-1,bestw=-1;
+        for(auto&pr:bp){
+            const Settlement*s1=settlements.get(pr.first),*s2=settlements.get(pr.second);
+            if(!s1||!s2)continue;
+            if(s1->faction==Afac&&s2->faction==Bfac){int ww=npcs.warriors_at(pr.first);if(ww>bestw){bestw=ww;oi=pr.first;ti=pr.second;}}
+            else if(s2->faction==Afac&&s1->faction==Bfac){int ww=npcs.warriors_at(pr.second);if(ww>bestw){bestw=ww;oi=pr.second;ti=pr.first;}}
+        }
+        if(oi<0)for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(s&&s->faction==Afac){oi=i;break;}}
+        if(ti<0)for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(s&&s->faction==Bfac){ti=i;break;}}
+        if(oi<0||ti<0)return false;
+        const Settlement*so=settlements.get(oi),*st=settlements.get(ti);
+        float dist=std::hypot(st->x-so->x,st->y-so->y);
+        float dur=std::clamp(dist/45000.0f,3.0f,40.0f);
+        if(Bfac==settlements.player_faction){
+            if(incoming.phase!=0)return false;
+            incoming.faction=Afac;incoming.kind=kind;
+            incoming.from_x=so->x;incoming.from_y=so->y;incoming.to_x=st->x;incoming.to_y=st->y;
+            incoming.dur=dur;incoming.t=0.0f;incoming.phase=1;
+            if(TRACE)fprintf(stderr,"%s pigeon sent by %s -> player (dur=%.1f)\n",kind==0?"WAR":"ALLY",faction_name(Afac),dur);
+            return true;
+        }
+        NpcPigeon p;p.from=Afac;p.to=Bfac;p.kind=kind;
+        p.from_x=so->x;p.from_y=so->y;p.to_x=st->x;p.to_y=st->y;p.t=0.0f;p.dur=dur;
+        npc_pigeons.push_back(p);
+        if(TRACE)fprintf(stderr,"%s pigeon sent by %s -> %s (dur=%.1f)\n",kind==0?"WAR":"ALLY",faction_name(Afac),faction_name(Bfac),dur);
+        return true;
+    };
+    // War declaration cascade: A declares war on B; every ally of B must join
+    // the war against A (the player at once, NPCs by their own pigeon), unless
+    // it is also allied with A -- then that alliance breaks with a permanent
+    // -30 opinion hit.
+    std::function<void(int,int)> declareWarFull=[&](int A,int B){
+        if(A==B||A<=0||B<=0)return;
+        if(diplomacy.allyBetween(A,B))diplomacy.breakAllianceBetween(A,B);
+        if(diplomacy.atWarBetween(A,B))return;
+        diplomacy.declareWarBetween(A,B);
+        if(TRACE)fprintf(stderr,"WAR %s declared war on %s (opinion=%d)\n",faction_name(A),faction_name(B),diplomacy.opinionBetween(A,B));
+        for(int C=1;C<=FACTION_KINDS;C++){
+            if(C==A||C==B)continue;
+            if(!diplomacy.allyBetween(C,B))continue;
+            if(diplomacy.atWarBetween(C,A))continue;
+            if(diplomacy.allyBetween(C,A)){
+                diplomacy.breakAllianceBetween(C,B);
+                diplomacy.addOpinionBetween(C,B,-30);
+                if(TRACE)fprintf(stderr,"ALLIANCE %s-%s broken (attacked ally) opinion=%d\n",faction_name(C),faction_name(B),diplomacy.opinionBetween(C,B));
+            } else if(C==settlements.player_faction){
+                if(TRACE)fprintf(stderr,"JOIN WAR player (%s) joins %s against %s\n",faction_name(C),faction_name(B),faction_name(A));
+                declareWarFull(C,A);
+            } else {
+                if(TRACE)fprintf(stderr,"JOIN WAR %s joins %s against %s (by pigeon)\n",faction_name(C),faction_name(B),faction_name(A));
+                if(!launch_diplo_pigeon(C,A,0))declareWarFull(C,A);
+            }
+        }
+    };
     const Uint64 PFREQ=SDL_GetPerformanceFrequency();
-    double pacc[12]={},pmax[12]={};int pframe=0;size_t pscene=0;
+    double pacc[14]={},pmax[14]={};int pframe=0;size_t pscene=0;
+    double simacc[8]={};auto simmark=[&](int i,Uint64 st){Uint64 n=SDL_GetPerformanceCounter();simacc[i]+=(n-st)*1000.0/(double)PFREQ;};
+    double racc[10]={};auto rmark=[&](int i,Uint64 st){Uint64 n=SDL_GetPerformanceCounter();racc[i]+=(n-st)*1000.0/(double)PFREQ;};
+    size_t dbg_trees=0,dbg_blocks=0,dbg_wb=0,dbg_chest=0,dbg_settle=0,dbg_npc=0,dbg_after=0;
     auto pmark=[&](int i,Uint64 &start){
         if(!PROF)return;Uint64 n=SDL_GetPerformanceCounter();double ms=(n-start)*1000.0/(double)PFREQ;pacc[i]+=ms;if(ms>pmax[i])pmax[i]=ms;start=n;
     };
     auto pscene_mark=[&](size_t n){if(PROF)pscene=std::max(pscene,n);};
+    bool want_shot=false;bool shot_mode=!cli_shot.empty();int shot_frame=0;int shot_target=14;
+    if(const char*sf=std::getenv("BP_SHOT_FRAMES"))shot_target=std::max(1,std::atoi(sf));
+    auto bp_capture=[&](const std::string&out){
+        int ow=0,oh=0;SDL_GetRendererOutputSize(ren,&ow,&oh);
+        if(ow<=0||oh<=0){fprintf(stderr,"shot: no output size\n");return;}
+        std::vector<Uint8> px((size_t)ow*oh*4);
+        if(SDL_RenderReadPixels(ren,NULL,SDL_PIXELFORMAT_ABGR8888,px.data(),ow*4)!=0){fprintf(stderr,"shot: readpixels: %s\n",SDL_GetError());return;}
+        int pad=(4-((ow*3)%4))%4,datasize=(ow*3+pad)*oh,filesize=54+datasize;
+        FILE*f=fopen((out+".bmp").c_str(),"wb");
+        if(f){
+            Uint8 hd[54]={0};hd[0]='B';hd[1]='M';
+            auto put32=[&](int o,uint32_t v){hd[o]=(Uint8)v;hd[o+1]=(Uint8)(v>>8);hd[o+2]=(Uint8)(v>>16);hd[o+3]=(Uint8)(v>>24);};
+            put32(2,(uint32_t)filesize);put32(10,54);put32(14,40);put32(18,(uint32_t)ow);put32(22,(uint32_t)oh);hd[26]=1;hd[28]=24;put32(34,(uint32_t)datasize);
+            fwrite(hd,1,54,f);
+            std::vector<Uint8> row((size_t)(ow*3+pad),0);
+            for(int y=oh-1;y>=0;y--){
+                for(int x=0;x<ow;x++){const Uint8*q=&px[((size_t)y*ow+x)*4];row[x*3]=q[2];row[x*3+1]=q[1];row[x*3+2]=q[0];}
+                fwrite(row.data(),1,row.size(),f);
+            }
+            fclose(f);
+        }
+        FILE*t=fopen((out+".txt").c_str(),"w");
+        if(t){
+            fprintf(t,"seed %u player %.0f %.0f %.0f map_open %d\n",world_seed,p.x,p.y,p.z,(int)worldmap.is_open());
+            worldmap.debug_report(t,W,H,settlements);
+            fclose(t);
+        }
+        fprintf(stderr,"shot -> %s.bmp/.txt\n",out.c_str());
+    };
     while(run){
         Uint64 pframe_start=SDL_GetPerformanceCounter();
+        Uint64 pframe_all=pframe_start;
+        Uint64 pui_start=0;
         SDL_Event e;
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) run=false;
@@ -1403,6 +2468,9 @@ int main(int argc,char**argv){
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_r||e.key.keysym.sym==SDLK_RETURN)){restart_game=true;run=false;}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_q||e.key.keysym.sym==SDLK_ESCAPE))run=false;
                 continue;
+            }
+            if(creative&&e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_y&&!e.key.repeat&&!naming_open&&!paused&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!worldmap.is_open()&&!research_open){
+                save_creative_camp();
             }
             if(naming_open){
                 if(e.type==SDL_KEYDOWN){
@@ -1424,6 +2492,37 @@ int main(int argc,char**argv){
                         settlements.set_name(naming_si,naming_placeholder);
                         npcs.mark_settlement_conquered(naming_si,naming_placeholder);ship.unlock_settlement(settlements,naming_si);
                         naming_open=false;SDL_StopTextInput();
+                    }
+                }
+                continue;
+            }
+            if(war_popup){
+                if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);mouse_x=gx;mouse_y=gy;}
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);
+                    int pw=720,ph=260,px=W/2-pw/2,py=H/2-ph/2;
+                    bool closed=false;
+                    if(war_popup_kind==0){
+                        int bw=340,bh=52,bx=px+(pw-bw)/2,by=py+ph-86;
+                        if(gx>=bx&&gx<bx+bw&&gy>=by&&gy<by+bh)closed=true;
+                    } else {
+                        int bw=260,bh=52,gap=40,bx=px+(pw-(bw*2+gap))/2,by=py+ph-86;
+                        if(gx>=bx&&gx<bx+bw&&gy>=by&&gy<by+bh){
+                            diplomacy.makeAllianceBetween(settlements.player_faction,war_popup_faction);
+                            if(TRACE)fprintf(stderr,"ALLIANCE accepted with %s\n",faction_name(war_popup_faction));
+                            closed=true;
+                        } else if(gx>=bx+bw+gap&&gx<bx+bw*2+gap&&gy>=by&&gy<by+bh){
+                            if(TRACE)fprintf(stderr,"ALLIANCE declined with %s\n",faction_name(war_popup_faction));
+                            closed=true;
+                        }
+                    }
+                    if(closed){
+                        war_popup=false;
+                        incoming.phase=3;incoming.t=0.0f;
+                        float dist=std::hypot(incoming.from_x-incoming.to_x,incoming.from_y-incoming.to_y);
+                        incoming.dur=std::clamp(dist/45000.0f,3.0f,40.0f);
+                        if(TRACE)fprintf(stderr,"DIPLO popup closed, pigeon returning to %s\n",faction_name(incoming.faction));
+                        SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);capture=true;
                     }
                 }
                 continue;
@@ -1478,6 +2577,30 @@ int main(int argc,char**argv){
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_e||e.key.keysym.sym==SDLK_ESCAPE)){if(market_drag_count>0){add_drop(market_drag_id,market_drag_count,market_drag_grade);market_drag_count=0;}market_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(e.type==SDL_MOUSEWHEEL){market_scroll=std::clamp(market_scroll-e.wheel.y,0,std::max(0,ship.sellables()-10));continue;}
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    {
+                        int tpx=20,tpy=20,tpw=1240,tph=680;
+                        int bxR=tpx+tpw-16-220;
+                        if(mouse_y>=tpy+12&&mouse_y<tpy+12+34){
+                            if(mouse_x>=bxR-228&&mouse_x<bxR-8){market_tab=0;continue;}
+                            if(mouse_x>=bxR&&mouse_x<bxR+220){market_tab=1;continue;}
+                        }
+                        if(market_tab==1){
+                            int trx=tpx+470,trw=tpw-490,tgy=tpy+52;
+                            int which=-1;
+                            if(mouse_x>=trx&&mouse_x<trx+trw){
+                                std::vector<int> cards=recruit_cards();
+                                int pitch=recruit_pitch(cards.size()),ch=recruit_height(cards.size());
+                                for(size_t ci=0;ci<cards.size();ci++){
+                                    int cy=tgy+20+(int)ci*pitch;
+                                    if(mouse_y>=cy&&mouse_y<cy+ch){which=cards[ci];break;}
+                                }
+                            }
+                            if(which>=0){
+                                do_recruit(which);
+                            }
+                            continue;
+                        }
+                    }
                     int px=20,py=20,pw=1240,ph=680;int lx=px+20,slot=38,pad=4;
                     int hoty=py+50,invy=py+96,holdy=py+330;
                     int rx=px+470,rw=pw-490,gy=py+52,rowh=44,rows=10;
@@ -1526,18 +2649,130 @@ int main(int argc,char**argv){
                 if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);mouse_x=gx;mouse_y=gy;}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_b||e.key.keysym.sym==SDLK_ESCAPE)){field_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(e.type==SDL_MOUSEWHEEL){field_zoom=std::clamp(field_zoom*(e.wheel.y>0?1.15f:1.0f/1.15f),0.45f,2.8f);continue;}
+                if(build_page==0){
+                    if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){
+                        int bw=260,bh=70,by=H/2-35;
+                        int cx=W/2-280,px=W/2+20;
+                        if(mouse_x>=cx&&mouse_x<cx+bw&&mouse_y>=by&&mouse_y<by+bh){build_page=2;wall_tool=-1;wall_drag=false;continue;}
+                        if(mouse_x>=px&&mouse_x<px+bw&&mouse_y>=by&&mouse_y<by+bh){build_page=1;field_tool=-1;field_sel_group=-1;field_drag=false;continue;}
+                    }
+                    continue;
+                }
+                if(build_page==2){
+                    Settlement* sm=settlements.get_mut(field_si);
+                    if(sm){
+                        int tx=(int)std::floor((field_cam_x+(mouse_x-W/2)/field_zoom)/32);
+                        int ty=(int)std::floor((field_cam_y+(mouse_y-H/2)/field_zoom)/32);
+                        if(mouse_y>H-100){
+                            if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){
+                                int bx=W/2-130;
+                                if(mouse_x>=bx&&mouse_x<bx+260){wall_tool=(wall_tool==0?-1:0);wall_drag=false;}
+                            }
+                            continue;
+                        }
+                        auto tile_ok_wall=[&](int x,int y)->bool{
+                            float wx=x*32.0f+16.0f,wy=y*32.0f+16.0f;
+                            if(std::hypot(wx-sm->x,wy-sm->y)>sm->clear_radius)return false;
+                            if(blocks.occupied(x,y,0)||chests.occupied(x,y)||workbenches.occupied(x,y,0))return false;
+                            if(bp_shore_dist(wx,wy,(int)world_seed)<4.0f)return false;
+                            return true;
+                        };
+                        if(e.type==SDL_MOUSEBUTTONDOWN&&(e.button.button==1||e.button.button==3)){
+                            if(e.button.button==1&&wall_tool==0){
+                                wall_drag=true;wall_erase=false;wall_drag_moved=false;wall_start_tx=tx;wall_start_ty=ty;
+                            } else if(e.button.button==3){
+                                wall_drag=true;wall_erase=true;wall_drag_moved=false;wall_start_tx=tx;wall_start_ty=ty;
+                            } else if(e.button.button==1&&wall_tool==-1){
+                                int group=-1;
+                                for(auto&o:sm->wall_orders)if(o.tx==tx&&o.ty==ty){group=o.group;break;}
+                                if(group>=0){
+                                    sm->wall_orders.erase(std::remove_if(sm->wall_orders.begin(),sm->wall_orders.end(),[&](const WallOrder&o){return o.group==group;}),sm->wall_orders.end());
+                                    if(TRACE)fprintf(stderr,"WALL ORDER CANCEL camp=%d group=%d\n",field_si,group);
+                                }
+                            }
+                            continue;
+                        }
+                        if(e.type==SDL_MOUSEMOTION&&wall_drag){
+                            if(tx!=wall_start_tx||ty!=wall_start_ty)wall_drag_moved=true;
+                            continue;
+                        }
+                        if(e.type==SDL_MOUSEBUTTONUP&&wall_drag&&(e.button.button==1||e.button.button==3)){
+                            if(wall_erase){
+                                int x0=std::min(tx,wall_start_tx),x1=std::max(tx,wall_start_tx);
+                                int y0=std::min(ty,wall_start_ty),y1=std::max(ty,wall_start_ty);
+                                std::vector<int> groups;
+                                for(auto&o:sm->wall_orders)if(o.tx>=x0&&o.tx<=x1&&o.ty>=y0&&o.ty<=y1){
+                                    if(std::find(groups.begin(),groups.end(),o.group)==groups.end())groups.push_back(o.group);
+                                }
+                                if(!groups.empty()){
+                                    sm->wall_orders.erase(std::remove_if(sm->wall_orders.begin(),sm->wall_orders.end(),[&](const WallOrder&o){return std::find(groups.begin(),groups.end(),o.group)!=groups.end();}),sm->wall_orders.end());
+                                    if(TRACE)fprintf(stderr,"WALL ORDER ERASE camp=%d groups=%zu\n",field_si,groups.size());
+                                }
+                            } else {
+                                std::vector<std::pair<int,int>> cells;wall_line_cells(wall_start_tx,wall_start_ty,tx,ty,cells);
+                                int rot=wall_line_rot(wall_start_tx,wall_start_ty,tx,ty);
+                                int group=sm->wall_group_seq++;
+                                int added=0;
+                                for(auto&p:cells){
+                                    bool dup=false;for(auto&o:sm->wall_orders)if(o.tx==p.first&&o.ty==p.second){dup=true;break;}
+                                    if(dup||!tile_ok_wall(p.first,p.second))continue;
+                                    sm->wall_orders.push_back({p.first,p.second,rot,group});added++;
+                                }
+                                if(added==0)sm->wall_group_seq--;
+                                else if(TRACE)fprintf(stderr,"WALL ORDER camp=%d group=%d count=%d rot=%d\n",field_si,group,added,rot);
+                            }
+                            wall_drag=false;wall_drag_moved=false;
+                            continue;
+                        }
+                    }
+                    continue;
+                }
+                if(build_page!=1)continue;
                 Settlement* sm=settlements.get_mut(field_si);
                 if(sm){
-                    int scale=(int)(32*field_zoom);int tx=(int)std::floor((field_cam_x+(mouse_x-W/2)/field_zoom)/32);
+                    int tx=(int)std::floor((field_cam_x+(mouse_x-W/2)/field_zoom)/32);
                     int ty=(int)std::floor((field_cam_y+(mouse_y-H/2)/field_zoom)/32);
-                    // Toolbar at the bottom.
+                    // Toolbar at the bottom: FIELD / ORCHARD are toggle buttons,
+                    // both untoggled (-1) when the menu opens.
                     if(mouse_y>H-100){
                         if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){
-                            for(int i=0;i<2;i++){int bx=W/2-170+i*180;if(mouse_x>=bx&&mouse_x<bx+160){field_tool=i;break;}}
+                            for(int i=0;i<2;i++){int bx=W/2-225+i*230;if(mouse_x>=bx&&mouse_x<bx+220){field_tool=(field_tool==i?-1:i);field_sel_group=-1;field_drag=false;break;}}
+                        }
+                        continue;
+                    }
+                    // Tools off: left click cycles the field's production among
+                    // the crops available in its biome. Right drag clears.
+                    if(field_tool==-1&&e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){
+                        field_sel_group=-1;
+                        for(auto&f:sm->fields)if(f.tx==tx&&f.ty==ty&&f.active){
+                            field_sel_group=f.group;field_sel_tx=tx;field_sel_ty=ty;
+                            if(f.type==0){
+                                int opts[18];int n=field_production_options(f.tx,f.ty,sm->food_kind,sm->leaf_kind,opts);
+                                if(n>0){
+                                    int cur=(f.target_kind>=0?f.target_kind:f.kind);int pos=-1;
+                                    for(int q=0;q<n;q++)if(opts[q]==cur)pos=q;
+                                    int target=opts[(pos+1)%n];field_crop=target;
+                                    int gg=f.group;
+                                    int oldcrop=-1;
+                                    // Designation ONLY sets what the NPC working this
+                                    // field plants next.  It must not touch the crop
+                                    // already physically in the ground (kind/age/
+                                    // tilled), nor farmer tasks: the NPC harvests
+                                    // what is there normally, then plants the new
+                                    // target from real seeds.
+                                    for(auto&f2:sm->fields)if(f2.group==gg){
+                                        if(f2.kind>=0)oldcrop=f2.kind;
+                                        f2.target_kind=target;
+                                    }
+                                    if(std::getenv("BP_TRACE"))fprintf(stderr,"FIELD designate camp=%d group=%d old=%d -> target=%d\n",field_si,gg,oldcrop,target);
+                                }
+                            }
+                            break;
                         }
                         continue;
                     }
                     if(e.type==SDL_MOUSEBUTTONDOWN&&(e.button.button==1||e.button.button==3)){
+                        if(field_tool==-1&&e.button.button!=3)continue;
                         field_drag=true;field_erase=(e.button.button==3);field_drag_moved=false;field_start_tx=tx;field_start_ty=ty;continue;
                     }
                     if(e.type==SDL_MOUSEMOTION&&field_drag){if(std::abs(tx-field_start_tx)>0||std::abs(ty-field_start_ty)>0)field_drag_moved=true;continue;}
@@ -1547,35 +2782,37 @@ int main(int argc,char**argv){
                         if(!field_drag_moved){x1=x0;y1=y0;}
                         int maxgroup=0;for(auto&f:sm->fields)maxgroup=std::max(maxgroup,f.group);int newgroup=maxgroup+1;
                         bool multi=(field_drag_moved||x0!=x1||y0!=y1);int merge_group=multi?newgroup:-1;
+                        int assign_group_id=-1;
                         for(int yy=y0;yy<=y1;yy++)for(int xx=x0;xx<=x1;xx++){
                             float wx=xx*32.0f+16.0f,wy=yy*32.0f+16.0f;
                             if(std::hypot(wx-sm->x,wy-sm->y)>sm->clear_radius)continue;
                             SettlementField* found=nullptr;
                             for(auto&f:sm->fields)if(f.tx==xx&&f.ty==yy){found=&f;break;}
-                            if(field_erase){if(found){int gg=found->group;for(auto&f2:sm->fields)if(f2.group==gg)f2.active=false;}continue;}
+                            if(field_erase){if(found){int gg=found->group;if(field_sel_group==gg)field_sel_group=-1;for(auto&f2:sm->fields)if(f2.group==gg)f2.active=false;}continue;}
                             if(!found){
-                                SettlementField nf{xx,yy,-1,1,0.0f,merge_group>=0?merge_group:newgroup,field_tool==1?-1:field_crop,true,field_tool,false};
+                                // Never paint a field on top of a chest, table,
+                                // coop, placed block or bedroll.
+                                bool occupied=chests.occupied(xx,yy)||workbenches.occupied(xx,yy,0)||blocks.occupied(xx,yy,0);
+                                if(!occupied)for(auto&b:sm->beds)if(std::hypot(wx-b.x,wy-b.y)<80.0f){occupied=true;break;}
+                                if(occupied)continue;
+                                SettlementField nf{xx,yy,-1,(field_tool==1&&orchard_slot(xx,yy))?1:0,0.0f,merge_group>=0?merge_group:newgroup,field_tool==1?-1:field_crop,true,field_tool,false};
                                 nf.kind=-1;sm->fields.push_back(nf);sm->field_owner.push_back(-1);
+                                assign_group_id=nf.group;
                             } else {
                                 // A plain click on an orchard must never cycle
                                 // it into a crop field. Its tree icon is fixed.
                                 if(!multi&&found->type==1){field_drag=false;continue;}
-                                int gg=found->group;int target=field_tool==1?-1:field_crop;
-                                if(!multi){
-                                    static const int crops[18]={0,1,2,3,4,5,6,7,8,9,10,11,16,17,18,19,20,21};
-                                    int cur=found->target_kind;int pos=-1;for(int q=0;q<18;q++)if(crops[q]==cur)pos=q;
-                                    for(int step=1;step<18;step++){int cand=crops[(pos+step+18)%18];if(biome_allows_crop(cand,found->tx,found->ty)){target=cand;break;}}
-                                }
+                                int gg=found->group;int target=field_tool==1?-1:(found->target_kind>=0?found->target_kind:field_crop);
                                 for(auto&f2:sm->fields)if(f2.group==gg){
                                     f2.active=true;f2.type=field_tool;f2.target_kind=target;if(merge_group>=0)f2.group=merge_group;
-                                    if(field_tool==1){f2.kind=-1;}
+                                    if(field_tool==1){f2.kind=-1;f2.span=orchard_slot(f2.tx,f2.ty)?1:0;}
                                 }
+                                assign_group_id=(merge_group>=0?merge_group:gg);
                             }
                         }
-                        if(!field_erase&&(multi||sm->fields.size()>0)){
-                            int gg=merge_group>=0?merge_group:newgroup;
-                            if(field_tool==1)npcs.assign_orchard_group(field_si,gg);
-                            else npcs.assign_group(field_si,gg);
+                        if(!field_erase&&assign_group_id>=0){
+                            if(field_tool==1)npcs.assign_orchard_group(field_si,assign_group_id);
+                            else npcs.assign_group(field_si,assign_group_id);
                         }
                         field_drag=false;continue;
                     }
@@ -1584,7 +2821,7 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_b&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!paused&&!game_over&&!naming_open){
                 int si=settlements.conquered_area_index(p.x,p.y);
-                if(si>=0){field_menu=true;field_si=si;field_cam_x=p.x;field_cam_y=p.y;field_zoom=1.0f;field_tool=0;field_crop=settlements.get(si)->food_kind;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
+                if(si>=0){field_menu=true;field_si=si;field_cam_x=p.x;field_cam_y=p.y;field_zoom=1.0f;field_tool=-1;field_sel_group=-1;field_crop=settlements.get(si)->food_kind;build_page=0;wall_tool=-1;wall_drag=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
                 continue;
             }
             if(jobs_menu){
@@ -1593,22 +2830,24 @@ int main(int argc,char**argv){
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
                     Settlement* sm=settlements.get_mut(jobs_si);
                     if(sm){
-                        static const char*keys[8]={"farmers","loggers","artisans","researchers","doctors","deliverymen","brewers","miners"};
+                        static const int JOB_IDS[9]={0,1,2,3,7,5,6,9,8};
                         int total=npcs.conquered_workers(jobs_si);
-                        int used=0;for(int j=0;j<8;j++)used+=sm->jobs[j];
-                        int px=W/2-310,py=H/2-180;
-                        for(int i=0;i<8;i++){
-                            int col=i/4,row=i%4;int lx=px+22+col*316,ry=py+66+row*52;
-                            int minus=lx+170,plus=lx+218;
-                            if(mouse_x>=minus&&mouse_x<minus+38&&mouse_y>=ry&&mouse_y<ry+34&&sm->jobs[i]>0){sm->jobs[i]--;npcs.sync_jobs(jobs_si,sm->jobs);}
-                            if(mouse_x>=plus&&mouse_x<plus+38&&mouse_y>=ry&&mouse_y<ry+34&&used<total){sm->jobs[i]++;npcs.sync_jobs(jobs_si,sm->jobs);}
+                        int used=0;for(int j=0;j<10;j++)used+=sm->jobs[j];
+                        int px=W/2-450,py=H/2-190;
+                        for(int i=0;i<9;i++){
+                            int jid=JOB_IDS[i];
+                            int col=i%3,row=i/3;int lx=px+24+col*292,ry=py+72+row*76;
+                            int minus=lx+174,plus=lx+214;
+                            if(mouse_x>=minus&&mouse_x<minus+34&&mouse_y>=ry&&mouse_y<ry+38&&sm->jobs[jid]>0){sm->jobs[jid]--;npcs.sync_jobs(jobs_si,sm->jobs);}
+                            if(mouse_x>=plus&&mouse_x<plus+34&&mouse_y>=ry&&mouse_y<ry+38&&used<total){sm->jobs[jid]++;npcs.sync_jobs(jobs_si,sm->jobs);}
                         }
                     }
                 }
                 continue;
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F11){set_fullscreen(!fullscreen);continue;}
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F12){want_shot=true;continue;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE && !research_open){
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(jobs_menu){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(paused){
@@ -1659,7 +2898,19 @@ int main(int argc,char**argv){
                     else if(pause_page==0&&e.key.keysym.sym==SDLK_q)run=false;
                 }
                 continue;
-            }            // Ranged weapons use the raw mouse directly: right button holds
+            }            // The player throws MEDICINE (healing) or POMEGRANADE (explosive) on left click.
+            if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!market_menu&&!paused&&!worldmap.is_open()&&!research_open&&(hotbar[selected]==ITEM_MEDICINE||hotbar[selected]==ITEM_POMEGRENADE)){
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT&&hotbar_count[selected]>0){
+                    bool pome=(hotbar[selected]==ITEM_POMEGRENADE);
+                    hotbar_count[selected]--;
+                    if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
+                    throw_grenade(pome);
+                    p.swing_cd=0.35f;
+                    if(TRACE)fprintf(stderr,"PLAYER throws %s (left %d)\n",pome?"pomegranade":"medicine",hotbar_count[selected]);
+                    continue;
+                }
+            }
+            // Ranged weapons use the raw mouse directly: right button holds
             // the sight line, left fires (bow charges and fires on release).
             if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!market_menu&&!paused&&is_ranged_weapon(hotbar[selected])){
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_RIGHT){wstate.aim=true;continue;}
@@ -1687,13 +2938,22 @@ int main(int argc,char**argv){
                     continue;
                 }
             }
+            if(e.type==SDL_KEYDOWN && (e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_5 ||
+               e.key.keysym.sym>=SDLK_KP_1&&e.key.keysym.sym<=SDLK_KP_5) &&
+               !paused && !game_over && !naming_open && !war_popup){
+                int idx=(e.key.keysym.sym>=SDLK_KP_1&&e.key.keysym.sym<=SDLK_KP_5)?
+                        (int)(e.key.keysym.sym-SDLK_KP_1):(int)(e.key.keysym.sym-SDLK_1);
+                idx=std::clamp(idx,0,4);
+                if(idx!=speed_idx){speed_idx=idx;if(TRACE)fprintf(stderr,"WORLD SPEED %.0fx\n",SPEED_MULT[speed_idx]);}
+                continue;
+            }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_m && !paused){
                 worldmap.toggle(p.x,p.y);
                 if(worldmap.is_open()){
                     inventory=false;crafting=false;workbench_menu=false;
                     if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;}
                     SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);
-                    int gmx=0,gmy=0;SDL_GetMouseState(&gmx,&gmy);worldmap.mouse_move(gmx,gmy);
+                    SDL_WarpMouseInWindow(win,W/2,H/2);worldmap.mouse_move(W/2,H/2);
                 }else{
                     SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);
                 }
@@ -1701,13 +2961,75 @@ int main(int argc,char**argv){
             }
             if(worldmap.is_open()){
                 if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
-                    worldmap.close();SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);
+                    if(!worldmap.close_diplomacy()){
+                        worldmap.close();SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);
+                    }
                 }
                 if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);worldmap.mouse_move(gx,gy);}
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);worldmap.mouse_down(gx,gy,W,H,settlements,ship.anchor_x(),ship.anchor_y());}
                 if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT){int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);worldmap.mouse_up(gx,gy,W,H,settlements,ship.anchor_x(),ship.anchor_y());}
                 if(e.type==SDL_MOUSEWHEEL){ worldmap.zoom(e.wheel.y>0?1.16f:1.0f/1.16f); }
                 continue;
+            }
+            if(research_open){
+                if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_ESCAPE||e.key.keysym.sym==SDLK_r||e.key.keysym.sym==SDLK_e)){
+                    research_open=false;rui_panning=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);capture=true;continue;
+                }
+                if(e.type==SDL_MOUSEMOTION){
+                    mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);
+                    if(rui_panning){
+                        rui.cam_x=rui_camx0-(mouse_x-rui_px)/rui.zoom;
+                        rui.cam_y=rui_camy0-(mouse_y-rui_py)/rui.zoom;
+                    }
+                }
+                if(e.type==SDL_MOUSEBUTTONDOWN&&(e.button.button==SDL_BUTTON_RIGHT||e.button.button==SDL_BUTTON_MIDDLE)){
+                    rui_panning=true;rui_px=mouse_x;rui_py=mouse_y;rui_camx0=rui.cam_x;rui_camy0=rui.cam_y;continue;
+                }
+                if(e.type==SDL_MOUSEBUTTONUP&&(e.button.button==SDL_BUTTON_RIGHT||e.button.button==SDL_BUTTON_MIDDLE)){rui_panning=false;continue;}
+                if(e.type==SDL_MOUSEWHEEL){
+                    float wx,wy;research_screen_to_world(rui,W,H,mouse_x,mouse_y,wx,wy);
+                    rui.zoom=std::clamp(rui.zoom*(e.wheel.y>0?1.15f:1.0f/1.15f),0.3f,3.0f);
+                    rui.cam_x=wx-(mouse_x-W*0.5f)/rui.zoom;
+                    rui.cam_y=wy-(mouse_y-H*0.5f)/rui.zoom;
+                    continue;
+                }
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+                    SDL_Rect cards[ResearchSystem::N];research_card_rects(cards);
+                    float wx,wy;research_screen_to_world(rui,W,H,mouse_x,mouse_y,wx,wy);
+                    if(rui.selected>=0&&research.state(rui.selected)==1){
+                        SDL_Rect br=research_button_rect(W,H),fr=research_fund_rect(W,H);
+                        if(mouse_x>=fr.x&&mouse_x<fr.x+fr.w&&mouse_y>=fr.y&&mouse_y<fr.y+fr.h){
+                            int cost=research.card(rui.selected).cost;
+                            int need=cost-(int)research.wallet;if(need<0)need=0;
+                            int have=count_item(ITEM_COIN);int mv=std::min(need,have);
+                            if(mv>0){consume_item(ITEM_COIN,mv);research.wallet+=mv;}
+                            continue;
+                        }
+                        if(mouse_x>=br.x&&mouse_x<br.x+br.w&&mouse_y>=br.y&&mouse_y<br.y+br.h){
+                            int cost=research.card(rui.selected).cost;
+                            if(research_open_state_cache_rn>0&&(int)research.wallet>=cost){research.wallet-=cost;research.start(rui.selected);}
+                            continue;
+                        }
+                    }
+                    for(int i=0;i<ResearchSystem::N;i++){
+                        if(wx>=cards[i].x&&wx<cards[i].x+cards[i].w&&wy>=cards[i].y&&wy<cards[i].y+cards[i].h){
+                            rui.selected=i;
+                            if(research.state(i)==1&&research_open_state_cache_rn>0){
+                                int cost=research.card(i).cost;
+                                if((int)research.wallet>=cost){research.wallet-=cost;research.start(i);}
+                            }
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
+            if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_r&&!paused&&!game_over&&!naming_open&&!worldmap.is_open()){
+                research_open=true;rui_panning=false;research_fit_view(rui,W,H);inventory=false;crafting=false;workbench_menu=false;
+                if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;}
+                SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);
+                SDL_WarpMouseInWindow(win,W/2,H/2);mouse_x=W/2;mouse_y=H/2;
+                capture=true;continue;
             }
             if(e.type==SDL_KEYDOWN){
                 if(e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_8)selected=(int)(e.key.keysym.sym-SDLK_1);
@@ -1720,13 +3042,13 @@ int main(int argc,char**argv){
                 teleport_to_biome(14); // Colorful Forest
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F9){
-                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays);
+                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 teleport_to_biome(15); // Masonry stone biome
             }
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F4){p.x=100000.0f;p.y=-395000.0f;p.z=0.0f;}
-            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){p.x=100000.0f;p.y=-495000.0f;p.z=0.0f;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F4){teleport_to_biome(9);} // Barren Rocks
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F6){teleport_to_biome(12);} // Black Forest
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F7){int si=settlements.nearest(p.x,p.y);const Settlement*st=settlements.get(si);if(st){p.x=st->x;p.y=st->y;p.z=0.0f;}}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_e){
                 if(market_menu){if(market_drag_count>0){add_drop(market_drag_id,market_drag_count,market_drag_grade);market_drag_count=0;}market_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
@@ -1735,10 +3057,14 @@ int main(int argc,char**argv){
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(jobs_menu){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(ship.near(p.x,p.y,260.0f)){market_menu=true;market_selected=0;market_scroll=0;inventory=false;crafting=false;workbench_menu=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);continue;}
-                int jp=workbenches.jobs_post_near(p.x,p.y,140.0f);
+                int jp=workbenches.jobs_post_near(p.x,p.y,160.0f);
                 if(jp>=0){
-                    int si=settlements.conquered_area_index(p.x,p.y);
-                    if(si>=0){jobs_menu=true;jobs_si=si;inventory=false;crafting=false;workbench_menu=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
+                    float jx=p.x,jy=p.y;
+                    const auto& allwb=workbenches.all();
+                    if(jp<(int)allwb.size()){jx=(allwb[jp].bx+0.5f)*32.0f;jy=(allwb[jp].by+0.5f)*32.0f;}
+                    int si=settlements.conquered_area_index(jx,jy);
+                    if(si<0){int ns=settlements.nearest(jx,jy);const Settlement*ss=settlements.get(ns);if(ss&&ss->conquered&&std::hypot(jx-ss->x,jy-ss->y)<=ss->clear_radius+300.0f)si=ns;}
+                    if(si>=0){npcs.recount_jobs();jobs_menu=true;jobs_si=si;inventory=false;crafting=false;workbench_menu=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
                     continue;
                 }
                 if(chest_menu){
@@ -1754,7 +3080,7 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_c){workbench_menu=false;if(chest_menu){chests.set_open(open_chest,false);chest_menu=false;open_chest=-1;if(chest_held_count>0){add_drop(chest_held_id,chest_held_count,chest_held_grade);chest_held_count=0;chest_held_id=0;chest_held_grade=-1;}}crafting=!crafting;if(crafting){inventory=false;}capture=true;}
             if(e.type==SDL_MOUSEWHEEL){
-                if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,5);
+                if(workbench_menu)wb_scroll=std::clamp(wb_scroll-e.wheel.y,0,6);
                 else selected=(selected-e.wheel.y+8)%8;
             }
             if((inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||market_menu) && e.type==SDL_MOUSEMOTION){mouse_x=std::clamp(mouse_x+e.motion.xrel,0,W-1);mouse_y=std::clamp(mouse_y+e.motion.yrel,0,H-1);}
@@ -1801,26 +3127,50 @@ int main(int argc,char**argv){
                     else if(idx<8){id=&hotbar[idx];ct=&hotbar_count[idx];gr=&hotbar_grade[idx];}
                     else{id=&inv[idx-8];ct=&inv_count[idx-8];gr=&inv_grade[idx-8];}
                     if(zone==0&&chest_held_count>0&&!chests.accepts(open_chest,chest_held_id))continue;
+                    bool stolen=false;
                     if(e.button.button==3){
-                        if(chest_held_count<=0&&*ct>0){int n=(*ct+1)/2;chest_held_id=*id;chest_held_count=n;chest_held_grade=*gr;*ct-=n;if(*ct<=0){*id=0;*ct=0;*gr=-1;}}
+                        if(chest_held_count<=0&&*ct>0){int n=(*ct+1)/2;chest_held_id=*id;chest_held_count=n;chest_held_grade=*gr;*ct-=n;if(*ct<=0){*id=0;*ct=0;*gr=-1;}if(zone==0)stolen=true;}
                         else if(chest_held_count>0&&*ct==0){*id=chest_held_id;*ct=1;*gr=chest_held_grade;chest_held_count--;if(chest_held_count<=0){chest_held_id=0;chest_held_grade=-1;}}
                     } else if(chest_held_count<=0){
-                        if(*ct>0){chest_held_id=*id;chest_held_count=*ct;chest_held_grade=*gr;*id=0;*ct=0;*gr=-1;}
+                        if(*ct>0){chest_held_id=*id;chest_held_count=*ct;chest_held_grade=*gr;*id=0;*ct=0;*gr=-1;if(zone==0)stolen=true;}
                     } else {
                         if(*ct==0){*id=chest_held_id;*ct=chest_held_count;*gr=chest_held_grade;chest_held_id=0;chest_held_count=0;chest_held_grade=-1;}
                         else if(*id==chest_held_id){int old=*ct;int n=std::min(100-*ct,chest_held_count);if(*gr>=0&&chest_held_grade>=0)*gr=quality_merge(*gr,old,chest_held_grade,n);*ct+=n;chest_held_count-=n;if(chest_held_count<=0){chest_held_id=0;chest_held_grade=-1;}}
-                        else {std::swap(*id,chest_held_id);std::swap(*ct,chest_held_count);std::swap(*gr,chest_held_grade);}
+                        else {std::swap(*id,chest_held_id);std::swap(*ct,chest_held_count);std::swap(*gr,chest_held_grade);if(zone==0)stolen=true;}
+                    }
+                    // Stealing anything from another power's chest aggroes that
+                    // power: alliance breaks, and it declares war on the player.
+                    if(stolen){
+                        int owner=0;float bd=2500.0f;
+                        float cwx=(ch->bx+.5f)*32.0f,cwy=(ch->by+.5f)*32.0f;
+                        for(int k=0;k<settlements.count();k++){
+                            const Settlement*ks=settlements.get(k);
+                            if(!ks||ks->faction<1||ks->faction>4)continue;
+                            if(ks->faction==settlements.player_faction)continue;
+                            float d=std::hypot(ks->x-cwx,ks->y-cwy);
+                            if(d<bd){bd=d;owner=ks->faction;}
+                        }
+                        if(owner>0){
+                            if(diplomacy.allyBetween(settlements.player_faction,owner)){
+                                diplomacy.breakAllianceBetween(settlements.player_faction,owner);
+                                if(TRACE)fprintf(stderr,"ALLIANCE player broke alliance with %s (stole from their chest)\n",faction_name(owner));
+                            }
+                            if(!diplomacy.atWarBetween(settlements.player_faction,owner)){
+                                if(TRACE)fprintf(stderr,"CHEST THEFT -> declares war on %s\n",faction_name(owner));
+                                declareWarFull(settlements.player_faction,owner);
+                            }
+                        }
                     }
                 }
             }
             if(workbench_menu && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1){
                 int px=W/2-360,py=H/2-210;
-                int costs[9]={50,100,100,50,25,50,50,75,75};int items[9]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST,ITEM_PIGEON_COOP,ITEM_PICKAXE};
+                int costs[10]={50,100,100,50,25,50,30,75,75,5};int items[10]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST,ITEM_PIGEON_COOP,ITEM_PICKAXE,ITEM_WALL};
                 for(int r=0;r<4;r++){
-                    int i=wb_scroll+r;if(i>=9)break;
+                    int i=wb_scroll+r;if(i>=10)break;
                     int by=py+108+r*70;
                     if(mouse_x>=px+500&&mouse_x<=px+660&&mouse_y>=by&&mouse_y<=by+48){
-                        if(take_wood(costs[i]))add_drop(items[i],1);
+                        if(take_wood(costs[i])||creative)add_drop(items[i],1);
                     }
                 }
             }
@@ -1834,7 +3184,29 @@ int main(int argc,char**argv){
                 int px=W/2-460,py=H/2-270,tx=px+340,ty=py+16;int gx=tx,gy=py+100;int hit=-1,zone=-1;
                 if(mouse_y>=ty+22&&mouse_y<ty+22+54){int i=(mouse_x-tx)/(54+6);if(i>=0&&i<8){hit=i;zone=0;}}
                 else if(mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<4){hit=iy*8+ix;zone=1;}}
-                if(zone>=0){int*src=(drag_zone==0?&hotbar[drag_idx]:&inv[drag_idx]);int*dst=(zone==0?&hotbar[hit]:&inv[hit]);int tmp=*src;*src=*dst;*dst=tmp;}
+                if(zone>=0){
+                    int*si_id;int*si_ct;int*si_gr;int*ds_id;int*ds_ct;int*ds_gr;
+                    if(drag_zone==0){si_id=&hotbar[drag_idx];si_ct=&hotbar_count[drag_idx];si_gr=&hotbar_grade[drag_idx];}
+                    else{si_id=&inv[drag_idx];si_ct=&inv_count[drag_idx];si_gr=&inv_grade[drag_idx];}
+                    if(zone==0){ds_id=&hotbar[hit];ds_ct=&hotbar_count[hit];ds_gr=&hotbar_grade[hit];}
+                    else{ds_id=&inv[hit];ds_ct=&inv_count[hit];ds_gr=&inv_grade[hit];}
+                    if(si_id!=ds_id&&*si_id>0&&*si_ct>0){
+                        if(*ds_id==0||*ds_ct<=0){
+                            *ds_id=*si_id;*ds_ct=*si_ct;*ds_gr=*si_gr;
+                            *si_id=0;*si_ct=0;*si_gr=-1;
+                        } else if(*ds_id==*si_id){
+                            int room=100-*ds_ct;
+                            if(room>0){
+                                int n=std::min(room,*si_ct);
+                                if(*ds_gr>=0&&*si_gr>=0)*ds_gr=quality_merge(*ds_gr,*ds_ct,*si_gr,n);
+                                *ds_ct+=n;*si_ct-=n;
+                                if(*si_ct<=0){*si_id=0;*si_ct=0;*si_gr=-1;}
+                            }
+                        } else {
+                            std::swap(*si_id,*ds_id);std::swap(*si_ct,*ds_ct);std::swap(*si_gr,*ds_gr);
+                        }
+                    }
+                }
                 drag_zone=-1;drag_idx=-1;
             }
             if(!FREEZE && e.type==SDL_MOUSEMOTION && capture && !crafting && !inventory && !workbench_menu && !chest_menu && !paused){
@@ -1855,7 +3227,7 @@ int main(int argc,char**argv){
                     int tx=bh.bx,ty=bh.by;
                     int sel=hotbar[selected];
                     if(sel==ITEM_SHOVEL){
-                        if(farms.till(tx,ty)){p.swing_anim=SWING_ANIM;farmAction=true;}
+                        if(farms.till(tx,ty)){plants.clear_at(tx,ty,SDL_GetTicks()/1000.0f);p.swing_anim=SWING_ANIM;farmAction=true;}
                     } else {
                         // Harvest mature crops first, even when a seed is held.
                         int cropKind=-1;
@@ -1865,7 +3237,7 @@ int main(int argc,char**argv){
                             int kind=seed_kind(sel);
                             if(kind>=0&&hotbar_count[selected]>0&&biome_allows_crop(kind,tx,ty)){
                                 bool ok=farms.plant(tx,ty,kind)||settlements.plant_at(tx,ty,kind);
-                                if(ok){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}p.farming_skill=std::min(8.0f,p.farming_skill+0.01f);farmAction=true;}
+                                if(ok){consume_selected();p.farming_skill=std::min(8.0f,p.farming_skill+0.01f);farmAction=true;}
                             }
                         }
                     }
@@ -1911,9 +3283,13 @@ int main(int argc,char**argv){
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
                 if(blocks.raycast(bc,6.0f*BLOCK,bh)){
                     int tx=bh.bx,ty=bh.by,tz=bh.bz;if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}else tz=0;
-                    if(tz==0&&!blocks.occupied(tx,ty,0)&&!workbenches.occupied(tx,ty,0)&&!chests.occupied(tx,ty)&&
-                       !chests.overlaps_player(tx,ty,p.x,p.y,p.z,12.0f,58.0f)){
-                        if(chests.place(tx,ty)){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}}
+                    bool spot=true;
+                    for(int ox=-1;ox<=1&&spot;ox++)for(int oy=-1;oy<=1;oy++){
+                        if(chests.occupied(tx+ox,ty+oy)||workbenches.occupied(tx+ox,ty+oy,tz)){spot=false;break;}
+                    }
+                    if(tz>=0&&spot&&!blocks.occupied(tx,ty,tz)&&(tz>0||!settlements.has_field(tx,ty))&&
+                       !chests.overlaps_player(tx,ty,p.x,p.y,p.z,12.0f,58.0f,tz)){
+                        if(chests.place(tx,ty,tz)){consume_selected();}
                     }
                 }
             }
@@ -1932,12 +3308,48 @@ int main(int argc,char**argv){
                     int rot=(std::abs(std::cos(p.yaw))>=std::abs(std::sin(p.yaw)))?0:1;
                     bool free=true;
                     int c[2][2];c[0][0]=tx;c[0][1]=ty;c[1][0]=((kind==3||kind==4||kind==5)?tx:(rot?tx:tx+1));c[1][1]=((kind==3||kind==4||kind==5)?ty:(rot?ty+1:ty));
-                    for(int i=0;i<2;i++)if(blocks.occupied(c[i][0],c[i][1],tz)||workbenches.occupied(c[i][0],c[i][1],tz))free=false;
+                    for(int i=0;i<2;i++)if(blocks.occupied(c[i][0],c[i][1],tz)||workbenches.occupied(c[i][0],c[i][1],tz)||chests.occupied(c[i][0],c[i][1])||settlements.has_field(c[i][0],c[i][1]))free=false;
+                    // Never hug or collide with a chest or another building: keep
+                    // the 3x3 neighbourhood of both footprint cells clear.
+                    for(int i=0;i<2&&free;i++)for(int ox=-1;ox<=1&&free;ox++)for(int oy=-1;oy<=1;oy++){
+                        if(chests.occupied(c[i][0]+ox,c[i][1]+oy)||workbenches.occupied(c[i][0]+ox,c[i][1]+oy,tz)){free=false;break;}
+                    }
                     if(tz>=0&&free&&!workbenches.overlaps_player(tx,ty,tz,rot,p.x,p.y,p.z,12.0f,58.0f,kind)){
                         if(workbenches.place(tx,ty,tz,rot,kind)){
-                            hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
-                            if(kind==5)horses.hitch_nearest((tx+0.5f)*32.0f,(ty+0.5f)*32.0f,900.0f);
+                            consume_selected();
+                            if(kind==1||kind==2)npcs.auto_assign_jobs();
                         }
+                    }
+                }
+            }
+            if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
+               e.button.button==SDL_BUTTON_RIGHT && hotbar[selected]==ITEM_WALL && hotbar_count[selected]>0){
+                BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
+                if(blocks.raycast(bc,6.0f*BLOCK,bh)){
+                    int tx=bh.bx,ty=bh.by,tz=bh.bz;
+                    if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}else tz=0;
+                    float cf=std::cos(p.yaw),sf=std::sin(p.yaw);
+                    int rot=(std::abs(cf)>=std::abs(sf))?1:0;
+                    if(tz>=0&&!blocks.occupied(tx,ty,tz)&&!workbenches.occupied(tx,ty,tz)&&!chests.occupied(tx,ty)&&
+                       !workbenches.overlaps_player(tx,ty,tz,rot,p.x,p.y,p.z,12.0f,58.0f,8)){
+                        if(workbenches.place(tx,ty,tz,rot,8)){
+                            consume_selected();
+                        }
+                    }
+                }
+            }
+            if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
+               e.button.button==SDL_BUTTON_RIGHT && hotbar[selected]==ITEM_BED && hotbar_count[selected]>0){
+                BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
+                if(blocks.raycast(bc,6.0f*BLOCK,bh)){
+                    int tx=bh.bx,ty=bh.by,tz=bh.bz;
+                    if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}else tz=0;
+                    int rot=(std::abs(std::cos(p.yaw))>=std::abs(std::sin(p.yaw)))?0:1;
+                    int c[2][2],cnt=0;camp_wb_cells(tx,ty,rot,9,c,cnt);
+                    bool free=tz>=0;
+                    for(int i=0;i<cnt&&free;i++)if(blocks.occupied(c[i][0],c[i][1],tz)||workbenches.occupied(c[i][0],c[i][1],tz)||chests.occupied(c[i][0],c[i][1])||settlements.has_field(c[i][0],c[i][1]))free=false;
+                    if(free&&!workbenches.overlaps_player(tx,ty,tz,rot,p.x,p.y,p.z,12.0f,58.0f,9)){
+                        if(workbenches.place(tx,ty,tz,rot,9))consume_selected();
                     }
                 }
             }
@@ -1946,7 +3358,7 @@ int main(int argc,char**argv){
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
                 if(blocks.raycast(bc,6.0f*BLOCK,bh)&&!bh.block){
                     float wx=(bh.bx+.5f)*BLOCK,wy=(bh.by+.5f)*BLOCK;
-                    if(settlements.place_bedroll(wx,wy)){hotbar_count[selected]--;if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}}
+                    if(settlements.place_bedroll(wx,wy)){consume_selected();}
                 }
             }
             if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory &&
@@ -1969,8 +3381,7 @@ int main(int argc,char**argv){
                             if(blocks.overlaps_player(tx,ty,tz,p.x,p.y,p.z,12.0f,58.0f)){
                                 p.z=(float)(tz+1)*BLOCK; p.vz=0.0f;
                             }
-                            hotbar_count[selected]--;
-                            if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
+                            consume_selected();
                         }
                     }
                 }
@@ -2000,9 +3411,19 @@ int main(int argc,char**argv){
                     BedrollStrike cf=settlements.axe_hit_campfire(SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
                     if(cf.hit){if(cf.broken)add_drop(cf.item?cf.item:ITEM_CAMPFIRE,1);}
                     else {
-                    bool npcHit=npcs.axe_hit(NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
+                    bool npcHit=creative?false:npcs.axe_hit(NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
                     if(!npcHit){
-                    TreeHitResult hr=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,now);
+                    TreeHitResult hr;int maxHits=creative?8:1;
+                    for(int ht=0;ht<maxHits;ht++){
+                        TreeHitResult r=trees.hit(TreeCamera{p.x,p.y,p.z+56.0f,p.yaw,p.pitch},p.x,p.y,now);
+                        if(!r.hit)break;hr=r;if(hr.felled)break;
+                    }
+                    if(!hr.hit){
+                        for(int ht=0;ht<maxHits;ht++){
+                            TreeHitResult r=settlements.axe_hit_orchard(SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK,now);
+                            if(!r.hit)break;hr=r;if(hr.felled)break;
+                        }
+                    }
                     if(hr.hit && hr.felled && hr.drop_id){
                         add_drop(hr.drop_id,hr.drop_amount);
                         if(hr.extra_id)add_drop(hr.extra_id,hr.extra_amount,hr.extra_grade);
@@ -2037,24 +3458,183 @@ int main(int argc,char**argv){
         if(naming_open){
             draw_naming_overlay(ren,W,H,naming_text,naming_placeholder);SDL_RenderPresent(ren);SDL_Delay(16);continue;
         }
-        if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!paused&&!game_over&&!naming_open&&!worldmap.is_open()){
+        if(war_popup){
+            int wmx,wmy,mx,my;SDL_GetMouseState(&wmx,&wmy);logical_point(wmx,wmy,mx,my);
+            draw_war_popup(ren,W,H,war_popup_faction,mx,my,war_popup_kind);SDL_RenderPresent(ren);SDL_Delay(16);
+            if(const char*ws=std::getenv("BP_WAR_SHOT")){
+                static bool done=false;
+                if(!done){done=true;bp_capture(ws);
+                    if(war_popup_kind==1){
+                        diplomacy.makeAllianceBetween(settlements.player_faction,war_popup_faction);
+                        if(TRACE)fprintf(stderr,"ALLIANCE accepted with %s\n",faction_name(war_popup_faction));
+                    }
+                    war_popup=false;incoming.phase=3;incoming.t=0.0f;
+                    float dist=std::hypot(incoming.from_x-incoming.to_x,incoming.from_y-incoming.to_y);
+                    incoming.dur=std::clamp(dist/45000.0f,3.0f,40.0f);
+                    SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);capture=true;
+                }
+            }
+            if(std::getenv("BP_AUTO_ACK")){
+                // Unattended runs: the diplomatic popup acknowledges itself after
+                // a moment instead of freezing the simulation forever.
+                static Uint32 shown=0;static bool armed=false;
+                if(!armed){armed=true;shown=SDL_GetTicks();}
+                if(SDL_GetTicks()-shown>600){
+                    armed=false;
+                    if(war_popup_kind==1){
+                        if(std::getenv("BP_AUTO_ALLY")){diplomacy.makeAllianceBetween(settlements.player_faction,war_popup_faction);if(TRACE)fprintf(stderr,"AUTO-ACK alliance accepted with %s\n",faction_name(war_popup_faction));}
+                        else if(TRACE)fprintf(stderr,"AUTO-ACK alliance declined with %s\n",faction_name(war_popup_faction));
+                    } else if(TRACE)fprintf(stderr,"AUTO-ACK war acknowledged (%s)\n",faction_name(war_popup_faction));
+                    war_popup=false;incoming.phase=3;incoming.t=0.0f;
+                    float dist=std::hypot(incoming.from_x-incoming.to_x,incoming.from_y-incoming.to_y);
+                    incoming.dur=std::clamp(dist/45000.0f,3.0f,40.0f);
+                    SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);capture=true;
+                }
+            }
+            continue;
+        }
+        if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!paused&&!game_over&&!naming_open&&!war_popup&&!worldmap.is_open()&&!research_open){
             SDL_SetRelativeMouseMode(SDL_TRUE);
             SDL_CaptureMouse(SDL_TRUE);
             SDL_SetWindowMouseGrab(win, SDL_TRUE);
             SDL_ShowCursor(SDL_DISABLE);
         }
-        const Uint8*k=SDL_GetKeyboardState(nullptr);
+        const Uint8*rawk=SDL_GetKeyboardState(nullptr);
+        static Uint8 zerok[SDL_NUM_SCANCODES]={0};
+        // While a full-screen UI (map / pause / trade) is open the same keys
+        // (WASD, Q/E, Shift, Space) belong to that UI, never to the player:
+        // panning the map must not walk or ride the player around the world.
+        const Uint8*k=(worldmap.is_open()||paused||market_menu||research_open)?zerok:rawk;
         if(field_menu){
             float spd=520.0f/field_zoom*std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);
             if(k[SDL_SCANCODE_W])field_cam_y-=spd;if(k[SDL_SCANCODE_S])field_cam_y+=spd;
             if(k[SDL_SCANCODE_A])field_cam_x-=spd;if(k[SDL_SCANCODE_D])field_cam_x+=spd;
         }
         float dt=std::min(0.05f,(SDL_GetTicks()/1000.0f)-last);last=SDL_GetTicks()/1000.0f;
-        world_clock=std::fmod(world_clock+dt,900.0f);npcs.set_clock(world_clock);
+        // Fast-forward for tests: BP_FAST_DT=<sim seconds per frame>.
+        if(const char*fd=std::getenv("BP_FAST_DT"))dt=(float)std::atof(fd);
+        float real_dt=dt;
+        if(std::getenv("BP_OPEN_MAP")){
+            static bool map_auto=false;
+            if(!map_auto&&SDL_GetTicks()>400){map_auto=true;if(!worldmap.is_open())worldmap.toggle(p.x,p.y);}
+        }
+        if(paused||market_menu)dt=0.0f;
+        else dt*=SPEED_MULT[speed_idx];
+        {float old_clock=world_clock;
+        world_clock=creative?300.0f:std::fmod(world_clock+dt,900.0f);npcs.set_clock(world_clock);
+        if(world_clock<old_clock&&dt>0.0f){
+            // New in-game day: sharing a border with another power costs -10
+            // opinion with them (every pair of powers; -3 instead while allied).
+            std::vector<std::pair<int,int>> bp;settlements.border_settlement_pairs(bp);
+            bool done[5][5]{};
+            for(auto&pr:bp){
+                const Settlement*s1=settlements.get(pr.first),*s2=settlements.get(pr.second);
+                if(!s1||!s2)continue;
+                int a=s1->faction,b=s2->faction;
+                if(a<=0||b<=0||a==b||a>FACTION_KINDS||b>FACTION_KINDS)continue;
+                int lo=a<b?a:b,hi=a<b?b:a;
+                if(done[lo][hi])continue;
+                done[lo][hi]=true;
+                int pen=diplomacy.allyBetween(lo,hi)?-3:-10;
+                diplomacy.addOpinionBetween(lo,hi,pen);
+                if(TRACE)fprintf(stderr,"OPINION day border %s-%s %+d = %d%s\n",faction_name(lo),faction_name(hi),pen,diplomacy.opinionBetween(lo,hi),pen==-3?" (allied)":"");
+            }
+        }
+        // Middle of every day: every European power weighs declaring war on
+        // every other European power it is not allied/at war with.  War chance
+        // = -opinion% + border-troops modifier (aggressor:defender: 2:1 +50%,
+        // >=3:1 +80%, 1:2 -50%, <=1:3 -80%).  The alliance proposal chance is
+        // the reverse: +opinion% + the same border-troops modifier.
+        bool midday=false;
+        {const float MARK=450.0f;
+         if(world_clock<old_clock)midday=(old_clock<MARK)||(world_clock>=MARK);
+         else midday=(old_clock<MARK&&world_clock>=MARK);}
+        if(midday&&dt>0.0f){
+            std::vector<std::pair<int,int>> bp;settlements.border_settlement_pairs(bp);
+            bool has[5]={false,false,false,false,false};
+            for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(s&&s->faction>=1&&s->faction<=FACTION_KINDS)has[s->faction]=true;}
+            for(int A=1;A<=FACTION_KINDS;A++){
+                if(A==settlements.player_faction)continue;   // the player decides their own diplomacy
+                if(!has[A])continue;
+                for(int B=1;B<=FACTION_KINDS;B++){
+                    if(B==A||!has[B])continue;
+                    if(diplomacy.allyBetween(A,B))continue;          // allies never fight
+                    if(diplomacy.atWarBetween(A,B))continue;
+                    int wa=0,wb=0;border_warriors(A,B,bp,wa,wb);
+                    int op=diplomacy.opinionBetween(A,B);
+                    float mod=ratio_mod(wa,wb);
+                    // --- war? ---
+                    {
+                        float chance=std::clamp(-(float)op/100.0f+mod,0.0f,1.0f);
+                        float roll=diplo_roll();
+                        bool declares=roll<chance;
+                        if(TRACE)fprintf(stderr,"WARCHECK %s vs %s opinion=%d warriors=%d:%d mod=%+.2f chance=%.2f roll=%.2f -> %s\n",
+                            faction_name(A),faction_name(B),op,wa,wb,mod,chance,roll,declares?"DECLARES WAR":"no");
+                        if(declares){
+                            launch_diplo_pigeon(A,B,0);
+                            continue;
+                        }
+                    }
+                    // --- alliance proposal (reverse of the war logic) ---
+                    {
+                        float chance=std::clamp((float)op/100.0f+mod,0.0f,1.0f);
+                        if(chance<=0.0f)continue;
+                        float roll=diplo_roll();
+                        bool proposes=roll<chance;
+                        if(TRACE)fprintf(stderr,"ALLYCHECK %s -> %s opinion=%d warriors=%d:%d mod=%+.2f chance=%.2f roll=%.2f -> %s\n",
+                            faction_name(A),faction_name(B),op,wa,wb,mod,chance,roll,proposes?"PROPOSES":"no");
+                        if(!proposes)continue;
+                        launch_diplo_pigeon(A,B,1);
+                    }
+                }
+            }
+        }
+        // NPC<->NPC diplomatic pigeons: arrive -> war declared / alliance
+        // formed (same travel time, invisible to the map like all NPC pigeons).
+        if(dt>0.0f){
+            for(size_t i=0;i<npc_pigeons.size();){
+                npc_pigeons[i].t+=dt;
+                if(npc_pigeons[i].t>=npc_pigeons[i].dur){
+                    int A=npc_pigeons[i].from,B=npc_pigeons[i].to,k=npc_pigeons[i].kind;
+                    npc_pigeons.erase(npc_pigeons.begin()+i);
+                    if(k==0){
+                        if(TRACE)fprintf(stderr,"WAR pigeon from %s arrived at %s\n",faction_name(A),faction_name(B));
+                        declareWarFull(A,B);
+                    } else if(!diplomacy.atWarBetween(A,B)&&!diplomacy.allyBetween(A,B)){
+                        diplomacy.makeAllianceBetween(A,B);
+                        if(TRACE)fprintf(stderr,"ALLIANCE pigeon arrived: %s and %s allied\n",faction_name(A),faction_name(B));
+                    }
+                    continue;
+                }
+                i++;
+            }
+        }
+        // NPC pigeon: arrives -> war declared / alliance proposal popup opens;
+        // after the popup the pigeon flies back to its origin.
+        if(incoming.phase==1&&dt>0.0f){
+            incoming.t+=dt;
+            if(incoming.t>=incoming.dur){
+                if(!worldmap.faction_known(incoming.faction)){incoming.phase=0;incoming.t=0.0f;}
+                else{
+                    incoming.phase=2;war_popup=true;war_popup_faction=incoming.faction;war_popup_kind=incoming.kind;
+                    if(incoming.kind==0){
+                        declareWarFull(incoming.faction,settlements.player_faction);
+                        if(TRACE)fprintf(stderr,"WAR declared by %s (pigeon arrived) opinion=%d\n",faction_name(incoming.faction),diplomacy.opinionOf(incoming.faction));
+                    } else {
+                        if(TRACE)fprintf(stderr,"ALLY proposal by %s arrived\n",faction_name(incoming.faction));
+                    }
+                    SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_ENABLE);capture=false;
+                }
+            }
+        } else if(incoming.phase==3&&dt>0.0f){
+            incoming.t+=dt;
+            if(incoming.t>=incoming.dur){incoming.phase=0;if(TRACE)fprintf(stderr,"DIPLO pigeon home in %s\n",faction_name(incoming.faction));}
+        }}
         for(int style_id=67;style_id<=82;style_id++)ship.set_local_known(style_id,settlements.style_known(style_id));
         worldmap.update(p.x,p.y,dt);
         deliveries.update(dt);
-        if(worldmap.is_open()||paused||market_menu)dt=0.0f;
+        if(worldmap.is_open()&&dt<=0.0f&&real_dt>0.0f)
+            pigeons.update(p.x,p.y,p.z,p.yaw,false,false,0,std::min(0.1f,real_dt),SDL_GetTicks()/1000.0f);
         if(ghost){
             float sp=420.0f;
             float fx=std::cos(gc.yaw),fy=std::sin(gc.yaw),rx=-fy,ry=fx;
@@ -2072,6 +3652,8 @@ int main(int argc,char**argv){
         p.hunger=std::max(0.0f,p.hunger-dt*(100.0f/600.0f));
         if(p.hunger<=0.0f)p.health=std::max(0.0f,p.health-dt*2.0f);
         else if(p.hunger>=80.0f)p.health=std::min(p.max_health,p.health+dt*1.5f);
+        if(std::getenv("BP_IMMORTAL")){p.health=p.max_health;p.hunger=std::max(p.hunger,80.0f);}
+        if(creative){p.health=p.max_health;p.hunger=p.max_hunger;}
         bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&p.stamina>0.1f;
         float sf=0.55f+0.45f*(p.stamina/p.max_stamina);
         float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f)*(0.75f+0.75f*p.movement_skill);
@@ -2097,53 +3679,153 @@ int main(int argc,char**argv){
         if(walking)p.movement_skill=std::min(1.0f,p.movement_skill+(sp*dt/200000.0f));
         }
         p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
-        // The ocean is impassable: keep the player west of the local coast.
-        {
-            float limit = bp_coast_at(p.y, (int)world_seed, 0.0f, 0.0f) - 16.0f;
-            if (p.x > limit) p.x = limit;
-        }
+        // The sea is impassable and the world is bounded: keep the player on
+        // land, away from all four shorelines.
+        bp_clamp_inland(p.x, p.y, (int)world_seed, 16.0f);
         trees.collide(p.x, p.y, 12.0f);
         bool onGround=(p.z<=0.01f)||blocks.grounded(p.x,p.y,p.z,12.0f);
-        if(!riding&&k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround){p.vz=190.0f;jumpLatch=true;}
+        if(creative){
+            static bool prev_sp=false;static double last_sp_t=0.0;
+            bool spNow=k[SDL_SCANCODE_SPACE];double nowt=SDL_GetTicks()/1000.0;
+            if(spNow&&!prev_sp){
+                if(nowt-last_sp_t<0.35){creative_fly=!creative_fly;p.vz=0.0f;}
+                last_sp_t=nowt;
+            }
+            prev_sp=spNow;
+        }
+        if(!riding&&!(creative&&creative_fly)&&k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround){p.vz=190.0f;jumpLatch=true;}
         if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
         if(!riding){
-            p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
-            blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
-            workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
-            chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+            if(creative&&creative_fly){
+                float vertical=(k[SDL_SCANCODE_SPACE]?320.0f:0.0f)-((k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])?320.0f:0.0f);
+                p.z=std::max(0.0f,p.z+vertical*dt);p.vz=0.0f;
+            } else {
+                p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
+                blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+            }
         }
         trees.update(SDL_GetTicks()/1000.0f);
         bool player_moving=std::hypot(p.x-pigeon_last_x,p.y-pigeon_last_y)>0.8f;
         pigeon_last_x=p.x;pigeon_last_y=p.y;
         bool bread_held=hotbar[selected]==ITEM_BREAD&&hotbar_count[selected]>0;
-        pigeons.update(p.x,p.y,p.z,p.yaw,player_moving,bread_held,hotbar_count[selected],dt,SDL_GetTicks()/1000.0f);
+        {Uint64 st=SDL_GetPerformanceCounter();pigeons.update(p.x,p.y,p.z,p.yaw,player_moving,bread_held,hotbar_count[selected],dt,SDL_GetTicks()/1000.0f);simmark(0,st);}
+        {
+            worldmap.set_pigeons(pigeons.availableCount());
+            { PigeonSystem::FlightView fv[8];int fn=pigeons.flight_views(fv,8);
+              MapFlight mf[8];for(int i=0;i<fn;i++)mf[i]={fv[i].x,fv[i].y,fv[i].tx,fv[i].ty,fv[i].returning};
+              worldmap.set_flights(mf,fn);
+              if(TRACE){static int pfs=0;int fs=0;for(int i=0;i<fn;i++)fs=fv[i].returning?2:1;
+                  if(fs!=pfs){fprintf(stderr,"DIPLOMACY pigeon %s\n",fs==0?"home in coop":(fs==1?"outbound":"returning to coop"));pfs=fs;}} }
+            int df,da;
+            if(worldmap.take_diplo_action(df,da)){
+                int best=-1;float bd=1e30f;
+                for(int i=0;i<settlements.count();i++){
+                    const Settlement*ss=settlements.get(i);if(!ss||ss->faction!=df)continue;
+                    float d=std::hypot(ss->x-p.x,ss->y-p.y);if(d<bd){bd=d;best=i;}
+                }
+                if(best>=0&&pigeons.sendMessenger(p.x,p.y,settlements.get(best)->x,settlements.get(best)->y,(df<<2)|da)){
+                    if(TRACE)fprintf(stderr,"DIPLOMACY pigeon sent fac=%d action=%d\n",df,da);
+                }
+            }
+            if(DIPLO_AUTO&&!diplo_auto_done&&SDL_GetTicks()>2000&&settlements.rival_settlement>=0){
+                const Settlement*rsv=settlements.get(settlements.rival_settlement);
+                if(rsv){diplo_auto_done=true;int f=rsv->faction;
+                    if(pigeons.tamedCount()>0&&pigeons.sendMessenger(p.x,p.y,rsv->x,rsv->y,(f<<2)|DIPLO_AUTO))
+                        if(TRACE)fprintf(stderr,"DIPLOMACY auto pigeon sent fac=%d action=%d\n",f,DIPLO_AUTO);}
+            }
+            // The player attacked an NPC of a European faction: break any
+            // alliance with them and declare war if not already at war.
+            if(sim_atk_faction==0&&SDL_GetTicks()>6000){
+                static bool sim_done=false;
+                if(!sim_done){
+                    if(std::getenv("BP_SIM_ATTACK_ALLY")&&settlements.rival_settlement>=0){sim_done=true;const Settlement*rs=settlements.get(settlements.rival_settlement);if(rs)sim_atk_faction=rs->faction;}
+                    else if(const char*saf=std::getenv("BP_SIM_ATTACK_FACTION")){sim_done=true;sim_atk_faction=std::atoi(saf);}
+                }
+            }
+            {int pf_atk=npcs.take_player_attack_faction();
+             if(pf_atk<=0&&sim_atk_faction>0){pf_atk=sim_atk_faction;sim_atk_faction=0;}
+             if(pf_atk>0&&pf_atk!=settlements.player_faction){
+                 if(diplomacy.allyBetween(settlements.player_faction,pf_atk)){
+                     diplomacy.breakAllianceBetween(settlements.player_faction,pf_atk);
+                     if(TRACE)fprintf(stderr,"ALLIANCE player broke alliance with %s (attacked them)\n",faction_name(pf_atk));
+                 }
+                 if(!diplomacy.atWarBetween(settlements.player_faction,pf_atk)){
+                     if(TRACE)fprintf(stderr,"PLAYER ATTACK -> declares war on %s\n",faction_name(pf_atk));
+                     declareWarFull(settlements.player_faction,pf_atk);
+                 }
+             }}
+            int arr=pigeons.take_messenger_arrival();
+            if(arr>0){
+                int f=arr>>2,a=arr&3;
+                if(a==1){declareWarFull(settlements.player_faction,f);}
+                else if(a==2){diplomacy.makePeace(f);if(TRACE)fprintf(stderr,"DIPLOMACY delivered fac=%d PEACE opinion=%d\n",f,diplomacy.opinionOf(f));}
+                else if(a==3){
+                    // Alliance proposal: acceptance likelihood is the reverse of
+                    // the war logic: opinion/100 + border strength player:them.
+                    int op=diplomacy.opinionOf(f);
+                    std::vector<std::pair<int,int>> bp;settlements.border_settlement_pairs(bp);
+                    int wa=0,wb=0;border_warriors(settlements.player_faction,f,bp,wa,wb);
+                    float mod=ratio_mod(wa,wb);
+                    float chance=std::clamp((float)op/100.0f+mod,0.0f,1.0f);
+                    float roll=diplo_roll();
+                    bool accept=roll<chance;
+                    if(accept)diplomacy.makeAlliance(f);
+                    if(TRACE)fprintf(stderr,"ALLIANCE proposal %s opinion=%d warriors=%d:%d mod=%+.2f chance=%.2f roll=%.2f -> %s\n",
+                        faction_name(f),op,wa,wb,mod,chance,roll,accept?"ACCEPTED":"REFUSED");
+                }
+            }
+        }
         int fed=pigeons.take_fed_count();
         if(fed>0&&hotbar[selected]==ITEM_BREAD){
             int n=std::min(fed,hotbar_count[selected]);hotbar_count[selected]-=n;
             if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
         }
-        chests.update(dt);
+        {Uint64 st=SDL_GetPerformanceCounter();chests.update(dt);
         settlements.update(dt);
-        horses.update(dt);
-        horses.update_look(HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},dt);
+        {int nsc[5]={0,0,0,0,0};for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(s&&s->faction>=1&&s->faction<=4)nsc[s->faction]++;}markets.update(dt,nsc);}
+        simmark(1,st);}
+        {Uint64 st=SDL_GetPerformanceCounter();horses.update(dt);
+        horses.update_look(HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},dt);simmark(2,st);}
         settlements.collide_player(p.x,p.y,12.0f);
         ship.collide_player(p.x,p.y,12.0f);
-        npcs.update(dt,p.x,p.y,p.yaw,p.pitch);
-        npcs.collide_player(p.x,p.y,12.0f);
+        npcs.set_player_status(p.health,p.max_health);
+        if(!creative){
+            {Uint64 st=SDL_GetPerformanceCounter();npcs.update(dt,p.x,p.y,p.yaw,p.pitch);simmark(3,st);}
+            {float hmed=npcs.take_player_heal();if(hmed>0.0f){p.health=std::min(p.max_health,p.health+hmed);if(TRACE)fprintf(stderr,"MEDIC player healed +%.1f -> %.1f\n",hmed,p.health);}}
+            {float pdmg=npcs.take_player_damage();if(pdmg>0.0f){p.health=std::max(0.0f,p.health-pdmg);p.hurt_flash=0.16f;if(TRACE)fprintf(stderr,"BLAST player hurt -%.1f -> %.1f\n",pdmg,p.health);}}
+            {Uint64 st=SDL_GetPerformanceCounter();npcs.collide_player(p.x,p.y,12.0f);simmark(5,st);}
+        }
         stones.collide(p.x,p.y,12.0f);
         clays.collide(p.x,p.y,12.0f);
         {
             int ammo_tmp=count_item(ITEM_AMMO);int before=ammo_tmp;
+            Uint64 st=SDL_GetPerformanceCounter();
             ranged.update(dt,wstate,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},npcs,ammo_tmp);
+            simmark(6,st);
             if(before>ammo_tmp)consume_item(ITEM_AMMO,before-ammo_tmp);
         }
+        // Sniper scope: aiming zooms the whole world in (FOV 39 -> 14 deg).
+        if(shot_mode&&shot_frame<shot_target){
+            if(std::getenv("BP_SCOPE")){selected=2;wstate.aim=true;wstate.aim_t=1.0f;}
+            if(const char*hb=std::getenv("BP_HOTBAR"))selected=std::clamp(std::atoi(hb),0,7);
+            if(std::getenv("BP_HIP")){selected=2;wstate.aim=false;wstate.aim_t=0.0f;}
+            if(std::getenv("BP_FS")&&shot_frame==10)set_fullscreen(true);
+        }
         {
-            float hit=npcs.combat(p.x,p.y,p.z,dt,settlements);
+            float zt=(hotbar[selected]==ITEM_SNIPER_RIFLE)?wstate.aim_t:0.0f;
+            fov_set_half_angle_deg(39.0f-(39.0f-14.0f)*zt);
+        }
+        {
+            Uint64 stc=SDL_GetPerformanceCounter();
+            float hit=creative?0.0f:npcs.combat(p.x,p.y,p.z,dt,settlements);
+            simmark(4,stc);
             if(hit>0.0f){p.health=std::max(0.0f,p.health-hit);p.hurt_flash=0.16f;}
-            if(p.health<=0.0f&&!game_over){
+            if(!creative&&p.health<=0.0f&&!game_over){
                 game_over=true;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_ENABLE);SDL_SetWindowMouseGrab(win,SDL_FALSE);
             }
-            if(!game_over&&!naming_open){
+            if(!game_over&&!naming_open&&!creative){
                 int cap=npcs.poll_capture(p.x,p.y,settlements);
                 if(cap>=0){naming_si=cap;captured_count++;naming_placeholder="Settlement "+std::to_string(captured_count);naming_text.clear();
                     npcs.mark_settlement_conquered(cap,naming_placeholder);ship.unlock_settlement(settlements,cap);
@@ -2151,42 +3833,170 @@ int main(int argc,char**argv){
             }
         }
         farms.update(dt);
+        {
+            int rn=0;float rs=0.0f;
+            for(int i=0;i<npcs.count();i++){const NpcSystem::Npc*nn=npcs.npc_at(i);if(nn&&nn->health>0&&nn->conquered&&nn->role==0&&nn->job==3){rn++;rs+=std::max(0.25f,nn->research_skill);}}
+            research.update(dt,rn,rs);
+            research_open_state_cache_rn=rn;research_open_state_cache_rs=rs;
+        }
+        if(research_open){
+            const Uint8*kk=SDL_GetKeyboardState(nullptr);float sp=420.0f*dt/std::max(0.3f,rui.zoom);
+            if(kk[SDL_SCANCODE_W])rui.cam_y-=sp;
+            if(kk[SDL_SCANCODE_S])rui.cam_y+=sp;
+            if(kk[SDL_SCANCODE_A])rui.cam_x-=sp;
+            if(kk[SDL_SCANCODE_D])rui.cam_x+=sp;
+        }
         float daylight=1.0f;
         if(world_clock>=540.0f&&world_clock<660.0f)daylight=1.0f-(world_clock-540.0f)/120.0f;
         else if(world_clock>=660.0f&&world_clock<840.0f)daylight=0.0f;
         else if(world_clock>=840.0f)daylight=(world_clock-840.0f)/60.0f;
-        Uint8 skyR=(Uint8)(12+80*daylight),skyG=(Uint8)(18+114*daylight),skyB=(Uint8)(42+130*daylight);
-        SDL_SetRenderDrawColor(ren,skyR,skyG,skyB,255);SDL_RenderClear(ren);
+        SkyLight sky=compute_sky(world_clock,daylight);
+        {   // per-biome ambient palette: snow cool and bright, desert warm,
+            // dark forest dim, jungle/tropics lush, blastwood red-hot...
+            GroundSample bgs;bp_ground_sample(p.x,p.y,(int)world_seed,0,0,0,&bgs);
+            static const float BT[17][3]={
+                {0.94f,1.00f,1.12f},{1.05f,1.02f,0.94f},{0.90f,0.97f,1.10f},{1.00f,1.00f,0.96f},
+                {0.97f,1.03f,0.95f},{0.90f,0.97f,0.94f},{1.12f,1.03f,0.88f},{1.09f,1.03f,0.86f},
+                {0.94f,1.04f,0.94f},{1.02f,1.00f,0.96f},{0.94f,1.05f,0.96f},{1.03f,1.04f,0.96f},
+                {0.82f,0.87f,0.92f},{1.12f,0.97f,0.88f},{1.00f,1.05f,0.98f},{1.02f,1.00f,0.96f},
+                {1.06f,1.00f,0.94f}};
+            int b=bgs.biome;
+            if(b>=0&&b<17){sky.ambR*=BT[b][0];sky.ambG*=BT[b][1];sky.ambB*=BT[b][2];}
+        }
+        Uint8 skyR=(Uint8)sky.horR,skyG=(Uint8)sky.horG,skyB=(Uint8)sky.horB;
+        pmark(12,pframe_all);
+        {
+            float fh=(float)W*0.5f/fov_tan();
+            float s_yaw=ghost?gc.yaw:p.yaw,s_pitch=ghost?gc.pitch:p.pitch;
+            draw_sky_gradient(ren,W,H,H*0.5f+fh*std::tan(s_pitch),sky);
+            draw_sun_moon_stars(ren,W,H,fh,s_yaw,s_pitch,sky,daylight);
+        }
         if(ghost){
             bp_draw_ground(ren, world, atlas, gc.x, gc.y, gc.yaw, gc.pitch,
-                           gc.z, W, H, 48, 320);
+                           gc.z, W, H, 48, 640, skyR, skyG, skyB);
             debug_hand_cube(ren, gc, W, H, p.x + 240.0f, p.y, 80.0f);
         } else {
             Uint64 ps=SDL_GetPerformanceCounter();
             bp_draw_ground(ren, world, atlas, p.x, p.y, p.yaw, p.pitch,
-                           p.z + (p.crouch ? 38.0f : 56.0f), W, H, 48, 320);
+                           p.z + (p.crouch ? 38.0f : 56.0f), W, H, 48, 640, skyR, skyG, skyB);
             pmark(0,ps);
-            plants.draw(ren,W,H,PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,SDL_GetTicks()/1000.0f,1000.0f);
-            pmark(1,ps);
-            std::vector<SceneTri> scene;scene.reserve(40000);
             float nowr=SDL_GetTicks()/1000.0f;
+            if(gl_ok){
+                float camz=p.z+(p.crouch?38.0f:56.0f);
+                float lr=sky.ambR+sky.sunR*sky.sunI,lg=sky.ambG+sky.sunG*sky.sunI,lb=sky.ambB+sky.sunB*sky.sunI;
+                const float fogNear=800.0f,fogFar=5000.0f;
+                gl.begin(W,H,ren,p.x,p.y,camz,p.yaw,p.pitch,fov_tan(),lr,lg,lb,sky.horR,sky.horG,sky.horB,fogNear,fogFar);
+                plants.draw_gl(gl,PlantCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,nowr,1000.0f);
+                pmark(1,ps);
+                stones.ensure_around(p.x,p.y,3200.0f);
+                clays.ensure_around(p.x,p.y,3200.0f);
+                TreeCamera tc{p.x,p.y,camz,p.yaw,p.pitch};
+                {Uint64 rt=SDL_GetPerformanceCounter();
+                trees.collect_gl(gl,tc,p.x,p.y,nowr,5100.0f);
+                for(int si=0;si<settlements.count();si++){
+                    const Settlement*os=settlements.get(si);if(!os)continue;
+                    for(auto &f:os->fields){
+                        if(!f.active||f.type!=1||f.kind<0||!f.span)continue;
+                        float wx=f.tx*32.0f+16.0f,wy=f.ty*32.0f+16.0f;
+                        if(std::hypot(wx-p.x,wy-p.y)>3200.0f)continue;
+                        float fr=std::min(1.0f,f.age/180.0f),rr=14.0f+(ORCHARD_TREE_FULL_R-14.0f)*fr;
+                        GroundSample gs;bp_ground_sample(wx,wy,(int)world_seed,0,0,0,&gs);
+                        bool snowy=gs.weights[2]>0.5f;
+                        uint8_t sp=snowy?0:4;
+                        trees.append_orchard_gl(gl,wx,wy,rr,sp,0,snowy);
+                    }
+                }
+                rmark(0,rt);}
+                pmark(2,ps);
+                {Uint64 rt=SDL_GetPerformanceCounter();settlements.collect_gl(gl,SettlementCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,nowr);rmark(1,rt);}
+                pmark(6,ps);
+                {Uint64 rt=SDL_GetPerformanceCounter();farms.collect_gl(gl,FarmCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y);rmark(2,rt);}
+                pmark(7,ps);
+                {Uint64 rt=SDL_GetPerformanceCounter();collect_foliage_gl(gl,FoliageCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,nowr,950.0f,(int)world_seed,
+                    [&](float x,float y)->bool{
+                        int tx=(int)std::floor(x/32.0f),ty=(int)std::floor(y/32.0f);
+                        if(farms.has(tx,ty))return true;
+                        return settlements.tilled_tile(tx,ty);
+                    });rmark(3,rt);}
+                static std::vector<SceneTri> scene2;scene2.clear();if(scene2.capacity()<40000)scene2.reserve(40000);
+                {Uint64 rt=SDL_GetPerformanceCounter();
+                blocks.collect_gl(gl,BlockCamera{p.x,p.y,camz,p.yaw,p.pitch},blockTex,p.x,p.y,nowr);
+                stones.collect_gl(gl,StoneCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,blockTex);
+                clays.collect_gl(gl,StoneCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,blockTex);
+                rmark(4,rt);}
+                pmark(3,ps);
+                {Uint64 rt=SDL_GetPerformanceCounter();workbenches.collect_gl(gl,WorkbenchCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr);rmark(5,rt);}
+                pmark(4,ps);
+                {Uint64 rt=SDL_GetPerformanceCounter();chests.collect_gl(gl,ChestCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y);rmark(6,rt);}
+                pmark(5,ps);
+                {Uint64 rt=SDL_GetPerformanceCounter();
+                ship.collect(W,H,ShipCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,scene2);
+                if(settlements.rival_settlement>=0)rivalShip.collect(W,H,ShipCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,scene2);
+                horses.collect(W,H,HorseCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,scene2);
+                pigeons.collect(W,H,PigeonCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,scene2);
+                ranged.collect(W,H,WeaponCamera{p.x,p.y,camz,p.yaw,p.pitch},scene2);
+                rmark(9,rt);}
+                {Uint64 rt=SDL_GetPerformanceCounter();if(!creative)npcs.collect_gl(gl,NpcCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y);rmark(8,rt);}
+                pmark(7,ps);pscene_mark(scene2.size());
+                // cull offscreen / subpixel legacy screen-space triangles
+                {
+                    size_t w=0;
+                    for(size_t i=0;i<scene2.size();i++){
+                        const SceneTri&t=scene2[i];
+                        float minx=std::min(t.x[0],std::min(t.x[1],t.x[2]));
+                        float maxx=std::max(t.x[0],std::max(t.x[1],t.x[2]));
+                        float miny=std::min(t.y[0],std::min(t.y[1],t.y[2]));
+                        float maxy=std::max(t.y[0],std::max(t.y[1],t.y[2]));
+                        if(maxx<-4.0f||minx>W+4.0f||maxy<-4.0f||miny>H+4.0f)continue;
+                        float area=(t.x[1]-t.x[0])*(t.y[2]-t.y[0])-(t.x[2]-t.x[0])*(t.y[1]-t.y[0]);
+                        if(std::fabs(area)<0.35f)continue;
+                        scene2[w++]=t;
+                    }
+                    scene2.resize(w);
+                }
+                for(auto &t:scene2){
+                    float r=t.r*lr,g=t.g*lg,bl=t.b*lb;
+                    float f=(t.d-fogNear)/(fogFar-fogNear);
+                    if(f>0.0f){if(f>1.0f)f=1.0f;f=f*f*(3.0f-2.0f*f);r+=(sky.horR-r)*f;g+=(sky.horG-g)*f;bl+=(sky.horB-bl)*f;}
+                    t.r=(Uint8)(r<0.0f?0:(r>255.0f?255:r));
+                    t.g=(Uint8)(g<0.0f?0:(g>255.0f?255:g));
+                    t.b=(Uint8)(bl<0.0f?0:(bl>255.0f?255:bl));
+                }
+                pmark(8,ps);
+                gl.drawScreenScene(scene2,W,H);
+                gl.end();
+            } else {
+            plants.draw(ren,W,H,PlantCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,1000.0f);
+            pmark(1,ps);
+            static std::vector<SceneTri> scene;scene.clear();if(scene.capacity()<40000)scene.reserve(40000);
             pscene_mark(scene.size());
             stones.ensure_around(p.x,p.y,3200.0f);
             clays.ensure_around(p.x,p.y,3200.0f);
-            trees.collect(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,scene);
-            trees.collect_far(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,760.0f,10000.0f,scene);
+            trees.collect(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,600.0f,scene);
+            trees.collect_far(W,H,TreeCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,600.0f,6000.0f,scene);
+            collect_foliage(scene,FoliageCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},W,H,p.x,p.y,nowr,950.0f,(int)world_seed,
+                [&](float x,float y)->bool{
+                    int tx=(int)std::floor(x/32.0f),ty=(int)std::floor(y/32.0f);
+                    if(farms.has(tx,ty))return true;          // player-tilled plot
+                    return settlements.tilled_tile(tx,ty);    // NPC tilled field
+                });
             pmark(2,ps);
+            dbg_trees=scene.size();
             blocks.collect(W,H,BlockCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},
                            blockTex,p.x,p.y,nowr,scene);
             stones.collect(W,H,StoneCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,blockTex,scene);
             clays.collect(W,H,StoneCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,blockTex,scene);
             pmark(3,ps);
+            dbg_blocks=scene.size();
             workbenches.collect(W,H,WorkbenchCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,item_icon_tex(ren,ITEM_TOBACCO),tobaccoMask,nowr,scene);
             pmark(4,ps);
+            dbg_wb=scene.size();
             chests.collect(W,H,ChestCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             pmark(5,ps);
+            dbg_chest=scene.size();
             settlements.collect(W,H,SettlementCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,nowr,soilTex,scene);
             ship.collect(W,H,ShipCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
+            if(settlements.rival_settlement>=0)rivalShip.collect(W,H,ShipCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             horses.collect(W,H,HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             pigeons.collect(W,H,PigeonCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,scene);
             // Orchard trees are the SAME world-tree meshes as wild trees,
@@ -2195,9 +4005,10 @@ int main(int argc,char**argv){
                 const Settlement* os=settlements.get(si);if(!os)continue;
                 for(auto &f:os->fields){
                     if(!f.active||f.type!=1||f.kind<0)continue;
+                    if(!f.span)continue;   // only orchard-grid slots carry a tree
                     float wx=f.tx*32.0f+16.0f,wy=f.ty*32.0f+16.0f;
-                    if(std::hypot(wx-p.x,wy-p.y)>2600.0f)continue;
-                    float fr=std::min(1.0f,f.age/180.0f),rr=24.0f+(72.0f-24.0f)*fr;
+                    if(std::hypot(wx-p.x,wy-p.y)>3200.0f)continue;
+                    float fr=std::min(1.0f,f.age/180.0f),rr=14.0f+(ORCHARD_TREE_FULL_R-14.0f)*fr;
                     GroundSample gs;bp_ground_sample(wx,wy,(int)world_seed,0,0,0,&gs);
                     bool snowy=gs.weights[2]>0.5f;
                     uint8_t sp=snowy?0:4;
@@ -2205,63 +4016,105 @@ int main(int argc,char**argv){
                 }
             }
             pmark(6,ps);
-            npcs.collect(W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,npcSheet,npcSilhouette,scene);
+            dbg_settle=scene.size();
+            if(!creative)npcs.collect(W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,npcSheet,npcSilhouette,scene);
             ranged.collect(W,H,WeaponCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},scene);
             farms.collect(W,H,FarmCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},p.x,p.y,soilTex,scene);
-            pmark(7,ps);pscene_mark(scene.size());
-            sort_scene_depth(scene);
+            pmark(7,ps);dbg_npc=scene.size();pscene_mark(scene.size());
+            // Drop triangles completely outside the viewport and sub-pixel
+            // specks before sorting/lighting/drawing.
+            {
+                size_t w=0;
+                for(size_t i=0;i<scene.size();i++){
+                    const SceneTri&t=scene[i];
+                    float minx=std::min(t.x[0],std::min(t.x[1],t.x[2]));
+                    float maxx=std::max(t.x[0],std::max(t.x[1],t.x[2]));
+                    float miny=std::min(t.y[0],std::min(t.y[1],t.y[2]));
+                    float maxy=std::max(t.y[0],std::max(t.y[1],t.y[2]));
+                    if(maxx<-4.0f||minx>W+4.0f||maxy<-4.0f||miny>H+4.0f)continue;
+                    float area=(t.x[1]-t.x[0])*(t.y[2]-t.y[0])-(t.x[2]-t.x[0])*(t.y[1]-t.y[0]);
+                    if(std::fabs(area)<0.35f)continue;
+                    scene[w++]=t;
+                }
+                scene.resize(w);dbg_after=w;
+            }
+            static std::vector<int> scene_order;
+            sort_scene_depth(scene,scene_order);
+            // Unified light + distance fog for every collected triangle, so the
+            // forest, camps, people and the ground share the same sun and haze.
+            {
+                float lr=sky.ambR+sky.sunR*sky.sunI,lg=sky.ambG+sky.sunG*sky.sunI,lb=sky.ambB+sky.sunB*sky.sunI;
+                const float fogNear=800.0f,fogFar=5000.0f;   // same haze as the ground
+                for(auto &t:scene){
+                    float r=t.r*lr,g=t.g*lg,bl=t.b*lb;
+                    float f=(t.d-fogNear)/(fogFar-fogNear);
+                    if(f>0.0f){if(f>1.0f)f=1.0f;f=f*f*(3.0f-2.0f*f);r+=(sky.horR-r)*f;g+=(sky.horG-g)*f;bl+=(sky.horB-bl)*f;}
+                    t.r=(Uint8)(r<0.0f?0:(r>255.0f?255:r));
+                    t.g=(Uint8)(g<0.0f?0:(g>255.0f?255:g));
+                    t.b=(Uint8)(bl<0.0f?0:(bl>255.0f?255:bl));
+                }
+            }
             pmark(8,ps);
             // Batch triangles by texture.  A draw call per triangle brought the
             // renderer to its knees near settlements, even though the triangle
             // count itself was modest.
             SDL_Texture *batch_tex=nullptr;
-            std::vector<SDL_Vertex> batch;batch.reserve(scene.size()*3);
+            static std::vector<SDL_Vertex> batch;batch.clear();batch.reserve(scene.size()*3);
             auto flush_batch=[&](){
                 if(batch.empty())return;
                 SDL_RenderGeometry(ren,batch_tex,batch.data(),(int)batch.size(),nullptr,0);
                 batch.clear();
             };
-            for(auto &t:scene){
+            for(int oi:scene_order){
+                const auto &t=scene[oi];
                 if(t.tex!=batch_tex){flush_batch();batch_tex=t.tex;}
                 for(int j=0;j<3;j++){
                     SDL_Vertex v;v.position={t.x[j],t.y[j]};v.color={t.r,t.g,t.b,255};v.tex_coord={t.u[j],t.v[j]};batch.push_back(v);
                 }
             }
             flush_batch();
-            int nightAlpha=(int)((1.0f-daylight)*125.0f);
+            }
+            int nightAlpha=(int)((1.0f-daylight)*40.0f);
             if(nightAlpha>0){
                 SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
                 SDL_SetRenderDrawColor(ren,6,10,30,(Uint8)nightAlpha);
                 SDL_Rect nr{0,0,W,H};SDL_RenderFillRect(ren,&nr);
             }
             npcs.draw_zzz(ren,W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},world_clock);
+            npcs.draw_heal_effects(ren,W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch});
             horses.draw_hearts(ren,W,H,HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},SDL_GetTicks()/1000.0f);
             pigeons.draw_hearts(ren,W,H,PigeonCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},SDL_GetTicks()/1000.0f);
             pmark(9,ps);
-            if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused){
+            pui_start=SDL_GetPerformanceCounter();
+            if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused && !research_open){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(is_ranged_weapon(hotbar[selected])){
-                int wsidx=hotbar[selected]==ITEM_MUSKET?0:(hotbar[selected]==ITEM_DOUBLE_SHOT?1:(hotbar[selected]==ITEM_RIFLE?2:3));
-                draw_weapon_view(ren,W,H,weaponTex[wsidx],hotbar[selected],wstate);
+                int wsidx=hotbar[selected]==ITEM_MUSKET?0:(hotbar[selected]==ITEM_DOUBLE_SHOT?1:(hotbar[selected]==ITEM_RIFLE?2:(hotbar[selected]==ITEM_SNIPER_RIFLE?4:3)));
+                if(!(hotbar[selected]==ITEM_SNIPER_RIFLE&&wstate.aim_t>0.5f))
+                    draw_weapon_view(ren,W,H,weaponTex[wsidx],hotbar[selected],wstate);
             }
             else if(hotbar[selected]==ITEM_SHOVEL) draw_shovel_sprite(ren,W,H,shovelHeld,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
+            else if(hotbar[selected]==ITEM_PICKAXE) draw_pickaxe_view(ren,W,H,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);
             else draw_hand_view(ren,W,H,hand);
         }
         }
         draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
         // C++ HUD: crosshair, bars, scrollable hotbar.
-        if(!inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused){
+        if(!inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused && !research_open){
+            bool scoped=(hotbar[selected]==ITEM_SNIPER_RIFLE&&wstate.aim_t>0.5f);
+            if(!scoped){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
             SDL_RenderDrawLine(ren,W/2-10,H/2,W/2-4,H/2);SDL_RenderDrawLine(ren,W/2+4,H/2,W/2+10,H/2);
             SDL_RenderDrawLine(ren,W/2,H/2-10,W/2,H/2-4);SDL_RenderDrawLine(ren,W/2,H/2+4,W/2,H/2+10);
+            }
             if(is_ranged_weapon(hotbar[selected])){
                 char line[64];
                 if(wstate.reloading()||wstate.reload_slot>=0)std::snprintf(line,sizeof(line),"RELOADING");
                 else if(hotbar[selected]==ITEM_BOW)std::snprintf(line,sizeof(line),"ARROWS %d",count_item(ITEM_ARROW));
                 else std::snprintf(line,sizeof(line),"MAG %d",wstate.mags[weapon_slot(hotbar[selected])]);
                 draw5(ren,line,W/2-70,H-100,2,238,224,190);
-                if(wstate.aim)draw5(ren,"AIM",W/2-24,H/2+30,2,238,224,190);
+                if(wstate.aim&&!scoped)draw5(ren,"AIM",W/2-24,H/2+30,2,238,224,190);
             }
             // Python HUD: hunger, stamina, and swing, stacked above hotbar.
             int bw=210,bh=8,bx=W/2-bw/2,by=H-58-16;
@@ -2282,6 +4135,7 @@ int main(int argc,char**argv){
                 float cdmax=axe_cooldown(p.axe_skill);
                 pybar(by-76,1.0f-std::min(1.0f,p.swing_cd/cdmax),p.swing_cd<=0.001f?112:198,p.swing_cd<=0.001f?190:112,p.swing_cd<=0.001f?100:54,true);
             }
+            if(scoped)draw_scope_overlay(ren,W,H);
         } else if(inventory) {
             SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(ren,10,10,16,145);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
@@ -2330,8 +4184,14 @@ int main(int argc,char**argv){
                     if(inv_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",inv_count[i]);draw5(ren,b,r.x+r.w-18,r.y+r.h-18,1,245,238,214);}
                     if(inv_grade[i]>=0)draw5(ren,quality_letter(inv_grade[i]),r.x+2,r.y+2,1,250,220,120);}
             }
-            if(drag_zone>=0){int id=(drag_zone==0?hotbar[drag_idx]:inv[drag_idx]);
-                SDL_Rect ic{mouse_x-22,mouse_y-22,44,44};item_icon(id,ic);}
+            if(drag_zone>=0){
+                int id=(drag_zone==0?hotbar[drag_idx]:inv[drag_idx]);
+                int ct=(drag_zone==0?hotbar_count[drag_idx]:inv_count[drag_idx]);
+                int gr=(drag_zone==0?hotbar_grade[drag_idx]:inv_grade[drag_idx]);
+                SDL_Rect ic{mouse_x-22,mouse_y-22,44,44};item_icon(id,ic);
+                if(ct>1)draw5(ren,std::to_string(ct),mouse_x+4,mouse_y+4,1,245,238,214);
+                if(gr>=0)draw5(ren,quality_letter(gr),mouse_x-22,mouse_y-22,1,250,220,120);
+            }
             if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
             draw5(ren,"E TO CLOSE",tx,panel.y+500,2,160,154,140);
         }
@@ -2367,11 +4227,11 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&panel);
             draw5(ren,"WORKBENCH",px+24,py+22,3,238,224,190);
             draw5(ren,"ONLY WORKBENCH RECIPES",px+24,py+70,1,160,154,140);
-            int items[9]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST,ITEM_PIGEON_COOP,ITEM_PICKAXE};
-            const char*names[9]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL","JOBS POST","HITCHING POST","PIGEON COOP","PICKAXE"};
-            const int costs[9]={50,100,100,50,25,50,50,75,75};
+            int items[10]={ITEM_CAMPFIRE,ITEM_ARTISAN_TABLE,ITEM_BREWER_TABLE,ITEM_CHEST,ITEM_SHOVEL,ITEM_JOBS_POST,ITEM_HITCHING_POST,ITEM_PIGEON_COOP,ITEM_PICKAXE,ITEM_WALL};
+            const char*names[10]={"CAMPFIRE","ARTISAN TABLE","BREWER TABLE","CHEST","SHOVEL","JOBS POST","HORSE POST","PIGEON COOP","PICKAXE","WALL"};
+            const int costs[10]={50,100,100,50,25,50,30,75,75,5};
             for(int r=0;r<4;r++){
-                int i=wb_scroll+r;if(i>=9)break;
+                int i=wb_scroll+r;if(i>=10)break;
                 int ry=py+108+r*70;
                 SDL_Rect row{px+24,ry,672,70};SDL_SetRenderDrawColor(ren,40,38,46,255);SDL_RenderFillRect(ren,&row);
                 SDL_SetRenderDrawColor(ren,110,98,76,255);SDL_RenderDrawRect(ren,&row);
@@ -2385,7 +4245,7 @@ int main(int argc,char**argv){
             }
             draw5(ren,"E TO CLOSE",px+280,py+535,2,160,154,140);
             if(wb_scroll>0)draw5(ren,"^",px+680,py+90,2,238,224,190);
-            if(wb_scroll<5)draw5(ren,"V",px+680,py+485,2,238,224,190);
+            if(wb_scroll<6)draw5(ren,"V",px+680,py+485,2,238,224,190);
         }
         if(chest_menu){
             ChestEntity* ch=chests.get(open_chest);
@@ -2406,7 +4266,9 @@ int main(int argc,char**argv){
                 SDL_SetRenderDrawColor(ren,70,60,44,255);SDL_RenderFillRect(ren,&left);SDL_RenderFillRect(ren,&right);
                 SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&left);SDL_RenderDrawRect(ren,&right);SDL_RenderDrawRect(ren,&mid);
                 draw5(ren,"<",left.x+8,left.y+4,2,238,224,190);draw5(ren,">",right.x+8,right.y+4,2,238,224,190);
-                const char*flabel=ch->filter==CHEST_FILTER_DELIVERIES?"DELIVERIES":(ch->filter?item_name(ch->filter):"ANY");
+                const char*flabel=ch->filter==CHEST_FILTER_DELIVERIES?"DELIVERIES":(ch->cat_filter==1?"FOOD":(ch->cat_filter==2?"LEAF":(ch->cat_filter==3?"SEEDS":(ch->cat_filter==4?"WOOD":(ch->cat_filter==6?"PRODUCTS":(ch->filter?item_name(ch->filter):"ANY"))))));
+                std::string flabel_s;
+                if(ch->filter!=CHEST_FILTER_DELIVERIES&&ch->cat_filter<0){flabel_s=item_name(-ch->cat_filter);flabel=flabel_s.c_str();}
                 draw5(ren,flabel,mid.x+8,mid.y+4,1,238,224,190);
                 int cy0=y0+22+filterH+pad;
                 for(int i=0;i<64;i++){
@@ -2437,7 +4299,7 @@ int main(int argc,char**argv){
             }
         }
         // Bottom hotbar is hidden while the inventory is open (it is at the top then).
-        if(!inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused) {
+        if(!inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused && !research_open) {
             int n=8,slot=58,pad=8,panelW=n*slot+(n+1)*pad;int x0=(W-panelW)/2,y0=H-slot-16;
             SDL_Rect panel{x0,y0,panelW,slot+2*pad};SDL_SetRenderDrawColor(ren,28,28,34,235);SDL_RenderFillRect(ren,&panel);
             for(int i=0;i<n;i++){SDL_Rect s{x0+pad+i*(slot+pad),y0+pad,slot,slot};
@@ -2494,7 +4356,16 @@ int main(int argc,char**argv){
                 ctext("CHANGES APPLY IMMEDIATELY",opy+224,1,138,138,148);
             }
         }
-        if(inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||field_menu||paused){
+        if(research_open){
+            int hover_btn=0;
+            if(rui.selected>=0&&research.state(rui.selected)==1){
+                SDL_Rect br=research_button_rect(W,H),fr=research_fund_rect(W,H);
+                if(mouse_x>=fr.x&&mouse_x<fr.x+fr.w&&mouse_y>=fr.y&&mouse_y<fr.y+fr.h)hover_btn=2;
+                else if(mouse_x>=br.x&&mouse_x<br.x+br.w&&mouse_y>=br.y&&mouse_y<br.y+br.h)hover_btn=1;
+            }
+            draw_research_ui(ren,W,H,research,rui,count_item(ITEM_COIN),research_open_state_cache_rn,research_open_state_cache_rs,mouse_x,mouse_y,hover_btn);
+        }
+        if(inventory||crafting||workbench_menu||chest_menu||npc_menu||jobs_menu||field_menu||paused||research_open){
             // In-game mouse cursor.  Drawn by the game, while the real mouse
             // remains in relative mode so the camera can still move.
             SDL_SetRenderDrawColor(ren,245,240,220,255);
@@ -2504,9 +4375,151 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,20,20,24,255);
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
+        if(shot_mode&&shot_frame==0){
+            if(const char*at=std::getenv("BP_AT")){float ax=0,ay=0;if(sscanf(at,"%f,%f",&ax,&ay)==2){p.x=ax;p.y=ay;p.z=0.0f;}}
+            if(const char*yw=std::getenv("BP_YAW"))p.yaw=(float)std::atof(yw)*3.14159265f/180.0f;
+            if(const char*mn=std::getenv("BP_MENU")){
+                market_menu=true;market_tab=(std::string(mn)=="mkrecruit")?1:0;
+                SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_ENABLE);
+            }
+            if(std::getenv("BP_RECRUIT_DEMO")){
+                add_drop(ITEM_COIN,1000);
+                do_recruit(0);do_recruit(1);do_recruit(2);do_recruit(3);do_recruit(4);
+            }
+            if(std::getenv("BP_WOUND_PLAYER"))p.health=40.0f;
+            if(std::getenv("BP_MEDIC_FX")){
+                npcs.debug_heal_grenade(p.x+480,p.y-110,p.x+1500,p.y-110,30.0f,settlements.player_faction);
+                npcs.debug_heal_burst(p.x+900,p.y+40,settlements.player_faction);
+            }
+            if(std::getenv("BP_THROW_DEMO")){
+                if(std::getenv("BP_LOOK_DOWN"))p.pitch=-1.45f;
+                throw_medicine();
+            }
+            if(std::getenv("BP_THROW_POME")){
+                if(std::getenv("BP_LOOK_DOWN"))p.pitch=-1.45f;
+                throw_grenade(true);
+            }
+            if(const char*wk=std::getenv("BP_WB_SHOT")){
+                int kind=std::atoi(wk);
+                int tx=(int)std::floor((p.x+190.0f)/32.0f),ty=(int)std::floor(p.y/32.0f);
+                workbenches.place(tx,ty,0,0,kind);
+                p.pitch=-0.12f;
+            }
+            if(const char*gd=std::getenv("BP_GREN_DEMO")){
+                float ed=(float)std::atof(gd);
+                diplomacy.declareWarBetween(settlements.player_faction,settlements.rival_faction);
+                npcs.spawn_player_unit(p.x+40,p.y+40,settlements.player_settlement,settlements.player_faction,4,"TEST GRENADIER");
+                if(settlements.rival_settlement>=0)
+                    npcs.spawn_player_unit(p.x+ed,p.y,settlements.rival_settlement,settlements.rival_faction,0,"TEST ENEMY");
+            }
+        }
+        if(shot_mode&&cli_shot=="map"){
+            if(shot_frame==0)worldmap.debug_open(p.x,p.y);
+            if(std::getenv("BP_DIPLO")&&settlements.rival_settlement>=0)worldmap.debug_open_diplomacy(settlements.rival_settlement);
+            if(std::getenv("BP_DIPLO_FLIGHT")&&shot_frame==0&&settlements.rival_settlement>=0){
+                const Settlement*rsv=settlements.get(settlements.rival_settlement);
+                if(rsv){pigeons.sendMessenger(p.x,p.y,rsv->x,rsv->y,(rsv->faction<<1)|1);pigeons.debug_jump_flight(0.55f);}
+            }
+            if(std::getenv("BP_DIPLO_RETURN")&&shot_frame==1){
+                pigeons.debug_jump_flight(0.99f);
+                pigeons.update(p.x,p.y,p.z,p.yaw,false,false,0,3.0f,SDL_GetTicks()/1000.0f);
+                pigeons.debug_jump_flight(0.5f);
+            }
+            if(cli_zoom>0||cli_atset)worldmap.debug_view(cli_atset?cli_atx:p.x,cli_atset?cli_aty:p.y,cli_zoom);
+        }
+        if(std::getenv("BP_CAP_TEST")){
+            static bool captest=false;
+            if(!captest&&SDL_GetTicks()>3000&&settlements.rival_settlement>=0){
+                captest=true;
+                npcs.mark_settlement_conquered(settlements.rival_settlement,"CAPTURED TEST");
+                if(TRACE)fprintf(stderr,"CAPTEST captured rival camp %d\n",settlements.rival_settlement);
+            }
+        }
+        if(const char*econp=std::getenv("BP_ECON_LOG")){
+            static double next_ec=0,sim_t=0;static FILE*ef=nullptr;
+            sim_t+=dt;
+            if(!ef)ef=fopen(econp,"a");
+            double every=60.0;if(const char*ev=std::getenv("BP_ECON_EVERY"))every=std::atof(ev);
+            if(ef&&sim_t>=next_ec){
+                next_ec=sim_t+every;
+                int camps[5]={0},warr[5]={0},work[5]={0},coins[5]={0},trips[5]={0};
+                for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(s&&s->faction>=1&&s->faction<=4)camps[s->faction]++;}
+                for(int i=0;i<npcs.count();i++){const NpcSystem::Npc*n=npcs.npc_at(i);if(!n)continue;
+                    const Settlement*s=settlements.get(n->home_settlement);int f=s?s->faction:0;if(f<1||f>4)continue;
+                    if(n->role>0)warr[f]++;else work[f]++;trips[f]+=n->rider_trips;}
+                for(int ci=0;ci<chests.count();ci++){
+                    ChestEntity*c=chests.get(ci);if(!c)continue;
+                    int has=chests.count_of(ci,ITEM_COIN);if(has<=0)continue;
+                    float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                    for(int k=0;k<settlements.count();k++){const Settlement*ks=settlements.get(k);if(!ks||ks->faction<1||ks->faction>4)continue;
+                        if(std::hypot(cx-ks->x,cy-ks->y)<=2500.0f){coins[ks->faction]+=has;break;}}
+                }
+                int ship_goods=0,ship_slots=0,ship_coin=rivalShip.hold_count(ITEM_COIN),ship_ammo=rivalShip.hold_count(ITEM_AMMO);
+                for(int sl=0;sl<32;sl++){int ct=0,gg=-1;int id=rivalShip.hold_item(sl,ct,gg);if(id>0&&ct>0){ship_goods+=ct;ship_slots++;}}
+                fprintf(ef,"ECON t=%.0f clock=%.0f day=%.2f |",sim_t,world_clock,sim_t/900.0);
+                for(int f=1;f<=4;f++)fprintf(ef," %s[camps=%d warriors=%d workers=%d coins=%d trips=%d res=%d/%d r=%d b=%d pts=%.0f spent=%d]",faction_name(f),camps[f],warr[f],work[f],coins[f],trips[f],npcs.ai_research_done(f),npcs.ai_research_active(f),npcs.ai_research_researchers(f),npcs.ai_research_benches(f),npcs.ai_research_pts(f),npcs.ai_research_spent(f));
+                fprintf(ef," ship[goods=%d slots=%d coin=%d ammo=%d] wars:",ship_goods,ship_slots,ship_coin,ship_ammo);
+                for(int a=1;a<=4;a++)for(int b=a+1;b<=4;b++)if(diplomacy.atWarBetween(a,b))fprintf(ef," %s-%s",faction_name(a),faction_name(b));
+                fprintf(ef," allies:");
+                for(int a=1;a<=4;a++)for(int b=a+1;b<=4;b++)if(diplomacy.allyBetween(a,b))fprintf(ef," %s-%s",faction_name(a),faction_name(b));
+                fprintf(ef,"\n");
+                for(int i=0;i<npcs.count();i++){
+                    const NpcSystem::Npc*n=npcs.npc_at(i);if(!n||n->job!=7||n->role!=0)continue;
+                    const Settlement*s=settlements.get(n->home_settlement);
+                    fprintf(ef,"  COURIER home=%d fac=%d name=%s phase=%d trips=%d x=%.0f y=%.0f inv:",n->home_settlement,s?s->faction:0,n->name.c_str(),n->rider_phase,n->rider_trips,n->x,n->y);
+                    for(int q=0;q<16;q++)if(n->inv_count[q]>0)fprintf(ef," %d=%d",n->inv[q],n->inv_count[q]);
+                    fprintf(ef,"\n");
+                }
+                fflush(ef);
+            }
+        }
+        if(TRACE){
+            static double next_t=0;
+            double now_s=SDL_GetTicks()/1000.0;
+            if(now_s>=next_t){
+                next_t=now_s+5.0;
+                int si=settlements.rival_settlement;
+                if(si>=0&&si<settlements.count()){
+                    const Settlement*rs=settlements.get(si);
+                    int farmers=0;
+                    for(int i=0;i<npcs.count();i++){const NpcSystem::Npc*n=npcs.npc_at(i);if(n&&n->home_settlement==si&&n->role==0&&n->job==0)farmers++;}
+                    fprintf(stderr,"TRACE t=%.0f camp=%d fac=%d crops food=%d leaf=%d fields=%zu farmers=%d clock=%.0f\n",
+                        now_s,si,rs?rs->faction:0,rs?rs->food_kind:0,rs?rs->leaf_kind:0,rs?rs->fields.size():0,farmers,world_clock);
+                    for(int i=0;i<chests.count();i++){
+                        const ChestEntity*ce=chests.get(i);if(!ce)continue;
+                        float wx=(ce->bx+.5f)*32.0f,wy=(ce->by+.5f)*32.0f;
+                        if(!rs||std::hypot(wx-rs->x,wy-rs->y)>1500.0f)continue;
+                        fprintf(stderr,"TRACE   chest%d(%d,%d) filter=%d:",i,ce->bx,ce->by,ce->filter);
+                        for(int j=0;j<64;j++)if(ce->ids[j]>0&&ce->counts[j]>0)fprintf(stderr," %d=%d",ce->ids[j],ce->counts[j]);
+                        fprintf(stderr,"\n");
+                    }
+                    for(int i=0;i<npcs.count();i++){
+                        const NpcSystem::Npc*n=npcs.npc_at(i);
+                        if(!n||n->home_settlement!=si)continue;
+                        if(n->role==0&&n->job==0)continue;
+                        {const Settlement*ns=settlements.get(n->home_settlement);int nfac=ns?ns->faction:0;
+                        fprintf(stderr,"TRACE   npc %s home=%d fac=%d role=%d job=%d musket=%d ammo=%d bench=%d phase=%d trips=%d scout=%d/%d/%.0f atk=%d reps=%zu inv:",n->name.c_str(),n->home_settlement,nfac,n->role,n->job,n->musket?1:0,n->ammo,n->bench_idx,n->rider_phase,n->rider_trips,n->scout_phase,n->scout_target,n->scout_timer,n->attack_target,n->reports.size());}
+                        for(int j=0;j<16;j++)if(n->inv[j]>0&&n->inv_count[j]>0)fprintf(stderr," %d=%d",n->inv[j],n->inv_count[j]);
+                        fprintf(stderr,"\n");
+                    }
+                    for(int i=0;i<npcs.count();i++){const NpcSystem::Npc*n=npcs.npc_at(i);
+                        if(!n||n->home_settlement!=si||n->reports.empty())continue;
+                        for(auto&r:n->reports)fprintf(stderr,"TRACE   REPORT %s: t=%.0f city=%s camp=%d people=%d warriors=%d\n",n->name.c_str(),r.clock,r.city.c_str(),r.settlement,r.people,r.warriors);}
+                    fprintf(stderr,"TRACE   ship hold ammo=%d coin=%d goods:",rivalShip.hold_count(ITEM_AMMO),rivalShip.hold_count(ITEM_COIN));
+                    for(int id=54;id<=98;id++){int hc=rivalShip.hold_count(id);if(hc>0)fprintf(stderr," %d=%d",id,hc);}
+                    fprintf(stderr,"\n");
+                }
+            }
+        }
         if(worldmap.is_open()){
             worldmap.draw(ren,W,H,p.x,p.y,p.yaw,settlements,ship.anchor_x(),ship.anchor_y());
+
             draw5(ren,"MAP",W/2-30,H/2-320,3,238,224,190);
+            {
+                unsigned char fr,fg,fb;faction_rgb(settlements.player_faction,fr,fg,fb);
+                std::string pf=faction_name(settlements.player_faction);
+                draw5(ren,pf.c_str(),W/2-(int)pf.size()*9,H/2-278,3,fr,fg,fb);
+            }
             draw5(ren,"M CLOSE",30,H-40,2,238,224,190);
             draw5(ren,"WASD PAN  Q/E ZOOM  C CENTER",30,H-70,1,190,182,164);
         }
@@ -2555,13 +4568,26 @@ int main(int argc,char**argv){
             int px=20,py=20,pw=1240,ph=680;SDL_Rect panel{px,py,pw,ph};
             SDL_SetRenderDrawColor(ren,26,24,28,248);SDL_RenderFillRect(ren,&panel);
             SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
+            // navbar: TRADE | RECRUITMENT
+            {
+                int bxR=px+pw-16-220;
+                const char*tabs[2]={"TRADE","RECRUITMENT"};
+                for(int i=0;i<2;i++){
+                    SDL_Rect t{bxR-228+i*228,py+12,220,34};
+                    bool act=(market_tab==i);bool hov=mouse_x>=t.x&&mouse_x<t.x+t.w&&mouse_y>=t.y&&mouse_y<t.y+t.h;
+                    SDL_SetRenderDrawColor(ren,act?86:(hov?58:38),act?68:(hov?48:34),act?44:(hov?40:32),255);SDL_RenderFillRect(ren,&t);
+                    SDL_SetRenderDrawColor(ren,act?226:150,act?188:116,act?104:62,255);SDL_RenderDrawRect(ren,&t);
+                    draw5(ren,tabs[i],t.x+(220-(int)strlen(tabs[i])*12)/2,t.y+10,2,act?250:220,act?236:208,act?204:176);
+                }
+            }
+            if(market_tab==0){
             int lx=px+20,slotpx=38,pad=4;
             int hoty=py+50,invy=py+96,holdy=py+330;
             int rx=px+470,rw=pw-490,gy=py+52,rowh=44,rows=10;
             draw5(ren,"YOUR PACK",lx,py+18,2,226,200,150);
             draw5(ren,"SHIP HOLD",lx,py+300,2,226,200,150);
             draw5(ren,"THE MARKET",rx,py+18,3,238,224,190);
-            {char cb[64];std::snprintf(cb,sizeof(cb),"COINS %d",count_item(ITEM_COIN));draw5(ren,cb,rx+rw-150,py+22,2,232,200,118);}
+            {char cb[64];std::snprintf(cb,sizeof(cb),"COINS %d",count_item(ITEM_COIN));draw5(ren,cb,rx+rw-190,py+618,2,232,200,118);}
             int hov_id=0,hov_grade=-1;
             auto drawslot=[&](int x,int y,int id,int ct,int grade){
                 SDL_Rect r{x,y,slotpx,slotpx};SDL_SetRenderDrawColor(ren,38,36,40,245);SDL_RenderFillRect(ren,&r);
@@ -2607,6 +4633,39 @@ int main(int argc,char**argv){
             draw5(ren,"E/ESC CLOSE   WHEEL SCROLL",px+30,py+ph-28,2,170,160,140);
             if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
             if(market_drag_count>0){SDL_Rect ic{mouse_x-18,mouse_y-18,36,36};item_icon(market_drag_id,ic);draw5(ren,std::to_string(market_drag_count),mouse_x+4,mouse_y+4,1,245,238,214);if(market_drag_grade>=0)draw5(ren,quality_letter(market_drag_grade),mouse_x-22,mouse_y-22,1,250,220,120);}
+            } else {
+                // ---- RECRUITMENT screen ----
+                int rx=px+470,rw=pw-490,gy=py+52;
+                draw5(ren,"RECRUITMENT",px+20,py+18,3,238,224,190);
+                {char cb[64];std::snprintf(cb,sizeof(cb),"COINS %d",count_item(ITEM_COIN));draw5(ren,cb,px+250,py+26,2,232,200,118);}
+                auto card=[&](int cy,const char*title,const char*desc,const char*sub,int cost,bool commander){
+                    SDL_Rect r{rx,cy,rw,110};
+                    bool hov=mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h;
+                    bool afford=count_item(ITEM_COIN)>=cost;
+                    SDL_SetRenderDrawColor(ren,hov?54:34,hov?46:32,hov?38:36,245);SDL_RenderFillRect(ren,&r);
+                    SDL_SetRenderDrawColor(ren,hov?214:105,hov?176:90,hov?92:62,255);SDL_RenderDrawRect(ren,&r);
+                    draw5(ren,title,r.x+18,r.y+16,3,238,224,190);
+                    draw5(ren,desc,r.x+18,r.y+56,2,180,172,156);
+                    draw5(ren,sub,r.x+18,r.y+84,1,150,144,132);
+                    char pc[48];std::snprintf(pc,sizeof(pc),"%d COIN",cost);
+                    draw5(ren,pc,r.x+r.w-150,r.y+30,2,afford?232:150,afford?200:120,afford?118:100);
+                    draw5(ren,"CLICK TO RECRUIT",r.x+r.w-200,r.y+64,1,afford?200:140,afford?190:128,afford?160:110);
+                };
+                {
+                    std::vector<int> cards=recruit_cards();
+                    int pitch=recruit_pitch(cards.size());
+                    for(size_t ci=0;ci<cards.size();ci++){
+                        int cy=gy+20+(int)ci*pitch;
+                        if(cards[ci]==0)card(cy,"INFANTRYMAN","MUSKET + 100 ROUNDS","STANDARD SOLDIER",100,false);
+                        else if(cards[ci]==1)card(cy,"TEAM COMMANDER","TOUGH LEADER + 100 ROUNDS","FUNNY MOUSTACHE",300,true);
+                        else if(cards[ci]==2)card(cy,"SNIPER","SNIPER RIFLE + 50 ROUNDS","KILLS FROM VERY FAR AWAY",150,false);
+                        else if(cards[ci]==3)card(cy,"MEDIC","MEDICINE X30 - HEALS +30%","THROWS HEALING GRENADES",125,false);
+                        else if(cards[ci]==4)card(cy,"GRENADIER","POMEGRENADES X10 - BLAST 380","THROWS EXPLOSIVE GRENADES",150,false);
+                    }
+                }
+                draw5(ren,"RECRUITED SOLDIERS APPEAR NEXT TO THE SHIP",px+30,py+ph-28,2,178,168,148);
+                draw5(ren,"E/ESC CLOSE",px+pw-250,py+ph-28,2,170,160,140);
+            }
         }
         if(market_menu){
             SDL_SetRenderDrawColor(ren,245,240,220,255);
@@ -2629,23 +4688,25 @@ int main(int argc,char**argv){
             if(sm){
                 SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
                 SDL_SetRenderDrawColor(ren,8,8,12,200);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
-                int px=W/2-310,py=H/2-180;SDL_Rect panel{px,py,620,360};
+                int px=W/2-450,py=H/2-190;SDL_Rect panel{px,py,900,380};
                 SDL_SetRenderDrawColor(ren,26,25,31,248);SDL_RenderFillRect(ren,&panel);
                 SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
-                draw5(ren,"JOBS",px+282,py+18,3,238,224,190);
-                static const char*labels[8]={"FARMERS","LOGGERS","ARTISANS","RESEARCHERS","DOCTORS","DELIVERYMEN","BREWERS","MINERS"};
-                int total=npcs.conquered_workers(jobs_si),used=0;for(int j=0;j<8;j++)used+=sm->jobs[j];
-                for(int i=0;i<8;i++){
-                    int col=i/4,row=i%4;int lx=px+22+col*316,ry=py+66+row*52;int val=sm->jobs[i];
-                    draw5(ren,labels[i],lx,ry+8,2,206,184,122);
-                    SDL_Rect minus{lx+170,ry,38,34},plus{lx+218,ry,38,34};
+                draw5(ren,"JOBS",px+420,py+18,3,238,224,190);
+                static const int JOB_IDS[9]={0,1,2,3,7,5,6,9,8};
+                static const char*labels[9]={"FARMERS","LOGGERS","ARTISANS","RESEARCHERS","COURIERS","DELIVERYMEN","BREWERS","SCOUTS","COMMANDERS"};
+                int total=npcs.conquered_workers(jobs_si),used=0;for(int j=0;j<10;j++)used+=sm->jobs[j];
+                for(int i=0;i<9;i++){
+                    int jid=JOB_IDS[i];
+                    int col=i%3,row=i/3;int lx=px+24+col*292,ry=py+72+row*76;
+                    draw5(ren,labels[i],lx,ry+9,2,206,184,122);
+                    SDL_Rect minus{lx+174,ry,34,38},plus{lx+214,ry,34,38};
                     SDL_SetRenderDrawColor(ren,44,46,52,255);SDL_RenderFillRect(ren,&minus);SDL_RenderFillRect(ren,&plus);
                     SDL_SetRenderDrawColor(ren,140,120,76,255);SDL_RenderDrawRect(ren,&minus);SDL_RenderDrawRect(ren,&plus);
-                    draw5(ren,"-",minus.x+14,minus.y+7,2,238,230,214);draw5(ren,"+",plus.x+14,plus.y+7,2,238,230,214);
-                    char vb[16];std::snprintf(vb,sizeof(vb),"%d",val);draw5(ren,vb,lx+140,ry+8,2,238,230,214);
+                    draw5(ren,"-",minus.x+12,minus.y+9,2,238,230,214);draw5(ren,"+",plus.x+12,plus.y+9,2,238,230,214);
+                    char vb[16];std::snprintf(vb,sizeof(vb),"%d",sm->jobs[jid]);draw5(ren,vb,lx+140,ry+9,2,238,230,214);
                 }
-                char ub[64];std::snprintf(ub,sizeof(ub),"UNEMPLOYED: %d",std::max(0,total-used));draw5(ren,ub,px+26,py+330,2,176,168,152);
-                draw5(ren,"E/ESC CLOSE",px+460,py+330,2,160,154,140);
+                char ub[64];std::snprintf(ub,sizeof(ub),"UNEMPLOYED: %d",std::max(0,total-used));draw5(ren,ub,px+26,py+338,2,176,168,152);
+                draw5(ren,"E/ESC CLOSE",px+720,py+338,2,160,154,140);
             }
         }
         if(jobs_menu){
@@ -2664,7 +4725,79 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,210,176,98,255);SDL_RenderDrawRect(ren,&box);
             draw5(ren,msg,bx+16,by+16,2,245,238,214);
         }
-        if(field_menu){
+        if(field_menu&&build_page==0){
+            SDL_SetRenderDrawColor(ren,18,20,24,255);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+            int px=W/2-380,py=H/2-170;SDL_Rect panel{px,py,760,340};
+            SDL_SetRenderDrawColor(ren,28,27,34,248);SDL_RenderFillRect(ren,&panel);
+            SDL_SetRenderDrawColor(ren,170,140,84,255);SDL_RenderDrawRect(ren,&panel);
+            draw5(ren,"BUILD",W/2-54,py+26,4,238,224,190);
+            int bw=260,bh=70,by=H/2-35;int bx1=W/2-280,bx2=W/2+20;
+            for(int i=0;i<2;i++){
+                int bx=i==0?bx1:bx2;const char*lab=i==0?"CONSTRUCTION":"PRODUCTION";
+                bool hov=mouse_x>=bx&&mouse_x<bx+bw&&mouse_y>=by&&mouse_y<by+bh;
+                SDL_Rect b{bx,by,bw,bh};SDL_SetRenderDrawColor(ren,hov?82:52,hov?74:48,hov?48:42,255);SDL_RenderFillRect(ren,&b);
+                SDL_SetRenderDrawColor(ren,hov?245:176,hov?208:144,hov?120:82,255);SDL_RenderDrawRect(ren,&b);
+                int tw=(int)std::string(lab).size()*6*3;draw5(ren,lab,bx+(bw-tw)/2,by+23,3,244,232,204);
+            }
+            draw5(ren,"B/ESC CLOSE",W/2-66,py+306,2,170,160,140);
+        }
+        if(field_menu&&build_page==2){
+            Settlement* sm=settlements.get_mut(field_si);
+            if(sm){
+                SDL_SetRenderDrawColor(ren,18,20,24,255);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
+                float sc=field_zoom;int tile=32;
+                SDL_SetRenderDrawColor(ren,58,88,58,255);SDL_Rect bg{0,0,W,H};SDL_RenderFillRect(ren,&bg);
+                int tx0=(int)std::floor((field_cam_x-W/(2*sc))/tile)-1,tx1=(int)std::ceil((field_cam_x+W/(2*sc))/tile)+1;
+                int ty0=(int)std::floor((field_cam_y-H/(2*sc))/tile)-1,ty1=(int)std::ceil((field_cam_y+H/(2*sc))/tile)+1;
+                static const Uint8 pal[13][3]={{228,240,252},{150,174,104},{192,220,240},{128,198,82},{84,174,74},{66,144,84},{246,212,132},{232,198,92},{42,170,82},{158,158,150},{34,184,104},{196,128,222},{52,44,66}};
+                for(int ty=ty0;ty<=ty1;ty++)for(int tx=tx0;tx<=tx1;tx++){
+                    GroundSample gs;bp_ground_sample(tx*32+16,ty*32+16,(int)world_seed,0,0,0,&gs);
+                    int sx=(int)(W*.5f+(tx*32-field_cam_x)*sc),sy=(int)(H*.5f+(ty*32-field_cam_y)*sc);
+                    int sz=(int)(32*sc)+1;Uint8 rr=60,gg=70,bb=50;if(gs.biome>=0&&gs.biome<13){rr=pal[gs.biome][0];gg=pal[gs.biome][1];bb=pal[gs.biome][2];}
+                    SDL_Rect r{sx,sy,sz,sz};SDL_SetRenderDrawColor(ren,rr,gg,bb,255);SDL_RenderFillRect(ren,&r);
+                    SDL_SetRenderDrawColor(ren,245,245,238,90);SDL_RenderDrawRect(ren,&r);
+                }
+                auto draw_wall_bar=[&](float wx,float wy,int rot,Uint8 cr,Uint8 cg,Uint8 cb,bool solid){
+                    int sx=(int)(W*.5f+(wx-field_cam_x)*sc),sy=(int)(H*.5f+(wy-field_cam_y)*sc);
+                    int len=(int)(16*sc),th=std::max(4,(int)(6*sc));
+                    SDL_Rect r=(rot==0)?SDL_Rect{sx-len,sy-th/2,len*2,th}:SDL_Rect{sx-th/2,sy-len,th,len*2};
+                    if(solid){SDL_SetRenderDrawColor(ren,cr,cg,cb,255);SDL_RenderFillRect(ren,&r);}
+                    else{SDL_SetRenderDrawColor(ren,cr,cg,cb,150);SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,255,238,160,255);SDL_RenderDrawRect(ren,&r);}
+                };
+                for(auto&w:workbenches.all()){
+                    if(w.kind!=8)continue;
+                    float wx=(w.bx+.5f)*32.0f,wy=(w.by+.5f)*32.0f;
+                    if(std::hypot(wx-sm->x,wy-sm->y)>sm->clear_radius+400.0f)continue;
+                    draw_wall_bar(wx,wy,w.rot,116,78,42,true);
+                }
+                for(auto&o:sm->wall_orders){
+                    float wx=o.tx*32.0f+16.0f,wy=o.ty*32.0f+16.0f;
+                    draw_wall_bar(wx,wy,o.rot,236,156,58,false);
+                }
+                if(wall_drag){
+                    int stx=(int)std::floor((field_cam_x+(mouse_x-W/2)/sc)/32),sty=(int)std::floor((field_cam_y+(mouse_y-H/2)/sc)/32);
+                    if(wall_erase){
+                        int x0=std::min(stx,wall_start_tx),x1=std::max(stx,wall_start_tx);
+                        int y0=std::min(sty,wall_start_ty),y1=std::max(sty,wall_start_ty);
+                        SDL_Rect r{(int)(W*.5f+(x0*32-field_cam_x)*sc),(int)(H*.5f+(y0*32-field_cam_y)*sc),(int)((x1-x0+1)*32*sc),(int)((y1-y0+1)*32*sc)};
+                        SDL_SetRenderDrawColor(ren,240,70,56,95);SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,255,120,100,255);SDL_RenderDrawRect(ren,&r);
+                    } else {
+                        std::vector<std::pair<int,int>> cells;wall_line_cells(wall_start_tx,wall_start_ty,stx,sty,cells);
+                        int rot=wall_line_rot(wall_start_tx,wall_start_ty,stx,sty);
+                        for(auto&p:cells)draw_wall_bar(p.first*32.0f+16.0f,p.second*32.0f+16.0f,rot,250,226,120,false);
+                    }
+                }
+                {int sx=(int)(W*.5f+(sm->x-field_cam_x)*sc),sy=(int)(H*.5f+(sm->y-field_cam_y)*sc);SDL_SetRenderDrawColor(ren,72,46,26,255);SDL_RenderDrawLine(ren,sx-12,sy-7,sx+12,sy+7);SDL_RenderDrawLine(ren,sx-12,sy+7,sx+12,sy-7);SDL_RenderDrawLine(ren,sx-12,sy-7,sx+12,sy-7);SDL_RenderDrawLine(ren,sx-12,sy+7,sx+12,sy+7);SDL_SetRenderDrawColor(ren,250,120,40,255);SDL_Rect flame{sx-5,sy-14,10,12};SDL_RenderFillRect(ren,&flame);}
+                npcs.draw_topdown(ren,W,H,npcSheet,field_cam_x,field_cam_y,sc);
+                SDL_Rect bar{0,H-104,W,104};SDL_SetRenderDrawColor(ren,20,19,17,245);SDL_RenderFillRect(ren,&bar);SDL_SetRenderDrawColor(ren,150,120,72,255);SDL_RenderDrawLine(ren,0,H-104,W,H-104);
+                SDL_Rect wb{W/2-130,H-88,260,56};bool on=(wall_tool==0);
+                SDL_SetRenderDrawColor(ren,on?84:44,on?74:42,on?46:36,255);SDL_RenderFillRect(ren,&wb);
+                SDL_SetRenderDrawColor(ren,on?245:120,on?208:96,on?120:70,255);SDL_RenderDrawRect(ren,&wb);
+                const char*lab=on?"WALL: ON":"WALL: OFF";int tw=(int)std::string(lab).size()*6*2;draw5(ren,lab,wb.x+(wb.w-tw)/2,wb.y+20,2,on?255:220,on?244:214,on?180:190);
+                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   |   SELECT WALL + DRAG A LINE TO ORDER   |   WALL OFF: CLICK ORDER TO CANCEL, RIGHT DRAG ERASE",28,H-116,1,210,198,174);
+            }
+        }
+        if(field_menu&&build_page==1){
             Settlement* sm=settlements.get_mut(field_si);
             if(sm){
                 SDL_SetRenderDrawColor(ren,18,20,24,255);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(ren,&full);
@@ -2691,6 +4824,7 @@ int main(int argc,char**argv){
                     if(!f.tilled)SDL_SetRenderDrawColor(ren,52,64,38,235);
                     else SDL_SetRenderDrawColor(ren,f.type==1?38:76,f.type==1?88:50,f.type==1?42:30,235);SDL_RenderFillRect(ren,&r);
                     SDL_SetRenderDrawColor(ren,180,150,90,150);SDL_RenderDrawRect(ren,&r);
+                    if(field_tool==-1&&field_sel_group>=0&&f.group==field_sel_group){SDL_SetRenderDrawColor(ren,255,232,96,255);SDL_Rect hr{r.x+1,r.y+1,r.w-2,r.h-2};SDL_RenderDrawRect(ren,&hr);}
                     auto &g=groups[f.group];g.x0=std::min(g.x0,(float)f.tx);g.y0=std::min(g.y0,(float)f.ty);g.x1=std::max(g.x1,(float)f.tx);g.y1=std::max(g.y1,(float)f.ty);g.type=f.type;g.target=f.target_kind>=0?f.target_kind:f.kind;
                 }
                 for(auto &kv:groups){
@@ -2706,11 +4840,17 @@ int main(int argc,char**argv){
                 npcs.draw_topdown(ren,W,H,npcSheet,field_cam_x,field_cam_y,sc);
                 // drag preview
                 if(field_drag){int scale=(int)(32*sc);int stx=(int)std::floor((field_cam_x+(mouse_x-W/2)/sc)/32),sty=(int)std::floor((field_cam_y+(mouse_y-H/2)/sc)/32);int x0=std::min(stx,field_start_tx),x1=std::max(stx,field_start_tx);int y0=std::min(sty,field_start_ty),y1=std::max(sty,field_start_ty);SDL_Rect r{(int)(W*.5f+(x0*32-field_cam_x)*sc),(int)(H*.5f+(y0*32-field_cam_y)*sc),(int)((x1-x0+1)*32*sc),(int)((y1-y0+1)*32*sc)};SDL_SetRenderDrawColor(ren,field_erase?240:230,field_erase?90:240,field_erase?70:150,110);SDL_RenderFillRect(ren,&r);SDL_SetRenderDrawColor(ren,field_erase?255:245,field_erase?120:250,field_erase?100:180,255);SDL_RenderDrawRect(ren,&r);}
-                // compact bottom-centre field/orchard selector
+                // compact bottom-centre field/orchard toggle selector
                 SDL_Rect bar{0,H-104,W,104};SDL_SetRenderDrawColor(ren,20,19,17,245);SDL_RenderFillRect(ren,&bar);SDL_SetRenderDrawColor(ren,150,120,72,255);SDL_RenderDrawLine(ren,0,H-104,W,H-104);
-                for(int i=0;i<2;i++){SDL_Rect b{W/2-170+i*180,H-88,160,56};SDL_SetRenderDrawColor(ren,field_tool==i?84:44,field_tool==i?70:42,field_tool==i?44:36,255);SDL_RenderFillRect(ren,&b);SDL_SetRenderDrawColor(ren,220,176,90,255);SDL_RenderDrawRect(ren,&b);if(i==1&&orchardIcon){SDL_Rect ir{b.x+8,b.y+7,42,42};SDL_RenderCopy(ren,orchardIcon,nullptr,&ir);draw5(ren,"ORCHARD",b.x+56,b.y+18,2,240,226,190);}else draw5(ren,i?"ORCHARD":"FIELD",b.x+26,b.y+18,2,240,226,190);}
-                draw5(ren,"B/ESC EXIT    WASD PAN    WHEEL ZOOM    LEFT DRAG DESIGNATE    RIGHT DRAG CLEAR",28,H-116,1,210,198,174);
-                draw5(ren,"CLICK A FIELD TO CYCLE ITS CROP",W/2-170,H-134,1,210,198,174);
+                for(int i=0;i<2;i++){
+                    SDL_Rect b{W/2-225+i*230,H-88,220,56};
+                    bool on=(field_tool==i);
+                    SDL_SetRenderDrawColor(ren,on?84:44,on?74:42,on?46:36,255);SDL_RenderFillRect(ren,&b);
+                    SDL_SetRenderDrawColor(ren,on?245:120,on?208:96,on?120:70,255);SDL_RenderDrawRect(ren,&b);
+                    const char*lab=i==0?(on?"FIELD: ON":"FIELD: OFF"):(on?"ORCHARD: ON":"ORCHARD: OFF");
+                    int tw=(int)std::string(lab).size()*6*2;draw5(ren,lab,b.x+(b.w-tw)/2,b.y+20,2,on?255:220,on?244:214,on?180:190);
+                }
+                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   RIGHT DRAG CLEAR   |   TOGGLE FIELD/ORCHARD TO BUILD   |   WITH BOTH OFF, CLICK A FIELD TO CYCLE ITS PRODUCTION",28,H-116,1,210,198,174);
             }
         }
         if(field_menu){
@@ -2721,18 +4861,41 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,20,20,24,255);
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
-        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !market_menu && !paused)
+        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !market_menu && !paused && !research_open)
             {Uint64 mm=SDL_GetPerformanceCounter();worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);pmark(10,mm);}
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
+        if((shot_mode&&shot_frame>=shot_target)||want_shot){
+            want_shot=false;
+            bp_capture(shot_mode?cli_out:std::string("/tmp/bp_live"));
+            if(shot_mode)exit(0);
+        }
+        {char sb[40];std::snprintf(sb,sizeof(sb),"WORLD SPEED %dX  [1-5]",(int)SPEED_MULT[speed_idx]);
+         draw5(ren,sb,16,16,2,speed_idx?250:228,speed_idx?224:222,speed_idx?140:208);}
+        if(creative){
+            draw5(ren,"CREATIVE MODE  DOUBLE-SPACE=FLY  SHIFT=DOWN  Y=SAVE CAMP  B=FIELDS",16,44,1,236,226,170);
+            if(creative_fly)draw5(ren,"FLYING",16,62,2,160,232,255);
+            if(creative_toast>0.0f){creative_toast-=0.016f;draw5(ren,"CAMP SAVED",W/2-90,110,4,160,255,160);}
+        }
         SDL_RenderPresent(ren);
+        if(pui_start)pmark(13,pui_start);
         pmark(11,pframe_start);
-        if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<12;i++){pacc[i]=0;pmax[i]=0;}pframe=0;pscene=0;}}
+        shot_frame++;
+        if(PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [sim=%.2f ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f ui=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[12]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pacc[13]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<14;i++){pacc[i]=0;pmax[i]=0;}fprintf(stderr,"COUNTS trees=%zu blocks=%zu wb=%zu chest=%zu settle=%zu npc=%zu total=%zu after=%zu\n",dbg_trees,dbg_blocks-dbg_trees,dbg_wb-dbg_blocks,dbg_chest-dbg_wb,dbg_settle-dbg_chest,dbg_npc-dbg_settle,dbg_npc,dbg_after);fprintf(stderr,"SIMSTATS pigs=%.2f settle=%.2f horses=%.2f npcup=%.2f combat=%.2f coll=%.2f ranged=%.2f\n",simacc[0]/pframe,simacc[1]/pframe,simacc[2]/pframe,simacc[3]/pframe,simacc[4]/pframe,simacc[5]/pframe,simacc[6]/pframe);fprintf(stderr,"RSTATS tree=%.2f settle=%.2f farms=%.2f foliage=%.2f blocks=%.2f wb=%.2f chest=%.2f npc=%.2f legacy=%.2f\n",racc[0]/pframe,racc[1]/pframe,racc[2]/pframe,racc[3]/pframe,racc[4]/pframe,racc[5]/pframe,racc[6]/pframe,racc[8]/pframe,racc[9]/pframe);for(int i=0;i<8;i++)simacc[i]=0;for(int i=0;i<10;i++)racc[i]=0;pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
-    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays);
+    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap);
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
-        if(n>0){path[n]=0;SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();execl(path,path,(char*)nullptr);}
+        if(n>0){
+            path[n]=0;
+            char seedbuf[32],slotbuf[16];
+            std::snprintf(seedbuf,sizeof(seedbuf),"%u",world_seed);
+            std::snprintf(slotbuf,sizeof(slotbuf),"%d",game_slot);
+            SDL_DestroyRenderer(ren);SDL_DestroyWindow(win);SDL_Quit();
+            // Restart straight into a fresh run of the same world/slot, no C++
+            // title/respawn menu in between.
+            execl(path,path,"--seed",seedbuf,"--new","--slot",slotbuf,(char*)nullptr);
+        }
     }
     if(hand)SDL_DestroyTexture(hand);
     if(portrait)SDL_DestroyTexture(portrait);

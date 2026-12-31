@@ -84,6 +84,15 @@ def _open():
         _hud_sheet = _nh.build_atlas(_g.font)
     except Exception:
         _hud_sheet = None
+    try:
+        _edge = float(getattr(_g.world.ocean, "edge", 0.0) or 0.0)
+        _ay = float(getattr(_g.world.ocean, "anchor_y", 0.0) or 0.0)
+        _ash = float(getattr(_g.world.ocean, "anchor_shape", 0.0) or 0.0)
+        _tfd = os.open("/dev/shm/settlewest_terrain", os.O_WRONLY | os.O_CREAT, 0o600)
+        os.write(_tfd, struct.pack("<i3f", int(getattr(_g.world, "seed", 20240501)), _edge, _ay, _ash))
+        os.close(_tfd)
+    except Exception:
+        pass
     struct.pack_into(_FMT, _mm, 0, 0x53574652, 1, _W, _H, 0, 0,
                      *([0] * 512), _W // 2, _H // 2, 0, 0,
                      0.0, 0.0, 0.0, 1.0, 0.0, 0.0,

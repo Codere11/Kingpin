@@ -26,3 +26,22 @@ world_map_*.png
 .vscode/
 .idea/
 *.bak
+
+# ---- native C++ build artifacts ----
+BlockProject/*.o
+BlockProject/*.d
+BlockProject/blockproject_native
+BlockProject/banana_editor
+BlockProject/pixel_editor
+BlockProject/atlas_dump_*.bmp
+BlockProject/atlas_0.bmp
+BlockProject/atlas_1.bmp
+BlockProject/atlas_2.bmp
+BlockProject/atlas_3.bmp
+BlockProject/atlas_4.bmp
+BlockProject/atlas_0.png
+BlockProject/atlas_1.png
+BlockProject/atlas_2.png
+BlockProject/atlas_3.png
+BlockProject/atlas_4.png
+*.blend1

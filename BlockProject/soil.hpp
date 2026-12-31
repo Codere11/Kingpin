@@ -1,3 +1,4 @@
+#include "fov.hpp"
 #pragma once
 #include <SDL2/SDL.h>
 #include <cmath>
@@ -9,9 +10,18 @@ template<class Cam>
 inline void soil_top(std::vector<SceneTri>&out,float x,float y,float z,float w,float d,
                      SDL_Texture*tex,const Cam&cam,int W,int H){
     float x0=x-w*.5f,x1=x+w*.5f,y0=y-d*.5f,y1=y+d*.5f;
-    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
-    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
-    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    float f,cyw,syw,cp,sp,fx,fy,fz,rx,ry,ux,uy,uz;
+    {
+        static float l_yaw=1e9f,l_pitch=1e9f;static int lW=-1,lH=-1;
+        static float lf=0,lcy=0,lsy=0,lcp=0,lsp=0;
+        if(lW!=W||lH!=H||l_yaw!=cam.yaw||l_pitch!=cam.pitch){
+            lW=W;lH=H;l_yaw=cam.yaw;l_pitch=cam.pitch;
+            lf=W*.5f/fov_tan();lcy=std::cos(cam.yaw);lsy=std::sin(cam.yaw);
+            lcp=std::cos(cam.pitch);lsp=std::sin(cam.pitch);
+        }
+        f=lf;cyw=lcy;syw=lsy;cp=lcp;sp=lsp;
+    }
+    fx=cyw*cp;fy=syw*cp;fz=sp;rx=-syw;ry=cyw;ux=-sp*cyw;uy=-sp*syw;uz=cp;
     struct CV{float x,y,z,u,v;};
     CV p[4]={
         {0,0,0,0,0},{0,0,0,1,0},{0,0,0,1,1},{0,0,0,0,1}

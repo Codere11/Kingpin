@@ -1,10 +1,15 @@
 #pragma once
 #include <SDL2/SDL.h>
+#include <cstdio>
+#include <vector>
+#include <iosfwd>
 #include "settlements.hpp"
+#include "factions.hpp"
+struct MapFlight { float x=0,y=0,tx=0,ty=0; bool returning=false; };
 class DeliverySystem;
 class MapSystem {
 public:
-    explicit MapSystem(uint32_t seed=20240501u):seed_(seed){}
+    explicit MapSystem(uint32_t seed=741852963u):seed_(seed){}
     void toggle(float px,float py);
     bool is_open() const { return open_; }
     void close(){open_=false;dragging_=false;drag_from_=-1;}
@@ -13,13 +18,41 @@ public:
     void mouse_move(int x,int y){mouse_x_=x;mouse_y_=y;}
     void click(int x,int y,int W,int H);
     void set_delivery(DeliverySystem* d){delivery_=d;}
+    void set_settlements(const SettlementSystem* s){settlements_=s;}
+    void discover_territory(int si);
+    void discover_home(int si,int faction);
+    bool territory_visited(int si) const;
+    bool faction_known(int f) const {return f>0&&f<5&&known_fac_[f]!=0;}
+    int territory_biome(int si) const;
+    int territory_at(float wx,float wy,const SettlementSystem& settlements) const;
+    void save(std::ostream&o) const;
+    void load(std::istream&i);
+    // Diplomacy popup (map click on a foreign European settlement).
+    void set_player_faction(int f){player_faction_=f;}
+    void set_diplomacy(const PlayerDiplomacy* d){diplomacy_=d;}
+    void set_pigeons(int n){pigeon_count_=n;}
+    void set_flights(const MapFlight* f,int n){flight_n_=n>8?8:(n<0?0:n);for(int i=0;i<flight_n_;i++)flights_[i]=f[i];}
+    void set_faction_sheets(SDL_Texture*m,SDL_Texture*c,SDL_Texture*k,SDL_Texture*t){fsheet_[1]=m;fsheet_[2]=c;fsheet_[3]=k;fsheet_[4]=t;}
+    bool take_diplo_action(int&faction,int&action){ if(diplo_action_<=0)return false; faction=diplo_faction_;action=diplo_action_;diplo_action_=0;return true; }
+    bool close_diplomacy(){ if(diplo_si_<0)return false; diplo_si_=-1; return true; }
+    bool diplomacy_open() const { return diplo_si_>=0; }
+    void debug_open_diplomacy(int si){ diplo_si_=si; diplo_open_t_=SDL_GetTicks()/1000.0f; }
     void mouse_down(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y);
     void mouse_up(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y);
     bool logistics() const {return logistics_;}
     void draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements,float ship_x,float ship_y);
     void draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements);
+    // Debug/screenshot support (BP_SHOT): force the view, and dump the marker
+    // pixel positions plus the chart colour under each marker.
+    void debug_open(float px,float py);
+    void debug_view(float cx,float cy,float half);
+    void debug_report(FILE*f,int W,int H,const SettlementSystem&settlements) const;
 private:
-    uint32_t seed_=20240501u;
+    std::vector<Uint8> dbg_px_;
+    struct MapIconSpot { float x,y; int kind; int si=-1; };
+    std::vector<MapIconSpot> icon_spots_;
+    float dbg_x0_=0,dbg_y0_=0,dbg_step_=1;
+    uint32_t seed_=741852963u;
     bool open_=false;
     bool logistics_=false;
     int mouse_x_=0,mouse_y_=0;
@@ -32,6 +65,30 @@ private:
     float cx_=0,cy_=0,half_=120000.0f;
     SDL_Texture*tex_=nullptr;
     SDL_Texture*mini_tex_=nullptr;
-    float cache_cx_=1e30f,cache_cy_=1e30f,cache_half_=-1;
+    // The chart covers 1.5x the view; markers are mapped through the same
+    // chart rectangle, so panning inside it keeps them exactly aligned.
+    float chart_cx_=0,chart_cy_=0,chart_half_=120000.0f,view_half_=-1;
     float mini_px_=1e30f,mini_py_=1e30f;
+    float vx0_=0,vy0_=0,vw_=1,vh_=1;
+    int player_faction_=0;
+    const PlayerDiplomacy* diplomacy_=nullptr;
+    int diplo_si_=-1;                 // settlement whose diplomacy panel is open
+    int diplo_action_=0,diplo_faction_=0;
+    int pigeon_count_=0;
+    SDL_Texture* fsheet_[5]={nullptr,nullptr,nullptr,nullptr,nullptr};
+    float diplo_open_t_=0.0f;
+    MapFlight flights_[8];int flight_n_=0;
+    SDL_Texture* ptex_[2]={nullptr,nullptr};bool ptex_init_=false;
+    bool territory_=false;            // political map view
+    SDL_Texture* terr_tex_=nullptr;
+    uint32_t terr_sig_=0;
+    const SettlementSystem* settlements_=nullptr;
+    std::vector<uint8_t> visited_;
+    std::vector<int> visited_biome_;
+    uint8_t known_fac_[5]{};
+    bool discovery_changed_=true;
+    uint32_t chart_disc_sig_=0;
+    uint32_t mini_disc_sig_=0;
+    void ensure_discovery_size(int n);
+    uint32_t discovery_sig() const;
 };

@@ -14,6 +14,17 @@ public:
     void draw_hearts(SDL_Renderer*r,int W,int H,const PigeonCamera&cam,float now) const;
     int take_fed_count(){int n=fed_count_;fed_count_=0;return n;}
     int count() const {return (int)pigeons_.size();}
+    int tamedCount() const;
+    int availableCount() const;          // tamed and not away on a message
+    struct FlightView { float x,y,tx,ty; bool returning; };
+    int flight_views(FlightView*out,int maxn) const;
+    void debug_jump_flight(float u);     // BP_DIPLO_FLIGHT shots
+    // Player start: a coop with one tamed pigeon already living in it.
+    void give_starter_pigeon(float x,float y,float coop_x,float coop_y);
+    // Diplomatic messenger: a tamed pigeon flies to (tx,ty); on arrival
+    // take_messenger_arrival() returns the payload (faction<<1 | action).
+    bool sendMessenger(float from_x,float from_y,float tx,float ty,int payload);
+    int take_messenger_arrival(){int v=messenger_arrived_;messenger_arrived_=0;return v;}
 private:
     struct Pigeon {
         float x=0,y=0,z=0;
@@ -25,7 +36,9 @@ private:
         int bait_slot=0;
         bool flying=false,tamed=false,baiting=false;
         bool has_coop=false,in_coop=false,entering=false,fed=false,baby=false;
+        bool messenger=false,returning=false;int payload=0;
     };
+    int messenger_arrived_=0;
     TreeSystem& trees_;
     WorkbenchSystem* workbenches_=nullptr;
     uint32_t seed_,rng_;

@@ -20,7 +20,8 @@ SCHEMA_VERSION = 2
 
 # The generated world's layout contract.  Bump when native.build / world
 # geometry changes enough that saved positions would point at different ground.
-WORLD_VERSION = 3
+# v4: rings are gone -- bounded 50 km map, latitude climate, four sea borders.
+WORLD_VERSION = 4
 
 GAME_VERSION = "settlewest-1"
 

@@ -80,10 +80,10 @@ def _backdrop(lw: int, lh: int):
             try:
                 t = float(biomes.temperature(x, y, seed))
                 h = float(biomes.humidity(x, y, seed))
-                coast = W.coast_x(y, seed)
+                _wet = bool(W.is_water(x, y, seed))
             except Exception:
                 continue
-            if x > coast:
+            if _wet:
                 continue
             try:
                 _dark, _lite, spec, dens = biomes.mix(t, h)
@@ -360,6 +360,10 @@ class Menu:
         screen.blit(pygame.transform.scale(low, (w, h)), (0, 0))
 
 
+started_new = False   # True when the last choice was NEW GAME
+chosen_seed = 0        # seed picked for a new game
+
+
 def run(screen, clock, fullscreen=False, set_fullscreen=None):
     """Show the menu. Returns the chosen save slot, or None to quit."""
     menu = Menu()
@@ -412,6 +416,8 @@ def run(screen, clock, fullscreen=False, set_fullscreen=None):
                 _seed = (DEMO_SEED if os.environ.get("SETTLEWEST_DEMO")
                          else random.randint(1, 2 ** 31 - 1))
                 savemod.new_game(slot, _seed)
+                menu.started_new = True
+                menu.chosen_seed = int(_seed)
                 return (slot, menu.test)
             elif isinstance(act, int):
                 persist.set_test(menu.test)
@@ -420,6 +426,8 @@ def run(screen, clock, fullscreen=False, set_fullscreen=None):
                     menu.toast = "Use NEW GAME to start a new world"
                     menu.toast_t = 2.0
                     continue
+                menu.started_new = False
+                menu.chosen_seed = 0
                 return (act, menu.test)
         menu.draw(cur)
         pygame.display.flip()

@@ -1,5 +1,10 @@
 # WHO OWNS WHAT — the accounting, resolved
 
+> **Historical (old world).** This accounting was written for the pre-pivot
+> village/town simulation, which has been removed from the live tree (see
+> `HANDOVER.md` §Legacy). Kept as a record of the reasoning, not as a current
+> description.
+
 Every line below was read from the source, with the evidence. Where I was
 previously "unsure", the answer is here, and the reason it's the answer.
 

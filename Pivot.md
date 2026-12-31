@@ -1,5 +1,9 @@
 # Pivot
 
+> **Historical design.** The regime/towns/caravans world described here was
+> removed from the live tree (see `HANDOVER.md` §Legacy). The current game is the
+> colonization game in `BlockProject/`.
+
 **From three nations at war, to one regime — and the service behind it.**
 
 This is the plan. It is deliberately a *reframing* of what exists rather than a

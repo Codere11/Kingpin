@@ -1,43 +1,115 @@
 #pragma once
 #include <SDL2/SDL.h>
+#include <algorithm>
 #include <vector>
 #include <string>
 #include <iosfwd>
 #include "scene.hpp"
+#include "factions.hpp"
+#include "research.hpp"
+#include "market.hpp"
 class SettlementSystem;
 class WorkbenchSystem;
+class ChestSystem;
 class ChestSystem;
 class DeliverySystem;
 class ShipSystem;
 class HorseSystem;
 struct NpcCamera { float x,y,z,yaw,pitch; };
+class GlScene;
+struct ScoutReport {
+    float clock=0.0f;      // game time of creation
+    int settlement=-1;     // settlement index scouted
+    std::string city;      // its name at the time of the report
+    int people=0, warriors=0;
+    bool delivered=false;  // handed to the commander at home
+};
 class NpcSystem {
 public:
-    explicit NpcSystem(SettlementSystem& settlements,int seed=20240501);
+    explicit NpcSystem(SettlementSystem& settlements,int seed=741852963);
+    void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();}
     void update(float dt,float px,float py,float yaw,float pitch);
     void set_clock(float t){clock_=t;}
     void draw_zzz(SDL_Renderer*r,int W,int H,const NpcCamera&cam,float time) const;
     float combat(float px,float py,float pz,float dt,SettlementSystem& settlements);
     int poll_capture(float px,float py,SettlementSystem& settlements);
     void mark_settlement_conquered(int si,const std::string&name);
+    bool europeanize_camp(int ti);
     bool axe_hit(const NpcCamera& cam,float reach);
     bool damage_at(float x,float y,float z,float damage);
     void collide_player(float &x,float &y,float r) const;
-    void sync_jobs(int si,const int jobs[8]);
+    void set_market(MarketSystem* m){market_=m;}
+    void sync_jobs(int si,const int jobs[10]);
+    void recount_jobs();
+    int faction_coins(int fac) const;
+    int faction_take_coins(int fac,int amount);
+    void ai_research_update(float dt);
+    int ai_research_done(int f) const;
+    int ai_research_active(int f) const;
+    float ai_research_pts(int f) const;
+    int ai_research_researchers(int f) const;
+    int ai_research_benches(int f) const;
+    int ai_research_spent(int f) const;
     int conquered_workers(int si) const;
+    int warriors_at(int si) const;   // living role>0 npcs living in settlement si
+    // The player just hit an NPC of a European faction: returns that faction
+    // once (0 = none).  Used for auto-breaking alliances / declaring war.
+    int take_player_attack_faction(){int v=player_attack_faction_;player_attack_faction_=0;return v;}
     bool assign_field(int si,int fi);
     bool assign_group(int si,int group);
     bool assign_orchard_group(int si,int group);
-    void set_workbenches(WorkbenchSystem* wb){workbenches_=wb;}
+    void set_workbenches(WorkbenchSystem* wb);
+    void set_blocks(struct BlockWorld* b);
+    void rebalance_farm_fields(int si);
+    void auto_assign_jobs();
     void set_chests(ChestSystem* ch){chests_=ch;}
+    void set_faction_ship(ShipSystem* s){faction_ship_=s;}
+    void set_player_ship(ShipSystem* s){player_ship_=s;}
     void set_delivery(DeliverySystem* dl){delivery_=dl;}
     void set_ship(ShipSystem* sh){ship_=sh;}
     void set_horses(HorseSystem* hs){horses_=hs;}
+    void set_diplomacy(const PlayerDiplomacy* d,int player_faction){diplomacy_=d;player_faction_=player_faction;}
     bool chat_active() const {return chat_timer>0.0f;}
     std::string chat_text() const {return chat_text_;}
     void draw_topdown(SDL_Renderer*r,int W,int H,SDL_Texture*sheet,float cx,float cy,float scale) const;
+    // Per-faction European sprite sheets (index 1..4 = Mingland..Tortugal).
+    void set_faction_sheets(SDL_Texture*a,SDL_Texture*b,SDL_Texture*c,SDL_Texture*d){faction_sheet_[1]=a;faction_sheet_[2]=b;faction_sheet_[3]=c;faction_sheet_[4]=d;}
+    // Team Commander sprite sheets (same sheets with a moustache painted on).
+    void set_moustache_sheets(SDL_Texture*a,SDL_Texture*b,SDL_Texture*c,SDL_Texture*d){moustache_sheet_[1]=a;moustache_sheet_[2]=b;moustache_sheet_[3]=c;moustache_sheet_[4]=d;}
+    // Player recruitment: spawn an Infantryman / Team Commander / Sniper / Medic next
+    // to the ship; they belong to the given player settlement and defend it.
+    // kind: 0 = infantryman, 1 = team commander, 2 = sniper, 3 = medic.
+    int spawn_player_unit(float x,float y,int home_si,int faction,int kind,const std::string&name);
+    // Combat medic support: the player counts as a friendly soldier of their own
+    // faction (for wounded checks and healing).
+    void set_player_status(float hp,float maxhp){player_hp_=hp;player_max_hp_=maxhp;}
+    float take_player_heal(){float v=player_heal_pending_;player_heal_pending_=0.0f;return v;}
+    // Medicine icon + alpha mask for the 3D healing grenade (extruded item).
+    void set_medicine_visual(SDL_Texture* tex,const std::vector<uint8_t>& alpha,int mw,int mh){med_icon_=tex;med_alpha_=alpha;med_w_=mw;med_h_=mh;}
+    struct HealGrenade { float sx=0,sy=0,sz=0,tx=0,ty=0,t=0,dur=0.9f; int faction=0; int kind=0; };  // kind 0 = medicine (heal), 1 = pomegranade (blast)
+    struct HealBurst { float x=0,y=0; float t=0,dur=1.25f; int faction=0; int kind=0; };
+    void draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
+    // Debug/test hooks for screenshots.
+    void debug_heal_burst(float x,float y,int fac){HealBurst b;b.x=x;b.y=y;b.t=0.30f;b.dur=1.25f;b.faction=fac;heal_bursts_.push_back(b);}
+    void debug_heal_grenade(float sx,float sy,float tx,float ty,float dur,int fac){HealGrenade g;g.sx=sx;g.sy=sy;g.sz=52;g.tx=tx;g.ty=ty;g.dur=dur;g.faction=fac;g.t=dur*0.5f;heal_grenades_.push_back(g);}
+    // The player throws a MEDICINE healing grenade (same 3D packet + burst).
+    void player_throw_heal(float fx,float fy,float fz,float tx,float ty,int fac){
+        HealGrenade g;g.sx=fx;g.sy=fy;g.sz=fz;g.tx=tx;g.ty=ty;
+        g.dur=std::clamp(std::hypot(tx-fx,ty-fy)/1400.0f,0.30f,1.6f);
+        g.faction=fac;g.t=0.0f;heal_grenades_.push_back(g);
+    }
+    // The player throws a POMEGRANADE: the same 3D extruded throw, but it
+    // bursts into an explosion that hurts everyone in range.
+    void player_throw_pome(float fx,float fy,float fz,float tx,float ty,int fac){
+        HealGrenade g;g.sx=fx;g.sy=fy;g.sz=fz;g.tx=tx;g.ty=ty;
+        g.dur=std::clamp(std::hypot(tx-fx,ty-fy)/1400.0f,0.30f,1.6f);
+        g.faction=fac;g.kind=1;g.t=0.0f;heal_grenades_.push_back(g);
+    }
+    void set_pomegranade_visual(SDL_Texture* tex,const std::vector<uint8_t>& alpha,int mw,int mh){pome_icon_=tex;pome_alpha_=alpha;pome_w_=mw;pome_h_=mh;}
+    float take_player_damage(){float v=player_damage_pending_;player_damage_pending_=0.0f;return v;}
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
+    void collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const;
     void save(std::ostream&o) const;
     void load(std::istream&i);
     struct Npc {
@@ -68,6 +140,9 @@ public:
         std::string settlement_name;
         int settlement_id=-1;
         float phase=0.0f;
+        float walk_phase=0.0f;
+        float prev_x=0.0f, prev_y=0.0f;
+        bool prev_ok=false, walking=false;
         int variant=0;
         int home_settlement=0;
         int role=0;
@@ -77,18 +152,49 @@ public:
         float bed_x=0,bed_y=0;
         int warrior_idx=0;
         float attack_cd=0.0f;
+        bool musket=false;   // European warriors carry a musket, not a bow/axe
+        bool moustache=false; // Team Commander: funny moustache on his sprite
+        bool sniper=false;   // Sniper soldier: very long shooting range
+        bool medic=false;    // Combat medic: throws healing grenades (ammo = medicine)
+        bool grenadier=false; // Grenadier: throws POMEGRANADES at enemies (ammo = pomegranades)
+        float heal_cd=0.0f;  // medic throw cooldown
+        int ammo=0;          // rounds; refilled to 100 at the camp ammo chest below 30
+        int rider_phase=0;   // camp courier: 0 load, 1 to ship, 2 unload/load, 3 back
+        int rider_trips=0;
+        int rider_cash=0;    // coins earned by selling goods at the empire ship
+        int attack_target=-1;  // warrior marching on / fighting at this settlement
+        int scout_phase=0, scout_target=-1;   // scout: 0 travelling, 1 observing, 2 returning
+        float scout_timer=0.0f;
+        std::vector<ScoutReport> reports;     // one per settlement scouted
         std::vector<int> delivery_orders;
         std::vector<int> delivery_counts;
         int delivery_horse=-1;
+        int ride_horse=-1;    // horse reserved from the settlement pool (courier/scout)
         int delivery_phase=0;
         int delivery_cash=0;
         float home_x=0,home_y=0,home_r=100;
+        float defer_dt=0.0f;
+        bool hauling=false;
+        float wall_timer=0.0f;
+        // transient grid path (doors / around walls)
+        int nav_x[96]{};int nav_y[96]{};int nav_n=0,nav_i=0,nav_gx=0,nav_gy=0;
+        float nav_z=0.0f;
+        float nav_fail_cd=0.0f;int nav_fail_gx=0,nav_fail_gy=0;
+        float nav_probe_cd=0.0f;bool nav_near=true;
     };
     int pick_conquered(const NpcCamera& cam,float reach) const;
+    bool work_wall_orders(Npc&n,int idx,int si,float dt);
     int count() const { return (int)list_.size(); }
+    const Npc* npc_at(int i) const { return (i>=0&&i<(int)list_.size())?&list_[i]:nullptr; }
     int inv_item(int idx,int slot,int&count,int*grade=nullptr) const;
     bool inv_take(int idx,int slot,int&id,int&count,int*grade=nullptr);
     bool inv_add(int idx,int id,int count,int grade=-1);
+    SDL_Texture* faction_sheet_[5]={nullptr,nullptr,nullptr,nullptr,nullptr};
+    SDL_Texture* moustache_sheet_[5]={nullptr,nullptr,nullptr,nullptr,nullptr};
+    // Anchor of the faction ship that supplies a settlement (indexed by camp).
+    std::vector<float> ship_ax_, ship_ay_;
+    float ship_ax(int si) const { return (si>=0&&si<(int)ship_ax_.size())?ship_ax_[si]:0.0f; }
+    float ship_ay(int si) const { return (si>=0&&si<(int)ship_ay_.size())?ship_ay_[si]:0.0f; }
     std::string npc_name(int idx) const;
     int npc_role(int idx) const;
     float npc_hunger(int idx) const;
@@ -97,15 +203,32 @@ public:
     std::string npc_settlement_name(int idx) const;
 private:
     std::vector<Npc> list_;
-    unsigned int rng_=20240501u;
+    unsigned int rng_=741852963u;
     int war_alarms_=0, captures_=0;
-    uint32_t seed_=20240501u;
+    uint32_t seed_=741852963u;
     SettlementSystem* settlements_=nullptr;
+    const PlayerDiplomacy* diplomacy_=nullptr;
+    ShipSystem* player_ship_=nullptr;
+    int player_faction_=0;
+    int player_attack_faction_=0;
+    // true when the two powers are at war
+    bool at_war(int a,int b) const {
+        if(!diplomacy_||a<=0||b<=0||a==b)return false;
+        return diplomacy_->atWarBetween(a,b);
+    }
     WorkbenchSystem* workbenches_=nullptr;
+    struct BlockWorld* blocks_=nullptr;
     ChestSystem* chests_=nullptr;
     DeliverySystem* delivery_=nullptr;
     ShipSystem* ship_=nullptr;
+    ShipSystem* faction_ship_=nullptr;
     HorseSystem* horses_=nullptr;
+    MarketSystem* market_=nullptr;
+    mutable std::vector<int> chest_owner_cache_;
+    mutable bool chest_owner_dirty_=true;
+    void ensure_chest_cache() const;
+    int chest_owner_fac(int k) const;
+    void invalidate_chest_owner(){chest_owner_dirty_=true;}
     std::string chat_text_;
     float clock_=0.0f;
     float chat_timer=0.0f;
@@ -113,7 +236,34 @@ private:
     void retarget(Npc&n,float cx,float cy,float radius);
     void work_artisan(Npc&n,int idx,float dt);
     void work_brewer(Npc&n,int idx,float dt);
+    void work_rider(Npc&n,int idx,float dt);
+    void work_scout(Npc&n,int idx,float dt);
+    void commander_decide(int si,const ScoutReport&rep);
+    std::vector<HealGrenade> heal_grenades_;
+    std::vector<HealBurst> heal_bursts_;
+    float player_hp_=100.0f,player_max_hp_=100.0f,player_heal_pending_=0.0f,player_damage_pending_=0.0f;
+    SDL_Texture* med_icon_=nullptr;
+    std::vector<uint8_t> med_alpha_;
+    int med_w_=0,med_h_=0;
+    SDL_Texture* pome_icon_=nullptr;
+    std::vector<uint8_t> pome_alpha_;
+    int pome_w_=0,pome_h_=0;
+    void update_medics(float dt,float px,float py);
+    void settlement_horses_daily();
+    float prev_clock_=0.0f;
+    void field_battles(float dt);
+    void faction_recruit();
+    float recruit_timer_=0.0f;
     void work_logger(Npc&n,int idx,float dt);
     void work_delivery(Npc&n,int idx,float dt);
     bool craft_bench_errand(Npc&n,int job,int idx,float dt);
+    void work_researcher(Npc&n,int idx,float dt);
+    void work_commander(Npc&n,int idx,float dt);
+    struct BenchOrder { int si=-1,tx=0,ty=0,rot=0; };
+    std::vector<BenchOrder> bench_orders_;
+    ResearchSystem ai_res_[5];
+    int ai_target_[5]={-1,-1,-1,-1,-1};
+    int ai_reserve_[5]={0,0,0,0,0};
+    int ai_spent_[5]={0,0,0,0,0};
+    float ai_order_timer_=0.0f;
 };

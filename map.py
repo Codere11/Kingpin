@@ -48,7 +48,7 @@ DARK = (18, 16, 14)
 # THE CHART COVERS THE WHOLE COUNTRY. The settlements run out to about a
 # hundred and fifty thousand from the middle and this was a hundred thousand,
 # so a map "of every town" quietly left two in five of them off the paper.
-WORLD_HALF = 1200000.0
+WORLD_HALF = 800000.0    # the whole bounded 50 km map (world.WORLD_HALF)
 MIN_HALF = 1200.0        # the closest you may zoom: about two villages wide
 # THE MAP IS A LOCAL CHART, NOT THE WHOLE PLANET.  It follows the player and
 # never zooms far enough out to remove the need to travel.
@@ -60,7 +60,7 @@ PAN_RATE = 0.25          # a full screen in about four seconds, at any zoom
 
 _CACHE: dict = {}
 _THREADS: dict = {}
-_VIEW = {"cx": -WORLD_HALF / 2.0, "cy": 0.0, "half": WORLD_HALF}
+_VIEW = {"cx": 0.0, "cy": 0.0, "half": WORLD_HALF}
 
 CHART_PX = 280            # cells across the chart -- fine enough to pin markers to biomes
 CHART_SAMPLES = 1         # one sample per cell: the chart classifies, not blends
@@ -229,8 +229,7 @@ def _chart(world, cx: float, cy: float, half: float):
     # regular forest. Everything is classified per cell, then drawn sparse and
     # old-school: paper ground, black biome borders, tiny icons and grass lines.
     import world as _world
-    _coast = _world.coast_x(gy, seed)
-    _ocean = gx > _coast
+    _ocean = np.asarray(_world.shore_dist(gx, gy, seed)) <= 0.0
     _barren = (~_ocean) & (biomes.barren_factor_array(gx, gy) > 0.5)
     _tropics = (~_ocean) & (biomes.tropics_factor_array(gx, gy) > 0.5)
     _flower = (~_ocean) & (biomes.flower_flats_factor_array(gx, gy) > 0.5)
@@ -366,12 +365,11 @@ def _paper(world, seed: int):
         temps = np.asarray(biomes.temperature(gx, gy, seed), np.float32)
         hums = np.asarray(biomes.humidity(gx, gy, seed), np.float32)
         import world as _world
-        _coast = _world.coast_x(gy, seed)
+        _ocean = np.asarray(_world.shore_dist(gx, gy, seed)) <= 0.0
     except Exception:
         temps = np.full((SN, SN), 0.5, np.float32)
         hums = np.full((SN, SN), 0.5, np.float32)
-        _coast = np.full((SN, SN), half + 1.0, np.float32)
-    _ocean = gx > _coast
+        _ocean = np.zeros((SN, SN), bool)
     _land = ~_ocean
     _barren = _land & (biomes.barren_factor_array(gx, gy) > 0.5)
     _tropics = _land & (biomes.tropics_factor_array(gx, gy) > 0.5)

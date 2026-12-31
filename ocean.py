@@ -1,8 +1,9 @@
 """One ocean rule for the whole game.
 
-The ocean edge is fixed once at world load.  Ground material, tree growth,
-spawns and body movement all ask this object; no system gets to invent its own
-shoreline.
+The world is the bounded 50 km map: land inside the 45 km box, impassable sea
+on all four sides with a noise-wobbled shore (``world.shore_dist``).  Ground
+material, tree growth, spawns and body movement all ask this object; no system
+gets to invent its own shoreline.
 """
 from __future__ import annotations
 
@@ -15,62 +16,63 @@ class OceanRule:
         self.seed = 20240501
         self.anchor_y = 0.0
         self.anchor_shape = None
+        self.active = edge is not None
 
     def set_edge(self, x, y=None, seed=20240501):
-        """Anchor the fBm shoreline at the spawn point.
+        """Record the landing and the world seed.
 
-        The old rule stored one x value for every y, which produced a ruler-
-        straight coast.  Keep the spawn beach exactly where the spawn chose it,
-        but let the coast wander north/south with the existing SettleWest fBm.
+        The shore is no longer anchored at x: it is the rim of the bounded
+        map.  The landing (x, y) is kept for callers that ask where the
+        player woke up.
         """
         self.edge = float(x)
         self.seed = int(seed)
         self.anchor_y = float(y) if y is not None else 0.0
+        self.active = True
         try:
             import world as _world
-            self.anchor_shape = float(_world.coast_x(self.anchor_y, self.seed))
+            self.anchor_shape = float(_world.east_shore_x(self.anchor_y, self.seed))
         except Exception:
             self.anchor_shape = None
 
-    def _shape(self, y):
-        if self.anchor_shape is None:
-            return None
-        try:
-            import world as _world
-            return _world.coast_x(y, self.seed)
-        except Exception:
-            return None
-
     def coast_at(self, y):
-        if self.edge is None:
+        """East shoreline x at y (many callers only ever looked east)."""
+        if not self.active:
             return None
-        sh = self._shape(y)
-        if sh is None:
-            yy = np.asarray(y, dtype=np.float64)
-            return self.edge if yy.ndim == 0 else np.full(yy.shape, self.edge)
-        return self.edge + (sh - self.anchor_shape)
+        import world as _world
+        return _world.east_shore_x(y, self.seed)
+
+    def shore_dist(self, x, y):
+        import world as _world
+        return _world.shore_dist(x, y, self.seed)
 
     def is_ocean(self, x, y):
-        if self.edge is None:
+        if not self.active:
             return False
-        xx = np.asarray(x, dtype=np.float64)
-        yy = np.asarray(y, dtype=np.float64)
-        out = xx > np.asarray(self.coast_at(yy), dtype=np.float64)
-        return bool(out) if out.ndim == 0 else out
+        d = self.shore_dist(x, y)
+        if getattr(d, "ndim", 0) == 0:
+            return bool(float(d) <= 0.0)
+        return np.asarray(d) <= 0.0
 
     def is_land(self, x, y):
         return np.logical_not(self.is_ocean(x, y))
 
     def can_spawn(self, x, y, margin: float = 40.0) -> bool:
-        return bool(self.is_land(float(x) + margin, float(y)))
+        """True when (x, y) is at least `margin` inland from every shore."""
+        if not self.active:
+            return True
+        return bool(float(self.shore_dist(float(x), float(y))) > float(margin))
 
     def clamp(self, body, radius: float = 0.0) -> bool:
-        if self.edge is None:
+        """Keep a body on land, `radius` away from every shore."""
+        if not self.active:
             return False
+        import world as _world
         x = float(body.x)
         y = float(getattr(body, "y", self.anchor_y))
-        limit = float(self.coast_at(y)) - max(0.0, float(radius))
-        if x > limit:
-            body.x = limit
-            return True
-        return False
+        nx, ny = _world.clamp_inland(x, y, self.seed, max(0.0, float(radius)) + 1.0)
+        moved = (nx != x) or (ny != y)
+        body.x = nx
+        if hasattr(body, "y"):
+            body.y = ny
+        return moved

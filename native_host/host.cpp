@@ -19,6 +19,52 @@ static constexpr int ATLAS_SIZE = 512;
 
 struct TreeDesc { float x, y, r, type, snow, felled, hit; };
 
+// ---- native coastline / biome material generation -------------------------
+struct TerrainParams { int32_t seed; float edge, anchor_y, anchor_shape; };
+static TerrainParams terrain{20240501, 0.0f, 0.0f, 0.0f};
+
+static uint32_t thash(int64_t ix, int64_t iy, int64_t seed) {
+    uint64_t h = (uint64_t)ix * 374761393ULL;
+    h += (uint64_t)iy * 668265263ULL;
+    h += (uint64_t)seed * 1013904223ULL;
+    h = (h ^ (h >> 13)) * 1274126177ULL;
+    h ^= h >> 16;
+    return (uint32_t)(h & 0xFFFFFFULL);
+}
+static float tnoise(float x, float y, int64_t seed) {
+    int64_t x0 = (int64_t)std::floor(x), y0 = (int64_t)std::floor(y);
+    float xf = x - x0, yf = y - y0;
+    float u = xf*xf*(3-2*xf), v = yf*yf*(3-2*yf);
+    float a=thash(x0,y0,seed)/16777216.0f, b=thash(x0+1,y0,seed)/16777216.0f;
+    float c=thash(x0,y0+1,seed)/16777216.0f, d=thash(x0+1,y0+1,seed)/16777216.0f;
+    float t=a+(b-a)*u, bo=c+(d-c)*u;
+    return t+(bo-t)*v;
+}
+static float tfbm(float x,float y,int64_t seed,int oct) {
+    float total=0, amp=1, freq=1, norm=0;
+    for(int i=0;i<oct;i++){ total+=amp*tnoise(x*freq,y*freq,seed+i*131); norm+=amp; amp*=0.5f; freq*=2; }
+    return total/norm;
+}
+static float coast_shape(float y) {
+    return (tfbm(0.0f, y*0.008f, terrain.seed+77, 3) - 0.5f) * 300.0f;
+}
+static float coast_at(float y) {
+    return terrain.edge + (coast_shape(y) - terrain.anchor_shape);
+}
+static uint8_t terrain_material(float wx, float wy) {
+    if (wx > coast_at(wy)) return 5; // ocean
+    if (wx > coast_at(wy) - 110.0f) return 2; // beach
+    float t = tfbm(wx*0.0000031f, wy*0.0000031f, terrain.seed+71, 3);
+    t = std::max(0.0f, std::min(1.0f, (t-0.5f)*2.15f+0.5f));
+    float h = tfbm(wx*0.0000037f+1731.0f, wy*0.0000037f-921.0f,
+                   terrain.seed+29, 2);
+    h = std::max(0.0f, std::min(1.0f, (h-0.5f)*1.9f+0.5f));
+    if (t < 0.32f) return 3; // snow
+    if (t > 0.62f && h < 0.34f) return 2; // desert sand
+    if (h < 0.24f) return 4; // dry
+    return 1; // grass
+}
+
 int main() {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1;
@@ -70,6 +116,25 @@ int main() {
         std::fprintf(stderr, "scene protocol mismatch: %u != %u\n",
                      scene_hdr[0], SW_SCENE_VERSION);
         return 1;
+    }
+
+    int tfd = open("/dev/shm/settlewest_terrain", O_RDONLY);
+    if (tfd >= 0) {
+        TerrainParams tp{};
+        if (read(tfd, &tp, sizeof(tp)) == (ssize_t)sizeof(tp)) terrain = tp;
+        close(tfd);
+    }
+    // C++ owns the coast/biome material grid now.  The Python grid is only a
+    // fallback while the terrain parameter file does not exist.
+    if (terrain.seed != 0) {
+        for (int gy=0; gy<hdr->grid_h; ++gy) for (int gx=0; gx<hdr->grid_w; ++gx) {
+            float wx=(hdr->grid_x+gx+0.5f)*32.0f, wy=(hdr->grid_y+gy+0.5f)*32.0f;
+            ids[(size_t)gy*hdr->grid_w+gx] = terrain_material(wx,wy);
+        }
+        for (int gy=0; gy<hdr->far_h; ++gy) for (int gx=0; gx<hdr->far_w; ++gx) {
+            float wx=(hdr->far_x+gx+0.5f)*256.0f, wy=(hdr->far_y+gy+0.5f)*256.0f;
+            far_ids[(size_t)gy*hdr->far_w+gx] = terrain_material(wx,wy);
+        }
     }
 
     SDL_Window *win = SDL_CreateWindow("SettleWest",

@@ -21,7 +21,7 @@ import biomes
 import nations
 import wind
 from noise import fbm
-from world import coast_x
+from world import coast_x, shore_dist
 from village import (SPACING, VILLAGE_SCALE, village_center,
                      village_clearance, village_radius)
 
@@ -924,14 +924,13 @@ class Trees:
         ay = np.array([r[5] for r in rows], np.float32)
         temps = np.asarray(biomes.temperature(ax, ay, self.seed), np.float32).ravel()
         hums = np.asarray(biomes.humidity(ax, ay, self.seed), np.float32).ravel()
-        coasts = np.asarray(coast_x(ay, self.seed), np.float32).ravel()
         clumps = np.asarray(fbm(ax * 0.0045, ay * 0.0045, self.seed + 2,
                                 octaves=3), np.float32).ravel()
         for k, (ix, iy, code, rng, x, y) in enumerate(rows):
             t = float(temps[k])
             h = float(hums[k])
             _water = (self.world.is_ocean(x, y)
-                      if self.world is not None else x > float(coasts[k]))
+                      if self.world is not None else float(shore_dist(x, y, self.seed)) <= 0.0)
             if _water:
                 self._presence[(ix, iy)] = None
                 continue

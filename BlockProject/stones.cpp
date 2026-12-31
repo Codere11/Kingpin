@@ -1,5 +1,7 @@
+#include "fov.hpp"
 #include "stone_clumps.hpp"
 #include "stones.hpp"
+#include "gl_scene.hpp"
 #include "biomes.hpp"
 #include <algorithm>
 #include <cmath>
@@ -24,6 +26,12 @@ uint64_t StoneSystem::block_key(int bx,int by,int bz){
 }
 
 void StoneSystem::ensure_around(float px,float py,float radius){
+    if(blocked_){
+        for(auto it=clumps_.begin();it!=clumps_.end();){
+            if(blocked_(it->second.x,it->second.y)){it=clumps_.erase(it);rev_++;}
+            else ++it;
+        }
+    }
     // Dense, seed-driven clump lattice.  The 500-unit spacing and high keep
     // chance make the stone field feel like a field of rock piles rather than
     // a rare decoration.
@@ -39,6 +47,7 @@ void StoneSystem::ensure_around(float px,float py,float radius){
         if(std::hypot(cx-px,cy-py)<240.0f)continue;
         GroundSample gs;bp_ground_sample(cx,cy,(int)seed_,0,0,0,&gs);
         if(gs.biome!=biome_)continue;
+        if(blocked_&&(blocked_(cx,cy)||blocked_(cx+96.0f,cy)||blocked_(cx-96.0f,cy)||blocked_(cx,cy+96.0f)||blocked_(cx,cy-96.0f)))continue;
         uint64_t ck=clump_key(gx,gy);
         if(clumps_.find(ck)!=clumps_.end())continue;
         int kinds=last_item_-first_item_+1;if(kinds<1)kinds=1;
@@ -80,7 +89,7 @@ void StoneSystem::ensure_around(float px,float py,float radius){
                 used.insert(bk);c.blocks.push_back({bx,by,bz,c.kind});
             }
         }
-        if(!c.blocks.empty())clumps_[ck]=std::move(c);
+        if(!c.blocks.empty()){clumps_[ck]=std::move(c);rev_++;}
     }
 }
 
@@ -90,7 +99,7 @@ static void project(const StoneCamera&cam,int W,int H,float x,float y,float z,
     float fx=cy*cp,fy=syaw*cp,fz=sp,rx=-syaw,ry=cy,ux=-sp*cy,uy=-sp*syaw,uz=cp;
     float dx=x-cam.x,dy=y-cam.y,dz=z-cam.z;d=fx*dx+fy*dy+fz*dz;
     float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
-    float f=W*.5f/std::tan(39.f*3.14159265f/180.f);
+    float f=W*.5f/fov_tan();
     sx=W*.5f+f*xx/std::max(0.1f,d);sy=H*.5f-f*yy/std::max(0.1f,d);
 }
 
@@ -165,7 +174,7 @@ StoneHit StoneSystem::pickaxe_hit(const StoneCamera&cam,float reach){
             if(tmin<best){best=tmin;out.hit=true;out.item=item_for_kind(b.stone);out.bx=b.bx;out.by=b.by;out.bz=b.bz;}
         }
     }
-    if(out.hit){mined_.insert(block_key(out.bx,out.by,out.bz));}
+    if(out.hit){mined_.insert(block_key(out.bx,out.by,out.bz));rev_++;}
     return out;
 }
 
@@ -195,4 +204,56 @@ void StoneSystem::save(std::ostream&o) const{
 void StoneSystem::load(std::istream&i){
     mined_.clear();uint32_t n=0;rpod(i,n);
     for(uint32_t k=0;k<n;k++){uint64_t key;rpod(i,key);mined_.insert(key);}
+    rev_++;
+}
+void StoneSystem::collect_gl(GlScene&gl,const StoneCamera&cam,float px,float py,
+                             const std::map<int,SDL_Texture*>&textures) const{
+    (void)cam;(void)px;(void)py;
+    static uint64_t built_rev=0;
+    static std::map<int,GlMesh> meshes;
+    if(built_rev!=rev_){
+        built_rev=rev_;
+        std::map<int,std::vector<GlVertex>> groups;
+        for(auto&kv:clumps_){
+            const Clump&c=kv.second;
+            std::unordered_set<uint64_t> occ;occ.reserve(c.blocks.size()*2);
+            for(auto&b:c.blocks)occ.insert(block_key(b.bx,b.by,b.bz));
+            for(auto&b:c.blocks){
+                uint64_t bk=block_key(b.bx,b.by,b.bz);
+                if(mined_.count(bk))continue;
+                int item=item_for_kind(b.stone);
+                auto ti=textures.find(item);if(ti==textures.end()||!ti->second)continue;
+                float x0=b.bx*TILE,x1=x0+TILE,y0=b.by*TILE,y1=y0+TILE,z0=b.bz*TILE,z1=z0+TILE;
+                static const float fn[6][3]={{0,0,1},{0,0,-1},{0,-1,0},{0,1,0},{-1,0,0},{1,0,0}};
+                float q[6][4][3]={
+                    {{x0,y0,z1},{x1,y0,z1},{x1,y1,z1},{x0,y1,z1}},
+                    {{x0,y0,z0},{x0,y1,z0},{x1,y1,z0},{x1,y0,z0}},
+                    {{x0,y0,z0},{x1,y0,z0},{x1,y0,z1},{x0,y0,z1}},
+                    {{x1,y1,z0},{x0,y1,z0},{x0,y1,z1},{x1,y1,z1}},
+                    {{x0,y1,z0},{x0,y0,z0},{x0,y0,z1},{x0,y1,z1}},
+                    {{x1,y0,z0},{x1,y1,z0},{x1,y1,z1},{x1,y0,z1}}
+                };
+                auto&dst=groups[item];
+                float uv[4][2]={{0,0},{1,0},{1,1},{0,1}};
+                for(int fi=0;fi<6;fi++){
+                    int ox=b.bx+(int)fn[fi][0],oy=b.by+(int)fn[fi][1],oz=b.bz+(int)fn[fi][2];
+                    if(occ.count(block_key(ox,oy,oz)))continue;
+                    Uint8 shade=fi==0?255:(fi==1?150:(fi==2||fi==4?205:225));
+                    GlVertex v[4];
+                    for(int j=0;j<4;j++){
+                        v[j].x=q[fi][j][0];v[j].y=q[fi][j][1];v[j].z=q[fi][j][2];
+                        float sh=shade/255.0f;v[j].r=v[j].g=v[j].b=sh;v[j].a=1;
+                        v[j].u=uv[j][0];v[j].v=uv[j][1];v[j].aux0=0;v[j].aux1=1;
+                    }
+                    int ord[6]={0,1,2,0,2,3};for(int j:ord)dst.push_back(v[j]);
+                }
+            }
+        }
+        meshes.clear();
+        for(auto&kv:groups)if(!kv.second.empty())meshes[kv.first]=gl.createMesh(kv.second);
+    }
+    for(auto&kv:meshes){
+        auto it=textures.find(kv.first);if(it==textures.end())continue;
+        gl.drawStaticMesh(kv.second,it->second);
+    }
 }
