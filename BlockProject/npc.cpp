@@ -885,6 +885,36 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             }
             continue;
         }
+        if(n.grenadier){
+            // Grenadiers throw pomegranades in update_medics; here they only
+            // keep a safe throwing distance and never melee.
+            n.sleeping=false;
+            n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
+            float stand=650.0f,danger=400.0f;
+            float away=std::atan2(n.y-py,n.x-px);
+            auto on_land=[&](float x,float y){return npc_cell_on_land((int)std::floor(x/32.0f),(int)std::floor(y/32.0f));};
+            static const float fan[10]={0.0f,0.55f,-0.55f,1.10f,-1.10f,1.65f,-1.65f,2.20f,-2.20f,3.14f};
+            float ringAng=away;bool ok=false;
+            for(float off:fan){
+                float a=away+(((ni&1)?1.0f:-1.0f)*0.20f)+off;
+                float cx=px+std::cos(a)*stand,cy=py+std::sin(a)*stand;
+                if(on_land(cx,cy)){ringAng=a;ok=true;break;}
+            }
+            float tx=px+std::cos(ringAng)*stand,ty=py+std::sin(ringAng)*stand;
+            if(!ok)bp_clamp_inland(tx,ty,(int)seed_,55.0f);
+            float rx2=n.x+std::cos(away)*300.0f,ry2=n.y+std::sin(away)*300.0f;
+            bool rok=false;
+            for(float off:fan){
+                float a=away+off;float cx=n.x+std::cos(a)*300.0f,cy=n.y+std::sin(a)*300.0f;
+                if(on_land(cx,cy)){rx2=cx;ry2=cy;rok=true;break;}
+            }
+            if(!rok){rx2=tx;ry2=ty;}
+            bp_clamp_inland(rx2,ry2,(int)seed_,55.0f);
+            if(d<danger)npc_move_toward(n,rx2,ry2,0.0f,n.speed*1.25f,dt);
+            else if(d<stand-30.0f)npc_move_toward(n,tx,ty,10.0f,n.speed*0.85f,dt);
+            else if(d>stand+150.0f)npc_move_toward(n,px,py,stand,n.speed*0.55f,dt);
+            continue;
+        }
         float engageRange=s->conflict?4000.0f:650.0f;
         if(d>engageRange)continue;
         n.sleeping=false;
@@ -2430,30 +2460,29 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
     int added=0;
     for(int w=0;w<2;w++)
     {
-        bool rifle=(w==1);
         float side=(w==0?-1.0f:1.0f);
-        float dist=rifle?520.0f:380.0f;
-        float x=px+dirx*dist+rx*side*80.0f;
-        float y=py+diry*dist+ry*side*80.0f;
+        float dist=480.0f+120.0f*(float)w;
+        float x=px+dirx*dist+rx*side*120.0f;
+        float y=py+diry*dist+ry*side*120.0f;
         bp_clamp_inland(x,y,(int)seed_,60.0f);
         Npc n;n.home_settlement=home_si;n.food_si=home_si;
         n.home_x=px;n.home_y=py;n.home_r=6000.0f;
         n.bed_x=px;n.bed_y=py;
         for(int q=0;q<16;q++)n.inv_grade[q]=-1;
-        n.role=1;n.job=-1;n.passive_static=false;n.warrior_idx=1+w;
-        n.conquered=false;n.musket=true;n.rifleman=rifle;n.sniper=false;n.medic=false;n.grenadier=false;
-        n.health=147.5f;n.axe_skill=0.5f;n.shooting_skill=rifle?0.80f:0.60f;n.movement_skill=0.0f;
-        n.ammo=100;
-        n.name=rifle?"TEST RIFLEMAN":"TEST MUSKETMAN";
+        n.role=1;n.job=-1;n.passive_static=false;n.hostile_test=true;n.warrior_idx=1+w;
+        n.conquered=false;n.musket=false;n.rifleman=false;n.sniper=false;n.medic=false;n.grenadier=true;
+        n.health=130.0f;n.axe_skill=0.5f;n.shooting_skill=0.5f;n.movement_skill=0.0f;
+        n.ammo=10;
+        n.name=(w==0?"TEST GRENADIER 1":"TEST GRENADIER 2");
         n.speed=65.0f;n.phase=frand()*6.2831853f;
         n.x=x;n.y=y;n.tx=x;n.ty=y;
         float fx=px-x,fy=py-y,fl=std::hypot(fx,fy);
         if(fl>1e-4f){fx/=fl;fy/=fl;}else{fx=1.0f;fy=0.0f;}
         n.fx=n.dfx=fx;n.fy=n.dfy=fy;
         n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
-        n.attack_cd=0.8f+0.4f*(float)w;n.sleeping=false;
+        n.attack_cd=0.0f;n.sleeping=false;n.heal_cd=1.0f+0.7f*(float)w;
         list_.push_back(n);
-        if(std::getenv("BP_TRACE"))fprintf(stderr,"%s at %.0f,%.0f home_camp=%d\n",n.name.c_str(),x,y,home_si);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"%s at %.0f,%.0f home_camp=%d ammo=%d\n",n.name.c_str(),x,y,home_si,n.ammo);
         added++;
     }
     return added;
@@ -2578,6 +2607,7 @@ void NpcSystem::update_medics(float dt,float px,float py){
         float bestD=1500.0f,tx=0,ty=0;bool found=false;
         // Never throw if the blast (380) would also catch friendlies or the player.
         auto friendly_near=[&](float gx,float gy)->bool{
+            if(std::hypot(n.x-gx,n.y-gy)<=420.0f)return true;
             if(myf==player_faction_&&std::hypot(px-gx,py-gy)<=420.0f)return true;
             for(auto&q:list_){
                 if(q.health<=0||&q==&n)continue;
@@ -2601,6 +2631,17 @@ void NpcSystem::update_medics(float dt,float px,float py){
             if(friendly_near(q.x,q.y))continue;                   // unsafe: friendlies in blast
             bestD=d;tx=q.x;ty=q.y;found=true;
         }
+        if(!found){
+            bool player_enemy=false;
+            if(myf>0&&myf!=player_faction_){
+                if(n.hostile_test||n.name.rfind("TEST GRENADIER",0)==0)player_enemy=true;
+                else if(diplomacy_&&diplomacy_->atWarBetween(myf,player_faction_))player_enemy=true;
+            }
+            if(player_enemy){
+                float pd=std::hypot(px-n.x,py-n.y);
+                if(pd<bestD&&!friendly_near(px,py)){bestD=pd;tx=px;ty=py;found=true;}
+            }
+        }
         if(!found)continue;
         float d=std::hypot(tx-n.x,ty-n.y);
         HealGrenade g;
@@ -2609,7 +2650,8 @@ void NpcSystem::update_medics(float dt,float px,float py){
         g.faction=myf;g.kind=1;g.t=0.0f;
         heal_grenades_.push_back(g);
         n.ammo--;
-        n.heal_cd=5.5f;
+        n.heal_cd=(n.hostile_test?3.2f:5.5f);
+        n.attack_anim=0.36f;
         if(std::getenv("BP_TRACE"))fprintf(stderr,"GRENADIER throws pomegranade -> %.0f %.0f (dur %.2f, pomegranades left %d)\n",tx,ty,g.dur,n.ammo);
     }
 }
