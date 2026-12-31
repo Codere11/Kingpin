@@ -130,6 +130,7 @@ static int armor_item_for_slot(int s){
     static const int ids[4]={ITEM_HELMET,ITEM_CHESTPLATE,ITEM_GAUNTLETS,ITEM_LEGGINGS};
     return (s>=0&&s<4)?ids[s]:0;
 }
+static bool is_armor_item(int id){return id==ITEM_HELMET||id==ITEM_CHESTPLATE||id==ITEM_GAUNTLETS||id==ITEM_LEGGINGS;}
 static int armor_slot_for_item(int id){
     if(id==ITEM_HELMET)return 0;if(id==ITEM_CHESTPLATE)return 1;if(id==ITEM_GAUNTLETS)return 2;if(id==ITEM_LEGGINGS)return 3;return -1;
 }
@@ -1448,9 +1449,9 @@ static uint32_t g_loaded_save_ver=0;
 static bool save_game(const std::string&path,const Player&p,const int hotbar[8],const int hc[8],
                       const int inv[32],const int ic[32],const int hg[8],const int ig[32],int selected,const WeaponState&ws,int captured,float world_clock,uint32_t world_seed,
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
-                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap,const int armor_dur[4]){
+                      const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap,const int armor_dur[4],const int hotbar_adur[8],const int inv_adur[32]){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=47;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=48;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -1462,11 +1463,13 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
     for(int i=0;i<3;i++)wpod(o,ws.mags[i]);wpod(o,ws.reload);wpod(o,ws.reload_total);wpod(o,ws.reload_slot);wpod(o,ws.gun_cd);wpod(o,ws.bow_charge);wpod(o,ws.bow_holding);wpod(o,ws.aim);wpod(o,ws.aim_t);
     blocks.save(o);wb.save(o);chests.save(o);farms.save(o);settlements.save(o);npcs.save(o);ship.save(o);horses.save(o);deliveries.save(o);stones.save(o);clays.save(o);markets.save(o);worldmap.save(o);
     for(int i=0;i<4;i++)wpod(o,armor_dur[i]);
+    for(int i=0;i<8;i++)wpod(o,hotbar_adur[i]);
+    for(int i=0;i<32;i++)wpod(o,inv_adur[i]);
     return o.good();
 }
 static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],int inv[32],int ic[32],int&selected,
                       WeaponState&ws,int&captured,float&world_clock,uint32_t& world_seed,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
-                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,StoneSystem&clays,int hg[8],int ig[32],MarketSystem&markets,MapSystem&worldmap,int armor_dur[4]){
+                      FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,StoneSystem&clays,int hg[8],int ig[32],MarketSystem&markets,MapSystem&worldmap,int armor_dur[4],int hotbar_adur[8],int inv_adur[32]){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
     char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP21")return false;uint32_t ver;rpod(in,ver);if(ver<46)return false;g_loaded_save_ver=ver;rpod(in,world_seed);
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
@@ -1482,6 +1485,13 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
     if(ver>=40)worldmap.load(in);
     if(ver>=47){for(int i=0;i<4;i++)rpod(in,armor_dur[i]);}
     else{for(int i=0;i<4;i++)armor_dur[i]=0;}
+    if(ver>=48){
+        for(int i=0;i<8;i++)rpod(in,hotbar_adur[i]);
+        for(int i=0;i<32;i++)rpod(in,inv_adur[i]);
+    }else{
+        for(int i=0;i<8;i++)hotbar_adur[i]=is_armor_item(hotbar[i])?5:0;
+        for(int i=0;i<32;i++)inv_adur[i]=is_armor_item(inv[i])?5:0;
+    }
     return in.good();
 }
 static MenuChoice show_cpp_menu(SDL_Window*win,SDL_Renderer*ren){
@@ -1875,13 +1885,15 @@ int main(int argc,char**argv){
     int field_sel_group=-1,field_sel_tx=0,field_sel_ty=0;
     int npc_drag_zone=-1,npc_drag_idx=-1,npc_drag_id=0,npc_drag_count=0,npc_drag_grade=-1;
     int chest_held_id=0,chest_held_count=0,chest_held_grade=-1,chest_from_zone=-1,chest_from_idx=-1;
-    int inv[32]={0};
-    int inv_count[32]={0};
+    int inv[32]={ITEM_HELMET,ITEM_CHESTPLATE,ITEM_GAUNTLETS,ITEM_LEGGINGS};
+    int inv_count[32]={1,1,1,1};
     int inv_grade[32];for(int i=0;i<32;i++)inv_grade[i]=-1;
+    int inv_adur[32]={5,5,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
     int armor_dur[4]={0,0,0,0}; // 0 helmet,1 chestplate,2 gauntlets,3 leggings (0=empty)
     int hotbar[8]={ITEM_AXE,ITEM_RIFLE,ITEM_AMMO,ITEM_POMEGRENADE,0,0,0,0};
     bool creative=std::getenv("BP_CREATIVE")!=nullptr;
     int hotbar_count[8]={1,1,50,10,0,0,0,0};
+    int hotbar_adur[8]={0,0,0,0,0,0,0,0};
     int hotbar_grade[8];for(int i=0;i<8;i++)hotbar_grade[i]=-1;
     RangedSystem ranged;WeaponState wstate;
     BlockWorld blocks;
@@ -1908,6 +1920,15 @@ int main(int argc,char**argv){
     FarmingSystem farms;
     auto add_drop=[&](int id,int amount,int grade=-1){
         int left=amount;
+        if(is_armor_item(id)){
+            while(left>0){
+                bool placed=false;
+                for(int i=0;i<8;i++)if(hotbar[i]==0){hotbar[i]=id;hotbar_count[i]=1;hotbar_grade[i]=-1;hotbar_adur[i]=5;left--;placed=true;break;}
+                if(!placed)for(int i=0;i<32;i++)if(inv[i]==0){inv[i]=id;inv_count[i]=1;inv_grade[i]=-1;inv_adur[i]=5;left--;placed=true;break;}
+                if(!placed)break;
+            }
+            return;
+        }
         auto mergeg=[&](int &g,int oldc,int n){if(grade>=0){if(g<0)g=grade;else g=quality_merge(g,oldc,grade,n);}};
         // Fill existing stacks up to 100, hotbar first.
         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==id&&hotbar_count[i]<100){int n=std::min(left,100-hotbar_count[i]);mergeg(hotbar_grade[i],hotbar_count[i],n);hotbar_count[i]+=n;left-=n;}
@@ -1915,6 +1936,13 @@ int main(int argc,char**argv){
         // Then empty hotbar slots, then inventory slots, one 100-cap stack each.
         for(int i=0;i<8&&left>0;i++)if(hotbar[i]==0){int n=std::min(left,100);hotbar[i]=id;hotbar_count[i]=n;hotbar_grade[i]=grade;left-=n;}
         for(int i=0;i<32&&left>0;i++)if(inv[i]==0){int n=std::min(left,100);inv[i]=id;inv_count[i]=n;inv_grade[i]=grade;left-=n;}
+    };
+    auto add_armor_dur=[&](int id,int dur)->bool{
+        if(!is_armor_item(id))return false;
+        if(dur<=0)dur=5;
+        for(int i=0;i<8;i++)if(hotbar[i]==0){hotbar[i]=id;hotbar_count[i]=1;hotbar_grade[i]=-1;hotbar_adur[i]=dur;return true;}
+        for(int i=0;i<32;i++)if(inv[i]==0){inv[i]=id;inv_count[i]=1;inv_grade[i]=-1;inv_adur[i]=dur;return true;}
+        return false;
     };
     auto count_item=[&](int id){
         int n=0;for(int i=0;i<8;i++)if(hotbar[i]==id)n+=hotbar_count[i];
@@ -2093,7 +2121,7 @@ int main(int argc,char**argv){
 
     bool loaded=false;
     if(choice.load){
-        loaded=load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,hotbar_grade,inv_grade,markets,worldmap,armor_dur);
+        loaded=load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,hotbar_grade,inv_grade,markets,worldmap,armor_dur,hotbar_adur,inv_adur);
         if(loaded){
             npcs.recount_jobs();
             place_home_shore();   // ship always floats parallel in front of the home settlement
@@ -2153,8 +2181,8 @@ int main(int argc,char**argv){
                     }
                 }
             }
-            for(int i=0;i<8;i++){hotbar[i]=0;hotbar_count[i]=0;hotbar_grade[i]=-1;}
-            for(int i=0;i<32;i++){inv[i]=0;inv_count[i]=0;inv_grade[i]=-1;}
+            for(int i=0;i<8;i++){hotbar[i]=0;hotbar_count[i]=0;hotbar_grade[i]=-1;hotbar_adur[i]=0;}
+            for(int i=0;i<32;i++){inv[i]=0;inv_count[i]=0;inv_grade[i]=-1;inv_adur[i]=0;}
             auto H=[&](int i,int id){hotbar[i]=id;hotbar_count[i]=100;hotbar_grade[i]=-1;};
             H(0,ITEM_AXE);H(1,ITEM_WALL);H(2,ITEM_BED);H(3,ITEM_WORKBENCH);
             H(4,ITEM_ARTISAN_TABLE);H(5,ITEM_BREWER_TABLE);H(6,ITEM_CHEST);H(7,ITEM_PIGEON_COOP);
@@ -3315,7 +3343,7 @@ int main(int argc,char**argv){
                 teleport_to_biome(14); // Colorful Forest
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F9){
-                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap,armor_dur);
+                save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap,armor_dur,hotbar_adur,inv_adur);
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F3){
                 teleport_to_biome(15); // Masonry stone biome
@@ -3467,44 +3495,48 @@ int main(int argc,char**argv){
                 else if(zone<0&&mouse_x>=gx&&mouse_y>=gy){int ix=(mouse_x-gx)/60,iy=(mouse_y-gy)/60;if(ix>=0&&ix<8&&iy>=0&&iy<4){hit=iy*8+ix;zone=1;}}
                 if(zone>=0){
                     if(zone==2){
-                        int srcId=0,srcCt=0;int*si_id=nullptr;int*si_ct=nullptr;int*si_gr=nullptr;
-                        if(drag_zone==2){srcId=armor_item_for_slot(drag_idx);srcCt=1;}
-                        else if(drag_zone==0){si_id=&hotbar[drag_idx];si_ct=&hotbar_count[drag_idx];si_gr=&hotbar_grade[drag_idx];srcId=*si_id;srcCt=*si_ct;}
-                        else{si_id=&inv[drag_idx];si_ct=&inv_count[drag_idx];si_gr=&inv_grade[drag_idx];srcId=*si_id;srcCt=*si_ct;}
+                        int srcId=0,srcCt=0,srcDur=0;int*si_id=nullptr;int*si_ct=nullptr;int*si_gr=nullptr;int*si_ad=nullptr;
+                        if(drag_zone==2){srcId=armor_item_for_slot(drag_idx);srcCt=1;srcDur=armor_dur[drag_idx];}
+                        else if(drag_zone==0){si_id=&hotbar[drag_idx];si_ct=&hotbar_count[drag_idx];si_gr=&hotbar_grade[drag_idx];si_ad=&hotbar_adur[drag_idx];srcId=*si_id;srcCt=*si_ct;srcDur=*si_ad;}
+                        else{si_id=&inv[drag_idx];si_ct=&inv_count[drag_idx];si_gr=&inv_grade[drag_idx];si_ad=&inv_adur[drag_idx];srcId=*si_id;srcCt=*si_ct;srcDur=*si_ad;}
                         if(srcId>0&&srcCt>0&&armor_slot_for_item(srcId)==hit&&drag_zone!=2){
-                            int old=(armor_dur[hit]>0)?armor_item_for_slot(hit):0;
-                            (*si_ct)--;if(*si_ct<=0){*si_id=0;*si_ct=0;*si_gr=-1;}
-                            armor_dur[hit]=5;
-                            if(old){if(*si_id==0&&*si_ct<=0){*si_id=old;*si_ct=1;*si_gr=-1;}else add_drop(old,1);}
-                            if(TRACE)fprintf(stderr,"ARMOR EQUIP slot=%d item=%s\n",hit,item_name(armor_item_for_slot(hit)));
+                            int oldItem=(armor_dur[hit]>0)?armor_item_for_slot(hit):0;
+                            int oldDur=armor_dur[hit];
+                            int newDur=srcDur>0?srcDur:5;
+                            (*si_ct)--;if(*si_ct<=0){*si_id=0;*si_ct=0;*si_gr=-1;*si_ad=0;}
+                            armor_dur[hit]=newDur;
+                            if(oldItem){
+                                if(*si_id==0&&*si_ct<=0){*si_id=oldItem;*si_ct=1;*si_gr=-1;*si_ad=oldDur;}
+                                else add_armor_dur(oldItem,oldDur);
+                            }
+                            if(TRACE)fprintf(stderr,"ARMOR EQUIP slot=%d item=%s dur=%d\n",hit,item_name(armor_item_for_slot(hit)),newDur);
                         }
                     } else if(drag_zone==2){
                         if(armor_dur[drag_idx]>0){
-                            int*did=(zone==0?&hotbar[hit]:&inv[hit]);int*dct=(zone==0?&hotbar_count[hit]:&inv_count[hit]);int*dgr=(zone==0?&hotbar_grade[hit]:&inv_grade[hit]);
+                            int*did=(zone==0?&hotbar[hit]:&inv[hit]);int*dct=(zone==0?&hotbar_count[hit]:&inv_count[hit]);int*dgr=(zone==0?&hotbar_grade[hit]:&inv_grade[hit]);int*dad=(zone==0?&hotbar_adur[hit]:&inv_adur[hit]);
                             int id=armor_item_for_slot(drag_idx);
-                            if(*did==0||*dct<=0){*did=id;*dct=1;*dgr=-1;armor_dur[drag_idx]=0;}
-                            else if(*did==id&&*dct<100){(*dct)++;armor_dur[drag_idx]=0;}
+                            if(*did==0||*dct<=0){*did=id;*dct=1;*dgr=-1;*dad=armor_dur[drag_idx];armor_dur[drag_idx]=0;}
                         }
                     } else {
-                        int*si_id;int*si_ct;int*si_gr;int*ds_id;int*ds_ct;int*ds_gr;
-                        if(drag_zone==0){si_id=&hotbar[drag_idx];si_ct=&hotbar_count[drag_idx];si_gr=&hotbar_grade[drag_idx];}
-                        else{si_id=&inv[drag_idx];si_ct=&inv_count[drag_idx];si_gr=&inv_grade[drag_idx];}
-                        if(zone==0){ds_id=&hotbar[hit];ds_ct=&hotbar_count[hit];ds_gr=&hotbar_grade[hit];}
-                        else{ds_id=&inv[hit];ds_ct=&inv_count[hit];ds_gr=&inv_grade[hit];}
+                        int*si_id;int*si_ct;int*si_gr;int*si_ad;int*ds_id;int*ds_ct;int*ds_gr;int*ds_ad;
+                        if(drag_zone==0){si_id=&hotbar[drag_idx];si_ct=&hotbar_count[drag_idx];si_gr=&hotbar_grade[drag_idx];si_ad=&hotbar_adur[drag_idx];}
+                        else{si_id=&inv[drag_idx];si_ct=&inv_count[drag_idx];si_gr=&inv_grade[drag_idx];si_ad=&inv_adur[drag_idx];}
+                        if(zone==0){ds_id=&hotbar[hit];ds_ct=&hotbar_count[hit];ds_gr=&hotbar_grade[hit];ds_ad=&hotbar_adur[hit];}
+                        else{ds_id=&inv[hit];ds_ct=&inv_count[hit];ds_gr=&inv_grade[hit];ds_ad=&inv_adur[hit];}
                         if(si_id!=ds_id&&*si_id>0&&*si_ct>0){
                             if(*ds_id==0||*ds_ct<=0){
-                                *ds_id=*si_id;*ds_ct=*si_ct;*ds_gr=*si_gr;
-                                *si_id=0;*si_ct=0;*si_gr=-1;
-                            } else if(*ds_id==*si_id){
+                                *ds_id=*si_id;*ds_ct=*si_ct;*ds_gr=*si_gr;*ds_ad=*si_ad;
+                                *si_id=0;*si_ct=0;*si_gr=-1;*si_ad=0;
+                            } else if(*ds_id==*si_id&&!is_armor_item(*si_id)){
                                 int room=100-*ds_ct;
                                 if(room>0){
                                     int n=std::min(room,*si_ct);
                                     if(*ds_gr>=0&&*si_gr>=0)*ds_gr=quality_merge(*ds_gr,*ds_ct,*si_gr,n);
                                     *ds_ct+=n;*si_ct-=n;
-                                    if(*si_ct<=0){*si_id=0;*si_ct=0;*si_gr=-1;}
+                                    if(*si_ct<=0){*si_id=0;*si_ct=0;*si_gr=-1;*si_ad=0;}
                                 }
                             } else {
-                                std::swap(*si_id,*ds_id);std::swap(*si_ct,*ds_ct);std::swap(*si_gr,*ds_gr);
+                                std::swap(*si_id,*ds_id);std::swap(*si_ct,*ds_ct);std::swap(*si_gr,*ds_gr);std::swap(*si_ad,*ds_ad);
                             }
                         }
                     }
@@ -4742,6 +4774,7 @@ int main(int argc,char**argv){
                 if(mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h){hov_id=hotbar[i];hov_grade=hotbar_grade[i];}
                 if(hotbar[i]>0){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};item_icon(hotbar[i],ic);
                     if(hotbar_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",hotbar_count[i]);draw5(ren,b,r.x+r.w-18,r.y+r.h-18,1,245,238,214);}
+                    else if(is_armor_item(hotbar[i])){char b[12];std::snprintf(b,sizeof(b),"%d/5",hotbar_adur[i]);draw5(ren,b,r.x+2,r.y+r.h-12,1,245,238,214);}
                     if(hotbar_grade[i]>=0)draw5(ren,quality_letter(hotbar_grade[i]),r.x+2,r.y+2,1,250,220,120);}
             }
             // Main inventory grid.
@@ -4752,6 +4785,7 @@ int main(int argc,char**argv){
                 if(mouse_x>=r.x&&mouse_x<r.x+r.w&&mouse_y>=r.y&&mouse_y<r.y+r.h){hov_id=inv[i];hov_grade=inv_grade[i];}
                 if(inv[i]>0){SDL_Rect ic{r.x+7,r.y+3,r.w-14,r.h-6};item_icon(inv[i],ic);
                     if(inv_count[i]>1){char b[12];std::snprintf(b,sizeof(b),"%d",inv_count[i]);draw5(ren,b,r.x+r.w-18,r.y+r.h-18,1,245,238,214);}
+                    else if(is_armor_item(inv[i])){char b[12];std::snprintf(b,sizeof(b),"%d/5",inv_adur[i]);draw5(ren,b,r.x+2,r.y+r.h-12,1,245,238,214);}
                     if(inv_grade[i]>=0)draw5(ren,quality_letter(inv_grade[i]),r.x+2,r.y+2,1,250,220,120);}
             }
             // Armor slots below the inventory grid (helmet, chest, arms, legs).
@@ -4771,8 +4805,10 @@ int main(int argc,char**argv){
                 int id=drag_zone==2?armor_item_for_slot(drag_idx):(drag_zone==0?hotbar[drag_idx]:inv[drag_idx]);
                 int ct=drag_zone==2?1:(drag_zone==0?hotbar_count[drag_idx]:inv_count[drag_idx]);
                 int gr=drag_zone==2?-1:(drag_zone==0?hotbar_grade[drag_idx]:inv_grade[drag_idx]);
+                int dur=drag_zone==2?armor_dur[drag_idx]:(drag_zone==0?hotbar_adur[drag_idx]:inv_adur[drag_idx]);
                 SDL_Rect ic{mouse_x-22,mouse_y-22,44,44};item_icon(id,ic);
                 if(ct>1)draw5(ren,std::to_string(ct),mouse_x+4,mouse_y+4,1,245,238,214);
+                else if(is_armor_item(id)){char b[12];std::snprintf(b,sizeof(b),"%d/5",dur);draw5(ren,b,mouse_x-20,mouse_y+8,1,245,238,214);}
                 if(gr>=0)draw5(ren,quality_letter(gr),mouse_x-22,mouse_y-22,1,250,220,120);
             }
             if(hov_id>0)grade_tooltip(ren,hov_id,hov_grade,mouse_x+20,mouse_y+20);
@@ -5607,7 +5643,7 @@ int main(int argc,char**argv){
         if(false&&PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [sim=%.2f ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f ui=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[12]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pacc[13]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<14;i++){pacc[i]=0;pmax[i]=0;}fprintf(stderr,"COUNTS trees=%zu blocks=%zu wb=%zu chest=%zu settle=%zu npc=%zu total=%zu after=%zu\n",dbg_trees,dbg_blocks-dbg_trees,dbg_wb-dbg_blocks,dbg_chest-dbg_wb,dbg_settle-dbg_chest,dbg_npc-dbg_settle,dbg_npc,dbg_after);fprintf(stderr,"SIMSTATS pigs=%.2f settle=%.2f horses=%.2f npcup=%.2f combat=%.2f coll=%.2f ranged=%.2f\n",simacc[0]/pframe,simacc[1]/pframe,simacc[2]/pframe,simacc[3]/pframe,simacc[4]/pframe,simacc[5]/pframe,simacc[6]/pframe);fprintf(stderr,"RSTATS tree=%.2f settle=%.2f farms=%.2f foliage=%.2f blocks=%.2f wb=%.2f chest=%.2f npc=%.2f legacy=%.2f\n",racc[0]/pframe,racc[1]/pframe,racc[2]/pframe,racc[3]/pframe,racc[4]/pframe,racc[5]/pframe,racc[6]/pframe,racc[8]/pframe,racc[9]/pframe);for(int i=0;i<8;i++)simacc[i]=0;for(int i=0;i<10;i++)racc[i]=0;pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
-    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap,armor_dur);
+    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap,armor_dur,hotbar_adur,inv_adur);
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if(n>0){
