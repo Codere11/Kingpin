@@ -161,6 +161,8 @@ public:
         bool musket=false;   // European warriors carry a musket, not a bow/axe
         // Transient melee/guard visuals + state (not saved).
         float attack_anim=0.0f;   // remaining swing/release animation seconds
+        float attack_windup=0.0f; // remaining pre-attack charge-up seconds
+        float attack_windup_total=0.0f;
         float block_anim=0.0f;    // 0..1 raised-guard blend for rendering
         float block_recover=0.0f; // short guard recovery after a successful block
         bool blocking=false;

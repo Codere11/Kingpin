@@ -664,14 +664,38 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
     for(size_t ni=0;ni<list_.size();++ni){
         auto &n=list_[ni];
         if(n.role<=0)continue;
-        const Settlement*s=settlements.get(n.home_settlement);if(!s||s->conquered)continue;
+        const Settlement*s=settlements.get(n.home_settlement);
+        if(!s||s->conquered){n.attack_windup=0.0f;n.attack_windup_total=0.0f;continue;}
+        float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
+        if(d<0.001f)continue;
+        // A started attack is telegraph visibly: the NPC freezes its charge-up
+        // pose and only lands the hit when the wind-up timer reaches zero.
+        if(n.attack_windup>0.0f){
+            n.sleeping=false;
+            n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
+            n.attack_windup=std::max(0.0f,n.attack_windup-dt);
+            if(n.attack_windup>0.0f){n.blocking=false;continue;}
+            float hitRange=n.musket?(n.sniper?3600.0f:930.0f):((n.role==2)?620.0f:75.0f);
+            if(d<=hitRange){
+                if(n.musket){
+                    if(n.ammo>0){
+                        float dmg=n.sniper?80.0f:26.0f;
+                        if(!player_blocks_hit(n.x,n.y))damage+=dmg;
+                        n.ammo--;
+                    }
+                }else{
+                    float dmg=(n.role==2)?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
+                    if(!player_blocks_hit(n.x,n.y))damage+=dmg;
+                }
+            }
+            n.attack_anim=0.36f;n.attack_windup_total=0.0f;n.blocking=false;
+            continue;
+        }
         if(n.musket){
             // European soldier: musket, 100 rounds, and when below 30 rounds he
             // walks to his faction's ship at the shore and tops up to 100
             // (snipers keep 50 rounds and shoot from very far away).
             if(n.ammo<(n.sniper?15:30))continue;   // resupplying at the camp ammo chest (update())
-            float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
-            if(d<0.001f)continue;
             float reach=n.sniper?3800.0f:950.0f;
             if(d<reach){
                 n.sleeping=false;
@@ -680,15 +704,14 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
                 if(d>stop)npc_move_toward(n,px,py,stop,n.speed*0.5f,dt);
                 float fireD=n.sniper?3600.0f:930.0f;
                 if(n.attack_cd<=0.0f&&d<fireD&&n.ammo>0){
-                    float dmg=n.sniper?80.0f:26.0f;
-                    if(!player_blocks_hit(n.x,n.y))damage+=dmg;
-                    n.ammo--;n.attack_cd=n.sniper?4.0f:3.2f;n.attack_anim=0.32f;
+                    float cooldown=n.sniper?4.0f:3.2f;
+                    float windup=std::min(n.sniper?0.85f:0.55f,cooldown*0.65f);
+                    n.attack_windup_total=windup;n.attack_windup=windup;
+                    n.attack_cd=cooldown;n.attack_anim=0.0f;n.blocking=false;
                 }
             }
             continue;
         }
-        float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
-        if(d<0.001f)continue;
         float engageRange=s->conflict?4000.0f:650.0f;
         if(d>engageRange)continue;
         n.sleeping=false;
@@ -711,11 +734,12 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         }
         bool guarding=(n.attack_anim<=0.05f&&n.block_recover<=0.0f&&d<=(n.role==2?560.0f:130.0f));
         if(guarding)n.blocking=true;
-        if(n.attack_cd<=0.0f&&d<hitRange){
-            float dmg=(n.role==2)?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
-            if(!player_blocks_hit(n.x,n.y))damage+=dmg;
-            n.attack_cd=(n.role==2)?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
-            n.attack_anim=0.36f;n.blocking=false;
+        if(n.attack_cd<=0.0f&&n.attack_anim<=0.0f&&d<hitRange){
+            float cooldown=(n.role==2)?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
+            float windup=std::min((n.role==2)?0.65f:0.55f,cooldown*0.65f);
+            n.attack_windup_total=windup;n.attack_windup=windup;
+            n.attack_cd=cooldown;n.attack_anim=0.0f;n.blocking=false;
+            continue;
         }
     }
     return damage;
@@ -3519,11 +3543,13 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         int wk=0;
         if(n.role>0&&!n.musket)wk=(n.role==2?2:1);
         float wswing=0.0f;
-        if(n.attack_anim>0.0f)wswing=1.0f-std::clamp(n.attack_anim/0.36f,0.0f,1.0f);
+        if(n.attack_anim>0.0f){float p=1.0f-std::clamp(n.attack_anim/0.36f,0.0f,1.0f);wswing=0.001f+0.998f*p;}
+        float wcharge=0.0f;
+        if(n.attack_windup>0.0f&&n.attack_windup_total>0.0f)wcharge=1.0f-std::clamp(n.attack_windup/n.attack_windup_total,0.0f,1.0f);
         in.weapon=n.sleeping?0.0f:(float)wk;
         in.swing=wswing;
         in.block=n.blocking?std::max(n.block_anim,0.60f):n.block_anim;
-        in.pad=0.0f;
+        in.pad=wcharge;
         if(fac>=1&&fac<=4){
             in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
             in.accR=NPC_FAC_ACC[fac][0]/255.0f;in.accG=NPC_FAC_ACC[fac][1]/255.0f;in.accB=NPC_FAC_ACC[fac][2]/255.0f;

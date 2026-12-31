@@ -98,7 +98,7 @@ void main(){
     float shade=aMeta.x,group=aMeta.y,slot=aMeta.z;
     vec3 p=aPos;
     float bob=iAnim.x,sleeping=iAnim.y,hurt=iAnim.z;
-    float wpn=iCombat.x,atk=iCombat.y,blk=iCombat.z;
+    float wpn=iCombat.x,atk=iCombat.y,blk=iCombat.z,charge=iCombat.w;
     if(group>19.5){
         bool axePart=group<21.5;
         bool want=(axePart&&wpn>0.5&&wpn<1.5)||(!axePart&&group>21.5&&group<23.5&&wpn>1.5&&wpn<2.5);
@@ -111,11 +111,19 @@ void main(){
             float a=-1.05*blk;
             float c=cos(a),s=sin(a);
             float rz=p.z-uArmZ;
-            p.x=uArmX+dx*c+rz*s;
-            p.z=uArmZ-dx*s+rz*c;
+            float dxB=p.x-uArmX;
+            p.x=uArmX+dxB*c+rz*s;
+            p.z=uArmZ-dxB*s+rz*c;
         }
-        if(atk>0.001){
-            float a=1.75*sin(atk*3.14159265);
+        if(charge>0.001){
+            float a=-1.45*charge;
+            float c=cos(a),s=sin(a);
+            float dxC=p.x-uArmX,rz=p.z-uArmZ;
+            p.x=uArmX+dxC*c+rz*s;
+            p.z=uArmZ-dxC*s+rz*c;
+        }
+        if(atk>0.0001){
+            float a=(atk<0.45)?(-1.45+3.2*(atk/0.45)):(1.75*(1.0-(atk-0.45)/0.55));
             float c=cos(a),s=sin(a);
             float dx2=p.x-uArmX,rz=p.z-uArmZ;
             p.x=uArmX+dx2*c+rz*s;
@@ -132,6 +140,7 @@ void main(){
         float ndcz=(uFar+uNear)/(uFar-uNear)-(2.0*uFar*uNear)/((uFar-uNear)*depth);
         gl_Position=vec4(cx,cy,ndcz*depth,depth);
         vec3 col=aColor;
+        col=mix(col,vec3(1.0,0.42,0.12),0.55*charge);
         if(hurt>0.5)col=col*0.55+vec3(200.0/255.0,40.0/255.0,30.0/255.0)*0.45;
         vColor=col;vDepth=depth;
         return;
@@ -149,6 +158,13 @@ void main(){
                 float dx2=p.x-uArmX,rz=p.z-uArmZ;
                 p.x=uArmX+dx2*c+rz*s;
                 p.z=uArmZ-dx2*s+rz*c;
+            }
+            if(group>1.5&&charge>0.001){
+                float a=-1.45*charge;
+                float c=cos(a),s=sin(a);
+                float dxC=p.x-uArmX,rz=p.z-uArmZ;
+                p.x=uArmX+dxC*c+rz*s;
+                p.z=uArmZ-dxC*s+rz*c;
             }
         }else if(group>2.5&&group<4.5){
             float sgn=(group<3.5?-1.0:1.0);
@@ -177,6 +193,7 @@ void main(){
         if(slot>0.5&&slot<1.5)col=iFac.yzw*shade;
         else if(slot>1.5&&slot<2.5)col=iAcc*shade;
     }
+    col=mix(col,vec3(1.0,0.42,0.12),0.30*charge);
     if(hurt>0.5)col=col*0.55+vec3(200.0/255.0,40.0/255.0,30.0/255.0)*0.45;
     vColor=col;vDepth=depth;
 }
