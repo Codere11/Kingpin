@@ -641,7 +641,7 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
     for(int si=0;si<settlements.count();si++)rebalance_farm_fields(si);
 }
 static float npc_dist2(float ax,float ay,float bx,float by){float x=ax-bx,y=ay-by;return x*x+y*y;}
-float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& settlements,bool player_blocking,float player_yaw){
+float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& settlements,bool player_blocking,float player_yaw,float player_skill){
     float damage=0.0f;
     player_hit_push_=false;player_hit_dx_=0.0f;player_hit_dy_=0.0f;
     float pfx=std::cos(player_yaw),pfy=std::sin(player_yaw);
@@ -651,11 +651,26 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         if(vl<1e-4f)return false;
         return (vx*pfx+vy*pfy)/vl>0.10f;
     };
-    auto add_player_damage=[&](float dmg,float sx,float sy){
+    auto add_player_damage=[&](float dmg,float sx,float sy,float atk_skill,bool ranged){
         if(dmg<=0.0f||player_blocks_hit(sx,sy))return;
         damage+=dmg;
         float vx=px-sx,vy=py-sy,vl=std::hypot(vx,vy);
         if(vl>1e-4f){player_hit_dx_+=vx/vl;player_hit_dy_+=vy/vl;player_hit_push_=true;}
+        if(player_head_cut_)return; // already decapitated
+        // Reverse dismemberment starts with the head: enemy swings/shots are
+        // weighted toward the head; damage accumulates there until the same
+        // skill-vs-skill + part-damage cut roll succeeds.
+        float headChance=ranged?0.35f:0.40f;
+        if(frand()<headChance){
+            player_part_dmg_[0]+=dmg;
+            float atk=std::clamp(atk_skill,0.0f,1.0f);
+            float def=std::clamp(player_skill,0.0f,1.0f);
+            float base=std::clamp(0.475f+0.325f*(atk-def),0.15f,0.80f);
+            float frac=std::clamp(player_part_dmg_[0]/36.0f,0.0f,1.0f);
+            if(frand()<base*frac){
+                player_head_cut_=true;player_head_src_x_=sx;player_head_src_y_=sy;
+            }
+        }
     };
     for(auto &n:list_)if(n.role>0)n.blocking=false;
     for(int si=0;si<settlements.count();si++){
@@ -711,12 +726,13 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
                 if(n.musket){
                     if(n.ammo>0){
                         float dmg=n.sniper?80.0f:26.0f;
-                        add_player_damage(dmg,n.x,n.y);
+                        add_player_damage(dmg,n.x,n.y,n.shooting_skill,true);
                         n.ammo--;
                     }
                 }else{
                     float dmg=(n.role==2)?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
-                    add_player_damage(dmg,n.x,n.y);
+                    float sk=(n.role==2)?n.shooting_skill:n.axe_skill;
+                    add_player_damage(dmg,n.x,n.y,sk,n.role==2);
                 }
             }
             n.attack_anim=0.36f;n.attack_windup_total=0.0f;n.blocking=false;
@@ -3711,6 +3727,35 @@ static void npc_append_native_weapons(std::vector<NpcMeshTri>&out){
     }
     npc_weapon_box(out,13.5f,14.3f,-28.35f,-27.65f,24.0f,64.0f,224,224,214,23);
 }
+void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction) const{
+    static GlNpcMesh euro_mesh;static bool ready=false;
+    if(!ready){
+        std::vector<GlNpcVertex> v;v.reserve((size_t)NPC_EURO_TRI_COUNT*3);
+        for(int i=0;i<NPC_EURO_TRI_COUNT;i++){
+            const NpcMeshTri&t=NPC_EURO_TRIS[i];
+            float X[3]={t.ax,t.bx,t.cx},Y[3]={t.ay,t.by,t.cy},Z[3]={t.az,t.bz,t.cz};
+            for(int k=0;k<3;k++){
+                GlNpcVertex q{};q.x=X[k];q.y=Y[k];q.z=Z[k];
+                q.r=t.r/255.0f;q.g=t.g/255.0f;q.b=t.b/255.0f;
+                q.shade=t.shade/255.0f;q.group=(float)t.group;q.slot=(float)t.slot;
+                v.push_back(q);
+            }
+        }
+        euro_mesh=gl.createNpcMesh(v);ready=true;
+    }
+    GlNpcInstance in{};
+    in.x=x;in.y=y;in.z=z;in.cf=std::cos(yaw);in.sf=std::sin(yaw);
+    in.cArm=1.0f;in.sArm=0.0f;in.cLeg=1.0f;in.sLeg=0.0f;
+    in.bob=0.0f;in.sleeping=0.0f;in.hurt=0.0f;in.useFac=1.0f;
+    int fac=faction;if(fac<1||fac>4)fac=1;
+    in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
+    in.accR=NPC_FAC_ACC[fac][0]/255.0f;in.accG=NPC_FAC_ACC[fac][1]/255.0f;in.accB=NPC_FAC_ACC[fac][2]/255.0f;
+    in.weapon=0.0f;in.swing=0.0f;in.block=0.0f;in.pad=0.0f;
+    in.headless=headless?1.0f:0.0f;in.cutMask=0.0f;
+    std::vector<GlNpcInstance> inst;inst.push_back(in);
+    gl.drawNpcInstances(euro_mesh,inst,
+        NPC_EURO_MODEL_HIP_X,NPC_EURO_MODEL_HIP_Z,NPC_EURO_MODEL_ARM_X,NPC_EURO_MODEL_ARM_Z,NPC_EURO_MODEL_SHOULDER_Y);
+}
 void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const{
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw;
@@ -4460,7 +4505,7 @@ void NpcSystem::save(std::ostream&o) const{
     for(int f=1;f<=4;f++)ai_res_[f].save(o);
 }
 void NpcSystem::load(std::istream&i){
-    list_.clear();detached_parts_.clear();rpod(i,war_alarms_);rpod(i,captures_);uint32_t n=0;rpod(i,n);
+    list_.clear();detached_parts_.clear();reset_player_parts();rpod(i,war_alarms_);rpod(i,captures_);uint32_t n=0;rpod(i,n);
     for(uint32_t k=0;k<n;k++){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
         rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);

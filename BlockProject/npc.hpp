@@ -27,7 +27,7 @@ struct ScoutReport {
 class NpcSystem {
 public:
     explicit NpcSystem(SettlementSystem& settlements,int seed=741852963);
-    void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();detached_parts_.clear();}
+    void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();detached_parts_.clear();reset_player_parts();}
     struct ProfileStats {
         double upd_sum=0,upd_max=0,loop_sum=0,fb_sum=0,rest_sum=0,nav_sum=0,move_sum=0,unstick_sum=0,ai_sum=0;
         int updates=0,paths=0,fail=0,move_calls=0,unsticks=0;
@@ -36,7 +36,7 @@ public:
     void update(float dt,float px,float py,float yaw,float pitch);
     void set_clock(float t){clock_=t;}
     void draw_zzz(SDL_Renderer*r,int W,int H,const NpcCamera&cam,float time) const;
-    float combat(float px,float py,float pz,float dt,SettlementSystem& settlements,bool player_blocking=false,float player_yaw=0.0f);
+    float combat(float px,float py,float pz,float dt,SettlementSystem& settlements,bool player_blocking=false,float player_yaw=0.0f,float player_skill=0.0f);
     int poll_capture(float px,float py,SettlementSystem& settlements);
     void mark_settlement_conquered(int si,const std::string&name);
     bool europeanize_camp(int ti);
@@ -120,9 +120,12 @@ public:
     void set_pomegranade_visual(SDL_Texture* tex,const std::vector<uint8_t>& alpha,int mw,int mh){pome_icon_=tex;pome_alpha_=alpha;pome_w_=mw;pome_h_=mh;}
     float take_player_damage(){float v=player_damage_pending_;player_damage_pending_=0.0f;return v;}
     bool take_player_hit_knockback(float&dx,float&dy){if(!player_hit_push_)return false;player_hit_push_=false;dx=player_hit_dx_;dy=player_hit_dy_;return true;}
+    bool take_player_head_cut(float&sx,float&sy){if(!player_head_cut_)return false;player_head_cut_=false;sx=player_head_src_x_;sy=player_head_src_y_;return true;}
+    void reset_player_parts(){for(int i=0;i<6;i++)player_part_dmg_[i]=0.0f;player_head_cut_=false;player_head_src_x_=player_head_src_y_=0.0f;}
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
     void collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const;
+    void collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction) const;
     void save(std::ostream&o) const;
     void load(std::istream&i);
     struct Npc {
@@ -257,6 +260,9 @@ private:
     int player_attack_faction_=0;
     bool player_hit_push_=false;
     float player_hit_dx_=0.0f,player_hit_dy_=0.0f;
+    float player_part_dmg_[6]={0,0,0,0,0,0};
+    bool player_head_cut_=false;
+    float player_head_src_x_=0.0f,player_head_src_y_=0.0f;
     // true when the two powers are at war
     bool at_war(int a,int b) const {
         if(!diplomacy_||a<=0||b<=0||a==b)return false;
