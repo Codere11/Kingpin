@@ -101,6 +101,7 @@ static int npc_room_for(const NpcSystem::Npc&n,int id){
 }
 static BlockWorld* g_npc_blocks=nullptr;
 static WorkbenchSystem* g_npc_wb=nullptr;
+static int g_npc_seed=0;
 static double g_nav_ms=0.0;
 static double g_upd_loop_ms=0.0,g_fb_ms=0.0,g_rest_ms=0.0;
 static int g_nav_paths=0,g_nav_fail=0;
@@ -121,6 +122,7 @@ void NpcSystem::set_blocks(BlockWorld*b){blocks_=b;g_npc_blocks=b;}
 void NpcSystem::set_workbenches(WorkbenchSystem*wb){workbenches_=wb;g_npc_wb=wb;}
 static bool npc_cell_passable(BlockWorld*b,int bx,int by,float zref,float&outz){
     outz=0.0f;
+    if(g_npc_seed&&bp_shore_dist((bx+0.5f)*32.0f,(by+0.5f)*32.0f,g_npc_seed)<40.0f)return false;
     if(b){
         uint32_t mask=b->column_mask(bx,by);
         int maxbz=(int)std::floor((zref+32.01f)/32.0f)-1;
@@ -139,6 +141,7 @@ static bool npc_cell_passable(BlockWorld*b,int bx,int by,float zref,float&outz){
     return true;
 }
 static bool npc_point_clear(BlockWorld*b,float x,float y,float zref){
+    if(g_npc_seed&&bp_shore_dist(x,y,g_npc_seed)<45.0f)return false;
     static const float ox[9]={0.0f,10.0f,-10.0f,0.0f,0.0f,7.0f,7.0f,-7.0f,-7.0f};
     static const float oy[9]={0.0f,0.0f,0.0f,10.0f,-10.0f,7.0f,-7.0f,7.0f,-7.0f};
     for(int i=0;i<9;i++){
@@ -338,17 +341,19 @@ static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float 
     for(int p=0;p<parts;p++){
         float ox=n.x,oy=n.y,oz=n.z;
         npc_move_toward_once(n,tx,ty,stop,speed,subdt);
-        if(phys){
+        bool ok=true;
+        if(g_npc_seed&&bp_shore_dist(n.x,n.y,g_npc_seed)<45.0f)ok=false;
+        if(ok&&phys){
             float sup=0.0f;
-            if(!npc_cell_clear_at(b,n.x,n.y,n.z,sup)){
-                n.x=ox;n.y=oy;n.z=oz;
-                // Stale path hit a newly built wall or clipped a corner: drop
-                // it so the next update re-plans around the obstruction instead
-                // of retrying the same invalid step forever.
-                n.nav_n=0;n.nav_i=0;n.nav_fail_cd=0.0f;
-                break;
-            }
-            n.z=sup;
+            if(!npc_cell_clear_at(b,n.x,n.y,n.z,sup))ok=false;
+            else n.z=sup;
+        }
+        if(!ok){
+            n.x=ox;n.y=oy;n.z=oz;
+            // Stale path hit a wall, corner or shoreline: drop it so the next
+            // update re-plans around the obstruction instead of retrying.
+            n.nav_n=0;n.nav_i=0;n.nav_fail_cd=0.0f;
+            break;
         }
         if(std::hypot(n.x-ox,n.y-oy)<0.001f)break;
     }
@@ -553,6 +558,7 @@ static void settlement_ship_anchor(float sx0,float sy0,int seed,float&ax,float&a
     bp_settlement_shore_placement(sx0,sy0,seed,spx,spy,ax,ay,ang);
 }
 NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed),seed_((uint32_t)seed),settlements_(&settlements){
+    g_npc_seed=seed;
     ship_ax_.assign(settlements.count(),0.0f);ship_ay_.assign(settlements.count(),0.0f);
     for(int si=0;si<settlements.count();si++){
         const Settlement*s=settlements.get(si);if(!s||s->faction<=0)continue;
@@ -724,23 +730,30 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             n.sleeping=false;
             n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
             n.attack_windup=std::max(0.0f,n.attack_windup-dt);
-            if(n.attack_windup>0.0f){n.blocking=false;continue;}
-            float hitRange=n.musket?(n.sniper?3600.0f:930.0f):((n.role==2)?620.0f:75.0f);
-            if(d<=hitRange){
-                if(n.musket){
-                    if(n.ammo>0){
-                        float dmg=n.sniper?80.0f:26.0f;
-                        add_player_damage(dmg,n.x,n.y,n.shooting_skill,true);
-                        n.ammo--;
+            if(n.attack_windup>0.0f){
+                if(n.role==2&&!n.musket&&d<420.0f){
+                    n.attack_windup=0.0f;n.attack_windup_total=0.0f;
+                    n.attack_cd=std::max(n.attack_cd,0.20f);
+                    n.blocking=false;
+                }else{n.blocking=false;continue;}
+            }else{
+                float hitRange=n.musket?(n.sniper?3600.0f:930.0f):((n.role==2)?620.0f:75.0f);
+                if(d<=hitRange){
+                    if(n.musket){
+                        if(n.ammo>0){
+                            float dmg=n.sniper?80.0f:26.0f;
+                            add_player_damage(dmg,n.x,n.y,n.shooting_skill,true);
+                            n.ammo--;
+                        }
+                    }else{
+                        float dmg=(n.role==2)?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
+                        float sk=(n.role==2)?n.shooting_skill:n.axe_skill;
+                        add_player_damage(dmg,n.x,n.y,sk,n.role==2);
                     }
-                }else{
-                    float dmg=(n.role==2)?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
-                    float sk=(n.role==2)?n.shooting_skill:n.axe_skill;
-                    add_player_damage(dmg,n.x,n.y,sk,n.role==2);
                 }
+                n.attack_anim=0.36f;n.attack_windup_total=0.0f;n.blocking=false;
+                continue;
             }
-            n.attack_anim=0.36f;n.attack_windup_total=0.0f;n.blocking=false;
-            continue;
         }
         if(n.musket){
             // European soldier: musket, 100 rounds, and when below 30 rounds he
@@ -767,6 +780,7 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         if(d>engageRange)continue;
         n.sleeping=false;
         n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
+        bool archer=(n.role==2&&!n.musket);
         float stand=(n.role==2)?500.0f:62.0f;
         float hitRange=(n.role==2)?620.0f:75.0f;
         // Fan out deterministically around the player instead of stacking on
@@ -781,16 +795,46 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             n.dodge_cd=1.0f+frand()*1.0f;
             if(frand()<chance){n.dodge_t=0.45f+frand()*0.35f;n.dodge_side=(frand()<0.5f)?-1.0f:1.0f;}
         }
-        float ang=std::atan2(n.y-py,n.x-px)+sideSign*sideMag;
+        float away=std::atan2(n.y-py,n.x-px);
+        float ang=away+sideSign*sideMag;
         float tx=px+std::cos(ang)*stand,ty=py+std::sin(ang)*stand;
+        float retreatX=n.x,retreatY=n.y;
+        if(archer){
+            // Pick a shore-safe point on the bow stand ring and a shore-safe
+            // emergency retreat direction; never back into the sea.
+            static const float fan[9]={0.0f,0.55f,-0.55f,1.10f,-1.10f,1.65f,-1.65f,2.20f,-2.20f};
+            auto on_land=[&](float x,float y){return bp_shore_dist(x,y,(int)seed_)>=55.0f;};
+            bool ringOk=false;
+            for(float off:fan){
+                float a=away+sideSign*(sideMag+off);
+                float cx=px+std::cos(a)*stand,cy=py+std::sin(a)*stand;
+                if(on_land(cx,cy)){ang=a;tx=cx;ty=cy;ringOk=true;break;}
+            }
+            if(!ringOk){bp_clamp_inland(tx,ty,(int)seed_,55.0f);}
+            float rtAng=away;bool retOk=false;
+            static const float rfan[10]={0.0f,0.55f,-0.55f,1.10f,-1.10f,1.65f,-1.65f,2.20f,-2.20f,3.14f};
+            for(float off:rfan){
+                float a=away+off;
+                float cx=n.x+std::cos(a)*300.0f,cy=n.y+std::sin(a)*300.0f;
+                if(on_land(cx,cy)){rtAng=a;retOk=true;break;}
+            }
+            if(retOk){retreatX=n.x+std::cos(rtAng)*300.0f;retreatY=n.y+std::sin(rtAng)*300.0f;}
+            else{retreatX=tx;retreatY=ty;}
+            bp_clamp_inland(retreatX,retreatY,(int)seed_,55.0f);
+        }
         if(n.dodge_t>0.0f){
             float rx=-dy/d,ry=dx/d;
             tx+=rx*n.dodge_side*65.0f;ty+=ry*n.dodge_side*65.0f;
         }
-        if(n.dodge_t>0.0f){
+        if(archer&&d<360.0f){
+            npc_move_toward(n,retreatX,retreatY,0.0f,n.speed*1.35f,dt);
+        }else if(n.dodge_t>0.0f){
             npc_move_toward(n,tx,ty,2.0f,n.speed*1.15f,dt);
+        }else if(archer){
+            if(d<stand-16.0f)npc_move_toward(n,tx,ty,8.0f,n.speed*0.92f,dt);
+            else if(d>stand+80.0f)npc_move_toward(n,tx,ty,8.0f,n.speed*0.72f,dt);
         }else if(d>stand+12.0f){
-            npc_move_toward(n,tx,ty,6.0f,n.speed*(n.role==2?0.72f:1.05f),dt);
+            npc_move_toward(n,tx,ty,6.0f,n.speed*1.05f,dt);
         }else if(d<stand-12.0f){
             // Too close: step back out to the attack ring instead of shoving
             // into/through the player's position.
@@ -799,7 +843,7 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         }
         bool guarding=(n.attack_anim<=0.05f&&n.block_recover<=0.0f&&d<=(n.role==2?560.0f:130.0f));
         if(guarding)n.blocking=true;
-        if(n.attack_cd<=0.0f&&n.attack_anim<=0.0f&&d<hitRange){
+        if(n.attack_cd<=0.0f&&n.attack_anim<=0.0f&&d<hitRange&&(!archer||d>340.0f)){
             float cooldown=(n.role==2)?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
             if(n.arm_cut[1])cooldown*=2.0f; // attacking arm lost: weapon in offhand, half attack speed
             float windup=std::min((n.role==2)?0.65f:0.55f,cooldown*0.65f);
@@ -2268,30 +2312,31 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
     if(dl<1e-4f){dirx=1.0f;diry=0.0f;}else{dirx/=dl;diry/=dl;}
     float rx=-diry,ry=dirx;
     int added=0;
-    for(int w=0;w<2;w++){
-        int side=(w==0?-1:1);
-        float x=px+rx*(float)side*80.0f+dirx*30.0f;
-        float y=py+ry*(float)side*80.0f+diry*30.0f;
-        bp_clamp_inland(x,y,(int)seed_,45.0f);
+    for(int w=0;w<1;w++)
+    {
+        float x=px+dirx*420.0f;
+        float y=py+diry*420.0f;
+        bp_clamp_inland(x,y,(int)seed_,60.0f);
         Npc n;n.home_settlement=home_si;n.food_si=home_si;
         n.home_x=px;n.home_y=py;n.home_r=6000.0f;
         n.bed_x=px;n.bed_y=py;
         for(int q=0;q<16;q++)n.inv_grade[q]=-1;
-        n.role=0;n.job=-1;n.passive_static=true;n.warrior_idx=w;
+        n.role=2;n.job=-1;n.passive_static=false;n.warrior_idx=1;
         n.conquered=false;n.musket=false;n.sniper=false;n.medic=false;n.grenadier=false;
-        n.health=500.0f;n.axe_skill=0.0f;n.shooting_skill=0.0f;n.movement_skill=0.0f;
-        n.name=(w==0?"PASSIVE VILLAGER 1":"PASSIVE VILLAGER 2");
+        n.health=147.5f;n.axe_skill=0.5f;n.shooting_skill=0.5f;n.movement_skill=0.0f;
+        n.name="TEST ARCHER";
         n.speed=65.0f;n.phase=frand()*6.2831853f;
         n.x=x;n.y=y;n.tx=x;n.ty=y;
         float fx=px-x,fy=py-y,fl=std::hypot(fx,fy);
         if(fl>1e-4f){fx/=fl;fy/=fl;}else{fx=1.0f;fy=0.0f;}
         n.fx=n.dfx=fx;n.fy=n.dfy=fy;
         n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
-        n.attack_cd=0.0f;n.sleeping=false;
+        n.attack_cd=0.9f;n.sleeping=false;
         list_.push_back(n);
-        if(std::getenv("BP_TRACE"))fprintf(stderr,"PASSIVE NPC at %.0f,%.0f home_camp=%d\n",x,y,home_si);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"TEST ARCHER role=2 at %.0f,%.0f home_camp=%d\n",x,y,home_si);
         added++;
     }
+    (void)rx;(void)ry;
     return added;
 }
 static float npc_base_health(const NpcSystem::Npc&n){

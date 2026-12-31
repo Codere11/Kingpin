@@ -2502,7 +2502,7 @@ int main(int argc,char**argv){
         int nh=horses.spawn_starter_horses(p.x,p.y,hdx,hdy);
         int hh=hs?horses.spawn_hitched_starter_horses(hs->x,hs->y):0;
         int na=(!creative)?npcs.spawn_native_attackers(p.x,p.y,hdx,hdy):0;
-        if(std::getenv("BP_TRACE"))fprintf(stderr,"STARTER HORSES spawned=%d hitch=%d passive_npcs=%d camp=%d at %.0f,%.0f\n",nh,hh,na,settlements.player_settlement,p.x,p.y);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"STARTER HORSES spawned=%d hitch=%d test_archer=%d camp=%d at %.0f,%.0f\n",nh,hh,na,settlements.player_settlement,p.x,p.y);
     }
     if(settlements.player_settlement>=0)worldmap.discover_home(settlements.player_settlement,settlements.player_faction);
     SDL_SetRelativeMouseMode(SDL_TRUE);
