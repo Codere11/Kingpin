@@ -113,7 +113,7 @@ g++ line is stale — use `make -j12` for `blockproject_native`.
 | Space | jump |
 | 1–5 | world speed ×1, ×2, ×4, ×8, ×16 (HUD `WORLD SPEED NX [1-5]`) |
 | mouse wheel / 6–8 | hotbar selection |
-| B | **Build menu** root: CONSTRUCTION / PRODUCTION. Production = field/orchard menu. Construction = existing settlement walls + WALL toggle; drag line creates wall orders (never auto-builds); WALL off + left-click cancels an order line; right-drag erases |
+| B | **Build menu** root: CONSTRUCTION / PRODUCTION. Production = field/orchard menu. Construction = existing settlement walls + WALL toggle; drag line creates wall orders (never auto-builds); WALL off + left-click cancels only that clicked wall-order tile; right-drag erases only orders in the selected rectangle |
 | E | context: dismount / mount nearest horse / ship market / jobs post / chest / workbench / inventory |
 | C | crafting |
 | R | research tree (pan/zoom, select card, fund coins, start) |

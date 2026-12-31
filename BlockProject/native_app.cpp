@@ -173,6 +173,21 @@ static void wall_line_cells(int x0,int y0,int x1,int y1,std::vector<std::pair<in
 static int wall_line_rot(int x0,int y0,int x1,int y1){
     return std::abs(x1-x0)>=std::abs(y1-y0)?0:1;
 }
+// Cancel removes only the clicked order tile; a right-drag selection removes
+// only the orders inside that rectangle.  Other tiles of the same drawn wall
+// line stay pending.
+static int wall_order_cancel_at(Settlement&s,int tx,int ty){
+    size_t before=s.wall_orders.size();
+    s.wall_orders.erase(std::remove_if(s.wall_orders.begin(),s.wall_orders.end(),
+        [&](const WallOrder&o){return o.tx==tx&&o.ty==ty;}),s.wall_orders.end());
+    return (int)(before-s.wall_orders.size());
+}
+static int wall_order_erase_rect(Settlement&s,int x0,int y0,int x1,int y1){
+    size_t before=s.wall_orders.size();
+    s.wall_orders.erase(std::remove_if(s.wall_orders.begin(),s.wall_orders.end(),
+        [&](const WallOrder&o){return o.tx>=x0&&o.tx<=x1&&o.ty>=y0&&o.ty<=y1;}),s.wall_orders.end());
+    return (int)(before-s.wall_orders.size());
+}
 static bool is_food_item(int id){
     // Python economy.FOOD items that exist in this native inventory.
     return id==ITEM_BREAD||id==ITEM_BERRIES||id==ITEM_CACTUS_FRUIT||id==ITEM_BLACKBERRY||id==ITEM_BOOM_BERRY||
@@ -2680,12 +2695,8 @@ int main(int argc,char**argv){
                             } else if(e.button.button==3){
                                 wall_drag=true;wall_erase=true;wall_drag_moved=false;wall_start_tx=tx;wall_start_ty=ty;
                             } else if(e.button.button==1&&wall_tool==-1){
-                                int group=-1;
-                                for(auto&o:sm->wall_orders)if(o.tx==tx&&o.ty==ty){group=o.group;break;}
-                                if(group>=0){
-                                    sm->wall_orders.erase(std::remove_if(sm->wall_orders.begin(),sm->wall_orders.end(),[&](const WallOrder&o){return o.group==group;}),sm->wall_orders.end());
-                                    if(TRACE)fprintf(stderr,"WALL ORDER CANCEL camp=%d group=%d\n",field_si,group);
-                                }
+                                int removed=wall_order_cancel_at(*sm,tx,ty);
+                                if(removed>0&&TRACE)fprintf(stderr,"WALL ORDER CANCEL camp=%d tile=%d,%d removed=%d\n",field_si,tx,ty,removed);
                             }
                             continue;
                         }
@@ -2697,14 +2708,8 @@ int main(int argc,char**argv){
                             if(wall_erase){
                                 int x0=std::min(tx,wall_start_tx),x1=std::max(tx,wall_start_tx);
                                 int y0=std::min(ty,wall_start_ty),y1=std::max(ty,wall_start_ty);
-                                std::vector<int> groups;
-                                for(auto&o:sm->wall_orders)if(o.tx>=x0&&o.tx<=x1&&o.ty>=y0&&o.ty<=y1){
-                                    if(std::find(groups.begin(),groups.end(),o.group)==groups.end())groups.push_back(o.group);
-                                }
-                                if(!groups.empty()){
-                                    sm->wall_orders.erase(std::remove_if(sm->wall_orders.begin(),sm->wall_orders.end(),[&](const WallOrder&o){return std::find(groups.begin(),groups.end(),o.group)!=groups.end();}),sm->wall_orders.end());
-                                    if(TRACE)fprintf(stderr,"WALL ORDER ERASE camp=%d groups=%zu\n",field_si,groups.size());
-                                }
+                                int removed=wall_order_erase_rect(*sm,x0,y0,x1,y1);
+                                if(removed>0&&TRACE)fprintf(stderr,"WALL ORDER ERASE camp=%d removed=%d\n",field_si,removed);
                             } else {
                                 std::vector<std::pair<int,int>> cells;wall_line_cells(wall_start_tx,wall_start_ty,tx,ty,cells);
                                 int rot=wall_line_rot(wall_start_tx,wall_start_ty,tx,ty);
@@ -4791,7 +4796,7 @@ int main(int argc,char**argv){
                 SDL_SetRenderDrawColor(ren,on?84:44,on?74:42,on?46:36,255);SDL_RenderFillRect(ren,&wb);
                 SDL_SetRenderDrawColor(ren,on?245:120,on?208:96,on?120:70,255);SDL_RenderDrawRect(ren,&wb);
                 const char*lab=on?"WALL: ON":"WALL: OFF";int tw=(int)std::string(lab).size()*6*2;draw5(ren,lab,wb.x+(wb.w-tw)/2,wb.y+20,2,on?255:220,on?244:214,on?180:190);
-                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   |   SELECT WALL + DRAG A LINE TO ORDER   |   WALL OFF: CLICK ORDER TO CANCEL, RIGHT DRAG ERASE",28,H-116,1,210,198,174);
+                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   |   SELECT WALL + DRAG A LINE TO ORDER   |   WALL OFF: CLICK ONE TILE TO CANCEL THAT PART, RIGHT DRAG ERASES SELECTED PART",28,H-116,1,210,198,174);
             }
         }
         if(field_menu&&build_page==1){

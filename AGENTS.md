@@ -90,8 +90,9 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
 - Build menu (`B`): root CONSTRUCTION / PRODUCTION; Production = existing
   field/orchard designator; Construction shows settlement walls + WALL toggle;
   drag line creates `WallOrder{tx,ty,rot,group}` only (rot0 horizontal, rot1
-  vertical), never auto-builds; WALL off + left-click cancels line; right-drag
-  erases. Builder (unemployed first, else farmer) fetches wood from local
+  vertical), never auto-builds; WALL off + left-click cancels only that clicked
+  tile; right-drag erases only orders in the selected rectangle. Builder
+  (unemployed first, else farmer) fetches wood from local
   chests, crafts 5 wood/wall at workbench kind0 (fallback table kind1/2), then
   places exact tile/rot.
 - Workers: haul up to 300; artisan 300 leaf → cigars in 4 s; brewer 300 mash →

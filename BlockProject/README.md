@@ -68,8 +68,9 @@ post), 7 categorized chests (BREAD, BEER, TOBACCO, CIGAR, WOOD, WHEAT, SEEDS),
 * Build menu: `B` → CONSTRUCTION / PRODUCTION. Production is the
   field/orchard designator. Construction shows settlement walls and a WALL
   toggle: drag a line to queue wall orders (never auto-build), orientation
-  horizontal/vertical; WALL off + left-click cancels an order line; right-drag
-  erases.
+  horizontal/vertical; WALL off + left-click cancels only that clicked tile
+  (other tiles of the same drawn line stay), right-drag erases only the
+  selected rectangle of orders.
 * Horses: `horse.cpp` — herds, riding, breeding (wheat), delivery/scout
   reservations, auto-hitch at 3 authored horse posts per European camp,
   capacity 4, rope anchored to mesh muzzle, stationary standing pose.
