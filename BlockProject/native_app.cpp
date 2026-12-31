@@ -4468,6 +4468,7 @@ int main(int argc,char**argv){
             pui_start=SDL_GetPerformanceCounter();
             if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused && !research_open){
             if(!render_headless && !both_arms()){
+            auto draw_held=[&](){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f,player_blocking?1.0f:0.0f);
             else if(is_ranged_weapon(hotbar[selected])){
                 int wsidx=hotbar[selected]==ITEM_MUSKET?0:(hotbar[selected]==ITEM_DOUBLE_SHOT?1:(hotbar[selected]==ITEM_RIFLE?2:(hotbar[selected]==ITEM_SNIPER_RIFLE?4:3)));
@@ -4478,6 +4479,31 @@ int main(int argc,char**argv){
             else if(hotbar[selected]==ITEM_PICKAXE) draw_pickaxe_view(ren,W,H,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
             else if(hotbar[selected]>0) draw_held_item(ren,W,H,hotbar[selected]);
             else draw_hand_view(ren,W,H,hand);
+            };
+            bool offhand=(p.arm_cut[1]&&!p.arm_cut[0]);
+            if(offhand){
+                static SDL_Texture* layer=nullptr;static int lw=0,lh=0;
+                if(!layer||lw!=W||lh!=H){
+                    if(layer)SDL_DestroyTexture(layer);
+                    layer=SDL_CreateTexture(ren,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,W,H);
+                    SDL_SetTextureBlendMode(layer,SDL_BLENDMODE_BLEND);lw=W;lh=H;
+                }
+                bool flipped=false;
+                if(layer){
+                    SDL_Texture* prev=SDL_GetRenderTarget(ren);
+                    if(SDL_SetRenderTarget(ren,layer)==0){
+                        SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_NONE);
+                        SDL_SetRenderDrawColor(ren,0,0,0,0);SDL_RenderClear(ren);
+                        SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+                        draw_held();
+                        SDL_SetRenderTarget(ren,prev);
+                        SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+                        SDL_RenderCopyEx(ren,layer,nullptr,nullptr,0,nullptr,SDL_FLIP_HORIZONTAL);
+                        flipped=true;
+                    }
+                }
+                if(!flipped)draw_held();
+            }else draw_held();
             }
         }
         }
