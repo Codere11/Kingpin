@@ -127,6 +127,7 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   DIPLOMACY), ×10 point/coin costs, player + AI buy, R opens tree UI.
 - Inventory drag moves full stack id/count/grade, merges matching IDs to cap
   100 with `quality_merge`, swaps full triples; no stack loss.
+- Physics / speed-up: player movement, NPC `npc_move_toward`, and horse movement are substep-integrated (max ~8 units per NPC/player step, 4 per horse) so world speed x16 / far-NPC batching cannot tunnel walls or floors. NPC `npc_unstick` uses 9-point body clearance (`npc_point_clear`) and nearest clear ring instead of teleporting home; horses have `rebuild_solid`/`horse_blocked` collision against blocks at z0..2, workbenches, chests, camp walls, with grid BFS (`horse_build_path`) through gates and swept slide movement.
 - Renderer: OpenGL 3.3 core (`gl_scene.cpp`, GLSL 330) 3D scene + fog/
   authored voxel meshes; SDL2 renderer sky/ground/HUD/menus. No substitute
   LODs for visible authored art; ground range 48, structures 5200, trees 5100,

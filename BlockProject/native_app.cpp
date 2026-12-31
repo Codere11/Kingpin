@@ -1830,6 +1830,8 @@ int main(int argc,char**argv){
     npcs.set_horses(&horses);
     horses.set_settlements(&settlements);
     horses.set_workbenches(&workbenches);
+    horses.set_blocks(&blocks);
+    horses.set_chests(&chests);
     ship.set_market(&markets,settlements.player_faction);
     npcs.set_market(&markets);
     FarmingSystem farms;
@@ -3763,6 +3765,7 @@ int main(int argc,char**argv){
         deliveries.update(dt);
         if(worldmap.is_open()&&dt<=0.0f&&real_dt>0.0f)
             pigeons.update(p.x,p.y,p.z,p.yaw,false,false,0,std::min(0.1f,real_dt),SDL_GetTicks()/1000.0f);
+        float move_dx=0.0f,move_dy=0.0f;
         if(ghost){
             float sp=420.0f;
             float fx=std::cos(gc.yaw),fy=std::sin(gc.yaw),rx=-fy,ry=fx;
@@ -3782,6 +3785,7 @@ int main(int argc,char**argv){
         else if(p.hunger>=80.0f)p.health=std::min(p.max_health,p.health+dt*1.5f);
         if(std::getenv("BP_IMMORTAL")){p.health=p.max_health;p.hunger=std::max(p.hunger,80.0f);}
         if(creative){p.health=p.max_health;p.hunger=p.max_hunger;}
+        p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
         bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&p.stamina>0.1f;
         float sf=0.55f+0.45f*(p.stamina/p.max_stamina);
         float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f)*(0.75f+0.75f*p.movement_skill);
@@ -3798,40 +3802,53 @@ int main(int argc,char**argv){
             float hx,hy;if(horses.mounted_position(hx,hy)){p.x=hx;p.y=hy;p.z=62.0f;p.vz=0.0f;}
             walking=(forward!=0.0f||strafe!=0.0f);
         } else {
-            if(!field_menu&&k[SDL_SCANCODE_W]){p.x+=fx*sp*dt;p.y+=fy*sp*dt;}
-            if(!field_menu&&k[SDL_SCANCODE_S]){p.x-=fx*sp*dt;p.y-=fy*sp*dt;}
-            if(!field_menu&&k[SDL_SCANCODE_D]){p.x+=rx*sp*dt;p.y+=ry*sp*dt;}
-            if(!field_menu&&k[SDL_SCANCODE_A]){p.x-=rx*sp*dt;p.y-=ry*sp*dt;}
+            if(!field_menu&&k[SDL_SCANCODE_W]){move_dx+=fx*sp*dt;move_dy+=fy*sp*dt;}
+            if(!field_menu&&k[SDL_SCANCODE_S]){move_dx-=fx*sp*dt;move_dy-=fy*sp*dt;}
+            if(!field_menu&&k[SDL_SCANCODE_D]){move_dx+=rx*sp*dt;move_dy+=ry*sp*dt;}
+            if(!field_menu&&k[SDL_SCANCODE_A]){move_dx-=rx*sp*dt;move_dy-=ry*sp*dt;}
             walking=(k[SDL_SCANCODE_W]||k[SDL_SCANCODE_S]||k[SDL_SCANCODE_D]||k[SDL_SCANCODE_A]);
         }
         if(walking)p.movement_skill=std::min(1.0f,p.movement_skill+(sp*dt/200000.0f));
         }
-        p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
         // The sea is impassable and the world is bounded: keep the player on
         // land, away from all four shorelines.
-        bp_clamp_inland(p.x, p.y, (int)world_seed, 16.0f);
-        trees.collide(p.x, p.y, 12.0f);
-        bool onGround=(p.z<=0.01f)||blocks.grounded(p.x,p.y,p.z,12.0f);
-        if(creative){
-            static bool prev_sp=false;static double last_sp_t=0.0;
-            bool spNow=k[SDL_SCANCODE_SPACE];double nowt=SDL_GetTicks()/1000.0;
-            if(spNow&&!prev_sp){
-                if(nowt-last_sp_t<0.35){creative_fly=!creative_fly;p.vz=0.0f;}
-                last_sp_t=nowt;
+        if(riding){
+            bp_clamp_inland(p.x,p.y,(int)world_seed,16.0f);
+            trees.collide(p.x,p.y,12.0f);
+        } else {
+            if(creative){
+                static bool prev_sp=false;static double last_sp_t=0.0;
+                bool spNow=k[SDL_SCANCODE_SPACE];double nowt=SDL_GetTicks()/1000.0;
+                if(spNow&&!prev_sp){
+                    if(nowt-last_sp_t<0.35){creative_fly=!creative_fly;p.vz=0.0f;}
+                    last_sp_t=nowt;
+                }
+                prev_sp=spNow;
             }
-            prev_sp=spNow;
-        }
-        if(!riding&&!(creative&&creative_fly)&&k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround){p.vz=190.0f;jumpLatch=true;}
-        if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
-        if(!riding){
-            if(creative&&creative_fly){
-                float vertical=(k[SDL_SCANCODE_SPACE]?320.0f:0.0f)-((k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])?320.0f:0.0f);
-                p.z=std::max(0.0f,p.z+vertical*dt);p.vz=0.0f;
-            } else {
-                p.vz-=520.0f*dt;p.z+=p.vz*dt;if(p.z<0){p.z=0;p.vz=0;}
-                blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
-                workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
-                chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+            bool onGround=(p.z<=0.01f)||blocks.grounded(p.x,p.y,p.z,12.0f);
+            if(!(creative&&creative_fly)&&k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround){p.vz=190.0f;jumpLatch=true;}
+            if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
+            float vertical_fly=(creative&&creative_fly)?((k[SDL_SCANCODE_SPACE]?320.0f:0.0f)-((k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])?320.0f:0.0f)):0.0f;
+            float total_move=std::hypot(move_dx,move_dy);
+            int steps=(int)std::ceil(std::max(dt/0.02f,total_move/8.0f));
+            if(steps<1)steps=1;
+            if(steps>512)steps=512;
+            float sdt=dt/(float)steps,frac=1.0f/(float)steps;
+            for(int si=0;si<steps;si++){
+                p.x+=move_dx*frac;p.y+=move_dy*frac;
+                bp_clamp_inland(p.x,p.y,(int)world_seed,16.0f);
+                trees.collide(p.x,p.y,12.0f);
+                if(creative&&creative_fly){
+                    p.z=std::max(0.0f,p.z+vertical_fly*sdt);p.vz=0.0f;
+                } else {
+                    p.vz-=520.0f*sdt;p.z+=p.vz*sdt;if(p.z<0){p.z=0;p.vz=0;}
+                    blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                    workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                    chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                }
+                settlements.collide_player(p.x,p.y,12.0f);
+                ship.collide_player(p.x,p.y,12.0f);
+                npcs.collide_player(p.x,p.y,12.0f);
             }
         }
         trees.update(SDL_GetTicks()/1000.0f);

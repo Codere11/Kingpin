@@ -1,9 +1,13 @@
 #pragma once
 #include <vector>
 #include <iosfwd>
+#include <unordered_set>
+#include <cstdint>
 #include "scene.hpp"
 class SettlementSystem;
 class WorkbenchSystem;
+class BlockWorld;
+class ChestSystem;
 struct HorseCamera { float x,y,z,yaw,pitch; };
 class HorseSystem {
 public:
@@ -29,6 +33,8 @@ public:
     void ride_move(float forward,float strafe,float yaw,float dt,bool sprint);
     void set_settlements(const SettlementSystem* s){settlements_=s;}
     void set_workbenches(const WorkbenchSystem* w){workbenches_=w;}
+    void set_blocks(const BlockWorld* b){blocks_=b;}
+    void set_chests(const ChestSystem* c){chests_=c;}
     int count_horses_near(float x,float y,float r) const;
     int count_free_horses_near(float x,float y,float r) const;
     bool start_npc_breeding(float x,float y,float r);
@@ -49,6 +55,7 @@ private:
         int reserved_by=-1;
         bool breeding=false;
         float head_yaw=0.0f,head_pitch=0.0f;
+        int nav_x[96]{};int nav_y[96]{};int nav_n=0,nav_i=0,nav_gx=999999,nav_gy=999999;
     };
     std::vector<Horse> horses_;
     uint32_t seed_=741852963u;
@@ -61,6 +68,17 @@ private:
     std::vector<NpcBreed> npc_breeds_;
     const SettlementSystem* settlements_=nullptr;
     const WorkbenchSystem* workbenches_=nullptr;
+    const BlockWorld* blocks_=nullptr;
+    const ChestSystem* chests_=nullptr;
+    std::unordered_set<uint64_t> solid_cells_;
+    static uint64_t horse_cell_key(int bx,int by);
+    void rebuild_solid();
+    float horse_radius(const Horse&h) const;
+    bool horse_blocked(float x,float y,float r) const;
+    bool horse_unstick(Horse&h);
+    float horse_straight(Horse&h,float tx,float ty,float maxdist,float r);
+    bool horse_build_path(Horse&h,int gx,int gy,float r);
+    bool horse_move_toward(Horse&h,float tx,float ty,float maxdist,float yaw,bool set_yaw);
     void spawn_foal(float mx,float my);
     void add_horse(float x,float y,float home_x,float home_y,float phase_offset,float wait_offset);
 };

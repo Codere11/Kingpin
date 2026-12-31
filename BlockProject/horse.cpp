@@ -6,6 +6,8 @@
 #include "biomes.hpp"
 #include "settlements.hpp"
 #include "workbench.hpp"
+#include "blocks.hpp"
+#include "chest.hpp"
 #include "factions.hpp"
 #include <cmath>
 #include <algorithm>
@@ -53,6 +55,179 @@ static float hf(uint32_t h){return (h&0xFFFFFF)/16777216.0f;}
 static bool horse_land(float x,float y,uint32_t seed){
     GroundSample gs;bp_ground_sample(x,y,(int)seed,0,0,0,&gs);
     return gs.biome>=0 && bp_shore_dist(x,y,(int)seed)>=55.0f;
+}
+uint64_t HorseSystem::horse_cell_key(int bx,int by){
+    return ((uint64_t)(uint32_t)bx<<32)|(uint64_t)(uint32_t)by;
+}
+void HorseSystem::rebuild_solid(){
+    solid_cells_.clear();
+    if(workbenches_){
+        for(const auto&w:workbenches_->all()){
+            if(w.bz>1)continue;
+            int cx[2]={w.bx,w.bx},cy[2]={w.by,w.by};
+            if(!(w.kind==3||w.kind==4||w.kind==5||w.kind==8)){
+                if(w.rot&1)cy[1]=w.by+1;else cx[1]=w.bx+1;
+            }
+            solid_cells_.insert(horse_cell_key(cx[0],cy[0]));
+            solid_cells_.insert(horse_cell_key(cx[1],cy[1]));
+        }
+    }
+    if(chests_){
+        ChestSystem*cs=const_cast<ChestSystem*>(chests_);
+        for(int i=0;i<cs->count();i++)if(const ChestEntity*c=cs->get(i))if(c->bz<=1)solid_cells_.insert(horse_cell_key(c->bx,c->by));
+    }
+}
+float HorseSystem::horse_radius(const Horse&h) const{
+    float sc=horse_scale_for(h.baby,h.age)/HORSE_SCALE;
+    return 16.0f*sc;
+}
+bool HorseSystem::horse_blocked(float x,float y,float r) const{
+    int bx0=(int)std::floor((x-r)/32.0f),bx1=(int)std::floor((x+r)/32.0f);
+    int by0=(int)std::floor((y-r)/32.0f),by1=(int)std::floor((y+r)/32.0f);
+    for(int by=by0;by<=by1;by++)for(int bx=bx0;bx<=bx1;bx++){
+        bool solid=solid_cells_.count(horse_cell_key(bx,by))>0;
+        if(!solid&&blocks_&&(blocks_->column_mask(bx,by)&0x7u))solid=true;
+        if(!solid)continue;
+        float qx=std::clamp(x,(float)bx*32.0f,(float)(bx+1)*32.0f);
+        float qy=std::clamp(y,(float)by*32.0f,(float)(by+1)*32.0f);
+        float dx=x-qx,dy=y-qy;
+        if(dx*dx+dy*dy<r*r)return true;
+    }
+    return false;
+}
+bool HorseSystem::horse_unstick(Horse&h){
+    float r=horse_radius(h);
+    if(!horse_blocked(h.x,h.y,r)&&bp_shore_dist(h.x,h.y,(int)seed_)>=55.0f)return false;
+    float ox=h.x,oy=h.y;
+    auto find_at=[&](float cx,float cy,float maxr)->bool{
+        for(float rad=8.0f;rad<=maxr;rad+=8.0f){
+            int steps=std::max(8,(int)(6.2831853f*rad/8.0f));
+            for(int k=0;k<steps;k++){
+                float a=6.2831853f*(float)k/(float)steps;
+                float x=cx+std::cos(a)*rad,y=cy+std::sin(a)*rad;
+                if(bp_shore_dist(x,y,(int)seed_)<55.0f)continue;
+                if(horse_blocked(x,y,r))continue;
+                h.x=x;h.y=y;h.nav_n=0;h.nav_i=0;h.nav_gx=h.nav_gy=999999;
+                return true;
+            }
+        }
+        return false;
+    };
+    if(find_at(ox,oy,256.0f))return true;
+    if(find_at(h.home_x,h.home_y,256.0f))return true;
+    return false;
+}
+float HorseSystem::horse_straight(Horse&h,float tx,float ty,float maxdist,float r){
+    float dx=tx-h.x,dy=ty-h.y,d=std::hypot(dx,dy);
+    if(d<1e-4f||maxdist<=0.0f)return 0.0f;
+    float step=std::min(d,maxdist);
+    int parts=std::max(1,(int)std::ceil(step/4.0f));
+    float sx=dx/d*step/(float)parts,sy=dy/d*step/(float)parts;
+    float moved=0.0f;
+    for(int p=0;p<parts;p++){
+        float ox=h.x,oy=h.y;
+        auto attempt=[&](float nx,float ny)->bool{
+            if(bp_shore_dist(nx,ny,(int)seed_)<55.0f)return false;
+            if(horse_blocked(nx,ny,r))return false;
+            h.x=nx;h.y=ny;return true;
+        };
+        bool ok=attempt(h.x+sx,h.y+sy);
+        if(!ok)ok=attempt(h.x+sx,h.y);
+        if(!ok)ok=attempt(h.x,h.y+sy);
+        if(!ok)break;
+        float md=std::hypot(h.x-ox,h.y-oy);
+        if(md<0.001f)break;
+        moved+=md;
+    }
+    return moved;
+}
+bool HorseSystem::horse_build_path(Horse&h,int gx,int gy,float r){
+    const int R=36,W=2*R+1;
+    static int parent[W*W],seen[W*W],q[W*W];
+    static int stamp=0;
+    stamp++;if(stamp>=2000000000){for(int i=0;i<W*W;i++)seen[i]=0;stamp=1;}
+    int sx=(int)std::floor(h.x/32.0f),sy=(int)std::floor(h.y/32.0f);
+    auto idx=[&](int x,int y){int dx=x-sx,dy=y-sy;if(dx<-R||dx>R||dy<-R||dy>R)return -1;return (dy+R)*W+(dx+R);};
+    auto passable=[&](int cx,int cy)->bool{return !horse_blocked((cx+0.5f)*32.0f,(cy+0.5f)*32.0f,r);};
+    int goalx=gx,goaly=gy;
+    if(!passable(goalx,goaly)){
+        bool found=false;
+        for(int rr=1;rr<=5&&!found;rr++)for(int dx=-rr;dx<=rr&&!found;dx++)for(int dy=-rr;dy<=rr&&!found;dy++){
+            if(std::max(std::abs(dx),std::abs(dy))!=rr)continue;
+            if(passable(gx+dx,gy+dy)){goalx=gx+dx;goaly=gy+dy;found=true;}
+        }
+        if(!found)return false;
+    }
+    int si=idx(sx,sy),gi=idx(goalx,goaly);
+    if(si<0||gi<0||!passable(sx,sy))return false;
+    seen[si]=stamp;parent[si]=-1;q[0]=si;int qh=0,qt=1,visited=0;
+    static const int dxs[4]={1,-1,0,0},dys[4]={0,0,1,-1};
+    while(qh<qt&&visited<4500){
+        int cur=q[qh++];visited++;if(cur==gi)break;
+        int cx=(cur%W)-R+sx,cy=(cur/W)-R+sy;
+        for(int di=0;di<4;di++){
+            int nx=cx+dxs[di],ny=cy+dys[di];
+            int ni=idx(nx,ny);if(ni<0||seen[ni]==stamp)continue;
+            if(!passable(nx,ny))continue;
+            seen[ni]=stamp;parent[ni]=cur;q[qt++]=ni;
+        }
+    }
+    if(seen[gi]!=stamp)return false;
+    int path[192][2],plen=0;
+    for(int cur=gi;cur>=0&&plen<192;cur=parent[cur]){
+        int cx=(cur%W)-R+sx,cy=(cur/W)-R+sy;
+        path[plen][0]=cx;path[plen][1]=cy;plen++;
+        if(cur==si)break;
+    }
+    if(plen<=1||path[plen-1][0]!=sx||path[plen-1][1]!=sy)return false;
+    h.nav_n=0;
+    for(int k=plen-1;k>=0&&h.nav_n<96;k--){h.nav_x[h.nav_n]=path[k][0];h.nav_y[h.nav_n]=path[k][1];h.nav_n++;}
+    h.nav_i=1;h.nav_gx=gx;h.nav_gy=gy;
+    return h.nav_n>1;
+}
+bool HorseSystem::horse_move_toward(Horse&h,float tx,float ty,float maxdist,float yaw,bool set_yaw){
+    if(maxdist<=0.0f)return false;
+    float r=horse_radius(h);
+    float remaining=maxdist;bool any=false;
+    while(remaining>0.01f){
+        float dx=tx-h.x,dy=ty-h.y,dist=std::hypot(dx,dy);
+        if(dist<0.5f)break;
+        if(h.nav_n>0&&h.nav_i<h.nav_n){
+            float wx=(h.nav_x[h.nav_i]+0.5f)*32.0f,wy=(h.nav_y[h.nav_i]+0.5f)*32.0f;
+            float wd=std::hypot(wx-h.x,wy-h.y);
+            if(wd<5.0f){h.nav_i++;continue;}
+            float step=std::min(remaining,wd);
+            float moved=horse_straight(h,wx,wy,step,r);
+            if(moved<=0.05f){h.nav_n=0;h.nav_i=0;}
+            else{remaining-=moved;any=true;if(wd-moved<1.0f)h.nav_i++;}
+            if(remaining<=0.01f)break;
+            continue;
+        }
+        float directStep=std::min(dist,std::min(remaining,48.0f));
+        float ux=dx/dist,uy=dy/dist;
+        bool clear=true;int ns=std::max(1,(int)std::ceil(directStep/8.0f));
+        for(int i=1;i<=ns;i++){
+            float t=(float)i/(float)ns;
+            if(horse_blocked(h.x+ux*directStep*t,h.y+uy*directStep*t,r)){clear=false;break;}
+        }
+        if(clear){
+            float moved=horse_straight(h,h.x+ux*directStep,h.y+uy*directStep,directStep,r);
+            if(moved<=0.05f)break;
+            remaining-=moved;any=true;continue;
+        }
+        int tgx=(int)std::floor(tx/32.0f),tgy=(int)std::floor(ty/32.0f);
+        int csx=(int)std::floor(h.x/32.0f),csy=(int)std::floor(h.y/32.0f);
+        int cgx=std::clamp(tgx,csx-34,csx+34),cgy=std::clamp(tgy,csy-34,csy+34);
+        if(h.nav_n<=0||h.nav_i>=h.nav_n||h.nav_gx!=cgx||h.nav_gy!=cgy){
+            if(!horse_build_path(h,cgx,cgy,r)){
+                float moved=horse_straight(h,h.x+ux*directStep,h.y+uy*directStep,std::min(directStep,16.0f),r);
+                if(moved<=0.05f)break;
+                remaining-=moved;any=true;continue;
+            }
+        }
+    }
+    if(any&&set_yaw)h.yaw=yaw;
+    return any;
 }
 
 // The GOOFY horse animation on the brown horse mesh: every leg is one rigid
@@ -196,6 +371,8 @@ bool HorseSystem::start_npc_breeding(float x,float y,float r){
     return true;
 }
 void HorseSystem::update(float dt){
+    rebuild_solid();
+    for(auto&h:horses_)horse_unstick(h);
     if(breed_select_timer_>0.0f){
         breed_select_timer_=std::max(0.0f,breed_select_timer_-dt);
         if(breed_select_timer_<=0.0f)breed_first_=-1;
@@ -219,12 +396,11 @@ void HorseSystem::update(float dt){
             float dx=b.x-a.x,dy=b.y-a.y,d=std::sqrt(dx*dx+dy*dy);
             if(d>BREED_TOUCH_DIST){
                 float step=std::min((d-BREED_TOUCH_DIST)*0.5f,90.0f*dt);
-                if(d>0.001f){
-                    a.x+=dx/d*step;a.y+=dy/d*step;
-                    b.x-=dx/d*step;b.y-=dy/d*step;
-                    bp_clamp_inland(a.x,a.y,(int)seed_,55.0f);
-                    bp_clamp_inland(b.x,b.y,(int)seed_,55.0f);
-                    a.moving=b.moving=true;
+                if(d>0.001f&&step>0.0f){
+                    float ux=dx/d,uy=dy/d;
+                    bool ma=horse_move_toward(a,a.x+ux*step,a.y+uy*step,step,std::atan2(dy,dx),false);
+                    bool mb=horse_move_toward(b,b.x-ux*step,b.y-uy*step,step,std::atan2(-dy,-dx),false);
+                    a.moving=ma;b.moving=mb;
                 }
             }else{a.moving=b.moving=false;}
             if(d>0.001f){a.yaw=std::atan2(dy,dx);b.yaw=std::atan2(-dy,-dx);}
@@ -252,12 +428,11 @@ void HorseSystem::update(float dt){
         float dx=b.x-a.x,dy=b.y-a.y,d=std::sqrt(dx*dx+dy*dy);
         if(d>BREED_TOUCH_DIST){
             float step=std::min((d-BREED_TOUCH_DIST)*0.5f,90.0f*dt);
-            if(d>0.001f){
-                a.x+=dx/d*step;a.y+=dy/d*step;
-                b.x-=dx/d*step;b.y-=dy/d*step;
-                bp_clamp_inland(a.x,a.y,(int)seed_,55.0f);
-                bp_clamp_inland(b.x,b.y,(int)seed_,55.0f);
-                a.moving=b.moving=true;
+            if(d>0.001f&&step>0.0f){
+                float ux=dx/d,uy=dy/d;
+                bool ma=horse_move_toward(a,a.x+ux*step,a.y+uy*step,step,std::atan2(dy,dx),false);
+                bool mb=horse_move_toward(b,b.x-ux*step,b.y-uy*step,step,std::atan2(-dy,-dx),false);
+                a.moving=ma;b.moving=mb;
             }
         }else{a.moving=b.moving=false;}
         if(d>0.001f){a.yaw=std::atan2(dy,dx);b.yaw=std::atan2(-dy,-dx);}
@@ -419,15 +594,15 @@ void HorseSystem::update(float dt){
             float dx=tx-h.x,dy=ty-h.y,d=std::sqrt(dx*dx+dy*dy);
             if(d>3.0f){
                 float sp=std::min(110.0f,std::max(70.0f,d*0.9f));
-                float st=std::min(d-2.0f,sp*dt);
-                h.x+=dx/d*st;h.y+=dy/d*st;
-                h.moving=true;h.phase+=dt*8.0f;
+                float step=std::min(d-2.0f,sp*dt);
+                bool moved=horse_move_toward(h,tx,ty,step,std::atan2(dy,dx),false);
+                h.moving=moved;if(moved)h.phase+=dt*8.0f;
             } else {
-                h.x=tx;h.y=ty;
+                float r=horse_radius(h);
+                if(!horse_blocked(tx,ty,r)&&bp_shore_dist(tx,ty,(int)seed_)>=55.0f){h.x=tx;h.y=ty;}
                 h.moving=false;
             }
             h.yaw=std::atan2(h.hitch_y-h.y,h.hitch_x-h.x);
-            bp_clamp_inland(h.x,h.y,(int)seed_,55.0f);
             continue;
         }
         if(h.wait>0.0f){h.wait=std::max(0.0f,h.wait-dt);h.moving=false;continue;}
@@ -461,10 +636,10 @@ void HorseSystem::update(float dt){
             // horses travelling to a wheat settlement (far from their home
             // pasture) trot there noticeably faster than normal grazing speed
             float sp=(std::hypot(h.x-h.home_x,h.y-h.home_y)>300.0f)?120.0f:HORSE_SPEED;
-            h.x+=dx/d*sp*dt;h.y+=dy/d*sp*dt;h.yaw=std::atan2(dy,dx);
-            bp_clamp_inland(h.x,h.y,(int)seed_,55.0f);
-        }
-        h.phase+=dt*7.0f;h.moving=true;
+            bool moved=horse_move_toward(h,tx,ty,std::min(d,sp*dt),std::atan2(dy,dx),true);
+            h.moving=moved;
+        } else h.moving=false;
+        h.phase+=dt*7.0f;
     }
     // Horse bodies are physical capsules.  Resolve herd overlap after all
     // movement, including hitched and delivery-ridden horses, so two horses
@@ -491,9 +666,12 @@ void HorseSystem::update(float dt){
             if(nd<0.001f){nx=1.0f;ny=0.0f;nd=1.0f;}
             nx/=nd;ny/=nd;
             float push=(rsum-d)*0.5f+0.01f;
+            float ax0=a.x,ay0=a.y,bx0=b.x,by0=b.y;
             a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
             bp_clamp_inland(a.x,a.y,(int)seed_,55.0f);
             bp_clamp_inland(b.x,b.y,(int)seed_,55.0f);
+            if(horse_blocked(a.x,a.y,horse_radius(a))){a.x=ax0;a.y=ay0;}
+            if(horse_blocked(b.x,b.y,horse_radius(b))){b.x=bx0;b.y=by0;}
         }
     }
 }
@@ -588,10 +766,12 @@ int HorseSystem::reserve_free_horse(float x,float y,float radius,int npc){
 void HorseSystem::move_reserved_horse(int index,float x,float y,float yaw){
     if(index<0||index>=(int)horses_.size())return;
     Horse&h=horses_[index];
-    float dx=x-h.x,dy=y-h.y;
-    h.x=x;h.y=y;h.yaw=yaw;
-    if(std::hypot(dx,dy)>0.02f)h.phase+=0.3f;
-    h.moving=true;h.hitched=false;h.has_stand=false;
+    if(h.reserved_by<0)return;
+    float d=std::hypot(x-h.x,y-h.y);
+    bool moved=horse_move_toward(h,x,y,d,std::atan2(y-h.y,x-h.x),false);
+    h.yaw=yaw;
+    if(moved){h.phase+=0.3f;h.moving=true;}else h.moving=false;
+    h.hitched=false;h.has_stand=false;
 }
 void HorseSystem::release_npc_horse(int index){
     if(index<0||index>=(int)horses_.size())return;
@@ -611,7 +791,11 @@ int HorseSystem::reserve_hitched_for_delivery(float x,float y,float radius,int n
 }
 void HorseSystem::move_delivery_horse(int index,float x,float y,float yaw){
     if(index<0||index>=(int)horses_.size())return;Horse&h=horses_[index];if(h.reserved_by<0)return;
-    h.x=x;h.y=y;h.yaw=yaw;h.moving=true;h.phase+=0.2f;
+    float d=std::hypot(x-h.x,y-h.y);
+    bool moved=horse_move_toward(h,x,y,d,std::atan2(y-h.y,x-h.x),false);
+    h.yaw=yaw;
+    if(moved){h.phase+=0.2f;h.moving=true;}else h.moving=false;
+    h.nav_n=0;
 }
 void HorseSystem::release_delivery_horse(int index){
     if(index<0||index>=(int)horses_.size())return;Horse&h=horses_[index];
@@ -629,10 +813,10 @@ void HorseSystem::ride_move(float forward,float strafe,float yaw,float dt,bool s
     float d=std::sqrt(dx*dx+dy*dy);
     if(d>0.001f){
         dx/=d;dy/=d;float speed=sprint?HORSE_SPRINT_SPEED:HORSE_RIDE_SPEED;
-        h.x+=dx*speed*dt;h.y+=dy*speed*dt;
-        h.yaw=std::atan2(dy,dx);h.phase+=dt*(sprint?20.0f:12.0f);h.moving=true;
+        bool moved=horse_move_toward(h,h.x+dx*speed*dt,h.y+dy*speed*dt,speed*dt,std::atan2(dy,dx),true);
+        if(moved)h.phase+=dt*(sprint?20.0f:12.0f);
+        h.moving=moved;
     } else h.moving=false;
-    bp_clamp_inland(h.x,h.y,(int)seed_,55.0f);
 }
 static void addRope(std::vector<SceneTri>&out,HVec a,HVec b,const HorseCamera&cam,int W,int H){
     // Thin camera-facing screen ribbon; a rope, not a second character.

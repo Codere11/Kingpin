@@ -134,6 +134,37 @@ static bool npc_point_clear(BlockWorld*b,float x,float y,float zref){
     }
     return true;
 }
+static bool npc_cell_clear_at(BlockWorld*b,float x,float y,float zref,float&outz){
+    int bx=(int)std::floor(x/32.0f),by=(int)std::floor(y/32.0f);
+    if(!npc_cell_passable(b,bx,by,zref,outz))return false;
+    return npc_point_clear(b,x,y,outz);
+}
+// Put an NPC back on the nearest valid spot if a placed wall/house or a
+// previous large step left him overlapping solid geometry.
+static bool npc_unstick(NpcSystem::Npc&n){
+    BlockWorld*b=g_npc_blocks;
+    if(!b&&!g_npc_wb)return false;
+    float z2=0.0f;
+    if(npc_cell_clear_at(b,n.x,n.y,n.z,z2)){n.z=z2;return false;}
+    float ox=n.x,oy=n.y;
+    auto find_on_ring=[&](float cx,float cy,float maxr,float&fx,float&fy,float&fz)->bool{
+        for(float r=4.0f;r<=maxr;r+=4.0f){
+            int steps=std::max(8,(int)(2.0f*3.14159265f*r/8.0f));
+            for(int k=0;k<steps;k++){
+                float a=2.0f*3.14159265f*(float)k/(float)steps;
+                float x=cx+std::cos(a)*r,y=cy+std::sin(a)*r;
+                float zz=0.0f;
+                if(!npc_cell_clear_at(b,x,y,n.z,zz))continue;
+                fx=x;fy=y;fz=zz;return true;
+            }
+        }
+        return false;
+    };
+    float fx,fy,fz;
+    if(find_on_ring(ox,oy,192.0f,fx,fy,fz)){n.x=fx;n.y=fy;n.z=fz;n.nav_n=0;return true;}
+    if(find_on_ring(n.home_x,n.home_y,192.0f,fx,fy,fz)){n.x=fx;n.y=fy;n.z=fz;n.nav_n=0;return true;}
+    return false;
+}
 static bool npc_segment_cells(BlockWorld*b,float x0,float y0,float x1,float y1,float zref){
     int bx=(int)std::floor(x0/32.0f),by=(int)std::floor(y0/32.0f);
     int ex=(int)std::floor(x1/32.0f),ey=(int)std::floor(y1/32.0f);
@@ -215,7 +246,7 @@ static bool npc_build_path(NpcSystem::Npc&n,int gx,int gy){
     n.nav_i=1;n.nav_gx=gx;n.nav_gy=gy;g_nav_paths++;
     return n.nav_n>1;
 }
-static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float speed,float dt){
+static void npc_move_toward_once(NpcSystem::Npc&n,float tx,float ty,float stop,float speed,float dt){
     static const bool nonav=std::getenv("BP_NONAV")!=nullptr;
     if(n.nav_fail_cd>0.0f){n.nav_fail_cd-=dt;if(n.nav_fail_cd<0.0f)n.nav_fail_cd=0.0f;}
     float dx=tx-n.x,dy=ty-n.y,d=std::hypot(dx,dy);
@@ -270,6 +301,33 @@ static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float 
         } else break;
     }
     if(n.nav_i>=n.nav_n)n.nav_n=0;
+}
+// Substep movement so large dt (world speed x16 / fast-forward / far-NPC
+// batching) still resolves walls and floor support at every 8 world units.
+static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float speed,float dt){
+    if(dt<=0.0f)return;
+    float d0=std::hypot(tx-n.x,ty-n.y);
+    if(d0<=stop+0.35f){n.nav_n=0;return;}
+    float total=std::min(d0-stop,speed*dt);
+    if(total<=0.0f)return;
+    int parts=(int)std::ceil(total/8.0f);
+    if(parts<1)parts=1;
+    if(parts>512)parts=512;
+    float subdt=dt/(float)parts;
+    BlockWorld*b=g_npc_blocks;
+    bool phys=(b||g_npc_wb)&&!std::getenv("BP_NONAV");
+    for(int p=0;p<parts;p++){
+        float ox=n.x,oy=n.y,oz=n.z;
+        npc_move_toward_once(n,tx,ty,stop,speed,subdt);
+        if(phys){
+            float sup=0.0f;
+            if(!npc_cell_clear_at(b,n.x,n.y,n.z,sup)){
+                n.x=ox;n.y=oy;n.z=oz;break;
+            }
+            n.z=sup;
+        }
+        if(std::hypot(n.x-ox,n.y-oy)<0.001f)break;
+    }
 }
 static bool walk_to(NpcSystem::Npc&n,float x,float y,float stop,float dt){
     float dx=x-n.x,dy=y-n.y,d=std::sqrt(dx*dx+dy*dy);
@@ -2725,21 +2783,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                 n.nav_probe_cd=0.5f;
                 n.nav_near=blocks_&&blocks_->has_blocks_near((int)std::floor(n.x/32.0f),(int)std::floor(n.y/32.0f));
             }
-            int bx=(int)std::floor(n.x/32.0f),by=(int)std::floor(n.y/32.0f);
-            float sup=n.z;bool pass=npc_cell_passable(blocks_,bx,by,n.z,sup);
-            if(!pass){
-                bool moved=false;
-                for(int r=1;r<=6&&!moved;r++){
-                    for(int dx=-r;dx<=r&&!moved;dx++)for(int dy=-r;dy<=r&&!moved;dy++){
-                        if(std::max(std::abs(dx),std::abs(dy))!=r)continue;
-                        float s2=0.0f;
-                        if(npc_cell_passable(blocks_,bx+dx,by+dy,n.z,s2)&&npc_point_clear(blocks_,(bx+dx+0.5f)*32.0f,(by+dy+0.5f)*32.0f,n.z)){
-                            n.x=(bx+dx+0.5f)*32.0f;n.y=(by+dy+0.5f)*32.0f;n.z=s2;moved=true;
-                        }
-                    }
-                }
-                if(!moved){n.x=n.home_x;n.y=n.home_y;npc_cell_passable(blocks_,(int)std::floor(n.x/32.0f),(int)std::floor(n.y/32.0f),n.z,sup);n.z=sup;}
-            } else n.z=sup;
+            npc_unstick(n);
             if(!hadPrev){n.prev_x=n.x;n.prev_y=n.y;n.prev_ok=true;}
             float md=hadPrev?std::hypot(n.x-oldx,n.y-oldy):0.0f;
             n.walking=(md>0.02f&&md<80.0f);
