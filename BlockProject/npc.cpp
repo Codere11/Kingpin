@@ -2459,10 +2459,10 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
     if(dl<1e-4f){dirx=1.0f;diry=0.0f;}else{dirx/=dl;diry/=dl;}
     float rx=-diry,ry=dirx;
     int added=0;
-    for(int w=0;w<2;w++)
+    for(int w=0;w<1;w++)
     {
-        float side=(w==0?-1.0f:1.0f);
-        float dist=480.0f+120.0f*(float)w;
+        float side=-1.0f;
+        float dist=480.0f;
         float x=px+dirx*dist+rx*side*120.0f;
         float y=py+diry*dist+ry*side*120.0f;
         bp_clamp_inland(x,y,(int)seed_,60.0f);
@@ -2474,7 +2474,7 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
         n.conquered=false;n.musket=false;n.rifleman=false;n.sniper=false;n.medic=false;n.grenadier=true;
         n.health=130.0f;n.axe_skill=0.5f;n.shooting_skill=0.5f;n.movement_skill=0.0f;
         n.ammo=10;
-        n.name=(w==0?"TEST GRENADIER 1":"TEST GRENADIER 2");
+        n.name="TEST GRENADIER";
         n.speed=65.0f;n.phase=frand()*6.2831853f;
         n.x=x;n.y=y;n.tx=x;n.ty=y;
         float fx=px-x,fy=py-y,fl=std::hypot(fx,fy);
