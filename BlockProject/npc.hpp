@@ -182,6 +182,12 @@ public:
         float head_yaw=0.0f,head_spin=0.0f;
         float blood_t=0.0f;
         bool head_landed=false;
+        // Detached limb/torso physics props (parts 1..5; 0=head above).
+        bool part_active[6]={false,false,false,false,false,false};
+        bool part_landed[6]={false,false,false,false,false,false};
+        float part_x[6]={0},part_y[6]={0},part_z[6]={0};
+        float part_vx[6]={0},part_vy[6]={0},part_vz[6]={0};
+        float part_yaw[6]={0},part_spin[6]={0};
         bool blocking=false;
         bool moustache=false; // Team Commander: funny moustache on his sprite
         bool sniper=false;   // Sniper soldier: very long shooting range

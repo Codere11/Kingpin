@@ -904,6 +904,31 @@ static void npc_cut_part(NpcSystem::Npc&n,int part,float ux,float uy){
             n.torso_cut=true;n.health*=0.5f;changed=true;
         }
     }
+    if(changed&&part>=1&&part<=5){
+        bool bothLegs=n.leg_cut[0]&&n.leg_cut[1];
+        float drop=(part==5?0.0f:(n.torso_cut?22.0f:0.0f))+(bothLegs?23.0f:0.0f);
+        float lx=2.0f,ly=0.0f,lz=23.0f;
+        if(part==1||part==2){
+            int a=part-1;lx=5.0f;ly=(a==0?14.0f:-14.0f);lz=43.0f-drop;
+        }else if(part==3||part==4){
+            int l=part-3;lx=2.0f;ly=(l==0?2.5f:-2.5f);lz=22.0f;
+        }else{
+            lx=1.5f;ly=0.0f;lz=34.0f-(bothLegs?23.0f:0.0f);
+        }
+        float cf=n.dfx,sf=n.dfy;float fl=std::hypot(cf,sf);
+        if(fl<1e-4f){cf=0.0f;sf=1.0f;}else{cf/=fl;sf/=fl;}
+        n.part_x[part]=n.x+lx*cf-ly*sf;
+        n.part_y[part]=n.y+lx*sf+ly*cf;
+        n.part_z[part]=n.z+lz;
+        float side=((int)std::floor((n.x+n.y)*0.013f+(float)part*3.7f)&1)?1.0f:-1.0f;
+        float kick=(part==5)?205.0f:245.0f;
+        n.part_vx[part]=ux*kick-uy*side*105.0f;
+        n.part_vy[part]=uy*kick+ux*side*105.0f;
+        n.part_vz[part]=190.0f+((part*37)%3)*35.0f;
+        n.part_yaw[part]=std::atan2(-uy,-ux);
+        n.part_spin[part]=side*(5.0f+0.8f*(float)part);
+        n.part_active[part]=true;n.part_landed[part]=false;
+    }
     if(changed&&std::getenv("BP_TRACE"))
         fprintf(stderr,"NPC PART CUT camp=%d name=%s part=%d lost=%d hp=%.1f\n",n.home_settlement,n.name.c_str(),part,npc_parts_lost(n),n.health);
 }
@@ -3140,6 +3165,19 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                 if(hdx*hdx+hdy*hdy>0.25f)n.head_yaw=std::atan2(hdy,hdx);
             }
         }
+        for(int p=1;p<=5;p++){
+            if(!n.part_active[p]||n.part_landed[p])continue;
+            n.part_vz[p]-=520.0f*dt;
+            n.part_x[p]+=n.part_vx[p]*dt;n.part_y[p]+=n.part_vy[p]*dt;n.part_z[p]+=n.part_vz[p]*dt;
+            n.part_yaw[p]+=n.part_spin[p]*dt;
+            bp_clamp_inland(n.part_x[p],n.part_y[p],(int)seed_,20.0f);
+            float gz=n.z+4.0f;
+            if(n.part_z[p]<=gz){
+                n.part_z[p]=gz;
+                if(n.part_vz[p]<-90.0f){n.part_vz[p]=-n.part_vz[p]*0.40f;n.part_vx[p]*=0.50f;n.part_vy[p]*=0.50f;n.part_spin[p]*=0.40f;}
+                else{n.part_vx[p]=n.part_vy[p]=n.part_vz[p]=n.part_spin[p]=0.0f;n.part_landed[p]=true;}
+            }
+        }
         {float bt=n.blocking?1.0f:0.0f;n.block_anim+=(bt-n.block_anim)*std::min(1.0f,dt*12.0f);}
         n.blocking=false;
         // Ground/blocks: stand on the block under the feet; walls are solid
@@ -3776,7 +3814,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
                 if(zrel<2.0f)continue;
                 float ang=(float)k*2.39996f+phase*3.1f+n.blood_t*1.8f;
                 float rad=6.0f+ph*spread;
-                float sz=(2.2f+2.8f*(1.0f-ph))*sizeMul;
+                float sz=(3.0f+3.8f*(1.0f-ph))*sizeMul;
                 push_gore(bx+std::cos(ang)*rad,by+std::sin(ang)*rad,bz+zrel,sz,sz,sz,ang,0.62f,0.035f,0.045f);
             }
         };
@@ -3787,6 +3825,11 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
                 blood_jet(n.x,n.y,nz,0.0f,8+2*lost,85.0f,1.0f+0.06f*lost);
             }
             push_voxel_head(n.head_x,n.head_y,n.head_z,n.head_yaw);
+            if(n.head_landed){
+                push_gore(n.head_x,n.head_y,n.z+0.35f,26.0f,20.0f,0.5f,n.head_yaw,0.38f,0.02f,0.03f);
+            }else{
+                blood_jet(n.head_x,n.head_y,n.head_z-3.0f,0.67f,4+lost,22.0f,1.0f+0.06f*lost);
+            }
         }else if(n.torso_cut){
             push_voxel_head(n.x,n.y,n.z+31.0f-(bothLegs?23.0f:0.0f),byaw);
         }
@@ -3811,6 +3854,49 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
                 float wz=n.z+22.0f;
                 push_gore(wx,wy,wz,6.0f,6.0f,6.0f,byaw,0.52f,0.05f,0.06f);
                 blood_jet(wx,wy,wz,0.53f+l*0.19f,5+2*lost,50.0f,1.0f+0.06f*lost);
+            }
+        }
+        // Cut limbs/torso become real physics props that fall, bounce and stay
+        // on the ground while the NPC is alive; each bleeding stump also feeds
+        // a growing red pool under the body.
+        if(lost>0){
+            push_gore(n.x,n.y,n.z+0.30f,24.0f+2.0f*(float)lost,16.0f+2.0f*(float)lost,0.45f,byaw,0.36f,0.02f,0.03f);
+        }
+        for(int p=1;p<=5;p++){
+            if(!n.part_active[p])continue;
+            float px=n.part_x[p],py=n.part_y[p],pz=n.part_z[p];
+            float pyaw=n.part_yaw[p],pc=std::cos(pyaw),ps=std::sin(pyaw);
+            auto lbox=[&](float lx,float lz,float sx,float sy,float sz,float r,float g,float b){
+                push_gore(px+lx*pc,py+lx*ps,pz+lz,sx,sy,sz,pyaw,r,g,b);
+            };
+            if(p==1||p==2){
+                // Severed arm: skin forearm/hand + raw red cut face.
+                lbox(0.0f,0.0f,20.0f,7.0f,7.0f,0.60f,0.45f,0.31f);
+                lbox(10.0f,0.0f,4.0f,7.2f,7.2f,0.55f,0.40f,0.27f);
+                lbox(-10.0f,0.0f,3.5f,7.3f,7.3f,0.55f,0.05f,0.06f);
+            }else if(p==3||p==4){
+                if(n.part_landed[p]){
+                    lbox(0.0f,0.0f,21.0f,8.0f,7.0f,0.28f,0.22f,0.17f);
+                    lbox(9.5f,0.0f,5.0f,8.2f,7.2f,0.14f,0.11f,0.09f);
+                    lbox(-10.0f,0.0f,3.2f,7.4f,7.4f,0.55f,0.05f,0.06f);
+                }else{
+                    lbox(0.0f,0.0f,8.0f,8.0f,21.0f,0.28f,0.22f,0.17f);
+                    lbox(0.0f,-10.0f,8.0f,8.0f,5.0f,0.14f,0.11f,0.09f);
+                    lbox(0.0f,10.0f,5.0f,7.5f,7.5f,0.55f,0.05f,0.06f);
+                }
+            }else{
+                // Severed torso chunk in the camp's coat colour.
+                float cr=0.42f,cg=0.32f,cb=0.22f;
+                if(fac>=1&&fac<=4){cr=NPC_FAC_COAT[fac][0]/255.0f;cg=NPC_FAC_COAT[fac][1]/255.0f;cb=NPC_FAC_COAT[fac][2]/255.0f;}
+                lbox(0.0f,0.0f,18.0f,14.0f,10.0f,cr,cg,cb);
+                lbox(-8.0f,0.0f,3.5f,12.0f,8.0f,0.55f,0.05f,0.06f);
+                lbox(8.0f,0.0f,3.5f,12.0f,8.0f,0.55f,0.05f,0.06f);
+            }
+            if(n.part_landed[p]){
+                push_gore(px,py,n.z+0.32f,28.0f+2.0f*(float)lost,22.0f+2.0f*(float)lost,0.5f,pyaw,0.38f,0.02f,0.03f);
+                blood_jet(px,py,pz+3.0f,0.41f+0.13f*(float)p,3+lost,18.0f,1.0f+0.06f*lost);
+            }else{
+                blood_jet(px-6.0f*pc,py-6.0f*ps,pz,0.41f+0.13f*(float)p,5+2*lost,32.0f,1.0f+0.06f*lost);
             }
         }
         if(fac>=1&&fac<=4){

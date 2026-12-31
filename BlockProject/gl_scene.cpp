@@ -117,6 +117,9 @@ void main(){
         bool axePart=group<21.5;
         bool want=(axePart&&wpn>0.5&&wpn<1.5)||(!axePart&&group>21.5&&group<23.5&&wpn>1.5&&wpn<2.5);
         if(!want||sleeping>0.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
+        // Weapon verts are authored on the right (-Y) arm: mirror the Y
+        // coordinate onto the left (+Y) arm when the attacking arm is gone.
+        if(weaponOffhand)p.y=-p.y;
         float py=weaponOffhand?uShy:-uShy;
         float dx=p.x-uArmX,dy=p.y-py;
         p.x=uArmX+dx*iArm.x-dy*iArm.y;
