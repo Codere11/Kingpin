@@ -439,6 +439,51 @@ int HorseSystem::spawn_starter_horses(float px,float py,float dirx,float diry){
     }
     return added;
 }
+int HorseSystem::spawn_hitched_starter_horses(float cx,float cy){
+    if(!workbenches_)return 0;
+    rebuild_solid();
+    struct Post { float x,y,d; };
+    std::vector<Post> posts;
+    for(const auto&w:workbenches_->all()){
+        if(w.kind!=5)continue;
+        float px=(w.bx+0.5f)*32.0f,py=(w.by+0.5f)*32.0f;
+        float d=std::hypot(px-cx,py-cy);
+        if(d<=4000.0f)posts.push_back({px,py,d});
+    }
+    std::sort(posts.begin(),posts.end(),[](const Post&a,const Post&b){return a.d<b.d;});
+    int added=0;
+    for(const Post&post:posts){
+        if(added>=2)break;
+        float base=std::atan2(cy-post.y,cx-post.x);
+        float ang=base-0.55f; // first stand slot around the hitch post
+        float bx=post.x+std::cos(ang)*140.0f,by=post.y+std::sin(ang)*140.0f;
+        auto valid=[&](float x,float y)->bool{
+            if(!horse_land(x,y,seed_))return false;
+            if(horse_blocked(x,y,16.0f))return false;
+            for(auto&h:horses_)if(std::hypot(x-h.x,y-h.y)<70.0f)return false;
+            return true;
+        };
+        float fx=bx,fy=by;bool ok=valid(fx,fy);
+        if(!ok){
+            for(float rad=140.0f;rad<=280.0f&&!ok;rad+=35.0f){
+                for(int k=0;k<12&&!ok;k++){
+                    float a=base+6.2831853f*(float)k/12.0f;
+                    float x=post.x+std::cos(a)*rad,y=post.y+std::sin(a)*rad;
+                    if(valid(x,y)){fx=x;fy=y;ok=true;}
+                }
+            }
+        }
+        if(!ok)continue;
+        add_horse(fx,fy,fx,fy,0.7f+0.8f*(float)added,0.5f);
+        Horse&h=horses_.back();
+        h.hitched=true;h.hitch_x=post.x;h.hitch_y=post.y;
+        h.has_stand=true;h.stand_x=fx;h.stand_y=fy;
+        h.wait=0.0f;h.moving=false;
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"HITCH STARTER HORSE at %.0f,%.0f post %.0f,%.0f\n",fx,fy,post.x,post.y);
+        added++;
+    }
+    return added;
+}
 int HorseSystem::count_horses_near(float x,float y,float r) const{
     int n=0;
     for(auto&h:horses_)if(std::hypot(h.x-x,h.y-y)<=r)n++;

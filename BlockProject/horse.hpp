@@ -19,6 +19,7 @@ public:
     explicit HorseSystem(uint32_t seed=741852963u);
     void update(float dt);
     int spawn_starter_horses(float px,float py,float dirx,float diry);
+    int spawn_hitched_starter_horses(float cx,float cy);
     void update_look(const HorseCamera& cam,float dt);
     void collect(int W,int H,const HorseCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
     int nearest(float x,float y,float distance=140.0f) const;
