@@ -3123,7 +3123,7 @@ int main(int argc,char**argv){
                         hotbar_count[selected]--;
                         if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
                         throw_grenade(pome,ch);
-                        p.swing_cd=0.35f;p.grenade_cd=3.0f;
+                        p.swing_cd=0.35f;p.grenade_cd=0.0f;
                         if(TRACE)fprintf(stderr,"PLAYER throws %s charge=%.2f (left %d)\n",pome?"pomegranade":"medicine",ch,hotbar_count[selected]);
                     }
                     continue;
