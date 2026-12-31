@@ -125,7 +125,7 @@ public:
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
     void collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const;
-    void collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction) const;
+    void collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase) const;
     void save(std::ostream&o) const;
     void load(std::istream&i);
     struct Npc {

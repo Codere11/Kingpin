@@ -186,6 +186,13 @@ void main(){
                 p.x=uArmX+dxC*c+rz*s;
                 p.z=uArmZ-dxC*s+rz*c;
             }
+            if(weaponArm&&atk>0.0001){
+                float a=(atk<0.45)?(-1.45+3.2*(atk/0.45)):(1.75*(1.0-(atk-0.45)/0.55));
+                float c=cos(a),s=sin(a);
+                float dxA=p.x-uArmX,rz=p.z-uArmZ;
+                p.x=uArmX+dxA*c+rz*s;
+                p.z=uArmZ-dxA*s+rz*c;
+            }
             if(torsoCut)p.z-=22.0;
             if(bothLegs)p.z-=23.0;
         }else if(group>2.5&&group<4.5){

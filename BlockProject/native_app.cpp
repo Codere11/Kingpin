@@ -75,6 +75,8 @@ struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=fa
     bool headless=false, head_landed=false, head_impact=false;
     float head_x=0,head_y=0,head_z=0,head_vx=0,head_vy=0,head_vz=0;
     float head_yaw=0,head_pitch=0,head_land_z=8.0f;
+    bool body_walking=false;
+    float body_walk_phase=0.0f;
 };
 static void gain_axe(Player &p){
     // Python Skills.gain_axe(): the level under the player's feet sets the
@@ -3924,6 +3926,8 @@ int main(int argc,char**argv){
             walking=(k[SDL_SCANCODE_W]||k[SDL_SCANCODE_S]||k[SDL_SCANCODE_D]||k[SDL_SCANCODE_A]);
         }
         if(walking)p.movement_skill=std::min(1.0f,p.movement_skill+(sp*dt/200000.0f));
+        p.body_walking=walking&&!riding;
+        if(p.body_walking)p.body_walk_phase=std::fmod(p.body_walk_phase+std::max(60.0f,sp)*dt*0.22f,6.2831853f);
         }
         // The sea is impassable and the world is bounded: keep the player on
         // land, away from all four shorelines.
@@ -4251,8 +4255,16 @@ int main(int argc,char**argv){
                 rmark(9,rt);}
                 {Uint64 rt=SDL_GetPerformanceCounter();if(!creative)npcs.collect_gl(gl,NpcCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y);rmark(8,rt);}
                 if(render_headless){
-                    // Player body uses the authored European NPC model (head hidden).
-                    npcs.collect_player_body_gl(gl,body_x,body_y,body_z,body_yaw,true,settlements.player_faction);
+                    // Player body uses the authored European NPC model (head hidden),
+                    // with current axe/bow and walk/attack/block animations.
+                    int body_wk=0;
+                    if(hotbar_count[selected]>0){
+                        if(hotbar[selected]==ITEM_AXE)body_wk=1;
+                        else if(hotbar[selected]==ITEM_BOW)body_wk=2;
+                    }
+                    float bswing=p.swing_anim>0.0f?std::clamp(1.0f-p.swing_anim/0.32f,0.0f,1.0f):0.0f;
+                    npcs.collect_player_body_gl(gl,body_x,body_y,body_z,body_yaw,true,settlements.player_faction,
+                        body_wk,bswing,player_blocking?1.0f:0.0f,p.body_walking,p.body_walk_phase);
                     std::vector<GlInstance> pbody;
                     float bcf=std::cos(body_yaw),bsf=std::sin(body_yaw);
                     auto addb=[&](float lx,float ly,float lz,float sx,float sy,float sz,float r,float g,float b){

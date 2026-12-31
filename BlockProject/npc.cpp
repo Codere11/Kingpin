@@ -3727,12 +3727,14 @@ static void npc_append_native_weapons(std::vector<NpcMeshTri>&out){
     }
     npc_weapon_box(out,13.5f,14.3f,-28.35f,-27.65f,24.0f,64.0f,224,224,214,23);
 }
-void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction) const{
+void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase) const{
     static GlNpcMesh euro_mesh;static bool ready=false;
     if(!ready){
-        std::vector<GlNpcVertex> v;v.reserve((size_t)NPC_EURO_TRI_COUNT*3);
-        for(int i=0;i<NPC_EURO_TRI_COUNT;i++){
-            const NpcMeshTri&t=NPC_EURO_TRIS[i];
+        std::vector<NpcMeshTri> extra(NPC_EURO_TRIS,NPC_EURO_TRIS+NPC_EURO_TRI_COUNT);
+        npc_append_native_weapons(extra);
+        std::vector<GlNpcVertex> v;v.reserve(extra.size()*3);
+        for(size_t i=0;i<extra.size();i++){
+            const NpcMeshTri&t=extra[i];
             float X[3]={t.ax,t.bx,t.cx},Y[3]={t.ay,t.by,t.cy},Z[3]={t.az,t.bz,t.cz};
             for(int k=0;k<3;k++){
                 GlNpcVertex q{};q.x=X[k];q.y=Y[k];q.z=Z[k];
@@ -3745,12 +3747,15 @@ void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float 
     }
     GlNpcInstance in{};
     in.x=x;in.y=y;in.z=z;in.cf=std::cos(yaw);in.sf=std::sin(yaw);
-    in.cArm=1.0f;in.sArm=0.0f;in.cLeg=1.0f;in.sLeg=0.0f;
-    in.bob=0.0f;in.sleeping=0.0f;in.hurt=0.0f;in.useFac=1.0f;
+    float sw=walking?std::sin(walk_phase):0.0f;
+    in.cArm=std::cos(sw*0.55f);in.sArm=std::sin(sw*0.55f);
+    in.cLeg=std::cos(sw*0.60f);in.sLeg=std::sin(sw*0.60f);
+    in.bob=walking?std::fabs(sw)*1.9f:0.0f;
+    in.sleeping=0.0f;in.hurt=0.0f;in.useFac=1.0f;
     int fac=faction;if(fac<1||fac>4)fac=1;
     in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
     in.accR=NPC_FAC_ACC[fac][0]/255.0f;in.accG=NPC_FAC_ACC[fac][1]/255.0f;in.accB=NPC_FAC_ACC[fac][2]/255.0f;
-    in.weapon=0.0f;in.swing=0.0f;in.block=0.0f;in.pad=0.0f;
+    in.weapon=std::clamp(weapon,0,2);in.swing=std::clamp(swing,0.0f,1.0f);in.block=std::clamp(block,0.0f,1.0f);in.pad=0.0f;
     in.headless=headless?1.0f:0.0f;in.cutMask=0.0f;
     std::vector<GlNpcInstance> inst;inst.push_back(in);
     gl.drawNpcInstances(euro_mesh,inst,
