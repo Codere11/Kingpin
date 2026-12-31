@@ -1410,7 +1410,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=43;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=44;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -1820,6 +1820,7 @@ int main(int argc,char**argv){
     npcs.set_workbenches(&workbenches);
     npcs.set_blocks(&blocks);
     ChestSystem chests(world_seed);
+    worldmap.set_chests(&chests);
     DeliverySystem deliveries;
     deliveries.set_systems(&settlements,&chests,&ship,&horses);
     worldmap.set_delivery(&deliveries);
@@ -4393,9 +4394,9 @@ int main(int argc,char**argv){
                 SDL_SetRenderDrawColor(ren,70,60,44,255);SDL_RenderFillRect(ren,&left);SDL_RenderFillRect(ren,&right);
                 SDL_SetRenderDrawColor(ren,214,176,92,255);SDL_RenderDrawRect(ren,&left);SDL_RenderDrawRect(ren,&right);SDL_RenderDrawRect(ren,&mid);
                 draw5(ren,"<",left.x+8,left.y+4,2,238,224,190);draw5(ren,">",right.x+8,right.y+4,2,238,224,190);
-                const char*flabel=ch->filter==CHEST_FILTER_DELIVERIES?"DELIVERIES":(ch->cat_filter==1?"FOOD":(ch->cat_filter==2?"LEAF":(ch->cat_filter==3?"SEEDS":(ch->cat_filter==4?"WOOD":(ch->cat_filter==6?"PRODUCTS":(ch->filter?item_name(ch->filter):"ANY"))))));
+                const char*flabel=ch->filter==CHEST_FILTER_COIN?"COIN":(ch->cat_filter==1?"FOOD":(ch->cat_filter==2?"LEAF":(ch->cat_filter==3?"SEEDS":(ch->cat_filter==4?"WOOD":(ch->cat_filter==6?"PRODUCTS":(ch->filter?item_name(ch->filter):"ANY"))))));
                 std::string flabel_s;
-                if(ch->filter!=CHEST_FILTER_DELIVERIES&&ch->cat_filter<0){flabel_s=item_name(-ch->cat_filter);flabel=flabel_s.c_str();}
+                if(ch->filter!=CHEST_FILTER_COIN&&ch->cat_filter<0){flabel_s=item_name(-ch->cat_filter);flabel=flabel_s.c_str();}
                 draw5(ren,flabel,mid.x+8,mid.y+4,1,238,224,190);
                 int cy0=y0+22+filterH+pad;
                 for(int i=0;i<64;i++){

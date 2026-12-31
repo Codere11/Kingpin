@@ -229,7 +229,13 @@ static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float 
     float step=std::min(d-stop,speed*dt);
     if(step<=0.0f)return;
     int tgx=(int)std::floor(tx/32.0f),tgy=(int)std::floor(ty/32.0f);
-    bool have_path=n.nav_n>0&&n.nav_i<n.nav_n&&n.nav_gx==tgx&&n.nav_gy==tgy;
+    // Grid path search has a 48-tile radius: for distant goals navigate in
+    // bounded chunks toward the target instead of failing forever.
+    int nsx=(int)std::floor(n.x/32.0f),nsy=(int)std::floor(n.y/32.0f);
+    const int MAXSTEP=44;
+    int nav_tgx=std::clamp(tgx,nsx-MAXSTEP,nsx+MAXSTEP);
+    int nav_tgy=std::clamp(tgy,nsy-MAXSTEP,nsy+MAXSTEP);
+    bool have_path=n.nav_n>0&&n.nav_i<n.nav_n&&n.nav_gx==nav_tgx&&n.nav_gy==nav_tgy;
     if(!have_path){
         float nx=n.x+dx/d*step,ny=n.y+dy/d*step;
         if(npc_segment_passable(b,n.x,n.y,nx,ny,n.z)){
@@ -237,8 +243,8 @@ static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float 
             n.x=nx;n.y=ny;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
             return;
         }
-        if(n.nav_fail_cd>0.0f&&n.nav_fail_gx==tgx&&n.nav_fail_gy==tgy)return;
-        if(!npc_build_path(n,tgx,tgy)){n.nav_fail_gx=tgx;n.nav_fail_gy=tgy;n.nav_fail_cd=2.0f;return;}
+        if(n.nav_fail_cd>0.0f&&n.nav_fail_gx==nav_tgx&&n.nav_fail_gy==nav_tgy)return;
+        if(!npc_build_path(n,nav_tgx,nav_tgy)){n.nav_fail_gx=nav_tgx;n.nav_fail_gy=nav_tgy;n.nav_fail_cd=2.0f;return;}
         n.nav_fail_cd=0.0f;
     }
     float budget=step;
@@ -2007,11 +2013,202 @@ void NpcSystem::update_medics(float dt,float px,float py){
         if(std::getenv("BP_TRACE"))fprintf(stderr,"GRENADIER throws pomegranade -> %.0f %.0f (dur %.2f, pomegranades left %d)\n",tx,ty,g.dur,n.ammo);
     }
 }
+void NpcSystem::work_courier_export(Npc&n,int idx,float dt){
+    if(!chests_||!horses_||!ship_||!settlements_||!market_)return;
+    Settlement*home=settlements_->get_mut(n.food_si);
+    if(!home)return;
+    int si=n.food_si;int myf=home->faction;
+    float radius=std::max(1200.0f,home->clear_radius+260.0f);
+    bool mounted=n.ride_horse>=0;
+    if(!mounted){
+        int h=horses_->reserve_free_horse(home->x,home->y,radius+1200.0f,idx);
+        if(h<0)return;   // export courier waits for a horse
+        n.ride_horse=h;mounted=true;
+    }
+    n.speed*=14.0f;      // courier rides a horse
+    auto sync_horse=[&](){
+        if(n.ride_horse>=0)horses_->move_reserved_horse(n.ride_horse,n.x,n.y,std::atan2(n.fy,n.fx));
+    };
+    auto food_count=[&](auto&&...){
+        int c=0;for(int i=0;i<16;i++)if(n.inv_count[i]>0&&npc_is_food(n.inv[i]))c+=n.inv_count[i];return c;
+    };
+    auto take_food_from=[&](int ci,int need)->int{
+        if(ci<0||need<=0)return 0;
+        int gotTotal=0;
+        const ChestEntity*c=chests_->get(ci);if(!c)return 0;
+        for(int j=0;j<64&&gotTotal<need;j++){
+            int id=c->ids[j];if(id<=0||c->counts[j]<=0||!npc_is_food(id))continue;
+            int take=std::min(need-gotTotal,std::min(c->counts[j],npc_room_for(n,id)));
+            if(take<=0)continue;
+            int g=3;int got=chests_->take(ci,id,take,g);
+            if(got>0){add_npc_item(n,id,got,g);gotTotal+=got;}
+        }
+        return gotTotal;
+    };
+    auto build_out_route=[&](){
+        std::vector<int> route;
+        float cx=home->x,cy=home->y;
+        float sx=ship_->anchor_x(),sy=ship_->anchor_y();
+        const float FAR=15000.0f;
+        if(std::hypot(sx-cx,sy-cy)>FAR){
+            std::vector<int> used;used.push_back(si);
+            for(int guard=0;guard<16;guard++){
+                float curd=std::hypot(sx-cx,sy-cy);
+                if(curd<=FAR)break;
+                int best=-1;float bd=1e30f;
+                for(int j=0;j<settlements_->count();j++){
+                    if(j==si||std::find(used.begin(),used.end(),j)!=used.end())continue;
+                    const Settlement*s=settlements_->get(j);if(!s)continue;
+                    if(!s->conquered||s->faction!=myf)continue;
+                    float ds=std::hypot(s->x-cx,s->y-cy);
+                    float dship=std::hypot(s->x-sx,s->y-sy);
+                    if(dship>=curd-500.0f)continue;
+                    if(ds<bd){bd=ds;best=j;}
+                }
+                if(best<0)break;
+                route.push_back(best);used.push_back(best);
+                const Settlement*s=settlements_->get(best);cx=s->x;cy=s->y;
+            }
+        }
+        route.push_back(-1); // ship
+        return route;
+    };
+    auto restock_at=[&](const Settlement*ws)->bool{
+        if(!ws||food_count(n)>=30)return false;
+        float wr=std::max(1200.0f,ws->clear_radius+260.0f);
+        int ci=chests_->find_food(ws->x,ws->y,wr);
+        if(ci<0)return false;
+        const ChestEntity*c=chests_->get(ci);if(!c)return false;
+        float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+        if(walk_to(n,cx,cy,22.0f,dt))return true;
+        int got=take_food_from(ci,30-food_count(n));
+        return got>0;
+    };
+    auto run=[&](){
+        if(n.rider_phase==0){
+            n.rider_route.clear();n.rider_route_i=0;n.rider_cash=0;n.rider_ration_timer=0.0f;
+            std::vector<int> enabled;
+            for(int item:home->export_enabled){
+                if(item<=0||item==ITEM_COIN)continue;
+                if(ship_->per_ten(item)<=0)continue;
+                if(std::find(enabled.begin(),enabled.end(),item)==enabled.end())enabled.push_back(item);
+            }
+            if(enabled.empty())return;
+            int total=0;
+            for(int cnt:n.rider_cargo_counts)total+=cnt;
+            const int CAP=120;
+            for(int item:enabled){
+                if(total>=CAP)break;
+                int ci=chests_->find_with_radius(home->x,home->y,radius,item,1);
+                if(ci<0)continue;
+                const ChestEntity*c=chests_->get(ci);if(!c)continue;
+                float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                if(walk_to(n,cx,cy,22.0f,dt))return;
+                int avail=chests_->count_of(ci,item);if(avail<=0)continue;
+                int take=std::min(CAP-total,avail);
+                int g=3;int got=chests_->take(ci,item,take,g);
+                if(got>0){
+                    add_npc_item(n,item,got,g);
+                    int k=-1;for(size_t q=0;q<n.rider_cargo_items.size();q++)if(n.rider_cargo_items[q]==item){k=(int)q;break;}
+                    if(k<0){n.rider_cargo_items.push_back(item);n.rider_cargo_counts.push_back(got);}
+                    else n.rider_cargo_counts[k]+=got;
+                }
+                return;
+            }
+            if(total<=0)return;
+            if(food_count(n)<30){
+                int ci=chests_->find_food(home->x,home->y,radius);
+                if(ci>=0){
+                    const ChestEntity*c=chests_->get(ci);
+                    if(c){
+                        float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+                        if(walk_to(n,cx,cy,22.0f,dt))return;
+                        if(take_food_from(ci,30-food_count(n))>0)return;
+                    }
+                }
+            }
+            n.rider_route=build_out_route();
+            n.rider_route_i=0;
+            n.rider_phase=1;
+            if(std::getenv("BP_TRACE"))
+                fprintf(stderr,"COURIER EXPORT START camp=%d cargo=%d waypoints=%zu food=%d\n",si,total,n.rider_route.size()>0?(int)n.rider_route.size()-1:0,food_count(n));
+            return;
+        }
+        if(n.rider_phase==1||n.rider_phase==3){
+            n.rider_ration_timer+=dt;
+            if(n.rider_ration_timer>20.0f){n.rider_ration_timer=0.0f;if(food_count(n)>0)take_any_food(n);}
+            if(n.rider_route_i>=(int)n.rider_route.size()){n.rider_phase=(n.rider_phase==1)?2:4;return;}
+            int target=n.rider_route[n.rider_route_i];
+            if(target<0){
+                if(walk_to(n,ship_->anchor_x(),ship_->anchor_y(),240.0f,dt))return;
+                n.rider_phase=2;return;
+            }
+            const Settlement*ws=settlements_->get(target);
+            if(!ws){n.rider_route_i++;return;}
+            float stop=(n.rider_phase==3&&target==si)?120.0f:180.0f;
+            if(walk_to(n,ws->x,ws->y,stop,dt))return;
+            if(target!=si){
+                if(restock_at(ws))return;
+                n.rider_route_i++;
+                return;
+            }
+            n.rider_route_i++;
+            if(n.rider_phase==3)n.rider_phase=4;
+            return;
+        }
+        if(n.rider_phase==2){
+            int earned=0,sold=0;
+            for(size_t k=0;k<n.rider_cargo_items.size();k++){
+                int item=n.rider_cargo_items[k];int want=n.rider_cargo_counts[k];if(want<=0)continue;
+                int g=3;int got=npc_take_item(n,item,want,&g);if(got<=0)continue;
+                int coins=market_->sell(myf,item,got,g);
+                earned+=coins;sold+=got;
+                if(std::getenv("BP_TRACE"))fprintf(stderr,"COURIER SALE camp=%d item=%d n=%d coins=%d\n",si,item,got,coins);
+            }
+            n.rider_cash+=earned;
+            n.rider_cargo_items.clear();n.rider_cargo_counts.clear();
+            std::vector<int> ret;
+            for(int k=(int)n.rider_route.size()-2;k>=0;k--){int w=n.rider_route[k];if(w>=0)ret.push_back(w);}
+            ret.push_back(si);
+            n.rider_route=ret;n.rider_route_i=0;
+            n.rider_trips++;n.rider_phase=3;
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"COURIER SOLD camp=%d items=%d earned=%d cash=%d\n",si,sold,earned,n.rider_cash);
+            return;
+        }
+        if(n.rider_phase==4){
+            float r=std::max(1200.0f,home->clear_radius+260.0f);
+            int ci=chests_->find_coin_chest(home->x,home->y,r);
+            if(ci<0)return;   // waiting for a Coin chest in native settlement
+            const ChestEntity*c=chests_->get(ci);if(!c)return;
+            float cx=(c->bx+.5f)*32.0f,cy=(c->by+.5f)*32.0f;
+            if(walk_to(n,cx,cy,22.0f,dt))return;
+            if(n.rider_cash>0){
+                int before=n.rider_cash;
+                int got=chests_->add(ci,ITEM_COIN,n.rider_cash,-1);
+                if(got>0)n.rider_cash-=got;
+                if(got>0&&std::getenv("BP_TRACE"))fprintf(stderr,"COURIER COIN camp=%d deposited=%d remaining=%d\n",si,got,n.rider_cash);
+                (void)before;
+            }
+            if(n.rider_cash<=0){
+                n.rider_route.clear();n.rider_route_i=0;
+                n.rider_cargo_items.clear();n.rider_cargo_counts.clear();
+                n.rider_phase=0;
+            }
+            return;
+        }
+    };
+    run();
+    sync_horse();
+}
 void NpcSystem::work_rider(Npc&n,int idx,float dt){
     if(!chests_)return;
     int si=n.home_settlement;
     const Settlement*my_s=settlements_?settlements_->get(si):nullptr;
     int myf=my_s?my_s->faction:0;
+    if(myf>=1&&myf<=4&&player_faction_>0&&myf==player_faction_){
+        work_courier_export(n,idx,dt);
+        return;
+    }
     // Courier rides a horse from his settlement's pool: fast and he can haul
     // a lot more products (120 instead of 40).  On foot he is much slower and
     // carries only 40.

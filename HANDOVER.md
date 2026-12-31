@@ -99,7 +99,7 @@ g++ line is stale — use `make -j12` for `blockproject_native`.
 | `horse.cpp/.hpp` | horse herds, riding, breeding (wheat), hitching at authored horse posts (3 per European camp), rope/standing animation, capsule collision, delivery/scout reservations |
 | `pigeon.cpp` | wild pigeons, bread taming, Pigeon Coop breeding |
 | `delivery.cpp` | delivery orders (once/indefinite), deliveryman trips, bundled cargo |
-| `map.cpp/.hpp` | `MapSystem`: M world map (biomes, logistics, territory view, diplomacy popups) + fog-of-war discovery (unvisited sea blue / land grey with black coast; visited biomes/markers/diplomacy gates) |
+| `map.cpp/.hpp` | `MapSystem`: M world map (biomes, territory view, diplomacy popups) + fog-of-war discovery + Logistics export board (eligible owned settlements, export-resource toggle popup) |
 | `research.cpp/.hpp`, `research_ui.cpp` | 27-card research tree (4 known roots GUNSMITHING/ANIMALS/IRONWORKING/DIPLOMACY), points/coins costs, AI procurement, pan/zoom research UI (R) |
 | `hand.cpp`, `quality.hpp`, `saveio.hpp` | first-person hand/held item, quality grades `F E D C B A S SS SSS`, binary `.sav` POD helpers |
 | `*_assets.hpp`, `blender/*.py`, `blender/*.blend` | Blender-authored voxel meshes and their export scripts/sources — do not edit generated asset headers by hand |
@@ -210,13 +210,13 @@ Bounded **50 km × 50 km** map, 1 block = 32 units = 1 m, centre (0,0).
   by discovered factions.
 * Research: 27 cards, 4 known roots; costs/points are the ×10 table in
   `research.cpp`; player and AI pay coins/points; R opens the tree UI.
-* Economy: per-empire `MarketSystem` supply & demand only (no inland premium).
+* Economy: per-empire `MarketSystem` supply & demand only (no inland premium). Logistics exports: player-owned settlements with a sellable chest category + COIN chest appear on Logistics; clicking opens resource ON/OFF popup; player-faction Couriers ride horses, load max 120 cargo + 30 food, sell through `MarketSystem::sell` (updating supply/demand), route through nearest owned settlements for food when far, and deposit coins in their native settlement's COIN chest. Chest category COIN replaces Deliveries/DELIVERIES.
 * Camp template: 369 wbs / 7 chests / 584 fields / 2134 blocks (see World map).
 * Wall/house construction & demolition: wall 5 wood per wall; house exact model 283 wood blocks + 2 beds (25 wood each at workshop); worker hauls from chests, builds floor→roof layer-by-layer, places 2 beds; demolition removes top-down and returns wood/beds to worker inventory; house touching any part marks whole house.
-* Save: `.sav` magic `SWCP21`, **version 43**; accepts versions ≥39, map
+* Save: `.sav` magic `SWCP21`, **version 44**; accepts versions ≥39, map
   discovery loaded from v40+, wall orders from v41+, wall demolition marks from
-  v42+, house orders/instances from v43+; older saves get migration and
-  discovery defaults.
+  v42+, house orders/instances from v43+, export toggles from v44+; older saves
+  get migration and discovery defaults.
 
 ---
 

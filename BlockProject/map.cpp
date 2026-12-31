@@ -4,6 +4,7 @@
 #include "factions.hpp"
 #include "biomes.hpp"
 #include "delivery.hpp"
+#include "chest.hpp"
 #include <cmath>
 #include <cstring>
 #include <algorithm>
@@ -213,6 +214,24 @@ static void order_list_geom(int&ox,int&oy,int&ow,int&rowh){ox=18;oy=78;ow=300;ro
 static void order_editor_geom(int W,int H,int&ex,int&ey,int&ew,int&eh){
     ew=360;eh=294;ex=W-ew-18;ey=H-eh-78;
 }
+static void export_popup_geom(int W,int H,int&px,int&py,int&pw){
+    (void)H;pw=360;px=W-pw-20;py=88;
+}
+static float export_radius(const Settlement&s){
+    return std::max(1200.0f,s.clear_radius+260.0f);
+}
+bool MapSystem::logistics_visible(const Settlement&s) const{
+    if(!s.conquered)return false;
+    if(player_faction_>0&&s.faction!=player_faction_)return false;
+    if(!chests_)return false;
+    float r=export_radius(s);
+    if(!chests_->has_coin_chest(s.x,s.y,r))return false;
+    return !chests_->sellable_resources_in_radius(s.x,s.y,r).empty();
+}
+std::vector<int> MapSystem::settlement_resources(const Settlement&s) const{
+    if(!chests_)return {};
+    return chests_->sellable_resources_in_radius(s.x,s.y,export_radius(s));
+}
 int MapSystem::territory_at(float wx,float wy,const SettlementSystem& settlements) const{
     int best=-1;float bd=1e30f;
     for(int i=0;i<settlements.count();i++){
@@ -291,7 +310,7 @@ int MapSystem::hit_settlement(int x,int y,int W,int H,const SettlementSystem&set
     for(int i=0;i<settlements.count();i++){
         const Settlement*s=settlements.get(i);if(!s)continue;
         if(!territory_visited(i))continue;
-        if(logistics_&&!s->conquered)continue;
+        if(logistics_&&!logistics_visible(*s))continue;
         int mx=x0+(int)((s->x-vx0_)/vw_*size);
         int my=y0+(int)((s->y-vy0_)/vh_*size);
         if(std::abs(x-mx)<=22&&std::abs(y-my)<=22)return i;
@@ -330,10 +349,33 @@ void MapSystem::mouse_down(int x,int y,int W,int H,const SettlementSystem&settle
         return;
     }
     int bw=210,bh=40,by=H-58,bxL=W/2-216,bxR=W/2+6;
-    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
-    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){territory_=!territory_;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
-    // Click a settlement of another European power -> diplomacy popup.
-    {
+    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){territory_=!territory_;export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    if(logistics_&&export_si_>=0){
+        const Settlement*es=settlements.get(export_si_);
+        if(!es||!logistics_visible(*es)){export_si_=-1;}
+        else{
+            std::vector<int> res=settlement_resources(*es);
+            int px,py,pw;export_popup_geom(W,H,px,py,pw);
+            int rowH=34;int ph=66+(int)res.size()*rowH+16;
+            bool inside=(x>=px&&x<px+pw&&y>=py&&y<py+ph);
+            if(inside){
+                int ly=y-(py+58);
+                if(ly>=0&&x>=px+8&&x<px+pw-8){
+                    int idx=ly/rowH;
+                    if(idx>=0&&idx<(int)res.size()&&settlements_mut_){
+                        if(Settlement*em=settlements_mut_->get_mut(export_si_)){
+                            em->toggle_export_item(res[idx]);
+                            if(std::getenv("BP_TRACE"))fprintf(stderr,"EXPORT TOGGLE camp=%d item=%d on=%d\n",export_si_,res[idx],em->export_enabled_item(res[idx])?1:0);
+                        }
+                    }
+                }
+                return;
+            }else export_si_=-1;
+        }
+    }
+    if(!logistics_){
+        // Click a settlement of another European power -> diplomacy popup.
         int x0,y0,size;map_geom(W,H,x0,y0,size);
         if(x>=x0&&y>=y0&&x<=x0+size&&y<=y0+size){
             for(int i=0;i<settlements.count();i++){
@@ -350,42 +392,17 @@ void MapSystem::mouse_down(int x,int y,int W,int H,const SettlementSystem&settle
                 }
             }
         }
-    }
-    if(!logistics_)return;
-    if(selected_order_>=0&&delivery_&&delivery_->get(selected_order_)){
-        int ex,ey,ew,eh;order_editor_geom(W,H,ex,ey,ew,eh);
-        int ty=ey+66,gy=ey+108,ay=ey+150;
-        if(x>=ex+16&&x<ex+166&&y>=ty&&y<ty+30){DeliveryOrder*oo=delivery_->get_mut(selected_order_);if(oo)oo->indefinite=false;return;}
-        if(x>=ex+174&&x<ex+344&&y>=ty&&y<ty+30){DeliveryOrder*oo=delivery_->get_mut(selected_order_);if(oo)oo->indefinite=true;return;}
-        if(x>=ex+16&&x<ex+50&&y>=gy&&y<gy+30){delivery_->cycle_item(selected_order_,-1);return;}
-        if(x>=ex+310&&x<ex+344&&y>=gy&&y<gy+30){delivery_->cycle_item(selected_order_,1);return;}
-        if(x>=ex+16&&x<ex+50&&y>=ay&&y<ay+30){delivery_->adjust_amount(selected_order_,-1);return;}
-        if(x>=ex+58&&x<ex+92&&y>=ay&&y<ay+30){delivery_->adjust_amount(selected_order_,1);return;}
-        if(x>=ex+100&&x<ex+162&&y>=ay&&y<ay+30){delivery_->set_max(selected_order_);return;}
-        if(x>=ex+100&&x<ex+260&&y>=ey+224&&y<ey+224+36){selected_order_=-1;return;}
-    }
-    int ox,oy,ow,rowh;order_list_geom(ox,oy,ow,rowh);
-    if(delivery_&&x>=ox&&x<ox+ow&&y>=oy+21&&y<oy+21+rowh*8){
-        int row=(y-(oy+21))/rowh;int shown=0;
-        for(int i=0;i<delivery_->count();i++){
-            const DeliveryOrder*o=delivery_->get(i);if(!o||!o->active)continue;
-            if(shown++==row){selected_order_=i;return;}
-        }
         return;
     }
     int si=hit_settlement(x,y,W,H,settlements);
-    if(si>=0){drag_from_=si;dragging_=true;selected_order_=-1;}
+    if(si>=0){
+        const Settlement*es=settlements.get(si);
+        if(es&&logistics_visible(*es)){export_si_=si;selected_order_=-1;dragging_=false;drag_from_=-1;}
+    }
 }
 void MapSystem::mouse_up(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y){
-    if(!open_||!dragging_)return;mouse_x_=x;mouse_y_=y;
-    int from=drag_from_;dragging_=false;drag_from_=-1;
-    if(!delivery_||from<0)return;
-    int si=hit_settlement(x,y,W,H,settlements);int to=-1;
-    if(si>=0){if(si==from)return;to=si;}
-    else if(!hit_ship(x,y,W,H,ship_x,ship_y))return;
-    int id=delivery_->create_order(from,to);
-    if(id<=0)return;
-    selected_order_=delivery_->count()-1;
+    (void)x;(void)y;(void)W;(void)H;(void)settlements;(void)ship_x;(void)ship_y;
+    dragging_=false;drag_from_=-1;
 }
 void MapSystem::toggle(float px,float py){
     open_=!open_;if(!open_){dragging_=false;drag_from_=-1;}
@@ -394,8 +411,8 @@ void MapSystem::toggle(float px,float py){
 void MapSystem::click(int x,int y,int W,int H){
     if(!open_)return;mouse_x_=x;mouse_y_=y;
     int bw=210,bh=40,by=H-58,bxL=W/2-216,bxR=W/2+6;
-    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh)logistics_=!logistics_;
-    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh)territory_=!territory_;
+    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;export_si_=-1;}
+    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){territory_=!territory_;export_si_=-1;}
 }
 void MapSystem::zoom(float factor){
     if(!open_)return;
@@ -726,7 +743,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         }
     }
     int mx,my;mapxy(px,py,mx,my);
-    if(delivery_&&logistics_){
+    if(false&&delivery_&&logistics_){
         for(int i=0;i<delivery_->count();i++){
             const DeliveryOrder*o=delivery_->get(i);if(!o||!o->active)continue;
             const Settlement*s=settlements.get(o->from);if(!s)continue;
@@ -745,7 +762,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     int hover_si=-1;
     for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;
         if(!territory_visited(i))continue;
-        if(logistics_&&!s->conquered)continue;
+        if(logistics_&&!logistics_visible(*s))continue;
         mapxy(s->x,s->y,mx,my);
         if(mx<x0+12||mx>x0+size-12||my<y0+12||my>y0+size-12)continue;
         int isc=half_>250000.0f?1:2;
@@ -777,7 +794,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     bool ui_hover=false;
     int ox,oy,ow,rowh;order_list_geom(ox,oy,ow,rowh);
     int ex,ey,ew,eh;order_editor_geom(W,H,ex,ey,ew,eh);
-    if(delivery_&&logistics_){
+    if(false&&delivery_&&logistics_){
         // Order list. The drag path creates the first row; clicking a row opens
         // its editor without losing the visual route on the board.
         SDL_Rect lp{ox,oy,ow,rowh*8+22};SDL_SetRenderDrawColor(r,22,24,28,235);SDL_RenderFillRect(r,&lp);
@@ -801,7 +818,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         if(row==0)draw5(r,"DRAG SETTLEMENT TO SETTLEMENT OR SHIP",ox+10,oy+34,1,170,164,148);
         if(mouse_x_>=ox&&mouse_x_<ox+ow&&mouse_y_>=oy&&mouse_y_<oy+rowh*8+22)ui_hover=true;
     }
-    if(delivery_&&logistics_&&selected_order_>=0){
+    if(false&&delivery_&&logistics_&&selected_order_>=0){
         DeliveryOrder*o=delivery_->get_mut(selected_order_);
         if(o&&o->active){
             ui_hover=true;
@@ -874,10 +891,49 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         }
         int dy=ty+50+rows*14+5;
         SDL_SetRenderDrawColor(r,120,100,62,255);SDL_RenderDrawLine(r,tx+12,dy,tx+tw-12,dy);
-        char dm[64];std::snprintf(dm,sizeof(dm),"DELIVERYMEN: %d",s?s->jobs[5]:0);
+        char dm[64];std::snprintf(dm,sizeof(dm),"COURIERS: %d",s?s->jobs[7]:0);
         draw5(r,dm,tx+12,dy+8,2,238,224,190);
         char ex[64];std::snprintf(ex,sizeof(ex),"EXPLOSIVENESS +%d%%",s?(int)std::lround(s->explosiveness*100.0f):0);
         draw5(r,ex,tx+12,dy+24,1,(s&&s->explosiveness>0.0f)?248:150,(s&&s->explosiveness>0.0f)?152:148,(s&&s->explosiveness>0.0f)?56:132);
+    }
+    // Export resource popup: click an eligible owned settlement on the
+    // Logistics board to list its sellable chest-category resources.
+    if(logistics_&&export_si_>=0&&export_si_<settlements.count()){
+        const Settlement*es=settlements.get(export_si_);
+        if(!es||!logistics_visible(*es))export_si_=-1;
+        else{
+            std::vector<int> res=settlement_resources(*es);
+            if(res.empty())export_si_=-1;
+            else{
+                int px,py,pw;export_popup_geom(W,H,px,py,pw);
+                int rowH=34;int ph=66+(int)res.size()*rowH+16;
+                SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+                SDL_Rect sh{px+5,py+5,pw,ph};SDL_SetRenderDrawColor(r,8,7,7,225);SDL_RenderFillRect(r,&sh);
+                SDL_Rect pan{px,py,pw,ph};SDL_SetRenderDrawColor(r,28,30,35,248);SDL_RenderFillRect(r,&pan);
+                SDL_SetRenderDrawColor(r,214,176,92,255);SDL_RenderDrawRect(r,&pan);
+                std::string nm=es->name.empty()?("SETTLEMENT "+std::to_string(export_si_+1)):es->name;
+                for(char&c:nm)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+                if(nm.size()>26)nm.resize(26);
+                draw5(r,"EXPORTS - "+nm,px+12,py+10,2,245,238,214);
+                draw5(r,"TOGGLE RESOURCES TO AUTO-SELL",px+12,py+32,1,174,164,144);
+                for(size_t i=0;i<res.size();i++){
+                    int y=py+58+(int)i*rowH;
+                    SDL_Rect row{px+8,y,pw-16,rowH-4};
+                    bool on=es->export_enabled_item(res[i]);
+                    bool hov=mouse_x_>=row.x&&mouse_x_<row.x+row.w&&mouse_y_>=row.y&&mouse_y_<row.y+row.h;
+                    SDL_SetRenderDrawColor(r,hov?48:36,hov?58:46,hov?50:44,245);SDL_RenderFillRect(r,&row);
+                    SDL_SetRenderDrawColor(r,on?126:104,on?190:96,on?110:74,255);SDL_RenderDrawRect(r,&row);
+                    std::string lab=delivery_?delivery_->item_label(res[i]):std::to_string(res[i]);
+                    for(char&c:lab)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+                    if(lab.size()>20)lab.resize(20);
+                    draw5(r,lab,row.x+10,y+10,2,238,230,210);
+                    std::string st=on?"ON":"OFF";
+                    draw5(r,st,row.x+row.w-54,y+10,2,on?126:190,on?218:112,on?112:92);
+                }
+                draw5(r,"CLICK OUTSIDE TO CLOSE",px+12,py+ph-20,1,158,154,142);
+                ui_hover=true;
+            }
+        }
     }
     // Lower-screen Logistics toggle.  This is only a view filter for now;
     // delivery routes and their configuration will be added later.

@@ -15,7 +15,7 @@ launcher sets it, else `~/.local/share/SettleWest/saves/slot{N+1}.sav`.
 F9 quick-saves. There is no autosave in the C++ game.
 
 * Header: 6-byte magic `SWCP21`, `uint32 version`, `uint32 world_seed`.
-* Current write version: **43**. Loader accepts versions **≥ 39**.
+* Current write version: **44**. Loader accepts versions **≥ 39**.
 * Saved state order: player/hotbar/inventory/selected/weapon state, captured
   count, world clock, seed, blocks/workbenches, chests, farms, settlements,
   NPCs, ship, horses, deliveries, stones, clays, per-empire markets, then
@@ -35,6 +35,9 @@ F9 quick-saves. There is no autosave in the C++ game.
 * Version 43: settlements save appended `house_orders`
   (`HouseOrder{tx,ty,rot}`) and `houses` (`HouseInstance{tx,ty,rot,demolish}`)
   after `wall_demolish`; older saves load with none.
+* Version 44: settlements save appended `export_enabled` item ids after
+  `houses`; older saves load with no toggled exports. Chest category `-2` is
+  now Coin (old Deliveries saves load as Coin).
 * Migration/reconciliation after load: camp template migration adds missing
   horse posts/jobs post for European settlements; `auto_assign_jobs()`,
   `recount_jobs()`, horse/workbench links are re-established.

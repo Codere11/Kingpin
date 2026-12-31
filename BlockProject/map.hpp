@@ -7,6 +7,7 @@
 #include "factions.hpp"
 struct MapFlight { float x=0,y=0,tx=0,ty=0; bool returning=false; };
 class DeliverySystem;
+class ChestSystem;
 class MapSystem {
 public:
     explicit MapSystem(uint32_t seed=741852963u):seed_(seed){}
@@ -18,7 +19,8 @@ public:
     void mouse_move(int x,int y){mouse_x_=x;mouse_y_=y;}
     void click(int x,int y,int W,int H);
     void set_delivery(DeliverySystem* d){delivery_=d;}
-    void set_settlements(const SettlementSystem* s){settlements_=s;}
+    void set_chests(const ChestSystem* c){chests_=c;}
+    void set_settlements(SettlementSystem* s){settlements_=s;settlements_mut_=s;}
     void discover_territory(int si);
     void discover_home(int si,int faction);
     bool territory_visited(int si) const;
@@ -40,6 +42,8 @@ public:
     void mouse_down(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y);
     void mouse_up(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y);
     bool logistics() const {return logistics_;}
+    bool logistics_visible(const Settlement&s) const;
+    std::vector<int> settlement_resources(const Settlement&s) const;
     void draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements,float ship_x,float ship_y);
     void draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements);
     // Debug/screenshot support (BP_SHOT): force the view, and dump the marker
@@ -57,9 +61,11 @@ private:
     bool logistics_=false;
     int mouse_x_=0,mouse_y_=0;
     DeliverySystem* delivery_=nullptr;
+    const ChestSystem* chests_=nullptr;
     int drag_from_=-1;
     bool dragging_=false;
     int selected_order_=-1;
+    int export_si_=-1;
     int hit_settlement(int x,int y,int W,int H,const SettlementSystem&settlements) const;
     bool hit_ship(int x,int y,int W,int H,float ship_x,float ship_y) const;
     float cx_=0,cy_=0,half_=120000.0f;
@@ -83,6 +89,8 @@ private:
     SDL_Texture* terr_tex_=nullptr;
     uint32_t terr_sig_=0;
     const SettlementSystem* settlements_=nullptr;
+    // Raw mutable pointer for Logistics export toggles (set alongside settlements_).
+    SettlementSystem* settlements_mut_=nullptr;
     std::vector<uint8_t> visited_;
     std::vector<int> visited_biome_;
     uint8_t known_fac_[5]{};

@@ -63,10 +63,11 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
 
 ## Game facts worth knowing
 - 1 block = 32 units = 1 m. `BP_WORLD_HALF = 800000` units (50 km).
-- Save file version **43** (`native_app.cpp` `save_game`; magic `SWCP21`;
+- Save file version **44** (`native_app.cpp` `save_game`; magic `SWCP21`;
   accepts ≥39). v40 MapSystem discovery; v41 `wall_orders`/`wall_group_seq`;
-  v42 `wall_demolish`; v43 `house_orders`/`houses`; `Settlement::jobs[10]`
-  serializes first 8 for compatibility and `recount_jobs()` restores the rest. Saves in
+  v42 `wall_demolish`; v43 `house_orders`/`houses`; v44 settlement
+  `export_enabled`; `Settlement::jobs[10]` serializes first 8 for compatibility
+  and `recount_jobs()` restores the rest. Saves in
   `$SETTLEWEST_SAVE_DIR` or `~/.local/share/SettleWest/saves/slot<N+1>.sav`.
 - Factions: 1 Mingland (England, red), 2 Cance (France, blue), 3 Krain
   (Spain, yellow), 4 Tortugal (Portugal, green). One colony per cardinal
@@ -130,6 +131,18 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   authored voxel meshes; SDL2 renderer sky/ground/HUD/menus. No substitute
   LODs for visible authored art; ground range 48, structures 5200, trees 5100,
   fogNear 800 / fogFar 5000; far NPCs update at ~2 Hz >2600 units.
+- Chests: city/chest category includes **COIN** (`CHEST_FILTER_COIN=-2`; old
+  Deliveries alias maps to Coin). `sellable_resources_in_radius` derives export
+  resources from chest categories (`cat_filter<0`, `filter>0` sellable item,
+  or sellable contents of generic categories).
+- Logistics export: player-owned settlement appears on Logistics only with ≥1
+  sellable chest-category resource and ≥1 Coin chest. Click settlement opens
+  export popup (`MapSystem::settlement_resources`, `toggle_export_item`), click
+  resource toggles ON/OFF, click away closes. Player-faction Courier (job 7,
+  `work_courier_export`) rides a horse, loads up to 120 enabled cargo + up to
+  30 food, sells via `MarketSystem::sell` (updates supply), routes via nearest
+  owned settlements when >15k from ship restocking food, returns coins to Coin
+  chest in native settlement. Old map delivery-order UI is hidden/unused.
 - Player controls: WASD/mouse, Shift sprint, Space jump, 1–5 world speed
   ×1..×16, mouse wheel/6–8 hotbar, E interact, C crafting, R research,
   B Build menu, M map, F1 capture, F3 stone, F4 barren, F5 Colorful Forest,

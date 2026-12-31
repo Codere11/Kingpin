@@ -14,7 +14,7 @@ part of the live game.
 * Saves: `$SETTLEWEST_SAVE_DIR/slot{1,2,3}.sav` if set (external launcher passes
   its repo `saves/` directory), otherwise
   `~/.local/share/SettleWest/saves/slot{1,2,3}.sav`.
-* Binary save format `SWCP21`, current **version 43** (accepts ≥39). F9 quick-saves.
+* Binary save format `SWCP21`, current **version 44** (accepts ≥39). F9 quick-saves.
 
 ## Build
 
@@ -92,10 +92,18 @@ post), 7 categorized chests (BREAD, BEER, TOBACCO, CIGAR, WOOD, WHEAT, SEEDS),
 * Map/strategy: `map.cpp` — M chart (biomes/logistics/territory), Voronoi
   territory discovery fog (unvisited sea blue, land grey with black coast,
   markers/biomes/names hidden), diplomacy popups, faction contact gates.
-* Economy: `market.cpp` per-empire supply & demand; `ship.cpp` (player ship
-  anchored in front of the home settlement, hull oriented parallel to shore,
-  oriented collision); `delivery.cpp` orders/trips; `weapons.cpp` ranged
-  weapons/soldiers.
+* Chests: category selector includes **COIN** (accepts only coins; replaces the old
+  Deliveries chest).
+* Logistics/export (`M → LOGISTICS`): a player-owned settlement appears only if
+  it has at least one chest category with a sellable resource (e.g. CIGAR, BEER,
+  TOBACCO, BREAD) and at least one **COIN** chest. Click the settlement to open
+  its export popup listing every sellable chest-category resource; click a
+  resource to toggle it ON/OFF; click elsewhere on the map to close the popup.
+  Toggled resources are sold at the ship by any Courier (job 7) of that
+  settlement: he rides a horse, loads up to 120 cargo + 30 food, updates real
+  market supply/demand, and returns the coins to that settlement's COIN chest.
+  Far settlements route via nearest player-owned settlements and restock food
+  along the way (`COURIER EXPORT/SALE/SOLD/COIN` trace).
 * Inventory: full-stack drag/move/merge/swap with count + quality preserved.
 
 ## Controls

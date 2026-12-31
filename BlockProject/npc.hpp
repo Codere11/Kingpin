@@ -159,9 +159,14 @@ public:
         bool grenadier=false; // Grenadier: throws POMEGRANADES at enemies (ammo = pomegranades)
         float heal_cd=0.0f;  // medic throw cooldown
         int ammo=0;          // rounds; refilled to 100 at the camp ammo chest below 30
-        int rider_phase=0;   // camp courier: 0 load, 1 to ship, 2 unload/load, 3 back
+        int rider_phase=0;   // camp courier: 0 load, 1 outbound, 2 sell, 3 return, 4 deposit
         int rider_trips=0;
         int rider_cash=0;    // coins earned by selling goods at the empire ship
+        std::vector<int> rider_route;
+        int rider_route_i=0;
+        std::vector<int> rider_cargo_items;
+        std::vector<int> rider_cargo_counts;
+        float rider_ration_timer=0.0f;
         int attack_target=-1;  // warrior marching on / fighting at this settlement
         int scout_phase=0, scout_target=-1;   // scout: 0 travelling, 1 observing, 2 returning
         float scout_timer=0.0f;
@@ -240,6 +245,7 @@ private:
     void work_artisan(Npc&n,int idx,float dt);
     void work_brewer(Npc&n,int idx,float dt);
     void work_rider(Npc&n,int idx,float dt);
+    void work_courier_export(Npc&n,int idx,float dt);
     void work_scout(Npc&n,int idx,float dt);
     void commander_decide(int si,const ScoutReport&rep);
     std::vector<HealGrenade> heal_grenades_;

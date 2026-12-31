@@ -1047,6 +1047,8 @@ void SettlementSystem::save(std::ostream&o) const{
         for(auto&h:s.house_orders){wpod(o,h.tx);wpod(o,h.ty);wpod(o,h.rot);}
         wpod(o,(uint32_t)s.houses.size());
         for(auto&h:s.houses){wpod(o,h.tx);wpod(o,h.ty);wpod(o,h.rot);wpod(o,(int)(h.demolish?1:0));}
+        wpod(o,(uint32_t)s.export_enabled.size());
+        for(int v:s.export_enabled)wpod(o,v);
     }
     wpod(o,(uint32_t)loose_beds_.size());for(auto&b:loose_beds_){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
 }
@@ -1060,7 +1062,7 @@ void SettlementSystem::load(std::istream&i,uint32_t ver){
         rpod(i,m);s.fields.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.fields[j].tx);rpod(i,s.fields[j].ty);rpod(i,s.fields[j].kind);rpod(i,s.fields[j].span);rpod(i,s.fields[j].age);rpod(i,s.fields[j].group);rpod(i,s.fields[j].target_kind);rpod(i,s.fields[j].active);rpod(i,s.fields[j].type);rpod(i,s.fields[j].tilled);}
         for(int j=0;j<22;j++){rpod(i,s.crop_strains[j].count);for(int k=0;k<3;k++){rpod(i,s.crop_strains[j].targets[k]);rpod(i,s.crop_strains[j].progress[k]);}}
         rpod(i,s.known_styles);rpod(i,s.explosiveness);rpod(i,s.faction);rpod(i,s.scouted_by);
-        s.wall_orders.clear();s.wall_group_seq=1;s.wall_demolish.clear();s.house_orders.clear();s.houses.clear();
+        s.wall_orders.clear();s.wall_group_seq=1;s.wall_demolish.clear();s.house_orders.clear();s.houses.clear();s.export_enabled.clear();
         if(ver>=41){
             uint32_t m=0;rpod(i,m);s.wall_orders.resize(m);
             for(uint32_t j=0;j<m;j++){rpod(i,s.wall_orders[j].tx);rpod(i,s.wall_orders[j].ty);rpod(i,s.wall_orders[j].rot);rpod(i,s.wall_orders[j].group);}
@@ -1075,6 +1077,10 @@ void SettlementSystem::load(std::istream&i,uint32_t ver){
             for(uint32_t j=0;j<m;j++){rpod(i,s.house_orders[j].tx);rpod(i,s.house_orders[j].ty);rpod(i,s.house_orders[j].rot);}
             rpod(i,m);s.houses.resize(m);
             for(uint32_t j=0;j<m;j++){int dm=0;rpod(i,s.houses[j].tx);rpod(i,s.houses[j].ty);rpod(i,s.houses[j].rot);rpod(i,dm);s.houses[j].demolish=dm!=0;}
+        }
+        if(ver>=44){
+            uint32_t m=0;rpod(i,m);s.export_enabled.resize(m);
+            for(uint32_t j=0;j<m;j++)rpod(i,s.export_enabled[j]);
         }
         used_city_names_.insert(s.name);
         list_.push_back(s);

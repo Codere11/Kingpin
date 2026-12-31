@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 #include <set>
+#include <algorithm>
 #include "scene.hpp"
 struct TreeHitResult;
 struct SettlementCamera { float x,y,z,yaw,pitch; };
@@ -45,6 +46,9 @@ struct Settlement {
     std::vector<WallDemolish> wall_demolish;
     std::vector<HouseOrder> house_orders;
     std::vector<HouseInstance> houses;
+    std::vector<int> export_enabled;
+    bool export_enabled_item(int item) const { for(int v:export_enabled)if(v==item)return true; return false; }
+    void toggle_export_item(int item){ auto it=std::find(export_enabled.begin(),export_enabled.end(),item); if(it==export_enabled.end())export_enabled.push_back(item); else export_enabled.erase(it); }
     std::vector<SettlementBed> beds;
     std::vector<SettlementField> fields;
     // only conquered settlements use crop strains; indexed by the native crop
@@ -107,7 +111,7 @@ public:
     Settlement* get_mut(int i);
     int count() const { return (int)list_.size(); }
     void save(std::ostream&o) const;
-    void load(std::istream&i,uint32_t ver=43);
+    void load(std::istream&i,uint32_t ver=44);
 private:
     int seed_;
     bool gunpowder_known_=false;

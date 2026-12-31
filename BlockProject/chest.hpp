@@ -5,7 +5,8 @@
 #include "scene.hpp"
 struct ChestCamera { float x,y,z,yaw,pitch; };
 class GlScene;
-static const int CHEST_FILTER_DELIVERIES=-2;
+static const int CHEST_FILTER_COIN=-2;
+static const int CHEST_FILTER_DELIVERIES=CHEST_FILTER_COIN;
 struct ChestStrike { bool hit=false, broken=false; int item=0; };
 struct ChestEntity {
     int bx,by,bz=0;
@@ -49,6 +50,9 @@ public:
     std::vector<int> items_in_radius(float x,float y,float radius) const;
     int find_with_radius(float x,float y,float radius,int item,int need) const;
     int find_delivery_chest(float x,float y,float radius) const;
+    int find_coin_chest(float x,float y,float radius) const;
+    bool has_coin_chest(float x,float y,float radius) const;
+    std::vector<int> sellable_resources_in_radius(float x,float y,float radius) const;
     int find_food(float x,float y,float maxdist=-1.0f) const;
     bool has_food(int index) const;
 private:
