@@ -3842,7 +3842,7 @@ int main(int argc,char**argv){
         if(creative){p.health=p.max_health;p.hunger=p.max_hunger;}
         if(player_stagger>0.0f)player_stagger=std::max(0.0f,player_stagger-dt);
         if(player_knock_left>0.0f){
-            float step=std::min(player_knock_left,300.0f*dt);
+            float step=std::min(player_knock_left,190.0f*dt);
             int parts=std::max(1,(int)std::ceil(step/8.0f));
             float sub=step/(float)parts;
             for(int ki=0;ki<parts;ki++){

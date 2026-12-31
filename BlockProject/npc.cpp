@@ -679,8 +679,9 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         if(d<0.001f)continue;
         if(n.stagger>0.0f){
             n.sleeping=false;n.blocking=false;
-            if(n.knock_left>0.0f){
-                float step=std::min(n.knock_left,260.0f*dt);
+            if(n.knock_left>0.0f&&!(n.leg_cut[0]&&n.leg_cut[1])){
+                float ks=150.0f*((n.leg_cut[0]!=n.leg_cut[1])?0.5f:1.0f);
+                float step=std::min(n.knock_left,ks*dt);
                 int parts=std::max(1,(int)std::ceil(step/4.0f));
                 float sub=step/(float)parts;
                 for(int p=0;p<parts;p++){
@@ -695,7 +696,7 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             // No hands left: cannot attack; just run away (or stand if no legs).
             if(n.attack_windup>0.0f){n.attack_windup=0.0f;n.attack_windup_total=0.0f;}
             n.blocking=false;
-            if(d<4000.0f)npc_move_toward(n,n.x+(n.x-px)/d*800.0f,n.y+(n.y-py)/d*800.0f,0.0f,n.speed*1.45f,dt);
+            if(d<4000.0f)npc_move_toward(n,n.x+(n.x-px)/d*800.0f,n.y+(n.y-py)/d*800.0f,0.0f,n.speed*1.25f,dt);
             continue;
         }
         // A started attack is telegraph visibly: the NPC freezes its charge-up
@@ -767,9 +768,9 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             tx+=rx*n.dodge_side*65.0f;ty+=ry*n.dodge_side*65.0f;
         }
         if(n.dodge_t>0.0f){
-            npc_move_toward(n,tx,ty,2.0f,n.speed*1.35f,dt);
+            npc_move_toward(n,tx,ty,2.0f,n.speed*1.15f,dt);
         }else if(d>stand+12.0f){
-            npc_move_toward(n,tx,ty,6.0f,n.speed*(n.role==2?0.85f:1.25f),dt);
+            npc_move_toward(n,tx,ty,6.0f,n.speed*(n.role==2?0.72f:1.05f),dt);
         }else if(d<stand-12.0f){
             // Too close: step back out to the attack ring instead of shoving
             // into/through the player's position.
