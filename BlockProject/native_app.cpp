@@ -77,6 +77,7 @@ struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=fa
     bool leg_cut[2]={false,false}; // 0=+Y leg, 1=-Y leg
     bool torso_cut=false;
     float regrow_t=0.0f;unsigned regrow_mask=0;
+    float grenade_charge=0.0f,grenade_cd=0.0f;bool grenade_charging=false;
     float head_x=0,head_y=0,head_z=0,head_vx=0,head_vy=0,head_vz=0;
     float head_yaw=0,head_pitch=0,head_land_z=8.0f;
     float head_roll=0,head_spin=0;
@@ -1999,7 +2000,7 @@ int main(int argc,char**argv){
     // Grenade throw: the projectile flies exactly where the crosshair points on
     // the ground (looking straight down drops it right under the player).
     // Works for MEDICINE (healing) and POMEGRANADE (explosive).
-    auto throw_grenade=[&](bool pome){
+    auto throw_grenade=[&](bool pome,float charge=1.0f){
         float ez=p.z+(p.crouch?38.0f:56.0f);
         float cp=std::cos(p.pitch),sp=std::sin(p.pitch);
         float dx=std::cos(p.yaw)*cp, dy=std::sin(p.yaw)*cp, dz=sp;
@@ -2012,9 +2013,15 @@ int main(int argc,char**argv){
             // looking level or up: land at max range straight ahead
             tx=p.x+std::cos(p.yaw)*1200.0f;ty=p.y+std::sin(p.yaw)*1200.0f;
         }
+        // Full charge keeps the old long throw; partial charge scales distance
+        // down toward the player's feet.
+        float gdx=tx-p.x,gdy=ty-p.y,gd=std::hypot(gdx,gdy);
+        float ch=std::clamp(charge,0.0f,1.0f);
+        float scaled=gd*(0.10f+0.90f*ch);
+        if(gd>1e-4f){tx=p.x+gdx/gd*scaled;ty=p.y+gdy/gd*scaled;}
         if(pome)npcs.player_throw_pome(p.x,p.y,ez-10.0f,tx,ty,settlements.player_faction);
         else npcs.player_throw_heal(p.x,p.y,ez-10.0f,tx,ty,settlements.player_faction);
-        if(std::getenv("BP_TRACE"))fprintf(stderr,"PLAYER throws %s -> %.0f %.0f (dz %.2f)\n",pome?"pomegranade":"medicine",tx,ty,dz);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"PLAYER throws %s charge=%.2f -> %.0f %.0f (dz %.2f)\n",pome?"pomegranade":"medicine",ch,tx,ty,dz);
     };
     auto throw_medicine=[&](){throw_grenade(false);};
     auto teleport_to_biome=[&](int wanted){
@@ -3103,15 +3110,22 @@ int main(int argc,char**argv){
                     else if(pause_page==0&&e.key.keysym.sym==SDLK_q)run=false;
                 }
                 continue;
-            }            // The player throws MEDICINE (healing) or POMEGRANADE (explosive) on left click.
+            }            // The player charges and releases MEDICINE/POMEGRANADE.
             if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!market_menu&&!paused&&!worldmap.is_open()&&!research_open&&!both_arms()&&(hotbar[selected]==ITEM_MEDICINE||hotbar[selected]==ITEM_POMEGRENADE)){
-                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT&&hotbar_count[selected]>0){
-                    bool pome=(hotbar[selected]==ITEM_POMEGRENADE);
-                    hotbar_count[selected]--;
-                    if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
-                    throw_grenade(pome);
-                    p.swing_cd=0.35f;
-                    if(TRACE)fprintf(stderr,"PLAYER throws %s (left %d)\n",pome?"pomegranade":"medicine",hotbar_count[selected]);
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT&&hotbar_count[selected]>0&&p.grenade_cd<=0.0f){
+                    p.grenade_charging=true;p.grenade_charge=0.0f;
+                    continue;
+                }
+                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT&&p.grenade_charging){
+                    float ch=p.grenade_charge;p.grenade_charging=false;p.grenade_charge=0.0f;
+                    if(hotbar_count[selected]>0&&p.grenade_cd<=0.0f&&!both_arms()){
+                        bool pome=(hotbar[selected]==ITEM_POMEGRENADE);
+                        hotbar_count[selected]--;
+                        if(hotbar_count[selected]<=0){hotbar[selected]=0;hotbar_count[selected]=0;}
+                        throw_grenade(pome,ch);
+                        p.swing_cd=0.35f;p.grenade_cd=3.0f;
+                        if(TRACE)fprintf(stderr,"PLAYER throws %s charge=%.2f (left %d)\n",pome?"pomegranade":"medicine",ch,hotbar_count[selected]);
+                    }
                     continue;
                 }
             }
@@ -3855,6 +3869,12 @@ int main(int argc,char**argv){
         p.swing_cd=std::max(0.0f,p.swing_cd-dt);
         p.swing_anim=std::max(0.0f,p.swing_anim-dt);
         if(p.regrow_t>0.0f){p.regrow_t=std::max(0.0f,p.regrow_t-dt);if(p.regrow_t<=0.0f)p.regrow_mask=0;}
+        if(p.grenade_cd>0.0f)p.grenade_cd=std::max(0.0f,p.grenade_cd-dt);
+        if(p.grenade_charging){
+            p.grenade_charge=std::min(1.0f,p.grenade_charge+dt/1.2f);
+            bool valid=(hotbar[selected]==ITEM_MEDICINE||hotbar[selected]==ITEM_POMEGRENADE)&&hotbar_count[selected]>0&&!both_arms()&&!paused&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!naming_open&&!war_popup&&!worldmap.is_open()&&!research_open;
+            if(!valid){p.grenade_charging=false;p.grenade_charge=0.0f;}
+        }
         level_fx=std::max(0.0f,level_fx-dt);
         p.hurt_flash=std::max(0.0f,p.hurt_flash-dt);
         p.hunger=std::max(0.0f,p.hunger-dt*(100.0f/600.0f));
@@ -4588,6 +4608,16 @@ int main(int argc,char**argv){
                 float rr=1.0f;
                 if(wstate.reload>0.0f&&wstate.reload_total>0.0f)rr=1.0f-wstate.reload/wstate.reload_total;
                 pybar(by-76,rr,rr>=0.999f?112:198,rr>=0.999f?190:112,rr>=0.999f?100:54,true);
+            } else if((hotbar[selected]==ITEM_MEDICINE||hotbar[selected]==ITEM_POMEGRENADE)&&!both_arms()){
+                float rr=1.0f;
+                if(p.grenade_charging)rr=p.grenade_charge;
+                else if(p.grenade_cd>0.0f)rr=1.0f-p.grenade_cd/3.0f;
+                pybar(by-76,rr,rr>=0.999f?112:198,rr>=0.999f?190:112,rr>=0.999f?100:54,true);
+                char line[48];
+                if(p.grenade_cd>0.0f)std::snprintf(line,sizeof(line),"COOLDOWN %.1f",p.grenade_cd);
+                else if(p.grenade_charging)std::snprintf(line,sizeof(line),"CHARGE %d%%",(int)(p.grenade_charge*100.0f));
+                else std::snprintf(line,sizeof(line),"HOLD TO CHARGE");
+                draw5(ren,line,W/2-70,H-100,2,238,224,190);
             } else {
                 float cdmax=axe_cooldown(p.axe_skill);
                 pybar(by-76,1.0f-std::min(1.0f,p.swing_cd/cdmax),p.swing_cd<=0.001f?112:198,p.swing_cd<=0.001f?190:112,p.swing_cd<=0.001f?100:54,true);

@@ -2651,7 +2651,7 @@ void NpcSystem::update_medics(float dt,float px,float py){
         g.faction=myf;g.kind=1;g.t=0.0f;
         heal_grenades_.push_back(g);
         n.ammo--;
-        n.heal_cd=(n.hostile_test?3.2f:5.5f);
+        n.heal_cd=(n.hostile_test?3.0f:5.5f);
         n.attack_anim=0.36f;
         if(std::getenv("BP_TRACE"))fprintf(stderr,"GRENADIER throws pomegranade -> %.0f %.0f (dur %.2f, pomegranades left %d)\n",tx,ty,g.dur,n.ammo);
     }
@@ -3454,7 +3454,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                     g.sx=n.x;g.sy=n.y;g.sz=n.z+46.0f;g.tx=o.x;g.ty=o.y;
                     g.dur=1.10f;g.faction=0;g.kind=0;g.t=0.0f;
                     heal_grenades_.push_back(g);
-                    n.heal_cd=1.2f;n.attack_anim=0.36f;
+                    n.heal_cd=3.0f;n.attack_anim=0.36f;
                     if(std::getenv("BP_TRACE"))fprintf(stderr,"PASSIVE HEAL %s -> %s\n",n.name.c_str(),o.name.c_str());
                     break;
                 }
