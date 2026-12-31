@@ -115,8 +115,10 @@ void main(){
     vec3 wp;
     if(sleeping>0.5)wp=vec3(iPos.x+p.y*0.8,iPos.y+(p.z-32.0)*0.8,iPos.z+4.0+p.x*0.8);
     else wp=vec3(iPos.x+p.x*iDir.x-p.y*iDir.y,iPos.y+p.x*iDir.y+p.y*iDir.x,iPos.z+p.z);
-    float bias=slot>2.5?(slot<3.5?1.4:0.5):0.0;
-    wp+=uForward*bias;
+    float bias=slot>2.5?(slot<3.5?1.4:0.9):0.0;
+    // Face layers (hair/hat/eyes/brows/nose/mouth) must be pulled slightly
+    // toward the camera, not pushed behind the head skin.
+    wp-=uForward*bias;
     vec3 rel=wp-uCamPos;
     float depth=dot(uForward,rel);
     vec2 vxy=vec2(dot(uRight,rel),dot(uUp,rel));
