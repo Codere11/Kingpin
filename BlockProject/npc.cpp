@@ -1587,8 +1587,10 @@ bool NpcSystem::work_house_orders(Npc&n,int idx,int si,float dt){
             if(walk_to(n,hcx,hcy,42.0f,dt))return true;
         }
         float dx=sxw-n.x,dy=syw-n.y,d=std::hypot(dx,dy);
+        if(n.leg_cut[0]&&n.leg_cut[1])return false;
         n.house_climb=true;
         float spd=n.speed*0.52f;
+        if(n.leg_cut[0]!=n.leg_cut[1])spd*=0.5f;
         if(d>0.5f){
             float st=std::min(d,spd*dt);
             n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
