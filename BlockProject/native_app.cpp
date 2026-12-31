@@ -3871,7 +3871,8 @@ int main(int argc,char**argv){
                         // Lock the eyes toward the torso at the moment the head
                         // first hits the ground; afterwards the POV stays put.
                         float thx=p.x-p.head_x,thy=p.y-p.head_y;
-                        float thz=(p.z+32.0f)-p.head_z;
+                        float body_drop=(p.torso_cut?22.0f:0.0f)+((p.leg_cut[0]&&p.leg_cut[1])?23.0f:0.0f);
+                        float thz=(p.z+32.0f-body_drop)-p.head_z;
                         p.head_yaw=std::atan2(thy,thx);
                         p.head_pitch=std::atan2(thz,std::hypot(thx,thy));
                         p.head_impact=true;p.head_roll=0.0f;p.head_spin=0.0f;
