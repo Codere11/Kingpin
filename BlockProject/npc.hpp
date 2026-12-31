@@ -108,14 +108,14 @@ public:
     // The player throws a MEDICINE healing grenade (same 3D packet + burst).
     void player_throw_heal(float fx,float fy,float fz,float tx,float ty,int fac){
         HealGrenade g;g.sx=fx;g.sy=fy;g.sz=fz;g.tx=tx;g.ty=ty;
-        g.dur=std::clamp(std::hypot(tx-fx,ty-fy)/700.0f,0.60f,3.2f);
+        g.dur=std::clamp(std::hypot(tx-fx,ty-fy)/350.0f,1.20f,6.4f);
         g.faction=fac;g.t=0.0f;heal_grenades_.push_back(g);
     }
     // The player throws a POMEGRANADE: the same 3D extruded throw, but it
     // bursts into an explosion that hurts everyone in range.
     void player_throw_pome(float fx,float fy,float fz,float tx,float ty,int fac){
         HealGrenade g;g.sx=fx;g.sy=fy;g.sz=fz;g.tx=tx;g.ty=ty;
-        g.dur=std::clamp(std::hypot(tx-fx,ty-fy)/700.0f,0.60f,3.2f);
+        g.dur=std::clamp(std::hypot(tx-fx,ty-fy)/350.0f,1.20f,6.4f);
         g.faction=fac;g.kind=1;g.t=0.0f;heal_grenades_.push_back(g);
     }
     void set_pomegranade_visual(SDL_Texture* tex,const std::vector<uint8_t>& alpha,int mw,int mh){pome_icon_=tex;pome_alpha_=alpha;pome_w_=mw;pome_h_=mh;}
