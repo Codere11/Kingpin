@@ -70,7 +70,8 @@ post), 7 categorized chests (BREAD, BEER, TOBACCO, CIGAR, WOOD, WHEAT, SEEDS),
   **WALL** / **HOUSE** tools. WALL: drag line queue wall orders (never auto-build).
   HOUSE: hover preview shows the exact 8×8 settlement house shell (283 blocks +
   2 beds, no other furniture) with a highlighted DOOR + arrow showing where the
-  door faces toward the settlement centre; click places a house order.
+  door faces toward the settlement centre; press **R** to rotate the house
+  preview/orientation; click places a house order.
   WALL OFF mode: left-click cancels one pending order tile or marks an existing
   wall/house for demolition, right-drag selects a rectangle; touching any part
   of a house marks the whole house. Marked walls/houses show red overlay.

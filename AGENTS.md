@@ -97,7 +97,8 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   `WorkbenchSystem::remove_wall` and keeps recovered ITEM_WALL in inventory
   (`WALL DEMOLISH` trace). Construction also has HOUSE tool: hover ghost of
   exact settlement `HousePrefab` (283 shell blocks + 2 beds, no furniture)
-  with DOOR arrow facing settlement centre; click queues `HouseOrder`. Worker
+  with DOOR arrow facing settlement centre; **R** rotates preview/orientation
+  (Build menu consumes R, does not open research); click queues `HouseOrder`. Worker
   crafts 2 beds at workshop (25 wood each) if missing, fetches wood (1 per
   block), builds exact model floor→roof via `BlockWorld::place`, places 2
   beds (adds `SettlementBed`), then records `HouseInstance` (`HOUSE BED`,

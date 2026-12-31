@@ -1799,7 +1799,7 @@ int main(int argc,char**argv){
     bool jobs_menu=false;int jobs_si=-1;
     bool field_menu=false;int field_si=-1;int field_crop=0;
     int build_page=0;   // 0 = root (Construction / Production), 1 = production, 2 = construction
-    int wall_tool=-1;bool house_tool=false;bool wall_drag=false,wall_erase=false,wall_drag_moved=false;int wall_start_tx=0,wall_start_ty=0;
+    int wall_tool=-1;bool house_tool=false;int house_rot=0;bool house_rot_manual=false;bool wall_drag=false,wall_erase=false,wall_drag_moved=false;int wall_start_tx=0,wall_start_ty=0;
     bool market_menu=false;int market_selected=0,market_scroll=0;int market_tab=0;int recruit_counter=0;
     int market_drag_zone=-1,market_drag_slot=-1,market_drag_id=0,market_drag_count=0,market_drag_grade=-1;
     float field_cam_x=0,field_cam_y=0,field_zoom=1.0f;int field_tool=-1;bool field_drag=false,field_erase=false,field_drag_moved=false;int field_start_tx=0,field_start_ty=0;
@@ -2755,12 +2755,24 @@ int main(int argc,char**argv){
             if(field_menu){
                 if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);mouse_x=gx;mouse_y=gy;}
                 if(e.type==SDL_KEYDOWN&&(e.key.keysym.sym==SDLK_b||e.key.keysym.sym==SDLK_ESCAPE)){field_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_r){
+                    if(build_page==2&&house_tool){
+                        if(Settlement*rsm=settlements.get_mut(field_si)){
+                            int rtx=(int)std::floor((field_cam_x+(mouse_x-W/2)/field_zoom)/32);
+                            int rty=(int)std::floor((field_cam_y+(mouse_y-H/2)/field_zoom)/32);
+                            int cur=house_rot_manual?house_rot:house_recommended_rot(*rsm,rtx-3,rty-3);
+                            house_rot=(cur+1)&3;house_rot_manual=true;
+                            if(TRACE)fprintf(stderr,"HOUSE ROTATE camp=%d rot=%d\n",field_si,house_rot);
+                        }
+                    }
+                    continue;
+                }
                 if(e.type==SDL_MOUSEWHEEL){field_zoom=std::clamp(field_zoom*(e.wheel.y>0?1.15f:1.0f/1.15f),0.45f,2.8f);continue;}
                 if(build_page==0){
                     if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==1){
                         int bw=260,bh=70,by=H/2-35;
                         int cx=W/2-280,px=W/2+20;
-                        if(mouse_x>=cx&&mouse_x<cx+bw&&mouse_y>=by&&mouse_y<by+bh){build_page=2;wall_tool=-1;house_tool=false;wall_drag=false;continue;}
+                        if(mouse_x>=cx&&mouse_x<cx+bw&&mouse_y>=by&&mouse_y<by+bh){build_page=2;wall_tool=-1;house_tool=false;house_rot=0;house_rot_manual=false;wall_drag=false;continue;}
                         if(mouse_x>=px&&mouse_x<px+bw&&mouse_y>=by&&mouse_y<by+bh){build_page=1;field_tool=-1;field_sel_group=-1;field_drag=false;continue;}
                     }
                     continue;
@@ -2787,7 +2799,8 @@ int main(int argc,char**argv){
                         };
                         if(e.type==SDL_MOUSEBUTTONDOWN&&(e.button.button==1||e.button.button==3)){
                             if(e.button.button==1&&house_tool){
-                                int htx=tx-3,hty=ty-3;int drot=house_recommended_rot(*sm,htx,hty);
+                                int htx=tx-3,hty=ty-3;
+                                int drot=house_rot_manual?house_rot:house_recommended_rot(*sm,htx,hty);
                                 if(house_place_valid(*sm,htx,hty,drot,blocks,chests,workbenches,settlements,(int)world_seed)){
                                     sm->house_orders.push_back({htx,hty,drot});
                                     if(TRACE)fprintf(stderr,"HOUSE ORDER camp=%d tile=%d,%d rot=%d\n",field_si,htx,hty,drot);
@@ -2935,7 +2948,7 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_b&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!paused&&!game_over&&!naming_open){
                 int si=settlements.conquered_area_index(p.x,p.y);
-                if(si>=0){field_menu=true;field_si=si;field_cam_x=p.x;field_cam_y=p.y;field_zoom=1.0f;field_tool=-1;field_sel_group=-1;field_crop=settlements.get(si)->food_kind;build_page=0;wall_tool=-1;house_tool=false;wall_drag=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
+                if(si>=0){field_menu=true;field_si=si;field_cam_x=p.x;field_cam_y=p.y;field_zoom=1.0f;field_tool=-1;field_sel_group=-1;field_crop=settlements.get(si)->food_kind;build_page=0;wall_tool=-1;house_tool=false;house_rot=0;house_rot_manual=false;wall_drag=false;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);}
                 continue;
             }
             if(jobs_menu){
@@ -4951,7 +4964,8 @@ int main(int argc,char**argv){
                 }
                 if(house_tool){
                     int stx=(int)std::floor((field_cam_x+(mouse_x-W/2)/sc)/32),sty=(int)std::floor((field_cam_y+(mouse_y-H/2)/sc)/32);
-                    int htx=stx-3,hty=sty-3;int drot=house_recommended_rot(*sm,htx,hty);
+                    int htx=stx-3,hty=sty-3;
+                    int drot=house_rot_manual?house_rot:house_recommended_rot(*sm,htx,hty);
                     bool ok=house_place_valid(*sm,htx,hty,drot,blocks,chests,workbenches,settlements,(int)world_seed);
                     draw_house_ghost(htx,hty,drot,ok?104:236,ok?226:70,ok?142:58,true,!ok);
                 }
@@ -4996,7 +5010,7 @@ int main(int argc,char**argv){
                 SDL_SetRenderDrawColor(ren,hon?84:44,hon?74:42,hon?46:36,255);SDL_RenderFillRect(ren,&hb);
                 SDL_SetRenderDrawColor(ren,hon?245:120,hon?208:96,hon?120:70,255);SDL_RenderDrawRect(ren,&hb);
                 const char*hlab=hon?"HOUSE: ON":"HOUSE: OFF";int htw=(int)std::string(hlab).size()*6*2;draw5(ren,hlab,hb.x+(hb.w-htw)/2,hb.y+20,2,hon?255:220,hon?244:214,hon?180:190);
-                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   |   WALL: DRAG LINE   HOUSE: HOVER SHOWS DOOR, CLICK TO ORDER   |   WALL OFF: CLICK TILE/WALL/HOUSE TO CANCEL OR MARK DEMOLITION, RIGHT DRAG SELECTS PART",28,H-116,1,210,198,174);
+                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   |   WALL: DRAG LINE   HOUSE: HOVER SHOWS DOOR, CLICK TO ORDER, R ROTATES   |   WALL OFF: CLICK TILE/WALL/HOUSE TO CANCEL OR MARK DEMOLITION, RIGHT DRAG SELECTS PART",28,H-116,1,210,198,174);
             }
         }
         if(field_menu&&build_page==1){
