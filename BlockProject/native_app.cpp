@@ -1837,7 +1837,7 @@ int main(int argc,char**argv){
     int inv[32]={0};
     int inv_count[32]={0};
     int inv_grade[32];for(int i=0;i<32;i++)inv_grade[i]=-1;
-    int hotbar[8]={ITEM_AXE,ITEM_BOW,ITEM_ARROW,0,0,0,0,0};
+    int hotbar[8]={ITEM_AXE,ITEM_RIFLE,ITEM_AMMO,0,0,0,0,0};
     bool creative=std::getenv("BP_CREATIVE")!=nullptr;
     int hotbar_count[8]={1,1,50,0,0,0,0,0};
     int hotbar_grade[8];for(int i=0;i<8;i++)hotbar_grade[i]=-1;
@@ -4338,6 +4338,8 @@ int main(int argc,char**argv){
                     if(!both_arms()&&hotbar_count[selected]>0){
                         if(hotbar[selected]==ITEM_AXE)body_wk=1;
                         else if(hotbar[selected]==ITEM_BOW)body_wk=2;
+                        else if(hotbar[selected]==ITEM_RIFLE||hotbar[selected]==ITEM_SNIPER_RIFLE)body_wk=4;
+                        else if(hotbar[selected]==ITEM_MUSKET||hotbar[selected]==ITEM_DOUBLE_SHOT)body_wk=3;
                     }
                     float bswing=p.swing_anim>0.0f?std::clamp(1.0f-p.swing_anim/0.32f,0.0f,1.0f):0.0f;
                     float bprog=p.regrow_t>0.0f?std::clamp(1.0f-p.regrow_t/0.6f,0.0f,1.0f):1.0f;

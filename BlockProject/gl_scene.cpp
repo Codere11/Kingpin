@@ -127,7 +127,9 @@ void main(){
     }
     if(group>19.5){
         bool axePart=group<21.5;
-        bool want=(axePart&&wpn>0.5&&wpn<1.5)||(!axePart&&group>21.5&&group<23.5&&wpn>1.5&&wpn<2.5);
+        bool isBow=(wpn>1.5&&wpn<2.5);
+        bool isGun=(wpn>2.5);
+        bool want=(axePart&&wpn>0.5&&wpn<1.5)||(group>21.5&&group<23.5&&isBow)||(group>23.5&&group<25.5&&wpn>2.5&&wpn<3.5)||(group>25.5&&group<27.5&&wpn>3.5&&wpn<4.5);
         if(!want||sleeping>0.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
         // Weapon verts are authored on the right (-Y) arm: mirror the Y
         // coordinate onto the left (+Y) arm when the attacking arm is gone.
@@ -136,8 +138,7 @@ void main(){
         float dx=p.x-uArmX,dy=p.y-py;
         p.x=uArmX+dx*iArm.x-dy*iArm.y;
         p.y=py+dx*iArm.y+dy*iArm.x;
-        bool isBow=wpn>1.5;
-        if(!isBow&&blk>0.001){
+        if(!isBow&&!isGun&&blk>0.001){
             float a=-1.05*blk;
             float c=cos(a),s=sin(a);
             float rz=p.z-uArmZ;
@@ -161,6 +162,23 @@ void main(){
                 float dxR=p.x-uArmX,rz=p.z-uArmZ;
                 p.x=uArmX+dxR*c+rz*s;
                 p.z=uArmZ-dxR*s+rz*c;
+            }
+        }else if(isGun){
+            float aim=charge;
+            if(atk>0.0001)aim=max(aim,max(0.0,1.0-atk*1.5));
+            if(aim>0.001){
+                float a=-0.35*aim;
+                float c=cos(a),s=sin(a);
+                float dxG=p.x-uArmX,rz=p.z-uArmZ;
+                p.x=uArmX+dxG*c+rz*s;
+                p.z=uArmZ-dxG*s+rz*c;
+            }
+            if(atk>0.0001){
+                float a=0.24*sin(min(1.0,atk*2.4)*3.14159265);
+                float c=cos(a),s=sin(a);
+                float dxK=p.x-uArmX,rz=p.z-uArmZ;
+                p.x=uArmX+dxK*c+rz*s;
+                p.z=uArmZ-dxK*s+rz*c;
             }
         }else{
             if(charge>0.001){
@@ -204,8 +222,9 @@ void main(){
             float dx=p.x-uArmX,dy=p.y-py;
             p.x=uArmX+dx*iArm.x-dy*iArm.y;p.y=py+dx*iArm.y+dy*iArm.x;
             bool weaponArm=weaponOffhand?(group<1.5):(group>1.5);
-            bool isBow=wpn>1.5;
-            if(!isBow&&weaponArm&&blk>0.001){
+            bool isBow=(wpn>1.5&&wpn<2.5);
+            bool isGun=(wpn>2.5);
+            if(!isBow&&!isGun&&weaponArm&&blk>0.001){
                 float a=-1.05*blk;
                 float c=cos(a),s=sin(a);
                 float dx2=p.x-uArmX,rz=p.z-uArmZ;
@@ -244,6 +263,40 @@ void main(){
                         float dxR=p.x-uArmX,rz=p.z-uArmZ;
                         p.x=uArmX+dxR*c+rz*s;
                         p.z=uArmZ-dxR*s+rz*c;
+                    }
+                }
+            }else if(isGun){
+                float aim=charge;
+                if(atk>0.0001)aim=max(aim,max(0.0,1.0-atk*1.5));
+                if(weaponArm){
+                    if(aim>0.001){
+                        float a=-0.35*aim;
+                        float c=cos(a),s=sin(a);
+                        float dxG=p.x-uArmX,rz=p.z-uArmZ;
+                        p.x=uArmX+dxG*c+rz*s;
+                        p.z=uArmZ-dxG*s+rz*c;
+                    }
+                    if(atk>0.0001){
+                        float a=0.24*sin(min(1.0,atk*2.4)*3.14159265);
+                        float c=cos(a),s=sin(a);
+                        float dxK=p.x-uArmX,rz=p.z-uArmZ;
+                        p.x=uArmX+dxK*c+rz*s;
+                        p.z=uArmZ-dxK*s+rz*c;
+                    }
+                }else{
+                    if(aim>0.001){
+                        float a=-0.42*aim;
+                        float c=cos(a),s=sin(a);
+                        float dxS=p.x-uArmX,rz=p.z-uArmZ;
+                        p.x=uArmX+dxS*c+rz*s;
+                        p.z=uArmZ-dxS*s+rz*c;
+                    }
+                    if(atk>0.0001){
+                        float a=0.16*sin(min(1.0,atk*2.4)*3.14159265);
+                        float c=cos(a),s=sin(a);
+                        float dxT=p.x-uArmX,rz=p.z-uArmZ;
+                        p.x=uArmX+dxT*c+rz*s;
+                        p.z=uArmZ-dxT*s+rz*c;
                     }
                 }
             }else if(weaponArm){

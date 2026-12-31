@@ -173,6 +173,7 @@ public:
         int warrior_idx=0;
         float attack_cd=0.0f;
         bool musket=false;   // European warriors carry a musket, not a bow/axe
+        bool rifleman=false; // Test/european rifleman (longer ranged gun)
         // Transient melee/guard visuals + state (not saved).
         float attack_anim=0.0f;   // remaining swing/release animation seconds
         float attack_windup=0.0f; // remaining pre-attack charge-up seconds
@@ -303,7 +304,7 @@ private:
     void commander_decide(int si,const ScoutReport&rep);
     std::vector<HealGrenade> heal_grenades_;
     std::vector<HealBurst> heal_bursts_;
-    struct NpcArrow { float x=0,y=0,z=0,px=0,py=0,pz=0,dx=1,dy=0,dz=0,speed=0,travel=0,maxd=0,damage=12,skill=0.5f,sx=0,sy=0; };
+    struct NpcArrow { float x=0,y=0,z=0,px=0,py=0,pz=0,dx=1,dy=0,dz=0,speed=0,travel=0,maxd=0,damage=12,skill=0.5f,sx=0,sy=0;bool bullet=false; };
     std::vector<NpcArrow> npc_arrows_;
     float player_hp_=100.0f,player_max_hp_=100.0f,player_heal_pending_=0.0f,player_damage_pending_=0.0f;
     SDL_Texture* med_icon_=nullptr;
