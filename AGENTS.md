@@ -63,10 +63,10 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
 
 ## Game facts worth knowing
 - 1 block = 32 units = 1 m. `BP_WORLD_HALF = 800000` units (50 km).
-- Save file version **41** (`native_app.cpp` `save_game`; magic `SWCP21`;
-  accepts ≥39). v40 added MapSystem discovery; v41 added settlement
-  `wall_orders`/`wall_group_seq`; `Settlement::jobs[10]` serializes first 8 for
-  compatibility and `recount_jobs()` restores the rest. Saves in
+- Save file version **42** (`native_app.cpp` `save_game`; magic `SWCP21`;
+  accepts ≥39). v40 added MapSystem discovery; v41 settlement `wall_orders`/
+  `wall_group_seq`; v42 `wall_demolish`; `Settlement::jobs[10]` serializes first
+  8 for compatibility and `recount_jobs()` restores the rest. Saves in
   `$SETTLEWEST_SAVE_DIR` or `~/.local/share/SettleWest/saves/slot<N+1>.sav`.
 - Factions: 1 Mingland (England, red), 2 Cance (France, blue), 3 Krain
   (Spain, yellow), 4 Tortugal (Portugal, green). One colony per cardinal
@@ -91,8 +91,11 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   field/orchard designator; Construction shows settlement walls + WALL toggle;
   drag line creates `WallOrder{tx,ty,rot,group}` only (rot0 horizontal, rot1
   vertical), never auto-builds; WALL off + left-click cancels only that clicked
-  tile; right-drag erases only orders in the selected rectangle. Builder
-  (unemployed first, else farmer) fetches wood from local
+  tile, or marks an existing kind-8 wall for demolition; right-drag cancels/marks
+  only selected rectangle. Marked walls show red overlay; same builder
+  (unemployed first, else farmer) walks to them, removes them via
+  `WorkbenchSystem::remove_wall` and keeps recovered ITEM_WALL in inventory
+  (`WALL DEMOLISH` trace). Builder (unemployed first, else farmer) fetches wood from local
   chests, crafts 5 wood/wall at workbench kind0 (fallback table kind1/2), then
   places exact tile/rot.
 - Workers: haul up to 300; artisan 300 leaf → cigars in 4 s; brewer 300 mash →

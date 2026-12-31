@@ -188,6 +188,19 @@ static int wall_order_erase_rect(Settlement&s,int x0,int y0,int x1,int y1){
         [&](const WallOrder&o){return o.tx>=x0&&o.tx<=x1&&o.ty>=y0&&o.ty<=y1;}),s.wall_orders.end());
     return (int)(before-s.wall_orders.size());
 }
+static bool wall_marked_for_demolish(const Settlement&s,int tx,int ty,int bz){
+    for(auto&d:s.wall_demolish)if(d.tx==tx&&d.ty==ty&&d.bz==bz)return true;
+    return false;
+}
+static int wall_mark_demolish_rect(Settlement&s,const WorkbenchSystem&wb,int x0,int y0,int x1,int y1){
+    int added=0;
+    for(auto&w:wb.all()){
+        if(w.kind!=8||w.bx<x0||w.bx>x1||w.by<y0||w.by>y1)continue;
+        if(wall_marked_for_demolish(s,w.bx,w.by,w.bz))continue;
+        s.wall_demolish.push_back({w.bx,w.by,w.bz});added++;
+    }
+    return added;
+}
 static bool is_food_item(int id){
     // Python economy.FOOD items that exist in this native inventory.
     return id==ITEM_BREAD||id==ITEM_BERRIES||id==ITEM_CACTUS_FRUIT||id==ITEM_BLACKBERRY||id==ITEM_BOOM_BERRY||
@@ -1315,7 +1328,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=41;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=42;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -2696,7 +2709,11 @@ int main(int argc,char**argv){
                                 wall_drag=true;wall_erase=true;wall_drag_moved=false;wall_start_tx=tx;wall_start_ty=ty;
                             } else if(e.button.button==1&&wall_tool==-1){
                                 int removed=wall_order_cancel_at(*sm,tx,ty);
-                                if(removed>0&&TRACE)fprintf(stderr,"WALL ORDER CANCEL camp=%d tile=%d,%d removed=%d\n",field_si,tx,ty,removed);
+                                if(removed>0){if(TRACE)fprintf(stderr,"WALL ORDER CANCEL camp=%d tile=%d,%d removed=%d\n",field_si,tx,ty,removed);}
+                                else{
+                                    int marked=wall_mark_demolish_rect(*sm,workbenches,tx,ty,tx,ty);
+                                    if(marked>0&&TRACE)fprintf(stderr,"WALL DEMOLISH MARK camp=%d tile=%d,%d\n",field_si,tx,ty);
+                                }
                             }
                             continue;
                         }
@@ -2709,7 +2726,8 @@ int main(int argc,char**argv){
                                 int x0=std::min(tx,wall_start_tx),x1=std::max(tx,wall_start_tx);
                                 int y0=std::min(ty,wall_start_ty),y1=std::max(ty,wall_start_ty);
                                 int removed=wall_order_erase_rect(*sm,x0,y0,x1,y1);
-                                if(removed>0&&TRACE)fprintf(stderr,"WALL ORDER ERASE camp=%d removed=%d\n",field_si,removed);
+                                int marked=wall_mark_demolish_rect(*sm,workbenches,x0,y0,x1,y1);
+                                if((removed>0||marked>0)&&TRACE)fprintf(stderr,"WALL ORDER ERASE camp=%d removed=%d demolition_marked=%d\n",field_si,removed,marked);
                             } else {
                                 std::vector<std::pair<int,int>> cells;wall_line_cells(wall_start_tx,wall_start_ty,tx,ty,cells);
                                 int rot=wall_line_rot(wall_start_tx,wall_start_ty,tx,ty);
@@ -4771,6 +4789,8 @@ int main(int argc,char**argv){
                     float wx=(w.bx+.5f)*32.0f,wy=(w.by+.5f)*32.0f;
                     if(std::hypot(wx-sm->x,wy-sm->y)>sm->clear_radius+400.0f)continue;
                     draw_wall_bar(wx,wy,w.rot,116,78,42,true);
+                    if(wall_marked_for_demolish(*sm,w.bx,w.by,w.bz))
+                        draw_wall_bar(wx,wy,w.rot,246,72,54,false);
                 }
                 for(auto&o:sm->wall_orders){
                     float wx=o.tx*32.0f+16.0f,wy=o.ty*32.0f+16.0f;
@@ -4796,7 +4816,7 @@ int main(int argc,char**argv){
                 SDL_SetRenderDrawColor(ren,on?84:44,on?74:42,on?46:36,255);SDL_RenderFillRect(ren,&wb);
                 SDL_SetRenderDrawColor(ren,on?245:120,on?208:96,on?120:70,255);SDL_RenderDrawRect(ren,&wb);
                 const char*lab=on?"WALL: ON":"WALL: OFF";int tw=(int)std::string(lab).size()*6*2;draw5(ren,lab,wb.x+(wb.w-tw)/2,wb.y+20,2,on?255:220,on?244:214,on?180:190);
-                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   |   SELECT WALL + DRAG A LINE TO ORDER   |   WALL OFF: CLICK ONE TILE TO CANCEL THAT PART, RIGHT DRAG ERASES SELECTED PART",28,H-116,1,210,198,174);
+                draw5(ren,"B/ESC EXIT   WASD PAN   WHEEL ZOOM   |   SELECT WALL + DRAG A LINE TO ORDER   |   WALL OFF: CLICK ORDER TO CANCEL THAT TILE, CLICK WALL TO MARK DEMOLITION, RIGHT DRAG ERASES/MARKS SELECTED PART",28,H-116,1,210,198,174);
             }
         }
         if(field_menu&&build_page==1){

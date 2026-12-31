@@ -44,6 +44,16 @@ bool WorkbenchSystem::place(int bx,int by,int bz,int rot,int kind){
     if(kind==8)wall_cells_.insert(wb_cell_key(bx,by,bz));
     return true;
 }
+bool WorkbenchSystem::remove_wall(int bx,int by,int bz){
+    for(size_t i=0;i<list_.size();i++){
+        Workbench&w=list_[i];
+        if(w.kind!=8||w.bx!=bx||w.by!=by||w.bz!=bz)continue;
+        wall_cells_.erase(wb_cell_key(w.bx,w.by,w.bz));
+        list_.erase(list_.begin()+i);
+        return true;
+    }
+    return false;
+}
 int WorkbenchSystem::claim(int kind,int owner,float x,float y){
     int best=-1;float bd=1e30f;
     for(int i=0;i<(int)list_.size();i++){

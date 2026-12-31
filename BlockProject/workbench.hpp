@@ -13,6 +13,7 @@ struct WorkbenchStrike { bool hit=false, broken=false; int item=0; };
 class WorkbenchSystem {
 public:
     bool place(int bx,int by,int bz,int rot,int kind=0);
+    bool remove_wall(int bx,int by,int bz=0);
     bool near(float x,float y,float distance=100.0f) const;
     int claim(int kind,int owner,float x,float y);
     bool bench_pos(int index,float&x,float&y) const;

@@ -1041,6 +1041,8 @@ void SettlementSystem::save(std::ostream&o) const{
         wpod(o,(uint32_t)s.wall_orders.size());
         for(auto&w:s.wall_orders){wpod(o,w.tx);wpod(o,w.ty);wpod(o,w.rot);wpod(o,w.group);}
         wpod(o,s.wall_group_seq);
+        wpod(o,(uint32_t)s.wall_demolish.size());
+        for(auto&d:s.wall_demolish){wpod(o,d.tx);wpod(o,d.ty);wpod(o,d.bz);}
     }
     wpod(o,(uint32_t)loose_beds_.size());for(auto&b:loose_beds_){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);}
 }
@@ -1054,11 +1056,15 @@ void SettlementSystem::load(std::istream&i,uint32_t ver){
         rpod(i,m);s.fields.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.fields[j].tx);rpod(i,s.fields[j].ty);rpod(i,s.fields[j].kind);rpod(i,s.fields[j].span);rpod(i,s.fields[j].age);rpod(i,s.fields[j].group);rpod(i,s.fields[j].target_kind);rpod(i,s.fields[j].active);rpod(i,s.fields[j].type);rpod(i,s.fields[j].tilled);}
         for(int j=0;j<22;j++){rpod(i,s.crop_strains[j].count);for(int k=0;k<3;k++){rpod(i,s.crop_strains[j].targets[k]);rpod(i,s.crop_strains[j].progress[k]);}}
         rpod(i,s.known_styles);rpod(i,s.explosiveness);rpod(i,s.faction);rpod(i,s.scouted_by);
-        s.wall_orders.clear();s.wall_group_seq=1;
+        s.wall_orders.clear();s.wall_group_seq=1;s.wall_demolish.clear();
         if(ver>=41){
             uint32_t m=0;rpod(i,m);s.wall_orders.resize(m);
             for(uint32_t j=0;j<m;j++){rpod(i,s.wall_orders[j].tx);rpod(i,s.wall_orders[j].ty);rpod(i,s.wall_orders[j].rot);rpod(i,s.wall_orders[j].group);}
             rpod(i,s.wall_group_seq);
+        }
+        if(ver>=42){
+            uint32_t m=0;rpod(i,m);s.wall_demolish.resize(m);
+            for(uint32_t j=0;j<m;j++){rpod(i,s.wall_demolish[j].tx);rpod(i,s.wall_demolish[j].ty);rpod(i,s.wall_demolish[j].bz);}
         }
         used_city_names_.insert(s.name);
         list_.push_back(s);

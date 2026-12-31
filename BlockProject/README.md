@@ -14,7 +14,7 @@ part of the live game.
 * Saves: `$SETTLEWEST_SAVE_DIR/slot{1,2,3}.sav` if set (external launcher passes
   its repo `saves/` directory), otherwise
   `~/.local/share/SettleWest/saves/slot{1,2,3}.sav`.
-* Binary save format `SWCP21`, current **version 41** (accepts ≥39). F9 quick-saves.
+* Binary save format `SWCP21`, current **version 42** (accepts ≥39). F9 quick-saves.
 
 ## Build
 
@@ -68,9 +68,11 @@ post), 7 categorized chests (BREAD, BEER, TOBACCO, CIGAR, WOOD, WHEAT, SEEDS),
 * Build menu: `B` → CONSTRUCTION / PRODUCTION. Production is the
   field/orchard designator. Construction shows settlement walls and a WALL
   toggle: drag a line to queue wall orders (never auto-build), orientation
-  horizontal/vertical; WALL off + left-click cancels only that clicked tile
-  (other tiles of the same drawn line stay), right-drag erases only the
-  selected rectangle of orders.
+  horizontal/vertical; WALL off + left-click cancels only that clicked pending
+  order tile, or marks an existing settlement wall for demolition; right-drag
+  cancels/marks only the selected rectangle. Marked walls are removed by the
+  same unemployed/farmer builder, who keeps the recovered WALL items in their
+  inventory (red overlay = marked for demolition).
 * Horses: `horse.cpp` — herds, riding, breeding (wheat), delivery/scout
   reservations, auto-hitch at 3 authored horse posts per European camp,
   capacity 4, rope anchored to mesh muzzle, stationary standing pose.

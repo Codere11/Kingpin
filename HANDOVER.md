@@ -113,7 +113,7 @@ g++ line is stale — use `make -j12` for `blockproject_native`.
 | Space | jump |
 | 1–5 | world speed ×1, ×2, ×4, ×8, ×16 (HUD `WORLD SPEED NX [1-5]`) |
 | mouse wheel / 6–8 | hotbar selection |
-| B | **Build menu** root: CONSTRUCTION / PRODUCTION. Production = field/orchard menu. Construction = existing settlement walls + WALL toggle; drag line creates wall orders (never auto-builds); WALL off + left-click cancels only that clicked wall-order tile; right-drag erases only orders in the selected rectangle |
+| B | **Build menu** root: CONSTRUCTION / PRODUCTION. Production = field/orchard menu. Construction = existing settlement walls + WALL toggle; drag line creates wall orders (never auto-builds); WALL off + left-click cancels only that clicked pending order tile, or marks an existing settlement wall for demolition (red overlay); right-drag cancels/marks only the selected rectangle. Same free-worker (unemployed first, else farmer) takes marked walls down and keeps recovered WALL items in inventory |
 | E | context: dismount / mount nearest horse / ship market / jobs post / chest / workbench / inventory |
 | C | crafting |
 | R | research tree (pan/zoom, select card, fund coins, start) |
@@ -212,9 +212,9 @@ Bounded **50 km × 50 km** map, 1 block = 32 units = 1 m, centre (0,0).
   `research.cpp`; player and AI pay coins/points; R opens the tree UI.
 * Economy: per-empire `MarketSystem` supply & demand only (no inland premium).
 * Camp template: 369 wbs / 7 chests / 584 fields / 2134 blocks (see World map).
-* Save: `.sav` magic `SWCP21`, **version 41**; accepts versions ≥39, map
-  discovery loaded from v40+, wall orders from v41+; older saves get migration
-  and discovery defaults.
+* Save: `.sav` magic `SWCP21`, **version 42**; accepts versions ≥39, map
+  discovery loaded from v40+, wall orders from v41+, wall demolition marks from
+  v42+; older saves get migration and discovery defaults.
 
 ---
 

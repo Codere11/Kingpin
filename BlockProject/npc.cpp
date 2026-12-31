@@ -900,7 +900,35 @@ void NpcSystem::sync_jobs(int si,const int jobs[10]){
 bool NpcSystem::work_wall_orders(Npc&n,int idx,int si,float dt){
     (void)idx;
     if(!settlements_||!workbenches_||!chests_)return false;
-    Settlement* sm=settlements_->get_mut(si);if(!sm||sm->wall_orders.empty()){n.wall_timer=0.0f;return false;}
+    Settlement* sm=settlements_->get_mut(si);
+    if(!sm||(sm->wall_orders.empty()&&sm->wall_demolish.empty())){n.wall_timer=0.0f;return false;}
+    // Demolition orders first: walk to the marked wall, take it down and keep
+    // the recovered wall item in the worker's inventory.
+    if(!sm->wall_demolish.empty()){
+        WallDemolish d=sm->wall_demolish.front();
+        const Workbench* target=nullptr;
+        for(auto&w:workbenches_->all())if(w.kind==8&&w.bx==d.tx&&w.by==d.ty&&w.bz==d.bz){target=&w;break;}
+        if(!target){
+            sm->wall_demolish.erase(sm->wall_demolish.begin());
+            return true;
+        }
+        if(npc_room_for(n,ITEM_WALL)<=0)return false;
+        float wx=d.tx*32.0f+16.0f,wy=d.ty*32.0f+16.0f;
+        if(walk_to(n,wx,wy,42.0f,dt))return true;
+        n.wall_timer+=dt;
+        if(n.wall_timer<0.35f)return true;
+        n.wall_timer=0.0f;
+        if(workbenches_->remove_wall(d.tx,d.ty,d.bz)){
+            add_npc_item(n,ITEM_WALL,1,3);
+            sm->wall_demolish.erase(sm->wall_demolish.begin());
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"WALL DEMOLISH camp=%d tile=%d,%d bz=%d by=%s carried=%d remaining=%zu\n",
+                si,d.tx,d.ty,d.bz,n.name.c_str(),npc_item_count(n,ITEM_WALL),sm->wall_demolish.size());
+        } else {
+            sm->wall_demolish.erase(sm->wall_demolish.begin());
+        }
+        return true;
+    }
+    if(sm->wall_orders.empty())return false;
     int needed=(int)sm->wall_orders.size();
     int carry=0,wood=0;
     for(int i=0;i<16;i++)if(n.inv_count[i]>0){
@@ -2204,7 +2232,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
     std::vector<int> wall_builder(wall_nsc,-1);
     if(settlements_&&workbenches_&&chests_){
         for(int si=0;si<wall_nsc;si++){
-            Settlement*sm=settlements_->get_mut(si);if(!sm||sm->wall_orders.empty())continue;
+            Settlement*sm=settlements_->get_mut(si);if(!sm||(sm->wall_orders.empty()&&sm->wall_demolish.empty()))continue;
             int b=-1;
             for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==-1){b=(int)i;break;}}
             if(b<0)for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==0){b=(int)i;break;}}
