@@ -2017,6 +2017,7 @@ int main(int argc,char**argv){
     int pause_page=0,pause_hover=-1;bool volume_drag=false;float master_volume=1.0f;
     bool riding=false;
     bool player_blocking=false,player_block_exhausted=false;
+    float player_stagger=0.0f,player_knock_left=0.0f,player_knock_dx=0.0f,player_knock_dy=0.0f;
     bool game_over=false,restart_game=false;
     bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
 
@@ -3569,7 +3570,7 @@ int main(int argc,char**argv){
                     }
                 }
             }
-            if(!workbench_menu && !chest_menu && !farmAction && !plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f){
+            if(!workbench_menu && !chest_menu && !farmAction && !plantPicked && !foodEaten && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && capture && !inventory && hotbar[selected]==ITEM_AXE && p.swing_cd<=0.0f && player_stagger<=0.0f){
                 // Python: Player.start_swing() sets swing_cd from the current
                 // axe skill; resolve_swing() then grants the axe gain.
                 p.swing_cd=axe_cooldown(p.axe_skill);
@@ -3839,20 +3840,41 @@ int main(int argc,char**argv){
         else if(p.hunger>=80.0f)p.health=std::min(p.max_health,p.health+dt*1.5f);
         if(std::getenv("BP_IMMORTAL")){p.health=p.max_health;p.hunger=std::max(p.hunger,80.0f);}
         if(creative){p.health=p.max_health;p.hunger=p.max_hunger;}
+        if(player_stagger>0.0f)player_stagger=std::max(0.0f,player_stagger-dt);
+        if(player_knock_left>0.0f){
+            float step=std::min(player_knock_left,300.0f*dt);
+            int parts=std::max(1,(int)std::ceil(step/8.0f));
+            float sub=step/(float)parts;
+            for(int ki=0;ki<parts;ki++){
+                float ox=p.x,oy=p.y;
+                p.x+=player_knock_dx*sub;p.y+=player_knock_dy*sub;
+                bp_clamp_inland(p.x,p.y,(int)world_seed,16.0f);
+                trees.collide(p.x,p.y,12.0f);
+                blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
+                settlements.collide_player(p.x,p.y,12.0f);
+                ship.collide_player(p.x,p.y,12.0f);
+                if(std::hypot(p.x-ox,p.y-oy)<sub*0.25f){player_knock_left=0.0f;break;}
+            }
+            player_knock_left=std::max(0.0f,player_knock_left-step);
+        }
+        bool player_staggered=player_stagger>0.0f;
         p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
         bool want_block=false;
-        if(!creative&&!riding&&!game_over&&!paused&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!naming_open&&!war_popup&&!worldmap.is_open()&&!research_open&&hotbar[selected]==ITEM_AXE&&hotbar_count[selected]>0){
+        if(!creative&&!riding&&!game_over&&!paused&&!player_staggered&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!naming_open&&!war_popup&&!worldmap.is_open()&&!research_open&&hotbar[selected]==ITEM_AXE&&hotbar_count[selected]>0){
             Uint32 mb=SDL_GetMouseState(nullptr,nullptr);
             want_block=(mb&SDL_BUTTON_RMASK)!=0;
         }
         if(!want_block)player_block_exhausted=false;
         if(p.stamina<=0.05f)player_block_exhausted=true;
         player_blocking=want_block&&!player_block_exhausted&&p.stamina>0.05f;
-        bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&!player_blocking&&p.stamina>0.1f;
+        bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&!player_blocking&&!player_staggered&&p.stamina>0.1f;
         float sf=0.55f+0.45f*(p.stamina/p.max_stamina);
         float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f)*(0.75f+0.75f*p.movement_skill);
         if(wstate.aim&&is_ranged_weapon(hotbar[selected]))sp*=0.65f;
         if(player_blocking)sp*=0.55f;
+        if(player_staggered)sp=0.0f;
         if(player_blocking){
             p.stamina=std::max(0.0f,p.stamina-3.0f*dt);
             if(p.stamina<=0.05f){p.stamina=0.0f;player_blocking=false;player_block_exhausted=true;}
@@ -4059,15 +4081,9 @@ int main(int argc,char**argv){
                 if(npcs.take_player_hit_knockback(kdx,kdy)){
                     float kl=std::hypot(kdx,kdy);
                     if(kl>1e-4f){
-                        float kd=34.0f;
-                        p.x+=kdx/kl*kd;p.y+=kdy/kl*kd;
-                        bp_clamp_inland(p.x,p.y,(int)world_seed,16.0f);
-                        trees.collide(p.x,p.y,12.0f);
-                        blocks.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
-                        workbenches.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
-                        chests.collide_player(p.x,p.y,p.z,p.vz,12.0f,58.0f);
-                        settlements.collide_player(p.x,p.y,12.0f);
-                        ship.collide_player(p.x,p.y,12.0f);
+                        player_knock_dx=kdx/kl;player_knock_dy=kdy/kl;
+                        player_knock_left=120.0f;
+                        player_stagger=std::max(player_stagger,0.95f);
                     }
                 }
             }

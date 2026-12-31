@@ -167,6 +167,8 @@ public:
         float block_anim=0.0f;    // 0..1 raised-guard blend for rendering
         float block_recover=0.0f; // short guard recovery after a successful block
         float stagger=0.0f;       // hit-stagger remaining seconds (movement/attack locked)
+        float knock_left=0.0f;    // remaining knockback distance
+        float knock_dx=0.0f,knock_dy=0.0f;
         float dodge_t=0.0f;       // remaining sidestep duration
         float dodge_cd=0.0f;
         float dodge_side=1.0f;

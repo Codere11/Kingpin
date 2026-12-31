@@ -675,7 +675,20 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         if(!s||s->conquered){n.attack_windup=0.0f;n.attack_windup_total=0.0f;continue;}
         float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
         if(d<0.001f)continue;
-        if(n.stagger>0.0f){n.sleeping=false;n.blocking=false;continue;}
+        if(n.stagger>0.0f){
+            n.sleeping=false;n.blocking=false;
+            if(n.knock_left>0.0f){
+                float step=std::min(n.knock_left,260.0f*dt);
+                int parts=std::max(1,(int)std::ceil(step/4.0f));
+                float sub=step/(float)parts;
+                for(int p=0;p<parts;p++){
+                    float nx=n.x+n.knock_dx*sub,ny=n.y+n.knock_dy*sub,zz=n.z;
+                    if(!npc_cell_clear_at(g_npc_blocks,nx,ny,n.z,zz)){n.knock_left=0.0f;break;}
+                    n.x=nx;n.y=ny;n.z=zz;n.knock_left-=sub;
+                }
+            }
+            continue;
+        }
         // A started attack is telegraph visibly: the NPC freezes its charge-up
         // pose and only lands the hit when the wind-up timer reaches zero.
         if(n.attack_windup>0.0f){
@@ -735,16 +748,18 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
         if(n.dodge_t<=0.0f&&n.attack_windup<=0.0f&&n.dodge_cd<=0.0f){
             float align=((n.x-px)*pfx+(n.y-py)*pfy)/std::max(1.0f,d);
             float chance=(align>0.80f)?0.55f:((align>0.45f)?0.30f:0.12f);
-            n.dodge_cd=0.55f+frand()*0.75f;
-            if(frand()<chance){n.dodge_t=0.26f+frand()*0.24f;n.dodge_side=(frand()<0.5f)?-1.0f:1.0f;}
+            n.dodge_cd=1.0f+frand()*1.0f;
+            if(frand()<chance){n.dodge_t=0.45f+frand()*0.35f;n.dodge_side=(frand()<0.5f)?-1.0f:1.0f;}
         }
         float ang=std::atan2(n.y-py,n.x-px)+sideSign*sideMag;
         float tx=px+std::cos(ang)*stand,ty=py+std::sin(ang)*stand;
         if(n.dodge_t>0.0f){
             float rx=-dy/d,ry=dx/d;
-            tx+=rx*n.dodge_side*62.0f;ty+=ry*n.dodge_side*62.0f;
+            tx+=rx*n.dodge_side*65.0f;ty+=ry*n.dodge_side*65.0f;
         }
-        if(d>stand+12.0f){
+        if(n.dodge_t>0.0f){
+            npc_move_toward(n,tx,ty,2.0f,n.speed*1.35f,dt);
+        }else if(d>stand+12.0f){
             npc_move_toward(n,tx,ty,6.0f,n.speed*(n.role==2?0.85f:1.25f),dt);
         }else if(d<stand-12.0f){
             // Too close: step back out to the attack ring instead of shoving
@@ -833,20 +848,19 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     if(n.blocking&&n.block_recover<=0.0f&&front){
         n.block_recover=0.36f;
         n.hurt=0.10f;
-        n.stagger=std::max(n.stagger,0.10f);
+        n.stagger=std::max(n.stagger,0.16f);
         if(std::getenv("BP_TRACE"))fprintf(stderr,"NPC BLOCK camp=%d name=%s\n",n.home_settlement,n.name.c_str());
         return true;
     }
     n.block_recover=std::max(n.block_recover,0.08f);
-    // Hit stagger: interrupt any charge-up/guard and knock the NPC back a bit.
+    // Hit stagger: interrupt charge-up/guard, then stagger backwards over time
+    // (moving at knockback speed, collision-checked) until clear of melee range.
     n.attack_windup=0.0f;n.attack_windup_total=0.0f;n.attack_anim=0.0f;
     n.blocking=false;n.block_recover=0.0f;
-    n.stagger=0.42f;
+    n.stagger=std::max(n.stagger,0.95f);
     if(pdl>1e-4f){
-        float ux=(n.x-cam.x)/pdl,uy=(n.y-cam.y)/pdl;
-        float nx=n.x+ux*24.0f,ny=n.y+uy*24.0f,zz=n.z;
-        if(npc_cell_clear_at(g_npc_blocks,nx,ny,n.z,zz)){n.x=nx;n.y=ny;n.z=zz;}
-        else{bp_clamp_inland(n.x,n.y,(int)seed_,55.0f);}
+        n.knock_dx=(n.x-cam.x)/pdl;n.knock_dy=(n.y-cam.y)/pdl;
+        n.knock_left=125.0f;
     }
     n.health-=34.0f;
     n.hurt=1.2f;
@@ -3299,7 +3313,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         if(n.role>0){
             // Idle soldiers march back to their home camp (recruited men spawn
             // next to the ship).
-            if(n.attack_target<0){
+            if(n.attack_target<0&&n.stagger<=0.0f){
                 float dx=n.home_x-n.x,dy=n.home_y-n.y,d=std::sqrt(dx*dx+dy*dy);
                 if(d>n.home_r+40.0f){
                     npc_move_toward(n,n.home_x,n.home_y,n.home_r,n.speed*0.55f,dt);
