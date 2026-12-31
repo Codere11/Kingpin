@@ -36,7 +36,7 @@ public:
     void update(float dt,float px,float py,float yaw,float pitch);
     void set_clock(float t){clock_=t;}
     void draw_zzz(SDL_Renderer*r,int W,int H,const NpcCamera&cam,float time) const;
-    float combat(float px,float py,float pz,float dt,SettlementSystem& settlements);
+    float combat(float px,float py,float pz,float dt,SettlementSystem& settlements,bool player_blocking=false,float player_yaw=0.0f);
     int poll_capture(float px,float py,SettlementSystem& settlements);
     void mark_settlement_conquered(int si,const std::string&name);
     bool europeanize_camp(int ti);
@@ -158,6 +158,11 @@ public:
         int warrior_idx=0;
         float attack_cd=0.0f;
         bool musket=false;   // European warriors carry a musket, not a bow/axe
+        // Transient melee/guard visuals + state (not saved).
+        float attack_anim=0.0f;   // remaining swing/release animation seconds
+        float block_anim=0.0f;    // 0..1 raised-guard blend for rendering
+        float block_recover=0.0f; // short guard recovery after a successful block
+        bool blocking=false;
         bool moustache=false; // Team Commander: funny moustache on his sprite
         bool sniper=false;   // Sniper soldier: very long shooting range
         bool medic=false;    // Combat medic: throws healing grenades (ammo = medicine)

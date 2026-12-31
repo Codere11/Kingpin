@@ -639,8 +639,16 @@ NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed
     for(int si=0;si<settlements.count();si++)rebalance_farm_fields(si);
 }
 static float npc_dist2(float ax,float ay,float bx,float by){float x=ax-bx,y=ay-by;return x*x+y*y;}
-float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& settlements){
+float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& settlements,bool player_blocking,float player_yaw){
     float damage=0.0f;
+    float pfx=std::cos(player_yaw),pfy=std::sin(player_yaw);
+    auto player_blocks_hit=[&](float sx,float sy)->bool{
+        if(!player_blocking)return false;
+        float vx=sx-px,vy=sy-py,vl=std::hypot(vx,vy);
+        if(vl<1e-4f)return false;
+        return (vx*pfx+vy*pfy)/vl>0.10f;
+    };
+    for(auto &n:list_)if(n.role>0)n.blocking=false;
     for(int si=0;si<settlements.count();si++){
         const Settlement*s=settlements.get(si);if(!s||s->conquered)continue;
         if(!s->conflict&&npc_dist2(px,py,s->x,s->y)<850.0f*850.0f){
@@ -653,7 +661,8 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             }
         }
     }
-    for(auto &n:list_){
+    for(size_t ni=0;ni<list_.size();++ni){
+        auto &n=list_[ni];
         if(n.role<=0)continue;
         const Settlement*s=settlements.get(n.home_settlement);if(!s||s->conquered)continue;
         if(n.musket){
@@ -665,26 +674,48 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             if(d<0.001f)continue;
             float reach=n.sniper?3800.0f:950.0f;
             if(d<reach){
+                n.sleeping=false;
                 n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
                 float stop=n.sniper?1400.0f:430.0f;
                 if(d>stop)npc_move_toward(n,px,py,stop,n.speed*0.5f,dt);
                 float fireD=n.sniper?3600.0f:930.0f;
                 if(n.attack_cd<=0.0f&&d<fireD&&n.ammo>0){
-                    damage+=n.sniper?80.0f:26.0f;n.ammo--;n.attack_cd=n.sniper?4.0f:3.2f;
+                    float dmg=n.sniper?80.0f:26.0f;
+                    if(!player_blocks_hit(n.x,n.y))damage+=dmg;
+                    n.ammo--;n.attack_cd=n.sniper?4.0f:3.2f;n.attack_anim=0.32f;
                 }
             }
             continue;
         }
         float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
         if(d<0.001f)continue;
-        if(d<650.0f){
-            n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
-            float stop=n.role==2?280.0f:55.0f;
-            if(d>stop)npc_move_toward(n,px,py,stop,n.speed*(n.role==2?0.45f:0.7f),dt);
-            if(n.attack_cd<=0.0f&&((n.role==2&&d<620.0f)||(n.role==1&&d<75.0f))){
-                damage+=n.role==2?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
-                n.attack_cd=n.role==2?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
-            }
+        float engageRange=s->conflict?4000.0f:650.0f;
+        if(d>engageRange)continue;
+        n.sleeping=false;
+        n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
+        float stand=(n.role==2)?500.0f:62.0f;
+        float hitRange=(n.role==2)?620.0f:75.0f;
+        // Fan out deterministically around the player instead of stacking on
+        // one radial line; the slot uses the NPC's list index + home camp.
+        float sideSign=(ni&1)?1.0f:-1.0f;
+        float sideMag=0.34f+0.20f*(float)((ni/2+(size_t)std::max(0,n.home_settlement))%3);
+        float ang=std::atan2(n.y-py,n.x-px)+sideSign*sideMag;
+        float tx=px+std::cos(ang)*stand,ty=py+std::sin(ang)*stand;
+        if(d>stand+12.0f){
+            npc_move_toward(n,tx,ty,6.0f,n.speed*(n.role==2?0.85f:1.25f),dt);
+        }else if(d<stand-12.0f){
+            // Too close: step back out to the attack ring instead of shoving
+            // into/through the player's position.
+            float bx=px+(n.x-px)/d*stand,by=py+(n.y-py)/d*stand;
+            npc_move_toward(n,bx,by,0.0f,n.speed*0.95f,dt);
+        }
+        bool guarding=(n.attack_anim<=0.05f&&n.block_recover<=0.0f&&d<=(n.role==2?560.0f:130.0f));
+        if(guarding)n.blocking=true;
+        if(n.attack_cd<=0.0f&&d<hitRange){
+            float dmg=(n.role==2)?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
+            if(!player_blocks_hit(n.x,n.y))damage+=dmg;
+            n.attack_cd=(n.role==2)?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
+            n.attack_anim=0.36f;n.blocking=false;
         }
     }
     return damage;
@@ -751,6 +782,17 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
         const Settlement*ss=settlements_->get(n.home_settlement);
         if(ss&&ss->faction>=1&&ss->faction<=4)player_attack_faction_=ss->faction;
     }
+    // Native warriors deterministically raise their axe/bow between attacks;
+    // a frontal hit into an active guard is blocked, briefly opening the guard.
+    float pdx=cam.x-n.x,pdy=cam.y-n.y,pdl=std::hypot(pdx,pdy);
+    bool front=pdl<1e-4f||((n.dfx*pdx+n.dfy*pdy)/pdl>0.05f);
+    if(n.blocking&&n.block_recover<=0.0f&&front){
+        n.block_recover=0.36f;
+        n.hurt=0.10f;
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"NPC BLOCK camp=%d name=%s\n",n.home_settlement,n.name.c_str());
+        return true;
+    }
+    n.block_recover=std::max(n.block_recover,0.08f);
     n.health-=34.0f;
     n.hurt=1.2f;
     if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed(hit);list_.erase(list_.begin()+hit);}
@@ -2849,6 +2891,10 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
             } else n.defer_dt=0.0f;
         }
         n.phase+=dt*5.0f;
+        n.attack_anim=std::max(0.0f,n.attack_anim-dt);
+        n.block_recover=std::max(0.0f,n.block_recover-dt);
+        {float bt=n.blocking?1.0f:0.0f;n.block_anim+=(bt-n.block_anim)*std::min(1.0f,dt*12.0f);}
+        n.blocking=false;
         // Ground/blocks: stand on the block under the feet; walls are solid
         // and blocked by the grid pathfinder (doors are simply gaps).
         bool houseClimb= n.house_climb;
@@ -3351,6 +3397,29 @@ void NpcSystem::draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam
         }
     }
 }
+static void npc_weapon_box(std::vector<NpcMeshTri>&out,float x0,float x1,float y0,float y1,float z0,float z1,uint8_t r,uint8_t g,uint8_t b,uint8_t group,uint8_t shade=255){
+    float c[8][3]={{x0,y0,z0},{x1,y0,z0},{x1,y1,z0},{x0,y1,z0},{x0,y0,z1},{x1,y0,z1},{x1,y1,z1},{x0,y1,z1}};
+    static const int f[6][4]={{0,1,2,3},{4,7,6,5},{0,4,5,1},{2,6,7,3},{1,5,6,2},{3,7,4,0}};
+    for(int i=0;i<6;i++){
+        int a=f[i][0],b=f[i][1],cc=f[i][2],d=f[i][3];
+        out.push_back({c[a][0],c[a][1],c[a][2],c[b][0],c[b][1],c[b][2],c[cc][0],c[cc][1],c[cc][2],r,g,b,shade,group,(uint8_t)0});
+        out.push_back({c[a][0],c[a][1],c[a][2],c[cc][0],c[cc][1],c[cc][2],c[d][0],c[d][1],c[d][2],r,g,b,shade,group,(uint8_t)0});
+    }
+}
+static void npc_append_native_weapons(std::vector<NpcMeshTri>&out){
+    // Groups 20/21: axe handle/head (attached to the right arm in the shader).
+    npc_weapon_box(out,17.4f,20.6f,-29.6f,-26.4f,35.0f,62.0f,126,84,44,20);
+    npc_weapon_box(out,18.0f,27.0f,-29.8f,-26.2f,55.0f,61.5f,172,180,192,21);
+    npc_weapon_box(out,25.0f,32.5f,-29.4f,-26.6f,52.0f,64.5f,204,212,222,21);
+    npc_weapon_box(out,30.5f,33.8f,-29.1f,-26.9f,54.0f,62.5f,238,242,248,21);
+    // Groups 22/23: bow stave/string.  The bow is held upright in the hand.
+    for(int i=0;i<8;i++){
+        float z0=24.0f+i*5.0f,z1=z0+5.0f,zm=(z0+z1)*0.5f;
+        float u=(zm-44.0f)/20.0f;float xc=14.0f+4.0f*(1.0f-u*u);
+        npc_weapon_box(out,xc-0.8f,xc+0.8f,-29.2f,-26.8f,z0,z1,138,92,46,22);
+    }
+    npc_weapon_box(out,13.5f,14.3f,-28.35f,-27.65f,24.0f,64.0f,224,224,214,23);
+}
 void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const{
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw;
@@ -3371,7 +3440,11 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
             }
             return gl.createNpcMesh(v);
         };
-        native_mesh=build(NPC_NATIVE_TRIS,NPC_NATIVE_TRI_COUNT);
+        {
+            std::vector<NpcMeshTri> extra(NPC_NATIVE_TRIS,NPC_NATIVE_TRIS+NPC_NATIVE_TRI_COUNT);
+            npc_append_native_weapons(extra);
+            native_mesh=build(extra.data(),(int)extra.size());
+        }
         euro_mesh=build(NPC_EURO_TRIS,NPC_EURO_TRI_COUNT);
         mesh_ready=true;
     }
@@ -3404,6 +3477,14 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.sleeping=sleeping?1.0f:0.0f;
         in.hurt=(n.hurt>0.0f)?1.0f:0.0f;
         in.useFac=euro?1.0f:0.0f;
+        int wk=0;
+        if(n.role>0&&!n.musket)wk=(n.role==2?2:1);
+        float wswing=0.0f;
+        if(n.attack_anim>0.0f)wswing=1.0f-std::clamp(n.attack_anim/0.36f,0.0f,1.0f);
+        in.weapon=n.sleeping?0.0f:(float)wk;
+        in.swing=wswing;
+        in.block=n.blocking?std::max(n.block_anim,0.60f):n.block_anim;
+        in.pad=0.0f;
         if(fac>=1&&fac<=4){
             in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
             in.accR=NPC_FAC_ACC[fac][0]/255.0f;in.accG=NPC_FAC_ACC[fac][1]/255.0f;in.accB=NPC_FAC_ACC[fac][2]/255.0f;

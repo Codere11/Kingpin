@@ -535,17 +535,25 @@ static void adjust_hand(SDL_Keycode k){
     else return;
     log_hand();
 }
-static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Texture*axe,float swing){
+static void draw_axe_view(SDL_Renderer*r,int W,int H,SDL_Texture*hand,SDL_Texture*axe,float swing,float block=0.0f){
     (void)hand;(void)axe;
     // One-stick handle and one connected steel axe head, extruded into 3D.
     float w=W,h=H;
     float focal=std::min(w,h)/(2.0f*std::tan(78.0f*3.14159265f/360.0f));
     float basex=0.90f, basey=-0.35f, basez=0.85f, yaw=0.50f;
+    if(block>0.001f){basex-=0.24f*block;basey+=0.10f*block;basez-=0.05f*block;yaw+=0.85f*block;}
     float ca=std::cos(yaw), sa=std::sin(yaw);
     auto P3=[&](float px,float py,float pz,float &ox,float &oy,float &d){
         float lx=px/64.0f-0.5f, ly=1.0f-py/48.0f, lz=pz/64.0f;
         float x=basex+lx*ca+lz*sa, z=basez-lx*sa+lz*ca, y=basey+ly;
         d=z; ox=w*0.5f+focal*x/z; oy=h*0.5f-focal*y/z;
+        if(block>0.001f){
+            float pivx=w*0.63f,pivy=h*0.80f;
+            float ang=-0.50f*block;
+            float cb=std::cos(ang),sb=std::sin(ang);
+            float dx2=ox-pivx,dy2=oy-pivy;
+            ox=pivx+dx2*cb-dy2*sb;oy=pivy+dx2*sb+dy2*cb;
+        }
         if(swing>0.001f){
             // swing pivots around the lower-right grip
             float pivx=w*0.72f,pivy=h*0.86f;
@@ -2008,6 +2016,7 @@ int main(int argc,char**argv){
     };
     int pause_page=0,pause_hover=-1;bool volume_drag=false;float master_volume=1.0f;
     bool riding=false;
+    bool player_blocking=false,player_block_exhausted=false;
     bool game_over=false,restart_game=false;
     bool naming_open=false;int naming_si=-1;std::string naming_text,naming_placeholder;int captured_count=0;
 
@@ -3830,11 +3839,23 @@ int main(int argc,char**argv){
         if(std::getenv("BP_IMMORTAL")){p.health=p.max_health;p.hunger=std::max(p.hunger,80.0f);}
         if(creative){p.health=p.max_health;p.hunger=p.max_hunger;}
         p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
-        bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&p.stamina>0.1f;
+        bool want_block=false;
+        if(!creative&&!riding&&!game_over&&!paused&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!naming_open&&!war_popup&&!worldmap.is_open()&&!research_open&&hotbar[selected]==ITEM_AXE&&hotbar_count[selected]>0){
+            Uint32 mb=SDL_GetMouseState(nullptr,nullptr);
+            want_block=(mb&SDL_BUTTON_RMASK)!=0;
+        }
+        if(!want_block)player_block_exhausted=false;
+        if(p.stamina<=0.05f)player_block_exhausted=true;
+        player_blocking=want_block&&!player_block_exhausted&&p.stamina>0.05f;
+        bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&!player_blocking&&p.stamina>0.1f;
         float sf=0.55f+0.45f*(p.stamina/p.max_stamina);
         float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f)*(0.75f+0.75f*p.movement_skill);
         if(wstate.aim&&is_ranged_weapon(hotbar[selected]))sp*=0.65f;
-        if(sprint)p.stamina=std::max(0.0f,p.stamina-14.0f*dt);
+        if(player_blocking)sp*=0.55f;
+        if(player_blocking){
+            p.stamina=std::max(0.0f,p.stamina-3.0f*dt);
+            if(p.stamina<=0.05f){p.stamina=0.0f;player_blocking=false;player_block_exhausted=true;}
+        }else if(sprint)p.stamina=std::max(0.0f,p.stamina-14.0f*dt);
         else p.stamina=std::min(p.max_stamina,p.stamina+8.0f*dt);
         float fx=std::cos(p.yaw),fy=std::sin(p.yaw),rx=-fy,ry=fx;
         bool walking=false;
@@ -4029,7 +4050,7 @@ int main(int argc,char**argv){
         }
         {
             Uint64 stc=SDL_GetPerformanceCounter();
-            float hit=creative?0.0f:npcs.combat(p.x,p.y,p.z,dt,settlements);
+            float hit=creative?0.0f:npcs.combat(p.x,p.y,p.z,dt,settlements,player_blocking,p.yaw);
             simmark(4,stc);
             if(hit>0.0f){p.health=std::max(0.0f,p.health-hit);p.hurt_flash=0.16f;}
             if(!creative&&p.health<=0.0f&&!game_over){
@@ -4297,7 +4318,7 @@ int main(int argc,char**argv){
             pmark(9,ps);
             pui_start=SDL_GetPerformanceCounter();
             if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused && !research_open){
-            if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f);
+            if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f,player_blocking?1.0f:0.0f);
             else if(is_ranged_weapon(hotbar[selected])){
                 int wsidx=hotbar[selected]==ITEM_MUSKET?0:(hotbar[selected]==ITEM_DOUBLE_SHOT?1:(hotbar[selected]==ITEM_RIFLE?2:(hotbar[selected]==ITEM_SNIPER_RIFLE?4:3)));
                 if(!(hotbar[selected]==ITEM_SNIPER_RIFLE&&wstate.aim_t>0.5f))

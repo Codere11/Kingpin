@@ -89,6 +89,7 @@ layout(location=8) in vec2 iLeg;
 layout(location=9) in vec3 iAnim;
 layout(location=10) in vec4 iFac;
 layout(location=11) in vec3 iAcc;
+layout(location=12) in vec4 iCombat;
 uniform vec3 uCamPos,uRight,uUp,uForward;
 uniform float uTanHalf,uAspect,uNear,uFar;
 uniform float uHipX,uHipZ,uArmX,uArmZ,uShy;
@@ -97,6 +98,44 @@ void main(){
     float shade=aMeta.x,group=aMeta.y,slot=aMeta.z;
     vec3 p=aPos;
     float bob=iAnim.x,sleeping=iAnim.y,hurt=iAnim.z;
+    float wpn=iCombat.x,atk=iCombat.y,blk=iCombat.z;
+    if(group>19.5){
+        bool axePart=group<21.5;
+        bool want=(axePart&&wpn>0.5&&wpn<1.5)||(!axePart&&group>21.5&&group<23.5&&wpn>1.5&&wpn<2.5);
+        if(!want||sleeping>0.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
+        float py=-uShy;
+        float dx=p.x-uArmX,dy=p.y-py;
+        p.x=uArmX+dx*iArm.x-dy*iArm.y;
+        p.y=py+dx*iArm.y+dy*iArm.x;
+        if(blk>0.001){
+            float a=-1.05*blk;
+            float c=cos(a),s=sin(a);
+            float rz=p.z-uArmZ;
+            p.x=uArmX+dx*c+rz*s;
+            p.z=uArmZ-dx*s+rz*c;
+        }
+        if(atk>0.001){
+            float a=1.75*sin(atk*3.14159265);
+            float c=cos(a),s=sin(a);
+            float dx2=p.x-uArmX,rz=p.z-uArmZ;
+            p.x=uArmX+dx2*c+rz*s;
+            p.z=uArmZ-dx2*s+rz*c;
+        }
+        p.z+=bob;
+        vec3 wwp=vec3(iPos.x+p.x*iDir.x-p.y*iDir.y,iPos.y+p.x*iDir.y+p.y*iDir.x,iPos.z+p.z);
+        wwp-=uForward*0.45;
+        vec3 rel=wwp-uCamPos;
+        float depth=dot(uForward,rel);
+        vec2 vxy=vec2(dot(uRight,rel),dot(uUp,rel));
+        float cx=vxy.x/uTanHalf;
+        float cy=vxy.y*uAspect/uTanHalf;
+        float ndcz=(uFar+uNear)/(uFar-uNear)-(2.0*uFar*uNear)/((uFar-uNear)*depth);
+        gl_Position=vec4(cx,cy,ndcz*depth,depth);
+        vec3 col=aColor;
+        if(hurt>0.5)col=col*0.55+vec3(200.0/255.0,40.0/255.0,30.0/255.0)*0.45;
+        vColor=col;vDepth=depth;
+        return;
+    }
     if(sleeping>0.5){
         if(group>0.5&&group<2.5){float dx=p.x-uArmX,dz=p.z-uArmZ;p.x=uArmX+dz;p.z=uArmZ-dx;}
     }else{
@@ -104,6 +143,13 @@ void main(){
             float sgn=(group<1.5?1.0:-1.0);float py=sgn*uShy;
             float dx=p.x-uArmX,dy=p.y-py;
             p.x=uArmX+dx*iArm.x-dy*iArm.y;p.y=py+dx*iArm.y+dy*iArm.x;
+            if(group>1.5&&blk>0.001){
+                float a=-1.05*blk;
+                float c=cos(a),s=sin(a);
+                float dx2=p.x-uArmX,rz=p.z-uArmZ;
+                p.x=uArmX+dx2*c+rz*s;
+                p.z=uArmZ-dx2*s+rz*c;
+            }
         }else if(group>2.5&&group<4.5){
             float sgn=(group<3.5?-1.0:1.0);
             float dx=p.x-uHipX,dz=p.z-uHipZ;
@@ -448,6 +494,7 @@ GlNpcMesh GlScene::createNpcMesh(const std::vector<GlNpcVertex>&verts){
     glEnableVertexAttribArray(9);glVertexAttribPointer(9,3,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,bob));glVertexAttribDivisor(9,1);
     glEnableVertexAttribArray(10);glVertexAttribPointer(10,4,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,useFac));glVertexAttribDivisor(10,1);
     glEnableVertexAttribArray(11);glVertexAttribPointer(11,3,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,accR));glVertexAttribDivisor(11,1);
+    glEnableVertexAttribArray(12);glVertexAttribPointer(12,4,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,weapon));glVertexAttribDivisor(12,1);
     glBindVertexArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);
     return m;
 }
