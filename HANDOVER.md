@@ -1,7 +1,7 @@
 # HANDOVER — SettleWest
 
 Read this first. It is the map of the codebase, written from the source at
-commit `73ed332` (branch `npc-phase0`, 2026-12-07), not from memory.
+commit `07cf88b` (branch `npc-phase0`, 2026-12-31), not from memory.
 Where an older note disagrees with this file, this file is the current state.
 
 ---
@@ -10,13 +10,14 @@ Where an older note disagrees with this file, this file is the current state.
 
 | | what | where | status |
 |---|---|---|---|
-| **BlockProject** | C++17 / SDL2 **first-person** game | `BlockProject/` | **live**. All but two commits since 2026-12-03 are here |
-| **Python SettleWest** | Pygame **top-down** game | repo root (`main.py`, `engine.py`, …) | frozen since 2026-12-04; still builds (`./build.sh` → `./SettleWest`) |
+| **BlockProject** | C++17 / SDL2 + OpenGL 3.3 **first-person** game | `BlockProject/` | **live**. Active development |
+| **Python SettleWest** | Pygame **top-down** game | repo root (`main.py`, `engine.py`, …) | frozen; still builds (`./build.sh` → `./SettleWest`) |
 
-The C++ game borrows two things from the Python tree at runtime: the title and
-save-slot menu (`menu.py` + `persist.py`, driven by `BlockProject/launcher.py`).
-`BlockProject/atlas.py` imports `world.py` at **build time** to derive the
-ground atlas. Nothing else at the repo root is used by the C++ game.
+The C++ binary is self-contained: with no arguments it shows its own C++
+menu (`show_cpp_menu` in `native_app.cpp`). The external `./SettleWest` launcher
+may still start `BlockProject/blockproject_native` with `--slot/--new/--load`
+and pass `SETTLEWEST_SAVE_DIR` so both launchers share slots. The Python game
+itself is frozen.
 
 When a doc says "the game", it means BlockProject. Sentences that only make
 sense for the Python game say so.
@@ -28,13 +29,16 @@ older notes is historical; the Python exe is `./SettleWest`.
 
 ## 1. THE LIVE GAME — BlockProject (C++)
 
-First-person colonization game in one SDL2 window. You stand on a coast, chop
-trees, mine stone/clay, till soil and grow crops, build workbenches and chests,
-place blocks, hire/conquer a workforce, run delivery logistics from the map,
-mount and breed horses, tame pigeons into a coop, and sell goods to the ship's
-market. World is seeded per save: a bounded 50 x 50 km map, landing on the
-east shore at mid-latitude; the three settlements nearest the landing begin
-conquered (Settlement 1..3).
+First-person colonization and strategy game in one SDL2 / OpenGL 3.3 window.
+You stand on a coast, chop trees, mine stone/clay, till soil and grow crops,
+build workbenches, walls, beds, chests, coops and horse posts, manage a
+settlement workforce and production chains, run delivery logistics and
+couriers, mount and breed horses, tame pigeons, trade at per-empire markets,
+research 27 cards, and fight/conquer camps for your European faction.
+World is seeded per save: a bounded 50 x 50 km island, ~150 generated camps,
+four European powers starting one colony on each cardinal shore (the player
+takes the west shore, the three AI powers take north/east/south in random
+order), plus native camps between them.
 
 ### Entry chain
 
@@ -42,74 +46,64 @@ conquered (Settlement 1..3).
 BlockProject/blockproject_native          (no arguments)
   └─ native C++ menu (show_cpp_menu in native_app.cpp): NEW GAME / SLOT 1-3 / QUIT
        └─ starts the same binary with a fresh world (or a loaded slot)
+
+./blockproject_native --slot N --new|--load   bypasses the menu
 ```
 
-**No Python in the C++ game.** `launcher.py` / `menu.py` (the Pygame title
-screen) were removed from the C++ startup on 2026-12-19 — `blockproject_native`
-with no arguments now shows the C++ menu directly.  `--slot N --new|--load`
-still bypasses the menu.
-* Saves: `~/.local/share/SettleWest/saves/slot{1,2,3}.sav` — binary, written by
-  `BlockProject/saveio.hpp`. F9 = quick save. Slot count is 3 in `launcher.py`.
-* A world seed is generated per new game (`fresh_world_seed()`), kept in the
-  save, and threaded through terrain, biomes, settlements, trees, plants, map.
+**No Python in the C++ game loop.** `launcher.py` / `menu.py` are only external
+launcher wrappers; `blockproject_native` does not depend on them.
+* Saves: `save_dir()` uses `$SETTLEWEST_SAVE_DIR` when set (the external
+  launcher passes its repo `saves/` directory), otherwise
+  `~/.local/share/SettleWest/saves/slot{1,2,3}.sav`. Binary format, written by
+  `native_app.cpp` + `saveio.hpp`. F9 = quick save.
 
 ### Build
 
 ```
-cd BlockProject && ./build.sh
+cd BlockProject && make -j12
 ```
 
-The link line must include the Ring 3/4 modules (`delivery.cpp horse.cpp
-pigeon.cpp ship.cpp stones.cpp`); it did not between 2026-12-02 and 2026-12-19
-and is now fixed. The working line:
+The **Makefile is canonical** for the live game. It compiles all current
+modules (including `foliage.cpp`, `research.cpp`, `research_ui.cpp`,
+`market.cpp`, `camp_template.cpp`, `gl_scene.cpp`) and links SDL2 + `-lGL`.
+Incremental per-file `.o` builds are supported; `native_app.cpp` is the slow
+TU (~40 s).
 
-```
-g++ -O3 -std=c++17 native_app.cpp world.cpp atlas.cpp ground_backend.cpp biomes.cpp \
-    hand.cpp trees.cpp blocks.cpp plants.cpp workbench.cpp chest.cpp settlements.cpp \
-    map.cpp farming.cpp npc.cpp weapons.cpp delivery.cpp horse.cpp pigeon.cpp \
-    ship.cpp stones.cpp -o blockproject_native $(pkg-config --cflags --libs sdl2)
-```
+`./build.sh` is legacy/auxiliary tooling: it still builds the old
+Python-prototype shared libs (`libblockmesher.so`, `libblockterrain.so`,
+`terrain_probe`), the SDL2 pixel editors (`banana_editor`, `pixel_editor`), and
+regenerates `atlas.png` / `atlas_*.png` from `atlas.py`. Its embedded game
+g++ line is stale — use `make -j12` for `blockproject_native`.
 
-`build.sh` also builds `libblockmesher.so`, `libblockterrain.so`,
-`terrain_probe`, the SDL2 pixel editors (`banana_editor`, `pixel_editor`) and
-regenerates `atlas.png` / `atlas_*.png` with `~/.kingpin-buildenv/bin/python3
-atlas.py` (imports `world.py` from the Python tree).
-
-### Module map (`BlockProject/`, ~15.5k lines)
+### Module map (`BlockProject/`)
 
 | File | What it is |
 |---|---|
-| `native_app.cpp` | `main()` + the whole frame: args (`--slot/--load/--new`, no args → launcher), SDL window/renderer (logical 1280×720), input, HUD, every menu (pause, inventory, crafting, workbench, chest, jobs, ship market, field designator, naming, map), game-over |
-| `world.cpp` / `world.hpp` | `TerrainWorld`: seed holder only |
-| `biomes.cpp` / `biomes.hpp` | **single C++ authority** for ground: bounded 50 km world, latitude climate, 17 biome ids, shore/spawn/ship anchor, `bp_ground_sample` |
-| `terrain.cpp` | legacy duplicate of the old coast/biome logic, only for the Python prototype (`libblockterrain.so`, `terrain_probe`); not used by the game |
-| `mesher.cpp` / `ground_backend.cpp` | chunk mesh builder + textured near/far ground |
-| `atlas.cpp` | texture atlases (`atlas.png`, `atlas_*.png`) |
-| `trees.cpp` | `TreeSystem`: 128 lattice, species, chop (3 hits; ironwood 6), stump, 180 s regrowth, drops |
-| `stones.cpp` | masonry stone clumps (mineable, pickaxe; STONE biome) |
-| `clays.hpp` / `stone_clumps.hpp` | clay clumps (CLAY biome), shared clump layout |
-| `blocks.cpp` | placed 1×1 blocks: raycast, faces culled between neighbours, full quads |
-| `plants.cpp` / `farming.cpp` | wild plants; tilled plots, biome-checked planting, 180 s growth, harvest |
-| `workbench.cpp` | workbench recipes / crafting |
-| `chest.cpp` | chests + Deliveries chest filters |
-| `settlements.cpp` | `SettlementSystem`: starters, names, jobs, food/leaf kinds, crop strains, conquered area, smoke |
-| `npc.cpp` | `NpcSystem`: workers, jobs, wandering, work, combat, capture, delivery trips |
-| `weapons.cpp` | ranged weapons: ammo/reload/aim, projectiles, shooting skill, NPC damage |
-| `ship.cpp` | the ship's anchor and market prices (`per_ten`, local-style unlocks) |
-| `horse.cpp` | herds (2–4), mount/dismount (E), ride, breeding (wheat), hitching post, capsule collision |
-| `pigeon.cpp` | wild pigeons (perch/fly), bread taming, Pigeon Coop breeding |
-| `delivery.cpp` | delivery orders (once / indefinite), deliveryman trips, bundled cargo |
-| `map.cpp` | M world map (biomes, settlements, ship marker, pan/zoom) + Logistics view |
-| `hand.cpp` | first-person hand / held item viewmodel geometry |
-| `quality.hpp` | quality grades `F E D C B A S SS SSS` (0..8), merge, raw-leaf cap at `A` (5) |
-| `saveio.hpp` | binary `.sav` POD helpers |
-| `*_assets.hpp` | Blender-generated voxel assets (chest, held items, horse, pigeon, pigeon coop, plants, projectiles, ship, stations, workbench, jobs post, weapons icons) — do not edit by hand |
-| `blender/*.py`, `*.blend` | asset exporters and sources (`make_*.py`), clay/stone/wood texture generators |
-| `tools/` | `make_clay_map_icon.py`, `make_colorful_assets.py`, `make_stone_map_icon.py` |
-| `atlas.py` | build-time atlas + map icons (imports Python `world.py`) |
-| `launcher.py` | old Pygame menu wrapper (no longer used by the C++ binary) |
-| `main.py`, `ground_backend.py`, `game_source.py`, `mesher.py`, `gpu_scene.py`, `gpu_trees.py`, `palm_faces.py` | the Nov-29 Python/ModernGL ground prototype — **not** part of the live game |
-| `banana_editor.cpp`, `pixel_editor.cpp` | standalone 32×32 pixel-art editors (SDL2 + libpng) |
+| `native_app.cpp` | `main()` + frame loop, args (`--slot/--load/--new`, no args → native menu), SDL window, GL scene hookup, input, HUD, all menus (pause, inventory drag/stack merge, crafting, workbench, chest, jobs post, ship market, **Build menu**: Construction/Production, wall orders, field/orchard designator, research, naming, map, game over), save/load |
+| `gl_scene.cpp/.hpp` | OpenGL 3.3 core 3D renderer (GLSL 330 instanced scene, fog, frustum/distance culling, authored voxel meshes); SDL renderer handles sky/ground/HUD/menus |
+| `world.cpp/.hpp` | `TerrainWorld`: seed holder only |
+| `biomes.cpp/.hpp` | **single C++ authority** for ground: bounded 50 km world, latitude climate, 17 biome ids in 24 Voronoi regions, shore/spawn/ship anchor, `bp_ground_sample` |
+| `terrain.cpp`, `mesher.cpp`, `ground_backend.cpp` | legacy prototype libs + textured near/far ground streaming (`bp_tile_info`, 19 atlas layers) |
+| `atlas.cpp/.hpp`, `atlas.py` | ground texture atlas generation (`atlas.png`, biome layers, ocean/beach) |
+| `trees.cpp`, `foliage.cpp` | `TreeSystem` (chop, stumps, 180 s regrowth, species drops) + GL foliage/orchard rendering |
+| `stones.cpp`, `stone_clumps.hpp`, `clays.hpp` | masonry stone and clay clumps; blocked inside settlements with margin |
+| `blocks.cpp` | placed 1×1 blocks: raycast, hidden-face culling, full quads |
+| `plants.cpp`, `farming.cpp` | wild plants; tilled fields, biome-checked planting, 180 s growth, harvest, orchard trees |
+| `workbench.cpp/.hpp` | workbench/station/wall/bed/coop/horse-post/jobs-post placement and meshes; wall spatial collision; recipes (horse post 30 wood, wall 5 wood at worker bench, etc.) |
+| `camp_template.cpp/.hpp`, `camp_template.dat` | rotated European starter camp template (369 workbenches, 7 categorized chests, 584 fields, 2134 blocks) and save/migration hooks |
+| `chest.cpp` | chests, chest categories/filters (`cat_filter`, `find_proper_deposit`), room checks, theft aggro |
+| `settlements.cpp/.hpp`, `factions.hpp` | `SettlementSystem`: ~150 camps, 4 shore European colonies, names, jobs[10], fields/orchards, crop strains, conquered area, template stamping, **wall_orders**, save/load |
+| `npc.cpp/.hpp`, `npc_mesh.hpp`, `*_npc_assets.hpp` | `NpcSystem`: workers, jobs (farmer/logger/artisan/researcher/courier/deliveryman/brewer/scout/commander), production chains, combat, captures, AI research, delivery trips, **wall order builder**, navigation with DDA wall collision, horses |
+| `weapons.cpp`, `weapons.hpp` | ranged weapons/ammo/reload/aim, projectiles, shooting skill, NPC damage, sniper/medic/grenadier |
+| `ship.cpp`, `market.cpp/.hpp` | player ship anchor + per-empire supply/demand markets |
+| `horse.cpp/.hpp` | horse herds, riding, breeding (wheat), hitching at authored horse posts (3 per European camp), rope/standing animation, capsule collision, delivery/scout reservations |
+| `pigeon.cpp` | wild pigeons, bread taming, Pigeon Coop breeding |
+| `delivery.cpp` | delivery orders (once/indefinite), deliveryman trips, bundled cargo |
+| `map.cpp/.hpp` | `MapSystem`: M world map (biomes, logistics, territory view, diplomacy popups) + fog-of-war discovery (unvisited sea blue / land grey with black coast; visited biomes/markers/diplomacy gates) |
+| `research.cpp/.hpp`, `research_ui.cpp` | 27-card research tree (4 known roots GUNSMITHING/ANIMALS/IRONWORKING/DIPLOMACY), points/coins costs, AI procurement, pan/zoom research UI (R) |
+| `hand.cpp`, `quality.hpp`, `saveio.hpp` | first-person hand/held item, quality grades `F E D C B A S SS SSS`, binary `.sav` POD helpers |
+| `*_assets.hpp`, `blender/*.py`, `blender/*.blend` | Blender-authored voxel meshes and their export scripts/sources — do not edit generated asset headers by hand |
+| `npc_sheets.cpp`, `npc_faction_sheets.cpp`, `banana_editor.cpp`, `pixel_editor.cpp` | C++ tools for sheet generation / standalone pixel editors |
 
 ### Keys (from `native_app.cpp`)
 
@@ -117,20 +111,25 @@ atlas.py` (imports `world.py` from the Python tree).
 |---|---|
 | WASD / mouse, Shift | move, look, sprint (horseback sprint too) |
 | Space | jump |
-| 1–8 | hotbar slot |
+| 1–5 | world speed ×1, ×2, ×4, ×8, ×16 (HUD `WORLD SPEED NX [1-5]`) |
+| mouse wheel / 6–8 | hotbar selection |
+| B | **Build menu** root: CONSTRUCTION / PRODUCTION. Production = field/orchard menu. Construction = existing settlement walls + WALL toggle; drag line creates wall orders (never auto-builds); WALL off + left-click cancels an order line; right-drag erases |
 | E | context: dismount / mount nearest horse / ship market / jobs post / chest / workbench / inventory |
 | C | crafting |
-| M | world map (pan, zoom; Logistics view) |
+| R | research tree (pan/zoom, select card, fund coins, start) |
+| M | world map (pan, zoom; biomes / logistics / territory; fog-of-war discovery; diplomacy popups) |
 | F1 | toggle mouse capture |
 | F3 | teleport to nearest **masonry stone** biome (15) |
 | F4 | teleport to nearest **barren** biome (9) |
 | F5 | teleport to nearest **Colorful Forest** biome (14) |
 | F6 | teleport to nearest **black forest** biome (12) |
 | F7 | teleport to nearest settlement |
-| F9 | quick save |
+| F9 | quick save (v41) |
 | F11 | fullscreen |
+| F12 | live frame dump to `/tmp/bp_live.bmp` + `.txt` |
 | Esc | pause / back |
 | P | face debug (while unfrozen) |
+| Y | creative mode only: save current camp as template (`camp_template.dat`) |
 
 ### World map (from `biomes.cpp`) — no rings
 
@@ -142,48 +141,78 @@ Bounded **50 km × 50 km** map, 1 block = 32 units = 1 m, centre (0,0).
   `bp_shore_dist` divides the field by its gradient near the waterline so it is
   a real distance (beach band `BP_BEACH = 110`, clamps, spawn search). ~67-75 %
   of the map is land; every seed has its own outline.
-* **Landing**: `bp_spawn_point` walks rows from y=0 outward to the first shore
-  crossing, moves 160 units inland, requires solid land ±1.25 km and a
-  non-mineral biome. `bp_ship_anchor` steps straight out to sea (shore_dist
-  ≤ −120).
-* **Biomes**: **24 regions**, roughly equally spaced: a jittered 6x4 lattice
-  (span ±610000, region centres nudged inland if they land in water), each
-  region gets a biome type — the 17 types once each plus 7 random repeats,
-  shuffled per seed; a point's biome is its nearest region centre with a
-  small noise warp on the borders.  17 ids: TUNDRA..JUNGLE (0..8), BARREN 9,
-  TROPICS 10, FLOWER 11, BLACK 12, BLAST 13, COLORFUL 14, STONE 15, CLAY 16.
-  Measured land share 3-10 % per type.
-* **Settlements**: scattered points (deterministic per seed, 100 camps), at
-  least 52 000 units (1.6 km) apart and at least 24 000 units (750 m) inland
-  from every shore, never in sea/stone/clay; no lattice.  **Every camp is
-  identical** (`make_starter`): 12 people, 6 teepees, 3 wheat fields (5x5) + 2
-  tobacco fields (3x3), all fully grown, clear_radius 3446.  The 3 nearest the
-  landing start conquered (Settlement 1..3).  Save format is v23 (older saves
-  are rejected and start a fresh world).
+* **Landing**: `bp_spawn_point` finds a shore site near mid-latitude; the
+  player's faction colony is planted on the **west shore** near the landing
+  and the three other European factions get north/east/south shores (random
+  assignment per seed, rotated template).
+* **Biomes**: **17 biome ids** in **24 Voronoi regions** (roughly equal,
+  jittered 6×4 lattice, biome types shuffled per seed): TUNDRA..JUNGLE (0..8),
+  BARREN 9, TROPICS 10, FLOWER 11, BLACK 12, BLAST 13, COLORFUL 14, STONE 15,
+  CLAY 16.  Land share varies per seed.
+* **Settlements**: ~150 generated camps across the island, deterministic per
+  seed (CELL 110 km grid, 52 km minimum separation), at least 45 km inland,
+  never in sea/stone/clay. Four shore camps are the European colonies
+  (player + 3 AI powers) and use the rotated `camp_template.dat`; the rest are
+  native camps until captured/europeanized. Player home starts conquered.
+* **Camp template**: 369 workbenches = 348 perimeter walls + 12 beds + 1
+  artisan table (kind 1) + 1 brewer table (kind 2) + 3 pigeon coops (kind 3)
+  + 3 horse posts (kind 5) + 1 jobs post (kind 4); 7 chests with fixed roles
+  (`BREAD`, `BEER`, `TOBACCO`, `CIGAR`, `WOOD`, `WHEAT`, `SEEDS`); 584 fields
+  (wheat, tobacco, orchard); 2134 blocks. Older saves get horse-post/jobs-post
+  migration automatically.
+* **Fog-of-war discovery** (`map.cpp`): Voronoi territory = nearest settlement.
+  Entering a territory permanently reveals its biome and owner/faction; map
+  chart/territory/minimap shows unexplored sea blue, unexplored land grey with
+  black coast outline, hides biomes/markers/names/routes, and gates diplomacy
+  and pigeon contact until that faction is known. Discovery is saved in v40+.
 * **Ground rendering** (`ground_backend.cpp`): per-tile sample cache
-  (`bp_tile_info`), quads batched per texture layer into one
-  `SDL_RenderGeometry` call, screen-space culling, 16-block far chunks; atlas
-  = 19 layers (17 biomes + beach + ocean).
+  (`bp_tile_info`), batched textured layers, screen-space culling, far chunks;
+  atlas = 19 layers (17 biomes + beach + ocean). Near ground draws out to 48
+  blocks; fogNear 800 / fogFar 5000; authored trees to 5100, structures to 5200.
 
 ### Numbers that are live in the C++ game
 
 * Window logical size 1280×720, block/tile 32 (1 m), world 50 × 50 km.
 * Map (`M`, `map.cpp`): zoom half-extent 6000..800000 units, pan clamped to the
-  map.  Chart N=160 covering 1.6x the view, rebuilt only when the view leaves
-  it or gets <0.3x of it (pan/zoom just crop/scale it; markers, hit-tests and
-  delivery routes map through the view rectangle so they stay aligned).
-  Zoomed-out chart pixels majority-vote 2x2/3x3 samples.  Icon markers are
-  cached textures (was 512 fill-rects per marker per frame).  Chart build
-  ~32 ms cold (was 151 ms).
+  map. Chart N=160 covering 1.6× the view, rebuilt only when the view leaves
+  it or gets <0.3×; pan/zoom crop/scale it; markers, hit-tests, delivery routes
+  and fog mask map through the view rectangle. Zoomed-out chart pixels
+  majority-vote 2x2/3x3 samples. Icon markers cached.
+* Renderer: OpenGL 3.3 core (`gl_scene.cpp`, GLSL 330) for 3D scene, SDL2
+  renderer for sky/ground/HUD/menus; 60 FPS target; full authored meshes at
+  visible distances (no substitute LODs); instancing + frustum/distance/fog
+  culling; far NPCs throttle at ~2 Hz beyond 2600 units.
+* Speed: keys 1–5 or `BP_SPEED=1..5` → ×1..×16 simulation time (HUD label).
 * Axe cooldown 2.0 → 0.1 s over skill; swing anim 0.32 s; tree hit range 120,
   facing dot ≥ 0.55; 3 hits to fell, 6 for ironwood.
 * Player: health 100, hunger 100 (burns 100 per 600 s; at 0 health −2/s; at
   ≥ 80 health +1.5/s), stamina 30 (sprint −14/s, recover +8/s), speed 220,
-  sprint ×1.65, eat +35 hunger.
-* Day clock: `world_clock` wraps at 900 s; dusk 540–660, night 660–840,
-  dawn from 840.
+  sprint ×1.65, eat +35 hunger. `BP_IMMORTAL` is opt-in only.
+* Day clock: wraps at 900 s; dusk 540–660, night 660–840, dawn from 840.
 * Crops: 180 s growth. Quality: 9 grades, sell price moves 5 % per grade.
-* Skill bands: 5, `LEVEL_RATES = {0.30, 0.25, 0.20, 0.15, 0.10}`.
+* Settlements/jobs: `Settlement::jobs[10]` in memory (UI exposes 9 roles:
+  FARMERS, LOGGERS, ARTISANS, RESEARCHERS, COURIERS, DELIVERYMEN, BREWERS,
+  SCOUTS, COMMANDERS); unemployed = `job -1`; jobs post near campfire opens
+  immediate incremental `sync_jobs`; `auto_assign_jobs` staffs table roles.
+* Production: artisan converts 300 leaf → cigars in 4 s; brewer converts 300
+  mash → beer in 4 s; workers fetch/haul up to 300, deposit to category chests;
+  farmers handle compact field chunks and haul raw/leaf at ≥40.
+* Wall construction orders: 5 wood per wall; builder is first healthy
+  unemployed (`-1`), else first farmer; fetches wood from local chests, crafts
+  at settlement workbench (kind 0 preferred, else table kind 1/2), places exact
+  ordered tile + rot (horizontal `rot 0`, vertical `rot 1`).
+* Horses: post (`kind 5`, authored `horse_post.blend`) capacity 4, attract
+  6000, stand ring 140, 3 posts per European settlement; rope anchored to mesh
+  muzzle; stationary gait 0.
+* Pigeons: wild perch/fly, bread taming, coop breeding; diplomacy/contact gated
+  by discovered factions.
+* Research: 27 cards, 4 known roots; costs/points are the ×10 table in
+  `research.cpp`; player and AI pay coins/points; R opens the tree UI.
+* Economy: per-empire `MarketSystem` supply & demand only (no inland premium).
+* Camp template: 369 wbs / 7 chests / 584 fields / 2134 blocks (see World map).
+* Save: `.sav` magic `SWCP21`, **version 41**; accepts versions ≥39, map
+  discovery loaded from v40+, wall orders from v41+; older saves get migration
+  and discovery defaults.
 
 ---
 

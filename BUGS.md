@@ -1,19 +1,20 @@
 # BUGS
 
-State as of commit `73ed332` (2026-12-07). Two codebases: **BlockProject**
+State as of commit `07cf88b` (2026-12-31). Two codebases: **BlockProject**
 (C++, the live game) and **Python SettleWest** (top-down, frozen). Each item
 says which tree it is in.
 
 ---
 
-## B0. `BlockProject/build.sh` — FIXED (2026-12-19)
+## B0. Native build — use Makefile (2026-12-31)
 
-The link line was missing `delivery.cpp horse.cpp pigeon.cpp ship.cpp
-stones.cpp`, so `./build.sh` failed with undefined `DeliverySystem::*`,
-`HorseSystem::*`, `ShipSystem::*`. All five are now in `build.sh` and the full
-build was verified (atlas + editors + `blockproject_native`).
+The canonical native build is `cd BlockProject && make -j12` (`Makefile`),
+which compiles all current C++ modules and links SDL2 + `-lGL`.
+`BlockProject/build.sh` remains auxiliary for the old prototype libraries,
+editors and atlas regeneration; its embedded game g++ line is stale and should
+not be used to build `blockproject_native`.
 
-## B1. PLACED BLOCK ROWS SHOWED "TEETH" (code fixed, not confirmed in a run)
+## B1. PLACED BLOCK ROWS SHOWED "TEETH" — fixed in current build
 
 **His words:** a row of placed planks/hides formed like **teeth** — every block
 separated by a line — when it should be one solid wall: "I see the row fine,
@@ -31,9 +32,8 @@ but not anything behind it."
     board seams moved off the texture edges, so adjacent planks form a solid
     wall.
 
-**Still open:** confirm on the current native build that the teeth are gone; if
-any remain, capture one real frame and sample the seam pixels (block draw →
-scale → mask/night pass).
+**Still open:** watch for any new regression in real frames; capture one real
+frame and sample seam pixels if a row of blocks ever shows gaps again.
 
 ---
 

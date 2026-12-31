@@ -1,16 +1,14 @@
-# Native C++ presentation port
+# Native C++ presentation port (Python tree, frozen)
 
-> **Scope:** this is the native presentation port of the **Python** SettleWest
-> (`native_host/`, `native_bridge.py`, `native_raster.so`, `glpresent.py`), run
-> with `KINGPIN_NATIVE_BRIDGE=1`. BlockProject (the live C++ game) is native
-> already — see `HANDOVER.md`.
+> **Scope / historical:** this document tracks the experimental native
+> presentation bridge for the **Python** SettleWest tree (`native_host/`,
+> `native_bridge.py`, `native_raster.so`, `glpresent.py`, run with
+> `KINGPIN_NATIVE_BRIDGE=1`). That tree is frozen. The **live C++ game**
+> BlockProject is already fully native and uses its own OpenGL 3.3 renderer
+> (`BlockProject/gl_scene.cpp/.hpp` + SDL2), documented in `HANDOVER.md` and
+> `BlockProject/README.md` — not this bridge.
 >
-> **Uncommitted work in the tree (2026-12-07):** the C++ host is taking over
-> the terrain material grid. `native_bridge.py` writes
-> `/dev/shm/settlewest_terrain` (seed, coast edge, `anchor_y`, `anchor_shape`)
-> and `native_host/host.cpp` computes `terrain_material()` into the near/far
-> grids; the Python grid remains as the fallback when the shm file is absent.
-> Not committed yet.
+> The work notes below are retained as history of the Python bridge only.
 
 Goal: simulation stays in Python. The window, ground, objects and HUD are
 rendered by the native C++ host. No Python final-frame upload when the port is

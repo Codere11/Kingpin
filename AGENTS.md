@@ -31,41 +31,86 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
 
 ## Layout
 - `BlockProject/` — all C++ sources + assets (atlases, `map_icons/`,
-  `item_icons/`, `npc_sheet*.bmp`, `tree_regular_assets.hpp`).
-- `BlockProject/Makefile` — builds `blockproject_native`.
-- `BlockProject/blender/` — Blender export scripts (`export_tree_regular.py`,
-  `make_chest.py`, ...). `~/Documents/tree_regular.blend` is the regular tree.
+  `item_icons/`, `npc_sheet*.bmp`, `camp_template.dat`, `*_assets.hpp`).
+- `BlockProject/Makefile` — canonical build for `blockproject_native`
+  (`make -j12`, links SDL2 + `-lGL`).
+- `BlockProject/blender/` — Blender export scripts and all authored `.blend`
+  sources (`horse_post.blend`, `wall.blend`, `bed.blend`, `brown_horse.blend`,
+  `npc.blend`, `tree_regular.blend`, `chest.blend`, `workbench.blend`, ...).
 - `BlockProject/npc_sheets.cpp`, `npc_faction_sheets.cpp` — sprite sheet
   generators (C++ tools, run manually).
 - Docs: `EndMVP.md` (MVP plan), `HANDOVER.md` (system map), `SAVE.md`,
-  `BUGS.md`, `NEEDS.md`.
+  `BUGS.md`, `NEEDS.md`, `BlockProject/README.md`.
 
 ## Runtime / debug hooks (real binary)
-- `--seed N` deterministic world. `--shot screen|map --out PATH [--zoom HALF]
-  [--at X,Y]` renders real frames, writes `PATH.bmp` + `PATH.txt` (seed, player,
-  map state, camps, chart colour under each camp), exits.
-- F12 in game: `/tmp/bp_live.bmp` + `.txt`.
-- `BP_TRACE=1` — periodic faction-camp trace to stderr (chests, jobs, rider,
-  soldiers, scout reports, SCOUT/COMMANDER/ATTACK/CONQUEST lines).
-- `BP_PROFILE=1` — frame timings. `BP_DUMP=1` — ASCII world + camps.
-- `BP_ATLAS_DUMP=1` — dumps ground textures. `BP_TERRITORY=1` forces the
-  territory map view in shots.
+- `--seed N` deterministic world. `--slot N --new|--load` bypass menu.
+  `--shot screen|map --out PATH [--zoom HALF] [--at X,Y]` renders real frames,
+  writes `PATH.bmp` + `PATH.txt` (seed, player, map state, camps, chart colour
+  under each camp, fog/discovery state), exits.
+- F12 in game: `/tmp/bp_live.bmp` + `.txt`. F9 quick-save.
+- `BP_TRACE=1` — trace to stderr (START faction shores, DISCOVER territory,
+  CAMP TEMPLATE stamped, AUTO JOB, WALL ORDER/WOOD/CRAFT/BUILT, SCOUT/
+  COMMANDER/ATTACK/CONQUEST, etc.). Avoid `BP_FAST_DT=1` + `BP_TRACE` (huge).
+- `BP_SPEED=1..5` or keys 1–5 — world speed ×1..×16.
+- `BP_CREATIVE=1` / `BP_IMMORTAL=1` / `BP_AUTO_ACK=1` (opt-in test
+  hooks; creative starts template camp and Y saves template).
+- `BP_PROFILE=1` frame timings; `BP_DUMP=1` ASCII world + camps.
+- `BP_AT=X,Y` teleport; `BP_TERRITORY=1` force territory shot;
+  `BP_ATLAS_DUMP=1` dump ground textures; `BP_ECON_LOG`/`BP_ECON_EVERY`
+  economy instrumentation; `BP_SHOT_FRAMES=N`, `BP_FS`.
+- `SETTLEWEST_SAVE_DIR` overrides save directory (external launcher passes
+  its repo `saves/`).
 
 ## Game facts worth knowing
 - 1 block = 32 units = 1 m. `BP_WORLD_HALF = 800000` units (50 km).
-- Save file version is checked in `native_app.cpp` (`ver < 30` rejected);
-  bump it when save layout changes. Saves in `~/Documents/SettleWest/saves/
-  slot<N+1>.sav`.
+- Save file version **41** (`native_app.cpp` `save_game`; magic `SWCP21`;
+  accepts ≥39). v40 added MapSystem discovery; v41 added settlement
+  `wall_orders`/`wall_group_seq`; `Settlement::jobs[10]` serializes first 8 for
+  compatibility and `recount_jobs()` restores the rest. Saves in
+  `$SETTLEWEST_SAVE_DIR` or `~/.local/share/SettleWest/saves/slot<N+1>.sav`.
 - Factions: 1 Mingland (England, red), 2 Cance (France, blue), 3 Krain
-  (Spain, yellow), 4 Tortugal (Portugal, green). Player gets one; one rival
-  camp is planted on the opposite shore.
-- Settlement camp = 12 villagers + 2 soldiers (European camps: 1 artisan
-  job 2, 1 brewer job 6, 1 courier job 7, 1 commander job 8, 1 scout job 9,
-  rest farmers job 0; soldiers have musket + 100 ammo, resupply at the camp
-  ammo chest; 5 gold = 1 more soldier up to 10 per settlement).
-- Map: `map.cpp` MapSystem — biomes chart, logistics board, territory view
-  (Voronoi cells per settlement, faction colours, cached signature).
-- Renderer: SDL2 `SDL_RenderGeometry`, painter's sort by SceneTri.d
-  (one depth per object for multi-triangle LOD trees so they never interleave).
-- Fog: fogNear 800, fogFar 5000 (both ground_backend and native_app scene loop).
-- Trees: near full Blender mesh (r*4.2 tall), LOD mesh to 6500, billboard beyond.
+  (Spain, yellow), 4 Tortugal (Portugal, green). One colony per cardinal
+  shore each seed: player on west, three AI powers on north/east/south in
+  random order; ~150 camps total, rest native until captured/europeanized.
+- European camp template (`camp_template.dat`): 369 workbenches = 348 walls +
+  12 beds + artisan kind1 + brewer kind2 + 3 coops kind3 + 3 horse posts kind5
+  at (-13,-39),(-7,-39),(-1,-39) bz0 rot0 + 1 jobs post kind4 at (1,0) bz0 rot1;
+  7 chests with roles BREAD/BEER/TOBACCO/CIGAR/WOOD/WHEAT/SEEDS; 584 fields
+  (wheat/tobacco/orchard); 2134 blocks. Migration ensures horse posts/jobs post
+  in old saves and non-template European camps.
+- Settlement jobs: UI has 9 roles (mapping `JOB_IDS={0,1,2,3,7,5,6,9,8}`:
+  FARMERS, LOGGERS, ARTISANS, RESEARCHERS, COURIERS, DELIVERYMEN, BREWERS,
+  SCOUTS, COMMANDERS); unemployed = `job -1`; E at jobs post opens 3×3 menu,
+  `sync_jobs` incremental, `auto_assign_jobs` staffs table roles.
+- Build menu (`B`): root CONSTRUCTION / PRODUCTION; Production = existing
+  field/orchard designator; Construction shows settlement walls + WALL toggle;
+  drag line creates `WallOrder{tx,ty,rot,group}` only (rot0 horizontal, rot1
+  vertical), never auto-builds; WALL off + left-click cancels line; right-drag
+  erases. Builder (unemployed first, else farmer) fetches wood from local
+  chests, crafts 5 wood/wall at workbench kind0 (fallback table kind1/2), then
+  places exact tile/rot.
+- Workers: haul up to 300; artisan 300 leaf → cigars in 4 s; brewer 300 mash →
+  beer in 4 s; chest category routing (`find_proper_deposit`, negative
+  `cat_filter=-item_id`); farmer fields assigned compact chunks, raw/leaf haul
+  threshold 40; hunger break threshold 80.
+- Map/discovery: Voronoi territory per settlement; exploring reveals biome/
+  owner/faction permanently; unvisited sea blue, land grey with black coast;
+  unvisited markers/biomes/names/routes hidden; diplomacy/contact requires
+  known faction; discovery saved in v40+.
+- Horse posts (authored `horse_post.blend`, scale 8.5, height 56.58): kind5,
+  capacity 4, attract 6000, stand ring 140 fanned toward camp center; rope
+  anchored to mesh muzzle + head transform; stationary gait 0; 3 posts per
+  European settlement.
+- Research: 27 cards, 4 known roots (GUNSMITHING, ANIMALS, IRONWORKING,
+  DIPLOMACY), ×10 point/coin costs, player + AI buy, R opens tree UI.
+- Inventory drag moves full stack id/count/grade, merges matching IDs to cap
+  100 with `quality_merge`, swaps full triples; no stack loss.
+- Renderer: OpenGL 3.3 core (`gl_scene.cpp`, GLSL 330) 3D scene + fog/
+  authored voxel meshes; SDL2 renderer sky/ground/HUD/menus. No substitute
+  LODs for visible authored art; ground range 48, structures 5200, trees 5100,
+  fogNear 800 / fogFar 5000; far NPCs update at ~2 Hz >2600 units.
+- Player controls: WASD/mouse, Shift sprint, Space jump, 1–5 world speed
+  ×1..×16, mouse wheel/6–8 hotbar, E interact, C crafting, R research,
+  B Build menu, M map, F1 capture, F3 stone, F4 barren, F5 Colorful Forest,
+  F6 black forest, F7 nearest settlement, F9 save, F11 fullscreen, F12 frame
+  dump, Esc pause, P face debug, Y creative save template.

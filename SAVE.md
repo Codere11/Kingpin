@@ -1,10 +1,43 @@
 # SAVE CONTRACT — SettleWest
 
-> **Scope:** this contract covers the **Python** save system in `save/`
-> (`saves/slot_N/…`, JSON + gzip chunks). The live C++ game (BlockProject) has
-> its own binary save file: `~/.local/share/SettleWest/saves/slot{1,2,3}.sav`,
-> written through `BlockProject/saveio.hpp` (F9 quick save in-game). Nothing
-> in this file applies to it.
+> **Scope:** the main contract below covers the **Python** save system in
+> `save/` (`saves/slot_N/…`, JSON + gzip chunks). The live C++ game
+> (BlockProject) has a separate binary save; see the next section. Nothing
+> below applies to the C++ game.
+
+---
+
+## 0. Live C++ game — binary `.sav` (BlockProject)
+
+Written by `native_app.cpp` (`save_game` / `load_game`) using `saveio.hpp` POD
+helpers. Path is `$SETTLEWEST_SAVE_DIR/slot{N+1}.sav` when the external
+launcher sets it, else `~/.local/share/SettleWest/saves/slot{N+1}.sav`.
+F9 quick-saves. There is no autosave in the C++ game.
+
+* Header: 6-byte magic `SWCP21`, `uint32 version`, `uint32 world_seed`.
+* Current write version: **41**. Loader accepts versions **≥ 39**.
+* Saved state order: player/hotbar/inventory/selected/weapon state, captured
+  count, world clock, seed, blocks/workbenches, chests, farms, settlements,
+  NPCs, ship, horses, deliveries, stones, clays, per-empire markets, then
+  `MapSystem` discovery (version ≥ 40).
+* Version 40: appended `worldmap.save` — visited territories (`visited_`),
+  visited biome ids, known factions `known_fac_[5]`. Older v39 saves load fresh
+  discovery state; `discover_home(player_settlement, player_faction)` reveals
+  the home territory.
+* Version 41: settlements save appended `wall_orders`
+  (`WallOrder{tx,ty,rot,group}`) and `wall_group_seq`. Older saves load with no
+  pending wall orders. `Settlement::jobs[10]` is in memory; serialization still
+  writes/reads the first 8 for compatibility and `recount_jobs()` rebuilds the
+  rest.
+* Migration/reconciliation after load: camp template migration adds missing
+  horse posts/jobs post for European settlements; `auto_assign_jobs()`,
+  `recount_jobs()`, horse/workbench links are re-established.
+* Rebuild compatibility: bump the version when appending/changing fields;
+  keep old-version branches in `load_game` and `SettlementSystem::load(in,ver)`.
+
+---
+
+## Python save contract (frozen tree)
 
 This is the rulebook for the save system in `save/`. Read it before adding a
 field, a settlement, a built object, a system, or a new kind of animal.
