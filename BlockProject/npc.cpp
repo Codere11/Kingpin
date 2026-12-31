@@ -256,7 +256,9 @@ static bool npc_build_path(NpcSystem::Npc&n,int gx,int gy){
     if(plen<=1||path[plen-1][0]!=sx||path[plen-1][1]!=sy){g_nav_fail++;return false;}
     n.nav_n=0;
     for(int k=plen-1;k>=0&&n.nav_n<96;k--){n.nav_x[n.nav_n]=path[k][0];n.nav_y[n.nav_n]=path[k][1];n.nav_n++;}
-    n.nav_i=1;n.nav_gx=gx;n.nav_gy=gy;g_nav_paths++;
+    // Start at the current cell centre first: cutting straight to the second
+    // cell can clip a wall corner when a newly built wall is right beside us.
+    n.nav_i=0;n.nav_gx=gx;n.nav_gy=gy;g_nav_paths++;
     return n.nav_n>1;
 }
 static void npc_move_toward_once(NpcSystem::Npc&n,float tx,float ty,float stop,float speed,float dt){
@@ -337,7 +339,12 @@ static void npc_move_toward(NpcSystem::Npc&n,float tx,float ty,float stop,float 
         if(phys){
             float sup=0.0f;
             if(!npc_cell_clear_at(b,n.x,n.y,n.z,sup)){
-                n.x=ox;n.y=oy;n.z=oz;break;
+                n.x=ox;n.y=oy;n.z=oz;
+                // Stale path hit a newly built wall or clipped a corner: drop
+                // it so the next update re-plans around the obstruction instead
+                // of retrying the same invalid step forever.
+                n.nav_n=0;n.nav_i=0;n.nav_fail_cd=0.0f;
+                break;
             }
             n.z=sup;
         }
