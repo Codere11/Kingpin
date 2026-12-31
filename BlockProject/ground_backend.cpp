@@ -31,13 +31,14 @@ static const int HORIZON_CHUNK = 64;        // tiles per far-chunk
 void bp_draw_ground(SDL_Renderer*r,const TerrainWorld&w,const BlockAtlas&a,
                     float px,float py,float yaw,float pitch,float eye_z,
                     int vw,int vh,int range,int far_range,
-                    int skyR,int skyG,int skyB)
+                    int skyR,int skyG,int skyB,float roll)
 {
     const int seed = w.seed();
     float cyw=std::cos(yaw), syw=std::sin(yaw), cp=std::cos(pitch), sp=std::sin(pitch);
     float fx=cyw*cp, fy=syw*cp, fz=sp;
     float rx=-syw, ry=cyw;
     float ux=-sp*cyw, uy=-sp*syw, uz=cp;
+    float rc=std::cos(roll), rs=std::sin(roll);
     float focal = vw * .5f / fov_tan();
 
     static std::vector<SDL_Vertex> verts[19];
@@ -49,6 +50,7 @@ void bp_draw_ground(SDL_Renderer*r,const TerrainWorld&w,const BlockAtlas&a,
         float cz=fx*dx+fy*dy+fz*dz;
         if(cz<0.2f)return false;
         float xx=rx*dx+ry*dy, yy=ux*dx+uy*dy+uz*dz;
+        if(roll!=0.0f){float nx=xx*rc+yy*rs;float ny=-xx*rs+yy*rc;xx=nx;yy=ny;}
         sx=vw*.5f+focal*xx/cz;
         sy=vh*.5f-focal*yy/cz;
         return true;

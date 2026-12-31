@@ -9,4 +9,4 @@ void bp_draw_ground(SDL_Renderer *r, const TerrainWorld &world,
                     const BlockAtlas &atlas, float px, float py,
                     float yaw, float pitch, float eye_z,
                     int vw, int vh, int range, int far_range,
-                    int skyR, int skyG, int skyB);
+                    int skyR, int skyG, int skyB, float roll = 0.0f);

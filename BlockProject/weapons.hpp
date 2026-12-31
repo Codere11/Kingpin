@@ -19,7 +19,7 @@ inline bool is_ranged_weapon(int id){return id==47||id==48||id==49||id==50||id==
 inline int weapon_slot(int id){return id==47?0:id==48?1:id==49?2:(id==161?3:-1);}
 class RangedSystem {
 public:
-    void fire(int item,const WeaponCamera& cam,WeaponState& ws,float axe_skill,int &ammo,int &arrows);
+    void fire(int item,const WeaponCamera& cam,WeaponState& ws,float axe_skill,int &ammo,int &arrows,float cooldown_mult=1.0f);
     void update(float dt,WeaponState& ws,const WeaponCamera& cam,NpcSystem& npcs,int &ammo);
     void draw(SDL_Renderer* r,int W,int H,const WeaponCamera& cam) const;
     void collect(int W,int H,const WeaponCamera& cam,std::vector<SceneTri>&out) const;

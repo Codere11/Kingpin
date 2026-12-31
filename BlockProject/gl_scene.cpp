@@ -364,7 +364,7 @@ GlMesh GlScene::createMesh(const std::vector<GlVertex>&verts){
 void GlScene::begin(int W,int H,SDL_Renderer*ren,
                     float camx,float camy,float camz,float yaw,float pitch,float tanHalf,
                     float lr,float lg,float lb,float fogR,float fogG,float fogB,
-                    float fogNear,float fogFar){
+                    float fogNear,float fogFar,float roll){
     if(!ready_)return;
     SDL_RenderFlush(ren);
     GLint active=0;
@@ -391,11 +391,14 @@ void GlScene::begin(int W,int H,SDL_Renderer*ren,
     glClearDepth(1.0);glClear(GL_DEPTH_BUFFER_BIT);
     float cyw=std::cos(yaw),syw=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
     float fx=cyw*cp,fy=syw*cp,fz=sp;
-    float rx=-syw,ry=cyw;
-    float ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    float r0x=-syw,r0y=cyw,r0z=0.0f;
+    float u0x=-sp*cyw,u0y=-sp*syw,u0z=cp;
+    float rollc=std::cos(roll),rolls=std::sin(roll);
+    float rx=r0x*rollc+u0x*rolls,ry=r0y*rollc+u0y*rolls,rz=r0z*rollc+u0z*rolls;
+    float ux=-r0x*rolls+u0x*rollc,uy=-r0y*rolls+u0y*rollc,uz=-r0z*rolls+u0z*rollc;
     glUseProgram(inst_prog_);
     glUniform3f(glGetUniformLocation(inst_prog_,"uCamPos"),camx,camy,camz);
-    glUniform3f(glGetUniformLocation(inst_prog_,"uRight"),rx,ry,0.0f);
+    glUniform3f(glGetUniformLocation(inst_prog_,"uRight"),rx,ry,rz);
     glUniform3f(glGetUniformLocation(inst_prog_,"uUp"),ux,uy,uz);
     glUniform3f(glGetUniformLocation(inst_prog_,"uForward"),fx,fy,fz);
     glUniform1f(glGetUniformLocation(inst_prog_,"uTanHalf"),tanHalf);
@@ -411,7 +414,7 @@ void GlScene::begin(int W,int H,SDL_Renderer*ren,
     glUniform1i(glGetUniformLocation(screen_prog_,"uTex"),0);
     glUseProgram(npc_prog_);
     glUniform3f(glGetUniformLocation(npc_prog_,"uCamPos"),camx,camy,camz);
-    glUniform3f(glGetUniformLocation(npc_prog_,"uRight"),rx,ry,0.0f);
+    glUniform3f(glGetUniformLocation(npc_prog_,"uRight"),rx,ry,rz);
     glUniform3f(glGetUniformLocation(npc_prog_,"uUp"),ux,uy,uz);
     glUniform3f(glGetUniformLocation(npc_prog_,"uForward"),fx,fy,fz);
     glUniform1f(glGetUniformLocation(npc_prog_,"uTanHalf"),tanHalf);

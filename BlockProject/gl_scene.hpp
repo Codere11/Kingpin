@@ -30,7 +30,7 @@ public:
     void begin(int W,int H,SDL_Renderer*ren,
                float camx,float camy,float camz,float yaw,float pitch,float tanHalf,
                float lr,float lg,float lb,float fogR,float fogG,float fogB,
-               float fogNear,float fogFar);
+               float fogNear,float fogFar,float roll=0.0f);
     void end();
     GlMesh createMesh(const std::vector<GlVertex>&verts);
     void drawInstances(const GlMesh&mesh,const std::vector<GlInstance>&inst,

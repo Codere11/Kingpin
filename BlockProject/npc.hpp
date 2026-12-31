@@ -120,12 +120,13 @@ public:
     void set_pomegranade_visual(SDL_Texture* tex,const std::vector<uint8_t>& alpha,int mw,int mh){pome_icon_=tex;pome_alpha_=alpha;pome_w_=mw;pome_h_=mh;}
     float take_player_damage(){float v=player_damage_pending_;player_damage_pending_=0.0f;return v;}
     bool take_player_hit_knockback(float&dx,float&dy){if(!player_hit_push_)return false;player_hit_push_=false;dx=player_hit_dx_;dy=player_hit_dy_;return true;}
-    bool take_player_head_cut(float&sx,float&sy){if(!player_head_cut_)return false;player_head_cut_=false;sx=player_head_src_x_;sy=player_head_src_y_;return true;}
-    void reset_player_parts(){for(int i=0;i<6;i++)player_part_dmg_[i]=0.0f;player_head_cut_=false;player_head_src_x_=player_head_src_y_=0.0f;}
+    unsigned take_player_cuts(float&sx,float&sy){unsigned m=player_cut_pending_;if(!m)return 0;player_cut_pending_=0;sx=player_cut_src_x_;sy=player_cut_src_y_;return m;}
+    void reset_player_parts(){for(int i=0;i<6;i++)player_part_dmg_[i]=0.0f;player_cut_done_=0;player_cut_pending_=0;player_cut_src_x_=player_cut_src_y_=0.0f;}
+    void spawn_player_arm_part(int arm,float x,float y,float z,float yaw,float srcx,float srcy,int faction);
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
     void collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const;
-    void collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase) const;
+    void collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase,int cutMask) const;
     void save(std::ostream&o) const;
     void load(std::istream&i);
     struct Npc {
@@ -261,8 +262,9 @@ private:
     bool player_hit_push_=false;
     float player_hit_dx_=0.0f,player_hit_dy_=0.0f;
     float player_part_dmg_[6]={0,0,0,0,0,0};
-    bool player_head_cut_=false;
-    float player_head_src_x_=0.0f,player_head_src_y_=0.0f;
+    unsigned player_cut_done_=0;    // persistent bits: 1=head,2=arm0(+Y),4=arm1(-Y)
+    unsigned player_cut_pending_=0; // new cuts to deliver to Player
+    float player_cut_src_x_=0.0f,player_cut_src_y_=0.0f;
     // true when the two powers are at war
     bool at_war(int a,int b) const {
         if(!diplomacy_||a<=0||b<=0||a==b)return false;

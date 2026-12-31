@@ -19,11 +19,11 @@ void RangedSystem::spawn_shot(const WeaponCamera& cam,WeaponState& ws,int item,f
     s.speed=arrow?975.0f:18000.0f;s.maxd=arrow?2200.0f:2600.0f;s.travel=0.0f;s.damage=damage;s.arrow=arrow;
     shots_.push_back(s);
 }
-void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float axe_skill,int &ammo,int &arrows){
+void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float axe_skill,int &ammo,int &arrows,float cooldown_mult){
     if(ws.reloading()||ws.gun_cd>0.0f)return;
     if(item==50){ // bow
         if(arrows<=0)return;
-        arrows--;ws.gun_cd=0.8f;
+        arrows--;ws.gun_cd=0.8f*cooldown_mult;
         float dmg=std::max(1.0f,35.0f*(0.75f+0.25f*std::clamp(axe_skill,0.0f,1.0f)));
         spawn_shot(cam,ws,item,dmg,true,0.0f);
         shots_.back().skill=std::clamp(axe_skill,0.0f,1.0f);
@@ -32,11 +32,11 @@ void RangedSystem::fire(int item,const WeaponCamera& cam,WeaponState& ws,float a
     int slot=weapon_slot(item);if(slot<0)return;
     if(ws.mags[slot]<=0){
         if(ammo<=0)return;
-        ws.reload_slot=slot;ws.reload_total=(item==49?1.0f:(item==161?3.0f:5.0f));ws.reload=ws.reload_total;
+        ws.reload_slot=slot;ws.reload_total=(item==49?1.0f:(item==161?3.0f:5.0f))*cooldown_mult;ws.reload=ws.reload_total;
         return;
     }
     ws.mags[slot]--;
-    ws.gun_cd=(item==161?1.8f:(item==49?1.0f:0.4f));
+    ws.gun_cd=(item==161?1.8f:(item==49?1.0f:0.4f))*cooldown_mult;
     int dmg=item==161?160:(item==49?80:(item==48?90:90));
     int pellets=1; // the player-facing weapons are single-projectile
     for(int i=0;i<pellets;i++){
