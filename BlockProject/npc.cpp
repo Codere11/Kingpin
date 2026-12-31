@@ -2277,10 +2277,10 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
         n.home_x=px;n.home_y=py;n.home_r=6000.0f;
         n.bed_x=px;n.bed_y=py;
         for(int q=0;q<16;q++)n.inv_grade[q]=-1;
-        n.role=(w==0?1:2);n.warrior_idx=w;
+        n.role=0;n.job=-1;n.passive_static=true;n.warrior_idx=w;
         n.conquered=false;n.musket=false;n.sniper=false;n.medic=false;n.grenadier=false;
-        n.health=147.5f;n.axe_skill=0.5f;n.shooting_skill=0.5f;n.movement_skill=0.0f;
-        n.name=(w==0?"NATIVE AXEMAN":"NATIVE BOWMAN");
+        n.health=100.0f;n.axe_skill=0.0f;n.shooting_skill=0.0f;n.movement_skill=0.0f;
+        n.name=(w==0?"PASSIVE VILLAGER 1":"PASSIVE VILLAGER 2");
         n.speed=65.0f;n.phase=frand()*6.2831853f;
         n.x=x;n.y=y;n.tx=x;n.ty=y;
         float fx=px-x,fy=py-y,fl=std::hypot(fx,fy);
@@ -2289,13 +2289,28 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
         n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
         n.attack_cd=0.0f;n.sleeping=false;
         list_.push_back(n);
-        if(std::getenv("BP_TRACE"))fprintf(stderr,"NATIVE ATTACKER role=%d at %.0f,%.0f home_camp=%d\n",n.role,x,y,home_si);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"PASSIVE NPC at %.0f,%.0f home_camp=%d\n",x,y,home_si);
         added++;
     }
     return added;
 }
 static float npc_base_health(const NpcSystem::Npc&n){
     return n.moustache?220.0f:(n.sniper?110.0f:((n.medic||n.grenadier)?130.0f:(n.musket?147.5f:100.0f)));
+}
+static void npc_regrow_all(NpcSystem::Npc&q){
+    unsigned mask=0;
+    if(q.headless){mask|=1;q.headless=false;}
+    if(q.arm_cut[0]){mask|=2;q.arm_cut[0]=false;}
+    if(q.arm_cut[1]){mask|=4;q.arm_cut[1]=false;}
+    if(q.leg_cut[0]){mask|=8;q.leg_cut[0]=false;}
+    if(q.leg_cut[1]){mask|=16;q.leg_cut[1]=false;}
+    if(q.torso_cut){mask|=32;q.torso_cut=false;}
+    if(mask){
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"NPC REGROW mask=%u\n",mask);
+        q.regrow_mask=mask;q.regrow_t=0.6f;q.head_bleed_max=0.0f;
+        for(int i=0;i<6;i++)q.part_dmg[i]=0.0f;
+        q.attack_windup=0.0f;q.attack_anim=0.0f;q.blocking=false;q.block_recover=0.0f;q.stagger=0.0f;q.dodge_t=0.0f;
+    }
 }
 // Combat medic: when at least one friendly soldier of the same faction (or
 // the player, same faction) is wounded, throw a MEDICINE healing grenade at
@@ -2316,18 +2331,24 @@ void NpcSystem::update_medics(float dt,float px,float py){
             heal_bursts_.push_back(hb);
             const float R=700.0f;
             for(auto&q:list_){
-                if(q.health<=0||q.role<=0)continue;
-                const Settlement*qs=settlements_?settlements_->get(q.home_settlement):nullptr;
-                if(!qs||qs->faction!=gf)continue;
+                if(q.health<=0)continue;
                 if(std::hypot(q.x-gx,q.y-gy)>R)continue;
                 float mh=npc_base_health(q);
                 if(q.health<mh)q.health=std::min(mh,q.health+0.30f*mh);
+                npc_regrow_all(q);
             }
-            // A medicine burst heals the player regardless of who threw it
-            // (own medic, allied medic, or even an enemy medic's packet).
-            if(std::hypot(px-gx,py-gy)<=R)
+            // A medicine burst heals/regrows the player regardless of who threw it.
+            if(std::hypot(px-gx,py-gy)<=R){
                 player_heal_pending_+=0.30f*player_max_hp_;
-            if(std::getenv("BP_TRACE"))fprintf(stderr,"MEDIC healing burst at %.0f %.0f (fac %d)\n",gx,gy,gf);
+                player_regrow_pending_=true;
+            }
+            // Old severed parts in the burst die away when their owner regrows.
+            for(size_t di=0;di<detached_parts_.size();){
+                if(std::hypot(detached_parts_[di].x-gx,detached_parts_[di].y-gy)<=R)
+                    detached_parts_.erase(detached_parts_.begin()+di);
+                else di++;
+            }
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"MEDIC healing burst/regrow at %.0f %.0f (fac %d)\n",gx,gy,gf);
             } else {
             // POMEGRANADE: explosive blast, hurts everyone in range -- the
             // player too, no matter who threw it (including the player's own).
@@ -3199,6 +3220,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         n.stagger=std::max(0.0f,n.stagger-dt);
         n.dodge_t=std::max(0.0f,n.dodge_t-dt);
         n.dodge_cd=std::max(0.0f,n.dodge_cd-dt);
+        if(n.regrow_t>0.0f){n.regrow_t=std::max(0.0f,n.regrow_t-dt);if(n.regrow_t<=0.0f)n.regrow_mask=0;}
         int lost=npc_parts_lost(n);
         if(lost>0){
             if(n.head_bleed_max<=0.0f)n.head_bleed_max=std::max(n.health,n.musket?147.5f:100.0f);
@@ -3208,6 +3230,11 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         if(n.headless){}
         {float bt=n.blocking?1.0f:0.0f;n.block_anim+=(bt-n.block_anim)*std::min(1.0f,dt*12.0f);}
         n.blocking=false;
+        if(n.passive_static||n.name.rfind("PASSIVE VILLAGER",0)==0){
+            n.passive_static=true;
+            n.sleeping=false;n.walking=false;n.hurt=std::max(0.0f,n.hurt-dt);n.attack_cd=0.0f;
+            continue;
+        }
         // Ground/blocks: stand on the block under the feet; walls are solid
         // and blocked by the grid pathfinder (doors are simply gaps).
         bool houseClimb= n.house_climb;
@@ -3733,7 +3760,7 @@ static void npc_append_native_weapons(std::vector<NpcMeshTri>&out){
     }
     npc_weapon_box(out,13.5f,14.3f,-28.35f,-27.65f,24.0f,64.0f,224,224,214,23);
 }
-void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase,int cutMask) const{
+void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase,int cutMask,int regrowMask,float regrowProgress) const{
     static GlNpcMesh euro_mesh;static bool ready=false;
     if(!ready){
         std::vector<NpcMeshTri> extra(NPC_EURO_TRIS,NPC_EURO_TRIS+NPC_EURO_TRI_COUNT);
@@ -3763,7 +3790,7 @@ void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float 
     in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
     in.accR=NPC_FAC_ACC[fac][0]/255.0f;in.accG=NPC_FAC_ACC[fac][1]/255.0f;in.accB=NPC_FAC_ACC[fac][2]/255.0f;
     in.weapon=std::clamp(weapon,0,2);in.swing=std::clamp(swing,0.0f,1.0f);in.block=std::clamp(block,0.0f,1.0f);in.pad=0.0f;
-    in.headless=headless?1.0f:0.0f;in.cutMask=(float)cutMask;
+    in.headless=headless?1.0f:0.0f;in.cutMask=(float)(cutMask|(regrowMask<<6));in.regrow=std::clamp(regrowProgress,0.0f,1.0f);
     std::vector<GlNpcInstance> inst;inst.push_back(in);
     gl.drawNpcInstances(euro_mesh,inst,
         NPC_EURO_MODEL_HIP_X,NPC_EURO_MODEL_HIP_Z,NPC_EURO_MODEL_ARM_X,NPC_EURO_MODEL_ARM_Z,NPC_EURO_MODEL_SHOULDER_Y);
@@ -3876,7 +3903,8 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         if(n.leg_cut[0])cutMask|=8;
         if(n.leg_cut[1])cutMask|=16;
         if(n.arm_cut[1]&&!n.arm_cut[0])cutMask|=32;
-        in.cutMask=(float)cutMask;
+        in.cutMask=(float)(cutMask|((int)n.regrow_mask<<6));
+        in.regrow=(n.regrow_t>0.0f)?std::clamp(1.0f-n.regrow_t/0.6f,0.0f,1.0f):1.0f;
         float byaw=std::atan2(n.dfy,n.dfx);
         auto push_voxel_head=[&](float hx,float hy,float hz,float yaw){
             float hc=std::cos(yaw),hs=std::sin(yaw);

@@ -76,6 +76,7 @@ struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=fa
     bool arm_cut[2]={false,false}; // 0=+Y arm, 1=-Y weapon arm
     bool leg_cut[2]={false,false}; // 0=+Y leg, 1=-Y leg
     bool torso_cut=false;
+    float regrow_t=0.0f;unsigned regrow_mask=0;
     float head_x=0,head_y=0,head_z=0,head_vx=0,head_vy=0,head_vz=0;
     float head_yaw=0,head_pitch=0,head_land_z=8.0f;
     float head_roll=0,head_spin=0;
@@ -2501,7 +2502,7 @@ int main(int argc,char**argv){
         int nh=horses.spawn_starter_horses(p.x,p.y,hdx,hdy);
         int hh=hs?horses.spawn_hitched_starter_horses(hs->x,hs->y):0;
         int na=(!creative)?npcs.spawn_native_attackers(p.x,p.y,hdx,hdy):0;
-        if(std::getenv("BP_TRACE"))fprintf(stderr,"STARTER HORSES spawned=%d hitch=%d native_attackers=%d camp=%d at %.0f,%.0f\n",nh,hh,na,settlements.player_settlement,p.x,p.y);
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"STARTER HORSES spawned=%d hitch=%d passive_npcs=%d camp=%d at %.0f,%.0f\n",nh,hh,na,settlements.player_settlement,p.x,p.y);
     }
     if(settlements.player_settlement>=0)worldmap.discover_home(settlements.player_settlement,settlements.player_faction);
     SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -3085,7 +3086,7 @@ int main(int argc,char**argv){
                     if(pause_page==0){
                         if(pause_hover==0){paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
                         else if(pause_hover==1)pause_page=1;
-                        else if(pause_hover==2){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;p.head_spin=0.0f;p.arm_cut[0]=p.arm_cut[1]=false;p.leg_cut[0]=p.leg_cut[1]=false;p.torso_cut=false;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                        else if(pause_hover==2){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;p.head_spin=0.0f;p.arm_cut[0]=p.arm_cut[1]=false;p.leg_cut[0]=p.leg_cut[1]=false;p.torso_cut=false;p.regrow_t=0.0f;p.regrow_mask=0;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
                         else if(pause_hover==3)run=false;
                     }else{
                         if(pause_hover==0){volume_drag=true;master_volume=std::clamp((mouse_x-volume.x)/(float)volume.w,0.0f,1.0f);}
@@ -3098,7 +3099,7 @@ int main(int argc,char**argv){
                 if(e.type==SDL_KEYDOWN){
                     if(e.key.keysym.sym==SDLK_ESCAPE){if(pause_page==1)pause_page=0;else{paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}}
                     else if(pause_page==0&&e.key.keysym.sym==SDLK_o)pause_page=1;
-                    else if(pause_page==0&&e.key.keysym.sym==SDLK_r){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;p.head_spin=0.0f;p.arm_cut[0]=p.arm_cut[1]=false;p.leg_cut[0]=p.leg_cut[1]=false;p.torso_cut=false;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                    else if(pause_page==0&&e.key.keysym.sym==SDLK_r){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;p.head_spin=0.0f;p.arm_cut[0]=p.arm_cut[1]=false;p.leg_cut[0]=p.leg_cut[1]=false;p.torso_cut=false;p.regrow_t=0.0f;p.regrow_mask=0;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
                     else if(pause_page==0&&e.key.keysym.sym==SDLK_q)run=false;
                 }
                 continue;
@@ -3853,6 +3854,7 @@ int main(int argc,char**argv){
         } else {
         p.swing_cd=std::max(0.0f,p.swing_cd-dt);
         p.swing_anim=std::max(0.0f,p.swing_anim-dt);
+        if(p.regrow_t>0.0f){p.regrow_t=std::max(0.0f,p.regrow_t-dt);if(p.regrow_t<=0.0f)p.regrow_mask=0;}
         level_fx=std::max(0.0f,level_fx-dt);
         p.hurt_flash=std::max(0.0f,p.hurt_flash-dt);
         p.hunger=std::max(0.0f,p.hunger-dt*(100.0f/600.0f));
@@ -4101,6 +4103,18 @@ int main(int argc,char**argv){
         if(!creative){
             {Uint64 st=SDL_GetPerformanceCounter();npcs.update(dt,p.x,p.y,p.yaw,p.pitch);simmark(3,st);}
             {float hmed=npcs.take_player_heal();if(hmed>0.0f){p.health=std::min(p.max_health,p.health+hmed);if(TRACE)fprintf(stderr,"MEDIC player healed +%.1f -> %.1f\n",hmed,p.health);}}
+            {if(npcs.take_player_regrow()){
+                unsigned mask=0;
+                if(p.headless){mask|=1;p.headless=false;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;p.head_spin=0.0f;}
+                if(p.arm_cut[0]){mask|=2;p.arm_cut[0]=false;}
+                if(p.arm_cut[1]){mask|=4;p.arm_cut[1]=false;}
+                if(p.leg_cut[0]){mask|=8;p.leg_cut[0]=false;}
+                if(p.leg_cut[1]){mask|=16;p.leg_cut[1]=false;}
+                if(p.torso_cut){mask|=32;p.torso_cut=false;}
+                if(mask){p.regrow_mask=mask;p.regrow_t=0.6f;}
+                npcs.reset_player_parts();
+                if(TRACE)fprintf(stderr,"PLAYER REGROW mask=%u hp=%.1f\n",mask,p.health);
+            }}
             {float pdmg=npcs.take_player_damage();if(pdmg>0.0f){p.health=std::max(0.0f,p.health-pdmg);p.hurt_flash=0.16f;if(TRACE)fprintf(stderr,"BLAST player hurt -%.1f -> %.1f\n",pdmg,p.health);}}
         }
         {Uint64 st=SDL_GetPerformanceCounter();if(!riding)npcs.collide_player(p.x,p.y,12.0f);simmark(5,st);}
@@ -4326,8 +4340,9 @@ int main(int argc,char**argv){
                         else if(hotbar[selected]==ITEM_BOW)body_wk=2;
                     }
                     float bswing=p.swing_anim>0.0f?std::clamp(1.0f-p.swing_anim/0.32f,0.0f,1.0f):0.0f;
+                    float bprog=p.regrow_t>0.0f?std::clamp(1.0f-p.regrow_t/0.6f,0.0f,1.0f):1.0f;
                     npcs.collect_player_body_gl(gl,body_x,body_y,body_z,body_yaw,true,settlements.player_faction,
-                        body_wk,bswing,player_blocking?1.0f:0.0f,p.body_walking,p.body_walk_phase,body_cut);
+                        body_wk,bswing,player_blocking?1.0f:0.0f,p.body_walking,p.body_walk_phase,body_cut,(int)p.regrow_mask,bprog);
                     std::vector<GlInstance> pbody;
                     float bcf=std::cos(body_yaw),bsf=std::sin(body_yaw);
                     auto addb=[&](float lx,float ly,float lz,float sx,float sy,float sz,float r,float g,float b){

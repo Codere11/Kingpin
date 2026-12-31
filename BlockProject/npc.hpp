@@ -121,13 +121,14 @@ public:
     float take_player_damage(){float v=player_damage_pending_;player_damage_pending_=0.0f;return v;}
     bool take_player_hit_knockback(float&dx,float&dy){if(!player_hit_push_)return false;player_hit_push_=false;dx=player_hit_dx_;dy=player_hit_dy_;return true;}
     unsigned take_player_cuts(float&sx,float&sy){unsigned m=player_cut_pending_;if(!m)return 0;player_cut_pending_=0;sx=player_cut_src_x_;sy=player_cut_src_y_;return m;}
-    void reset_player_parts(){for(int i=0;i<6;i++)player_part_dmg_[i]=0.0f;player_cut_done_=0;player_cut_pending_=0;player_cut_src_x_=player_cut_src_y_=0.0f;}
+    bool take_player_regrow(){bool v=player_regrow_pending_;player_regrow_pending_=false;return v;}
+    void reset_player_parts(){for(int i=0;i<6;i++)player_part_dmg_[i]=0.0f;player_cut_done_=0;player_cut_pending_=0;player_regrow_pending_=false;player_cut_src_x_=player_cut_src_y_=0.0f;}
     void spawn_player_arm_part(int arm,float x,float y,float z,float yaw,float srcx,float srcy,int faction);
     void spawn_player_part(int part,float x,float y,float z,float yaw,float srcx,float srcy,int faction);
     void collect(int W,int H,const NpcCamera& cam,float px,float py,
                  SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const;
     void collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const;
-    void collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase,int cutMask) const;
+    void collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase,int cutMask,int regrowMask,float regrowProgress) const;
     void save(std::ostream&o) const;
     void load(std::istream&i);
     struct Npc {
@@ -188,6 +189,9 @@ public:
         bool arm_cut[2]={false,false}; // 0: +Y arm(group1), 1: attacking arm(group2)
         bool leg_cut[2]={false,false}; // 0: +Y leg(group3), 1: -Y leg(group4)
         float part_dmg[6]={0,0,0,0,0,0}; // transient accumulated damage per part
+        float regrow_t=0.0f; // scale-in regrow animation remaining seconds
+        unsigned regrow_mask=0; // part bits: 1=head,2=arm0,4=arm1,8=leg0,16=leg1,32=torso
+        bool passive_static=false;
         float head_bleed_max=0.0f;
         float blood_t=0.0f;
         bool blocking=false;
@@ -263,8 +267,9 @@ private:
     bool player_hit_push_=false;
     float player_hit_dx_=0.0f,player_hit_dy_=0.0f;
     float player_part_dmg_[6]={0,0,0,0,0,0};
-    unsigned player_cut_done_=0;    // persistent bits: 1=head,2=arm0(+Y),4=arm1(-Y)
+    unsigned player_cut_done_=0;    // persistent bits: 1=head,2=arm0(+Y),4=arm1(-Y),8=leg0,16=leg1,32=torso
     unsigned player_cut_pending_=0; // new cuts to deliver to Player
+    bool player_regrow_pending_=false;
     float player_cut_src_x_=0.0f,player_cut_src_y_=0.0f;
     // true when the two powers are at war
     bool at_war(int a,int b) const {
