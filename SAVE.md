@@ -15,7 +15,9 @@ launcher sets it, else `~/.local/share/SettleWest/saves/slot{N+1}.sav`.
 F9 quick-saves. There is no autosave in the C++ game.
 
 * Header: 6-byte magic `SWCP21`, `uint32 version`, `uint32 world_seed`.
-* Current write version: **45**. Loader accepts versions **≥ 39**.
+* Current write version: **46**. Loader accepts versions **≥ 46** only.
+  Version 46 marks the 4× smaller 12.5 km world; pre-v46 saves have
+  incompatible world coordinates and are rejected (fresh world fallback).
 * Saved state order: player/hotbar/inventory/selected/weapon state, captured
   count, world clock, seed, blocks/workbenches, chests, farms, settlements,
   NPCs, ship, horses, deliveries, stones, clays, per-empire markets, then

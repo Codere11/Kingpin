@@ -1396,7 +1396,7 @@ static bool save_exists(int slot){return std::filesystem::exists(save_path(slot)
 struct MenuChoice { bool quit=false,load=false; int slot=-1; };
 static bool read_save_seed(const std::string&path,uint32_t&seed){
     std::ifstream in(path,std::ios::binary);if(!in)return false;char magic[6];sread(in,magic,6);
-    if(std::string(magic,6)!="SWCP21")return false;uint32_t ver=0;rpod(in,ver);if(ver<39)return false;rpod(in,seed);return true;
+    if(std::string(magic,6)!="SWCP21")return false;uint32_t ver=0;rpod(in,ver);if(ver<46)return false;rpod(in,seed);return true;
 }
 static uint32_t fresh_world_seed(){
     // always a NEW world: random device + performance counter + wall clock
@@ -1411,7 +1411,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=45;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=46;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -1428,7 +1428,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
                       WeaponState&ws,int&captured,float&world_clock,uint32_t& world_seed,BlockWorld&blocks,WorkbenchSystem&wb,ChestSystem&chests,
                       FarmingSystem&farms,SettlementSystem&settlements,NpcSystem&npcs,ShipSystem&ship,HorseSystem&horses,DeliverySystem&deliveries,StoneSystem&stones,StoneSystem&clays,int hg[8],int ig[32],MarketSystem&markets,MapSystem&worldmap){
     std::ifstream in(path,std::ios::binary);if(!in)return false;
-    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP21")return false;uint32_t ver;rpod(in,ver);if(ver<39)return false;g_loaded_save_ver=ver;rpod(in,world_seed);
+    char magic[6];sread(in,magic,6);if(std::string(magic,6)!="SWCP21")return false;uint32_t ver;rpod(in,ver);if(ver<46)return false;g_loaded_save_ver=ver;rpod(in,world_seed);
     rpod(in,p.x);rpod(in,p.y);rpod(in,p.z);rpod(in,p.vz);rpod(in,p.yaw);rpod(in,p.pitch);rpod(in,p.crouch);
     rpod(in,p.health);rpod(in,p.max_health);rpod(in,p.hunger);rpod(in,p.max_hunger);rpod(in,p.hurt_flash);
     rpod(in,p.stamina);rpod(in,p.max_stamina);rpod(in,p.swing_cd);rpod(in,p.swing_anim);
@@ -1509,7 +1509,7 @@ int main(int argc,char**argv){
     // --seed N           deterministic world
     // --shot screen|map  render real frames, save <out>.bmp + <out>.txt, exit
     // --out PATH         output base path for --shot (default /tmp/bp_shot)
-    // --zoom HALF        map view half-size for --shot map (800000 = whole world)
+    // --zoom HALF        map view half-size for --shot map (200000 = whole world)
     // --at X,Y           map centre for --shot map
     std::string cli_shot,cli_out="/tmp/bp_shot";float cli_zoom=0,cli_atx=0,cli_aty=0;bool cli_atset=false,cli_seedset=false;uint32_t cli_seed=0;
     for(int i=1;i<argc;i++){
@@ -1990,10 +1990,10 @@ int main(int argc,char**argv){
     auto throw_medicine=[&](){throw_grenade(false);};
     auto teleport_to_biome=[&](int wanted){
         // Debug teleport: find the matching land tile nearest the player and
-        // jump there.  Scans the whole bounded map on a 750 m lattice.
+        // jump there.  Scans the whole bounded map on a regular lattice.
         float bx=0,by=0,bd=1e30f;bool found=false;
-        for(float y=-BP_WORLD_HALF;y<=BP_WORLD_HALF;y+=24000.0f)
-            for(float x=-BP_WORLD_HALF;x<=BP_WORLD_HALF;x+=24000.0f){
+        for(float y=-BP_WORLD_HALF;y<=BP_WORLD_HALF;y+=24000.0f/BP_WORLD_SCALE)
+            for(float x=-BP_WORLD_HALF;x<=BP_WORLD_HALF;x+=24000.0f/BP_WORLD_SCALE){
                 if(bp_shore_dist(x,y,(int)world_seed)<600.0f)continue;
                 GroundSample g;bp_ground_sample(x,y,(int)world_seed,0,0,0,&g);
                 if(g.biome!=wanted)continue;

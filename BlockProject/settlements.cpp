@@ -166,9 +166,9 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
     // map zoom), never in sea/beach/stone/clay, and at least MIN_SEP from any
     // other camp.  One camp per land cell -> equal density over the whole
     // island, no empty corners, no sea.
-    const float CELL=110000.0f;
-    const float SHORE_MIN=45000.0f;    // 1.4 km inland from the waterline
-    const float MIN_SEP=52000.0f;      // 1.6 km between camps
+    const float CELL=110000.0f/BP_WORLD_SCALE;
+    const float SHORE_MIN=45000.0f/BP_WORLD_SCALE;
+    const float MIN_SEP=52000.0f/BP_WORLD_SCALE;
     int n=(int)std::ceil(2.0f*BP_WORLD_HALF/CELL);
     for(int j=0;j<n;j++)for(int i=0;i<n;i++){
         for(int t=0;t<8;t++){
@@ -212,7 +212,7 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
             if(sd<1400.0f||sd>4200.0f)return false;      // right by the coast
             GroundSample gs;bp_ground_sample(x,y,seed_,0,0,0,&gs);
             if(gs.biome<0)return false;
-            for(auto&o:list_)if(std::hypot(x-o.x,y-o.y)<MIN_SEP*0.45f)return false;
+            for(auto&o:list_)if(std::hypot(x-o.x,y-o.y)<MIN_SEP*0.55f)return false;
             return true;
         };
         // dir: 0 = north, 1 = east, 2 = south, 3 = west.  March inward from

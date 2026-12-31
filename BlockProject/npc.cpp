@@ -1467,7 +1467,7 @@ void NpcSystem::commander_decide(int si,const ScoutReport&rep){
             const Settlement*s=settlements_->get(i);if(!s||s->faction!=0)continue;
             if(!can_take(i))continue;
             float d=std::hypot(s->x-home->x,s->y-home->y);
-            if(d>520000.0f)continue;
+            if(d>520000.0f/BP_WORLD_SCALE)continue;
             int e=defenders_at(i);
             if(e<ae||(e==ae&&d<ad)){ae=e;ad=d;alt=i;}
         }
@@ -1485,7 +1485,7 @@ void NpcSystem::commander_decide(int si,const ScoutReport&rep){
             if(s->faction<=0||s->faction==myf)continue;
             if(!at_war(myf,s->faction))continue;
             float d=std::hypot(s->x-home->x,s->y-home->y);
-            if(d>520000.0f)continue;
+            if(d>520000.0f/BP_WORLD_SCALE)continue;
             if(!can_take(i))continue;
             int e=defenders_at(i);
             if(e<ae||(e==ae&&d<ad)){ae=e;ad=d;alt=i;}
@@ -1828,8 +1828,8 @@ void NpcSystem::work_scout(Npc&n,int idx,float dt){
             const Settlement*s=settlements_->get(i);if(!s)continue;
             if(s->faction==myf)continue;
             float d=std::hypot(s->x-n.x,s->y-n.y);
-            if(d>520000.0f)continue;
-            float score=d-(at_war(myf,s->faction)?260000.0f:0.0f)-(s->scouted_by!=myf?80000.0f:0.0f);
+            if(d>520000.0f/BP_WORLD_SCALE)continue;
+            float score=d-(at_war(myf,s->faction)?260000.0f/BP_WORLD_SCALE:0.0f)-(s->scouted_by!=myf?80000.0f/BP_WORLD_SCALE:0.0f);
             if(score<best){best=score;bi=i;}
         }
         n.scout_target=bi;n.scout_phase=0;n.scout_timer=0;
@@ -1838,7 +1838,7 @@ void NpcSystem::work_scout(Npc&n,int idx,float dt){
     }
     const Settlement*s=settlements_->get(tgt);if(!s)return;
     float dx=s->x-n.x,dy=s->y-n.y,d=std::sqrt(dx*dx+dy*dy);
-    const float STANDOFF=18000.0f;   // ~560 blocks out: not too close, not too far
+    const float STANDOFF=18000.0f/BP_WORLD_SCALE;
     if(n.scout_phase==0){
         if(d>STANDOFF+400.0f){
             npc_move_toward(n,s->x,s->y,STANDOFF,n.speed*0.52f,dt);

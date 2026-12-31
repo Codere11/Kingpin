@@ -377,8 +377,8 @@ HorseSystem::HorseSystem(uint32_t seed):seed_(seed){
     // world placement is known (spawn_starter_horses).
     float spx=0,spy=0;bp_spawn_point((int)seed_,spx,spy);
     // Deterministic herds across the map: one candidate cell in eight, each
-    // with 2-4 horses.  cell = 90000 units = 2.8 km.
-    const float cell=90000.0f;
+    // with 2-4 horses; spacing scales with the world.
+    const float cell=90000.0f/BP_WORLD_SCALE;
     for(int gy=-8;gy<=8;gy++)for(int gx=-8;gx<=8;gx++){
         uint32_t hs=hh((uint32_t)(gx+8),(uint32_t)(gy+8),0x51A7u);
         if((hs%100u)>=13u)continue;
@@ -759,7 +759,7 @@ void HorseSystem::update(float dt){
         // only horses that do not belong to a European settlement yet are
         // drawn to the nearest wheat-producing settlement
         if(assign[hi]<0&&!camps.empty()){
-            int best=-1;float bd=90000.0f;
+            int best=-1;float bd=90000.0f/BP_WORLD_SCALE;
             for(size_t ci=0;ci<camps.size();ci++){
                 if(!camps[ci].wheat)continue;
                 float ddx=camps[ci].x-h.x,ddy=camps[ci].y-h.y,dd=std::sqrt(ddx*ddx+ddy*ddy);

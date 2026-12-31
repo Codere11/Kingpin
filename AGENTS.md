@@ -3,7 +3,8 @@
 Read this first. Full details: `HANDOVER.md`, `EndMVP.md`, `SAVE.md`, `BUGS.md`.
 
 ## What this is
-SettleWest: a C++ game in `BlockProject/`. 50 km x 50 km island world (ocean on
+SettleWest: a C++ game in `BlockProject/`. 12.5 km x 12.5 km island world (ocean on
+(4x linear scale-down from the old 50 km map; settlements keep their size).
 all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
 4 European factions + natives). Three layers:
 1. FPS layer (C++ / SDL2, `blockproject_native`): world, trees, foliage, fog,
@@ -62,9 +63,9 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   its repo `saves/`).
 
 ## Game facts worth knowing
-- 1 block = 32 units = 1 m. `BP_WORLD_HALF = 800000` units (50 km).
-- Save file version **45** (`native_app.cpp` `save_game`; magic `SWCP21`;
-  accepts ≥39). v40 MapSystem discovery; v41 `wall_orders`/`wall_group_seq`;
+- 1 block = 32 units = 1 m. `BP_WORLD_HALF = 200000` units (12.5 km across), `BP_WORLD_SCALE = 4` preserves the old coastline/biome shapes scaled down; world-placement/strategic distances use `/BP_WORLD_SCALE`, settlement/template/render/interaction distances stay physical.
+- Save file version **46** (`native_app.cpp` `save_game`; magic `SWCP21`;
+  requires ≥46; pre-v46 saves are from the old 50 km world and rejected). v40 MapSystem discovery; v41 `wall_orders`/`wall_group_seq`;
   v42 `wall_demolish`; v43 `house_orders`/`houses`; v44 settlement
   `export_enabled`; v45 gate-widening migration (template perimeter openings
   widened 2→4 cells by removing the nearest wall on each side; pre-v45 loads

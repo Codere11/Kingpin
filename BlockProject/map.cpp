@@ -406,7 +406,7 @@ void MapSystem::mouse_up(int x,int y,int W,int H,const SettlementSystem&settleme
 }
 void MapSystem::toggle(float px,float py){
     open_=!open_;if(!open_){dragging_=false;drag_from_=-1;}
-    if(open_){cx_=px;cy_=py;half_=120000.0f;}
+    if(open_){cx_=px;cy_=py;half_=BP_WORLD_HALF*0.15f;}
 }
 void MapSystem::click(int x,int y,int W,int H){
     if(!open_)return;mouse_x_=x;mouse_y_=y;
@@ -612,7 +612,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             // World-anchored grid (multiples of S from the world origin) so an
             // icon stays on the same spot when the zoom level changes; S only
             // doubles/halves, so finer levels are a sub-grid of coarser ones.
-            float S=57600.0f;
+            float S=57600.0f/BP_WORLD_SCALE;
             while(S>12.0f*step)S*=0.5f;
             while(S<6.0f*step)S*=2.0f;
             int i0=(int)std::floor((chart_cx_-chart_half_)/S),i1=(int)std::ceil((chart_cx_+chart_half_)/S);
@@ -732,7 +732,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     SDL_SetRenderDrawColor(r,logistics_?102:150,logistics_?106:116,logistics_?112:70,255);SDL_RenderDrawRect(r,&dst);
     if(!logistics_&&!terr_ok){
         static MapIcon i_snow=load_map_icon("snowtree"),i_forest=load_map_icon("forest"),i_black=load_map_icon("blacktree"),i_blast=load_map_icon("blasttree"),i_cactus=load_map_icon("cactus"),i_acacia=load_map_icon("acacia"),i_palm=load_map_icon("palm"),i_flower=load_map_icon("flower"),i_rock=load_map_icon("rock"),i_rgb=load_map_icon("rgbtree"),i_sc=load_map_icon("stoneclump"),i_cc=load_map_icon("clayclump");
-        int isc=half_<90000.0f?2:1;
+        int isc=half_<90000.0f/BP_WORLD_SCALE?2:1;
         for(const auto&sp:icon_spots_){
             if(sp.si<0||!territory_visited(sp.si))continue;
             int ix,iy;mapxy(sp.x,sp.y,ix,iy);
@@ -765,7 +765,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         if(logistics_&&!logistics_visible(*s))continue;
         mapxy(s->x,s->y,mx,my);
         if(mx<x0+12||mx>x0+size-12||my<y0+12||my>y0+size-12)continue;
-        int isc=half_>250000.0f?1:2;
+        int isc=half_>250000.0f/BP_WORLD_SCALE?1:2;
         screen_icon_outlined(r,s->conquered?flag:camp,mx,my,isc);
         int hitr=isc==1?11:18;
         if(logistics_&&s->conquered&&std::abs(mouse_x_-mx)<=hitr&&std::abs(mouse_y_-my)<=hitr)hover_si=i;

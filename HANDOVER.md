@@ -35,7 +35,8 @@ build workbenches, walls, beds, chests, coops and horse posts, manage a
 settlement workforce and production chains, run delivery logistics and
 couriers, mount and breed horses, tame pigeons, trade at per-empire markets,
 research 27 cards, and fight/conquer camps for your European faction.
-World is seeded per save: a bounded 50 x 50 km island, ~150 generated camps,
+World is seeded per save: a bounded 12.5 x 12.5 km island (4× linear scale-down of
+former 50 km map; settlements keep their original size), ~150 generated camps,
 four European powers starting one colony on each cardinal shore (the player
 takes the west shore, the three AI powers take north/east/south in random
 order), plus native camps between them.
@@ -82,7 +83,7 @@ g++ line is stale — use `make -j12` for `blockproject_native`.
 | `native_app.cpp` | `main()` + frame loop, args (`--slot/--load/--new`, no args → native menu), SDL window, GL scene hookup, input, HUD, all menus (pause, inventory drag/stack merge, crafting, workbench, chest, jobs post, ship market, **Build menu**: Construction/Production, wall orders, field/orchard designator, research, naming, map, game over), save/load |
 | `gl_scene.cpp/.hpp` | OpenGL 3.3 core 3D renderer (GLSL 330 instanced scene, fog, frustum/distance culling, authored voxel meshes); SDL renderer handles sky/ground/HUD/menus |
 | `world.cpp/.hpp` | `TerrainWorld`: seed holder only |
-| `biomes.cpp/.hpp` | **single C++ authority** for ground: bounded 50 km world, latitude climate, 17 biome ids in 24 Voronoi regions, shore/spawn/ship anchor, `bp_ground_sample` |
+| `biomes.cpp/.hpp` | **single C++ authority** for ground: bounded 12.5 km world (`BP_WORLD_SCALE=4`), latitude climate, 17 biome ids in 24 Voronoi regions, shore/spawn/ship anchor, `bp_ground_sample` |
 | `terrain.cpp`, `mesher.cpp`, `ground_backend.cpp` | legacy prototype libs + textured near/far ground streaming (`bp_tile_info`, 19 atlas layers) |
 | `atlas.cpp/.hpp`, `atlas.py` | ground texture atlas generation (`atlas.png`, biome layers, ocean/beach) |
 | `trees.cpp`, `foliage.cpp` | `TreeSystem` (chop, stumps, 180 s regrowth, species drops) + GL foliage/orchard rendering |
@@ -133,7 +134,7 @@ g++ line is stale — use `make -j12` for `blockproject_native`.
 
 ### World map (from `biomes.cpp`) — no rings
 
-Bounded **50 km × 50 km** map, 1 block = 32 units = 1 m, centre (0,0).
+Bounded **12.5 km × 12.5 km** map (4× smaller than old 50 km map; settlements/posts/render distances unchanged), 1 block = 32 units = 1 m, centre (0,0).
 
 * **Coast**: one organic continent, not a box. `coast_field` = distance to the
   map border + multi-scale noise (lobes ~15 km ±6.9 km, bays ~4.4 km ±2.7 km,
@@ -174,8 +175,8 @@ Bounded **50 km × 50 km** map, 1 block = 32 units = 1 m, centre (0,0).
 
 ### Numbers that are live in the C++ game
 
-* Window logical size 1280×720, block/tile 32 (1 m), world 50 × 50 km.
-* Map (`M`, `map.cpp`): zoom half-extent 6000..800000 units, pan clamped to the
+* Window logical size 1280×720, block/tile 32 (1 m), world 12.5 × 12.5 km.
+* Map (`M`, `map.cpp`): zoom half-extent 6000..200000 units, pan clamped to the
   map. Chart N=160 covering 1.6× the view, rebuilt only when the view leaves
   it or gets <0.3×; pan/zoom crop/scale it; markers, hit-tests, delivery routes
   and fog mask map through the view rectangle. Zoomed-out chart pixels
@@ -220,7 +221,8 @@ Bounded **50 km × 50 km** map, 1 block = 32 units = 1 m, centre (0,0).
 * Starter horses: new games spawn 2 adult free horses beside the player at the home-shore spawn (`spawn_starter_horses`) plus 2 more already hitched next to the two nearest home-settlement horse posts (`spawn_hitched_starter_horses`), all on valid land/spaced; wild sparse herds remain global. Idle couriers no longer reserve horses until export cargo actually loads and release when no exports are enabled.
 * Horse breeding: manual (3 wheat, select two eligible adult unreserved horses within 450 units, 2.4 s face-to-face -> foal at midpoint; foal grows adult over 900 game seconds) and daily European wheat-settlement auto-breeding (<=10 horses in camp area, 35% chance at day rollover, needs 2 wheat/bread, picks two eligible horses).
 * NPC pathing: grid BFS paths now start at the current cell centre (`nav_i=0`) so an NPC beside a freshly built wall does not cut through the corner, and any body-clearance/step failure immediately drops the stale path (`nav_n=0`, cooldown reset) so the next update re-plans around the new wall instead of retrying the same invalid step forever.
-* Save: `.sav` magic `SWCP21`, **version 45**; accepts versions ≥39, map
+* Save: `.sav` magic `SWCP21`, **version 46**; requires version ≥46 (v46 is
+  the 4× world-scale format; older pre-scale saves are intentionally rejected); older saves
   discovery loaded from v40+, wall orders from v41+, wall demolition marks from
   v42+, house orders/instances from v43+, export toggles from v44+, gate
   widening migration for pre-v45 saves; older saves
@@ -262,7 +264,7 @@ Hard rules (still apply to the Python tree):
 
 ### World (same rules as BlockProject, `world.py` / `biomes.py`)
 
-Bounded **50 km × 50 km** map, 1 m = `TILE` px, `x, y ∈ ±800000`; north (-y)
+Bounded **12.5 km × 12.5 km** map (`BP_WORLD_HALF=200000`, `BP_WORLD_SCALE=4`), 1 m = `TILE` px, `x, y ∈ ±200000`; north (-y)
 cold, south (+y) hot; land inside the 45 km box (`±720000`) with a ~2.5 km
 impassable sea rim on all four sides (`world.shore_dist`, `world.is_water`,
 `world.clamp_inland`, `world.spawn_point`, `world.ship_anchor`).  Climate =

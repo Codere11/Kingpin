@@ -2,7 +2,8 @@
 #include <cstdint>
 // SINGLE C++ authority for the complete SettleWest ground system.
 //
-// The world is a bounded 50 km x 50 km map (1 block = 32 units = 1 m):
+// The world is a bounded 12.5 km x 12.5 km map (scaled 4x down from the old
+// 50 km map; settlements keep their original physical size):
 //   x, y in [-BP_WORLD_HALF, +BP_WORLD_HALF], centre (0, 0).
 //   The map border is deep sea; the land is one organic continent defined by
 //   a multi-scale noise field (bays, peninsulas, islands) -- no box, no ring.
@@ -13,7 +14,8 @@ struct GroundSample { float weights[5]; uint8_t rgb[3]; int biome; };
 // the map is static, so the same tile is answered once.
 struct TileInfo { int8_t biome; uint8_t r,g,b,snow; };
 
-constexpr float BP_WORLD_HALF = 800000.0f;   // 25 km: half of the 50 km map
+constexpr float BP_WORLD_SCALE = 4.0f;       // linear downscale vs old map
+constexpr float BP_WORLD_HALF = 200000.0f;   // 6.25 km half: 12.5 km across
 constexpr float BP_BEACH      = 110.0f;      // beach width inland from the waterline
 
 void bp_set_spawn(float x, float y);

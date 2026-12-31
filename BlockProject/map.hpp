@@ -68,12 +68,12 @@ private:
     int export_si_=-1;
     int hit_settlement(int x,int y,int W,int H,const SettlementSystem&settlements) const;
     bool hit_ship(int x,int y,int W,int H,float ship_x,float ship_y) const;
-    float cx_=0,cy_=0,half_=120000.0f;
+    float cx_=0,cy_=0,half_=30000.0f;
     SDL_Texture*tex_=nullptr;
     SDL_Texture*mini_tex_=nullptr;
     // The chart covers 1.5x the view; markers are mapped through the same
     // chart rectangle, so panning inside it keeps them exactly aligned.
-    float chart_cx_=0,chart_cy_=0,chart_half_=120000.0f,view_half_=-1;
+    float chart_cx_=0,chart_cy_=0,chart_half_=30000.0f,view_half_=-1;
     float mini_px_=1e30f,mini_py_=1e30f;
     float vx0_=0,vy0_=0,vw_=1,vh_=1;
     int player_faction_=0;

@@ -14,7 +14,7 @@ part of the live game.
 * Saves: `$SETTLEWEST_SAVE_DIR/slot{1,2,3}.sav` if set (external launcher passes
   its repo `saves/` directory), otherwise
   `~/.local/share/SettleWest/saves/slot{1,2,3}.sav`.
-* Binary save format `SWCP21`, current **version 45** (accepts ≥39). F9 quick-saves.
+* Binary save format `SWCP21`, current **version 46** (requires ≥46; pre-scale saves rejected). F9 quick-saves.
 
 ## Build
 
@@ -31,7 +31,7 @@ game g++ line is stale — use `make`.
 
 ## World (biomes.cpp, no rings)
 
-Bounded **50 km × 50 km** island, 1 block = 32 units = 1 m; x, y in ±800000.
+Bounded **12.5 km × 12.5 km** island (4× smaller; settlement sizes unchanged), 1 block = 32 units = 1 m; x, y in ±200000.
 One organic continent defined by multi-scale noise (lobes, bays, crags,
 pebbles + deep-sea border). New games spawn the player on the beach directly
 in front of the home settlement (facing the camp), with the ship anchored just

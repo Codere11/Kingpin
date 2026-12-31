@@ -31,22 +31,29 @@ static float SS(float a,float b,float x){float t=std::clamp((x-a)/(b-a),0.f,1.f)
 //   exact distance matters for the beach band and clamping).
 // ============================================================================
 static const float WORLD_HALF=BP_WORLD_HALF;
-static float coast_field(float x,float y,int s){
-    float dx=WORLD_HALF-std::fabs(x), dy=WORLD_HALF-std::fabs(y);
+static const float WORLD_SCALE=BP_WORLD_SCALE;
+static const float OLD_WORLD_HALF=WORLD_HALF*WORLD_SCALE;
+static float coast_field_old(float ox,float oy,int s){
+    float dx=OLD_WORLD_HALF-std::fabs(ox), dy=OLD_WORLD_HALF-std::fabs(oy);
     float box=std::min(dx,dy);                       // 0 at the map border
     // Deep water at the border (wall), then a lobed continent shape, bays and
     // peninsulas, and a ragged shore, so every seed has its own outline.
     float wall=std::max(0.f,90000.f-box)*4.f;
-    float big=(F(x*.0000021f,y*.0000021f,s+911,3)-.5f)*440000.f;      // lobes ~15 km
-    float mid=(F(x*.0000071f+31.f,y*.0000071f-67.f,s+733,3)-.5f)*170000.f; // bays ~4.4 km
-    float sm=(F(x*.000031f-13.f,y*.000031f+57.f,s+517,2)-.5f)*30000.f;     // crags ~1 km
-    float xs=(F(x*.00013f+7.f,y*.00013f-3.f,s+313,2)-.5f)*6000.f;          // pebbles ~240 m
+    float big=(F(ox*.0000021f,oy*.0000021f,s+911,3)-.5f)*440000.f;      // lobes ~15 km
+    float mid=(F(ox*.0000071f+31.f,oy*.0000071f-67.f,s+733,3)-.5f)*170000.f; // bays ~4.4 km
+    float sm=(F(ox*.000031f-13.f,oy*.000031f+57.f,s+517,2)-.5f)*30000.f;     // crags ~1 km
+    float xs=(F(ox*.00013f+7.f,oy*.00013f-3.f,s+313,2)-.5f)*6000.f;          // pebbles ~240 m
     return box-105000.f+big+mid+sm+xs-wall;
+}
+static float coast_field(float x,float y,int s){
+    // Keep the exact same landmass shape/seed identity, linearly shrunk by
+    // BP_WORLD_SCALE while returning distances in the new world's units.
+    return coast_field_old(x*WORLD_SCALE,y*WORLD_SCALE,s)/WORLD_SCALE;
 }
 float bp_shore_dist(float x,float y,int seed){
     float f=coast_field(x,y,seed);
-    if(std::fabs(f)<90000.f){
-        const float e=16.f;
+    if(std::fabs(f)<90000.f/WORLD_SCALE){
+        const float e=16.0f/WORLD_SCALE;
         float gx=(coast_field(x+e,y,seed)-f)/e;
         float gy=(coast_field(x,y+e,seed)-f)/e;
         float g=std::sqrt(gx*gx+gy*gy);
@@ -76,31 +83,32 @@ void bp_clamp_inland(float &x,float &y,int seed,float margin){
 }
 // A landing on a real shore near mid-latitude (y ~ 0), with land behind it.
 void bp_spawn_point(int seed,float &sx,float &sy){
-    for(float dy=0.f;dy<=320000.f;dy+=8000.f){
+    const float STEP=8000.0f/WORLD_SCALE;
+    for(float dy=0.f;dy<=320000.f/WORLD_SCALE;dy+=STEP){
         for(int sgn=1;sgn>=-1;sgn-=2){
             float y=dy*sgn;
             float prev=bp_shore_dist(-WORLD_HALF+1.f,y,seed);
-            for(float x=-WORLD_HALF+8000.f;x<WORLD_HALF;x+=8000.f){
+            for(float x=-WORLD_HALF+STEP;x<WORLD_HALF;x+=STEP){
                 float d=bp_shore_dist(x,y,seed);
                 if(d>0.f&&prev<=0.f){
-                    float a=x-8000.f,b=x;
+                    float a=x-STEP,b=x;
                     for(int it=0;it<22;it++){float m=.5f*(a+b);if(bp_shore_dist(m,y,seed)>0.f)b=m;else a=m;}
                     float ix=b;
                     for(int it=0;it<60&&bp_shore_dist(ix,y,seed)<160.f;it++)ix+=40.f;
                     if(bp_shore_dist(ix,y,seed)<150.f){prev=d;continue;}
                     GroundSample g;bp_ground_sample(ix,y,seed,0,0,0,&g);
                     if(g.biome<0||g.biome==STONE||g.biome==CLAY){prev=d;continue;}
-                    if(bp_shore_dist(ix,y-40000.f,seed)<0.f){prev=d;continue;}
-                    if(bp_shore_dist(ix,y+40000.f,seed)<0.f){prev=d;continue;}
+                    if(bp_shore_dist(ix,y-40000.f/WORLD_SCALE,seed)<0.f){prev=d;continue;}
+                    if(bp_shore_dist(ix,y+40000.f/WORLD_SCALE,seed)<0.f){prev=d;continue;}
                     // Must be on the MAIN landmass, not an offshore islet: a
                     // straight walk from the landing towards the island centre
-                    // has to stay on land for 300 000 units (~9 km).
+                    // has to stay on land for a long way.
                     {
                         float ddx=-ix,ddy=-y,dl=std::sqrt(ddx*ddx+ddy*ddy);
                         bool mainland=true;
                         if(dl>1.0f){
                             ddx/=dl;ddy/=dl;
-                            for(float t=2000.0f;t<=300000.0f;t+=2000.0f){
+                            for(float t=2000.0f/WORLD_SCALE;t<=300000.0f/WORLD_SCALE;t+=2000.0f/WORLD_SCALE){
                                 if(bp_shore_dist(ix+ddx*t,y+ddy*t,seed)<=0.0f){mainland=false;break;}
                             }
                         }
@@ -144,7 +152,7 @@ void bp_settlement_shore_placement(float camp_x,float camp_y,int seed,
                                    float &ship_x,float &ship_y,float &ship_angle){
     float ox,oy;shore_outward(camp_x,camp_y,seed,ox,oy);
     float lx=camp_x,ly=camp_y,wx=camp_x,wy=camp_y;bool hit=false;
-    for(float t=100.0f;t<=140000.0f;t+=100.0f){
+    for(float t=100.0f;t<=140000.0f/WORLD_SCALE;t+=100.0f){
         float x=camp_x+ox*t,y=camp_y+oy*t;
         if(bp_shore_dist(x,y,seed)<=0.0f){
             float ax=lx,ay=ly,bx=x,by=y;
@@ -205,7 +213,7 @@ static void build_regions(int seed){
     if(g_reg_seed==seed)return;
     g_reg_seed=seed;
     const int COLS=6, ROWS=4;
-    const float SPAN=WORLD_HALF-190000.f;
+    const float SPAN=WORLD_HALF-190000.f/WORLD_SCALE;
     const float CW=2*SPAN/COLS, CH=2*SPAN/ROWS;
     uint32_t rng=(uint32_t)seed*2654435761u+0x9E3779B9u;
     auto rnd=[&]()->float{ rng=rng*1664525u+1013904223u; return (float)((rng>>8)&0xFFFFFF)/16777216.0f; };
@@ -222,18 +230,18 @@ static void build_regions(int seed){
             // Keep the region centre ON LAND (a seed out at sea spends its
             // cell on water and leaves the land share lopsided): if the cell
             // centre is water, look around it for the nearest bit of land.
-            if(bp_shore_dist(cx,cy,seed)<9000.f){
+            if(bp_shore_dist(cx,cy,seed)<9000.f/WORLD_SCALE){
                 float bx=cx,by=cy,bd=-1e9f;
                 for(int a=0;a<24;a++){
                     float ang=a*0.2617994f;
                     for(int rr2=1;rr2<=4;rr2++){
                         float px2=cx+std::cos(ang)*rr2*CW*0.22f, py2=cy+std::sin(ang)*rr2*CH*0.22f;
-                        if(std::fabs(px2)>WORLD_HALF-20000.f||std::fabs(py2)>WORLD_HALF-20000.f)continue;
+                        if(std::fabs(px2)>WORLD_HALF-20000.f/WORLD_SCALE||std::fabs(py2)>WORLD_HALF-20000.f/WORLD_SCALE)continue;
                         float d=bp_shore_dist(px2,py2,seed);
                         if(d>bd){bd=d;bx=px2;by=py2;}
-                        if(d>=9000.f)break;
+                        if(d>=9000.f/WORLD_SCALE)break;
                     }
-                    if(bd>=9000.f)break;
+                    if(bd>=9000.f/WORLD_SCALE)break;
                 }
                 if(bd>0.f){cx=bx;cy=by;}
             }
@@ -246,8 +254,9 @@ static void build_regions(int seed){
 static int biome_id(float x,float y,int s){
     build_regions(s);
     // Small warp: region borders stay organic instead of ruler-straight.
-    float wx=x+(F(x*.000011f+13.f,y*.000011f-7.f,s+1234,2)-.5f)*30000.f;
-    float wy=y+(F(x*.000013f-31.f,y*.000013f+17.f,s+4321,2)-.5f)*30000.f;
+    const float ws=WORLD_SCALE;
+    float wx=x+(F(x*.000011f*ws+13.f,y*.000011f*ws-7.f,s+1234,2)-.5f)*(30000.f/ws);
+    float wy=y+(F(x*.000013f*ws-31.f,y*.000013f*ws+17.f,s+4321,2)-.5f)*(30000.f/ws);
     int best=0;float bd=1e30f;
     for(int i=0;i<g_reg_n;i++){
         float dx=wx-g_reg[i].x, dy=wy-g_reg[i].y;
