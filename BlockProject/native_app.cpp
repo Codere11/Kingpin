@@ -72,7 +72,7 @@ struct Player { float x=0,y=0,z=0,vz=0; float yaw=0,pitch=-0.12f; bool crouch=fa
     float axe_skill=0.0f, farming_skill=0.0f;
     float movement_skill=0.0f, research_skill=1.0f, smithing_skill=0.0f;
     // Transient decapitation state: POV stays with the detached head.
-    bool headless=false, head_landed=false;
+    bool headless=false, head_landed=false, head_impact=false;
     float head_x=0,head_y=0,head_z=0,head_vx=0,head_vy=0,head_vz=0;
     float head_yaw=0,head_pitch=0,head_land_z=8.0f;
 };
@@ -3070,7 +3070,7 @@ int main(int argc,char**argv){
                     if(pause_page==0){
                         if(pause_hover==0){paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
                         else if(pause_hover==1)pause_page=1;
-                        else if(pause_hover==2){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                        else if(pause_hover==2){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
                         else if(pause_hover==3)run=false;
                     }else{
                         if(pause_hover==0){volume_drag=true;master_volume=std::clamp((mouse_x-volume.x)/(float)volume.w,0.0f,1.0f);}
@@ -3083,7 +3083,7 @@ int main(int argc,char**argv){
                 if(e.type==SDL_KEYDOWN){
                     if(e.key.keysym.sym==SDLK_ESCAPE){if(pause_page==1)pause_page=0;else{paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}}
                     else if(pause_page==0&&e.key.keysym.sym==SDLK_o)pause_page=1;
-                    else if(pause_page==0&&e.key.keysym.sym==SDLK_r){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                    else if(pause_page==0&&e.key.keysym.sym==SDLK_r){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
                     else if(pause_page==0&&e.key.keysym.sym==SDLK_q)run=false;
                 }
                 continue;
@@ -3850,14 +3850,19 @@ int main(int argc,char**argv){
                 bp_clamp_inland(p.head_x,p.head_y,(int)world_seed,20.0f);
                 if(p.head_z<=p.head_land_z){
                     p.head_z=p.head_land_z;
+                    if(!p.head_impact){
+                        // Lock the eyes toward the torso at the moment the head
+                        // first hits the ground; afterwards the POV stays put.
+                        float thx=p.x-p.head_x,thy=p.y-p.head_y;
+                        float thz=(p.z+32.0f)-p.head_z;
+                        p.head_yaw=std::atan2(thy,thx);
+                        p.head_pitch=std::atan2(thz,std::hypot(thx,thy));
+                        p.head_impact=true;
+                    }
                     if(p.head_vz<-90.0f){p.head_vz=-p.head_vz*0.42f;p.head_vx*=0.55f;p.head_vy*=0.55f;}
                     else{p.head_vx=p.head_vy=p.head_vz=0.0f;p.head_landed=true;}
                 }
             }
-            float hdx=p.x-p.head_x,hdy=p.y-p.head_y;
-            float hdz=(p.z+32.0f)-p.head_z;
-            p.head_yaw=std::atan2(hdy,hdx);
-            p.head_pitch=std::atan2(hdz,std::hypot(hdx,hdy));
             p.health=std::max(0.0f,p.health-0.05f*p.max_health*dt);
         }
         if(std::getenv("BP_IMMORTAL")){p.health=p.max_health;p.hunger=std::max(p.hunger,80.0f);}
@@ -4110,7 +4115,7 @@ int main(int argc,char**argv){
                 }
             }
             {float csx=0,csy=0;if(!p.headless&&npcs.take_player_head_cut(csx,csy)){
-                p.headless=true;p.head_landed=false;
+                p.headless=true;p.head_landed=false;p.head_impact=false;
                 p.head_x=p.x;p.head_y=p.y;p.head_z=p.z+(p.crouch?38.0f:56.0f);
                 float ux=std::cos(p.yaw),uy=std::sin(p.yaw);
                 float dl=std::hypot(p.x-csx,p.y-csy);
@@ -4151,11 +4156,8 @@ int main(int argc,char**argv){
         float body_x=p.x,body_y=p.y,body_z=p.z,body_yaw=p.yaw;bool body_crouch=p.crouch;
         float save_px=p.x,save_py=p.y,save_pz=p.z,save_pyaw=p.yaw,save_ppitch=p.pitch;bool save_pcrouch=p.crouch;
         if(render_headless){
-            float tx=body_x,ty=body_y,tz=body_z+(body_crouch?22.0f:34.0f);
-            float hdx=tx-p.head_x,hdy=ty-p.head_y,hdz=tz-p.head_z;
             p.x=p.head_x;p.y=p.head_y;p.z=p.head_z-56.0f;p.crouch=false;
-            p.yaw=(std::fabs(hdx)+std::fabs(hdy)>1e-4f)?std::atan2(hdy,hdx):body_yaw;
-            p.pitch=std::atan2(hdz,std::hypot(hdx,hdy));
+            p.yaw=p.head_yaw;p.pitch=p.head_pitch;
         }
         float daylight=1.0f;
         if(world_clock>=540.0f&&world_clock<660.0f)daylight=1.0f-(world_clock-540.0f)/120.0f;
