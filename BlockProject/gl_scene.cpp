@@ -90,6 +90,7 @@ layout(location=9) in vec3 iAnim;
 layout(location=10) in vec4 iFac;
 layout(location=11) in vec3 iAcc;
 layout(location=12) in vec4 iCombat;
+layout(location=13) in float iHeadless;
 uniform vec3 uCamPos,uRight,uUp,uForward;
 uniform float uTanHalf,uAspect,uNear,uFar;
 uniform float uHipX,uHipZ,uArmX,uArmZ,uShy;
@@ -99,6 +100,9 @@ void main(){
     vec3 p=aPos;
     float bob=iAnim.x,sleeping=iAnim.y,hurt=iAnim.z;
     float wpn=iCombat.x,atk=iCombat.y,blk=iCombat.z,charge=iCombat.w;
+    if(iHeadless>0.5&&group<0.5&&aPos.z>46.5){
+        gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;
+    }
     if(group>19.5){
         bool axePart=group<21.5;
         bool want=(axePart&&wpn>0.5&&wpn<1.5)||(!axePart&&group>21.5&&group<23.5&&wpn>1.5&&wpn<2.5);
@@ -512,6 +516,7 @@ GlNpcMesh GlScene::createNpcMesh(const std::vector<GlNpcVertex>&verts){
     glEnableVertexAttribArray(10);glVertexAttribPointer(10,4,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,useFac));glVertexAttribDivisor(10,1);
     glEnableVertexAttribArray(11);glVertexAttribPointer(11,3,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,accR));glVertexAttribDivisor(11,1);
     glEnableVertexAttribArray(12);glVertexAttribPointer(12,4,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,weapon));glVertexAttribDivisor(12,1);
+    glEnableVertexAttribArray(13);glVertexAttribPointer(13,1,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,headless));glVertexAttribDivisor(13,1);
     glBindVertexArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);
     return m;
 }

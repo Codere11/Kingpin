@@ -826,13 +826,20 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
     float cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float dx=std::cos(cam.yaw)*cp,dy=std::sin(cam.yaw)*cp,dz=sp;
     float best=reach+1.0f;int hit=-1;
+    auto ray_sphere=[&](float cx,float cy,float cz,float r,float&t)->bool{
+        float ox=cam.x-cx,oy=cam.y-cy,oz=cam.z-cz;
+        float b=ox*dx+oy*dy+oz*dz;
+        float c=ox*ox+oy*oy+oz*oz-r*r;
+        float disc=b*b-c;if(disc<0.0f)return false;
+        float sq=std::sqrt(disc);float t0=-b-sq;
+        if(t0<0.0f){t0=-b+sq;if(t0<0.0f)return false;}
+        t=t0;return true;
+    };
     for(size_t idx=0;idx<list_.size();idx++){
         auto &n=list_[idx];
-        float ox=cam.x-n.x,oy=cam.y-n.y,oz=cam.z-32.0f;
-        float t=-(ox*dx+oy*dy+oz*dz);
-        if(t<0.0f||t>reach)continue;
-        float px=ox+dx*t,py=oy+dy*t,pz=oz+dz*t;
-        if(px*px+py*py+pz*pz<22.0f*22.0f&&t<best){best=t;hit=(int)idx;}
+        float t;
+        if(ray_sphere(n.x,n.y,n.z+28.0f,23.0f,t)&&t<best){best=t;hit=(int)idx;}
+        if(!n.headless&&ray_sphere(n.x,n.y,n.z+54.0f,13.0f,t)&&t<best){best=t;hit=(int)idx;}
     }
     if(hit<0)return false;
     auto &n=list_[hit];
@@ -850,6 +857,28 @@ bool NpcSystem::axe_hit(const NpcCamera& cam,float reach){
         n.hurt=0.10f;
         n.stagger=std::max(n.stagger,0.16f);
         if(std::getenv("BP_TRACE"))fprintf(stderr,"NPC BLOCK camp=%d name=%s\n",n.home_settlement,n.name.c_str());
+        return true;
+    }
+    float hitz=cam.z+dz*best;
+    bool isHead=!n.headless&&hitz>=n.z+44.0f;
+    if(isHead){
+        // Goofy decapitation: the head becomes a detached physics prop and the
+        // headless torso keeps fighting while bleeding 5% of max health/sec.
+        n.headless=true;
+        n.head_bleed_max=std::max(n.health,n.musket?147.5f:100.0f);
+        float ux=1.0f,uy=0.0f;
+        if(pdl>1e-4f){ux=(n.x-cam.x)/pdl;uy=(n.y-cam.y)/pdl;}
+        float side=(frand()<0.5f?-1.0f:1.0f);
+        n.head_x=n.x;n.head_y=n.y;n.head_z=n.z+53.0f;
+        n.head_vx=ux*320.0f-uy*150.0f*side;
+        n.head_vy=uy*320.0f+ux*150.0f*side;
+        n.head_vz=230.0f+frand()*70.0f;
+        n.head_yaw=std::atan2(-uy,-ux);
+        n.head_spin=(frand()<0.5f?-8.0f:8.0f);
+        n.head_landed=false;n.blood_t=0.0f;
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"NPC HEADSHOT camp=%d name=%s hp=%.0f bleed=%.1f/s\n",n.home_settlement,n.name.c_str(),n.health,n.head_bleed_max*0.05f);
+        n.health-=34.0f;n.hurt=1.2f;
+        if(n.health<=0.0f){if(workbenches_)workbenches_->npc_removed(hit);list_.erase(list_.begin()+hit);}
         return true;
     }
     n.block_recover=std::max(n.block_recover,0.08f);
@@ -3004,6 +3033,24 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         n.stagger=std::max(0.0f,n.stagger-dt);
         n.dodge_t=std::max(0.0f,n.dodge_t-dt);
         n.dodge_cd=std::max(0.0f,n.dodge_cd-dt);
+        if(n.headless){
+            n.blood_t+=dt;
+            n.health-=0.05f*n.head_bleed_max*dt;
+            if(!n.head_landed){
+                n.head_vz-=520.0f*dt;
+                n.head_x+=n.head_vx*dt;n.head_y+=n.head_vy*dt;n.head_z+=n.head_vz*dt;
+                n.head_yaw+=n.head_spin*dt;
+                bp_clamp_inland(n.head_x,n.head_y,(int)seed_,20.0f);
+                if(n.head_z<=8.0f){
+                    n.head_z=8.0f;
+                    if(n.head_vz<-90.0f){n.head_vz=-n.head_vz*0.42f;n.head_vx*=0.55f;n.head_vy*=0.55f;n.head_spin*=0.45f;}
+                    else{n.head_vx=n.head_vy=n.head_vz=n.head_spin=0.0f;n.head_landed=true;}
+                }
+            }else{
+                float hdx=n.x-n.head_x,hdy=n.y-n.head_y;
+                if(hdx*hdx+hdy*hdy>0.25f)n.head_yaw=std::atan2(hdy,hdx);
+            }
+        }
         {float bt=n.blocking?1.0f:0.0f;n.block_anim+=(bt-n.block_anim)*std::min(1.0f,dt*12.0f);}
         n.blocking=false;
         // Ground/blocks: stand on the block under the feet; walls are solid
@@ -3562,6 +3609,11 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
     static std::vector<GlNpcInstance> native_inst,euro_inst;
     native_inst.clear();euro_inst.clear();
     native_inst.reserve(64);euro_inst.reserve(64);
+    std::vector<GlInstance> gore_boxes;
+    auto push_gore=[&](float x,float y,float z,float sx,float sy,float sz,float rot,float r,float g,float b){
+        GlInstance bi{};bi.x=x;bi.y=y;bi.z=z;bi.sx=sx;bi.sy=sy;bi.sz=sz;bi.rot=rot;
+        bi.tr=r;bi.tg=g;bi.tb=b;bi.cr=bi.cg=bi.cb=1.0f;gore_boxes.push_back(bi);
+    };
     for(auto&n:list_){
         float dx=n.x-px,dy=n.y-py;
         if(dx*dx+dy*dy>3200.0f*3200.0f)continue;
@@ -3598,6 +3650,34 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.swing=wswing;
         in.block=n.blocking?std::max(n.block_anim,0.60f):n.block_anim;
         in.pad=wcharge;
+        in.headless=n.headless?1.0f:0.0f;
+        if(n.headless){
+            float byaw=std::atan2(n.dfy,n.dfx);
+            push_gore(n.x,n.y,n.z+46.0f,10.0f,10.0f,6.0f,byaw,0.52f,0.05f,0.06f);
+            for(int k=0;k<10;k++){
+                float ph=std::fmod(n.blood_t*1.35f+(float)k*0.173f,1.0f);
+                float zrel=46.0f+205.0f*ph-250.0f*ph*ph;
+                if(zrel<4.0f)continue;
+                float ang=(float)k*2.39996f+n.blood_t*1.8f;
+                float rad=6.0f+ph*85.0f;
+                float sz=2.2f+2.8f*(1.0f-ph);
+                push_gore(n.x+std::cos(ang)*rad,n.y+std::sin(ang)*rad,n.z+zrel,sz,sz,sz,ang,0.62f,0.035f,0.045f);
+            }
+            float hy=n.head_yaw,hc=std::cos(hy),hs=std::sin(hy);
+            auto hbox=[&](float lx,float ly,float lz,float sx,float sy,float sz,float r,float g,float b){
+                float wx=n.head_x+lx*hc-ly*hs,wy=n.head_y+lx*hs+ly*hc;
+                push_gore(wx,wy,n.head_z+lz,sx,sy,sz,hy,r,g,b);
+            };
+            hbox(0.0f,0.0f,0.0f,15.0f,15.0f,15.0f,0.60f,0.45f,0.31f);
+            hbox(-0.5f,0.0f,6.2f,15.6f,15.6f,4.4f,0.20f,0.105f,0.055f);
+            hbox(-6.8f,0.0f,1.0f,2.5f,15.4f,12.0f,0.18f,0.095f,0.05f);
+            hbox(7.7f,-3.4f,1.5f,1.2f,2.8f,2.6f,0.93f,0.92f,0.87f);
+            hbox(7.7f,3.4f,1.5f,1.2f,2.8f,2.6f,0.93f,0.92f,0.87f);
+            hbox(8.4f,-3.4f,1.4f,0.8f,1.4f,1.4f,0.06f,0.05f,0.05f);
+            hbox(8.4f,3.4f,1.4f,0.8f,1.4f,1.4f,0.06f,0.05f,0.05f);
+            hbox(7.7f,0.0f,-3.4f,1.1f,5.2f,1.4f,0.28f,0.06f,0.05f);
+            hbox(8.6f,0.0f,-0.5f,2.0f,2.0f,2.4f,0.66f,0.50f,0.36f);
+        }
         if(fac>=1&&fac<=4){
             in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
             in.accR=NPC_FAC_ACC[fac][0]/255.0f;in.accG=NPC_FAC_ACC[fac][1]/255.0f;in.accB=NPC_FAC_ACC[fac][2]/255.0f;
@@ -3608,6 +3688,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         NPC_NATIVE_MODEL_HIP_X,NPC_NATIVE_MODEL_HIP_Z,NPC_NATIVE_MODEL_ARM_X,NPC_NATIVE_MODEL_ARM_Z,NPC_NATIVE_MODEL_SHOULDER_Y);
     if(!euro_inst.empty())gl.drawNpcInstances(euro_mesh,euro_inst,
         NPC_EURO_MODEL_HIP_X,NPC_EURO_MODEL_HIP_Z,NPC_EURO_MODEL_ARM_X,NPC_EURO_MODEL_ARM_Z,NPC_EURO_MODEL_SHOULDER_Y);
+    if(!gore_boxes.empty())gl.drawBoxes(gore_boxes);
 }
 void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
                         SDL_Texture *sheet,SDL_Texture *silhouette,std::vector<SceneTri>&out) const{

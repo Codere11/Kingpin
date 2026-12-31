@@ -172,6 +172,13 @@ public:
         float dodge_t=0.0f;       // remaining sidestep duration
         float dodge_cd=0.0f;
         float dodge_side=1.0f;
+        bool headless=false;
+        float head_bleed_max=0.0f;
+        float head_x=0.0f,head_y=0.0f,head_z=0.0f;
+        float head_vx=0.0f,head_vy=0.0f,head_vz=0.0f;
+        float head_yaw=0.0f,head_spin=0.0f;
+        float blood_t=0.0f;
+        bool head_landed=false;
         bool blocking=false;
         bool moustache=false; // Team Commander: funny moustache on his sprite
         bool sniper=false;   // Sniper soldier: very long shooting range
