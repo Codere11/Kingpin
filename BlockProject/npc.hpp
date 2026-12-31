@@ -27,7 +27,7 @@ struct ScoutReport {
 class NpcSystem {
 public:
     explicit NpcSystem(SettlementSystem& settlements,int seed=741852963);
-    void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();}
+    void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();detached_parts_.clear();}
     struct ProfileStats {
         double upd_sum=0,upd_max=0,loop_sum=0,fb_sum=0,rest_sum=0,nav_sum=0,move_sum=0,unstick_sum=0,ai_sum=0;
         int updates=0,paths=0,fail=0,move_calls=0,unsticks=0;
@@ -93,6 +93,12 @@ public:
     // Medicine icon + alpha mask for the 3D healing grenade (extruded item).
     void set_medicine_visual(SDL_Texture* tex,const std::vector<uint8_t>& alpha,int mw,int mh){med_icon_=tex;med_alpha_=alpha;med_w_=mw;med_h_=mh;}
     struct HealGrenade { float sx=0,sy=0,sz=0,tx=0,ty=0,t=0,dur=0.9f; int faction=0; int kind=0; };  // kind 0 = medicine (heal), 1 = pomegranade (blast)
+    struct DetachedPart {
+        int kind=0; // 0=head, 1/2=arms, 3/4=legs, 5=torso
+        int fac=0;
+        float x=0,y=0,z=0,vx=0,vy=0,vz=0,yaw=0,spin=0,land_z=4.0f;
+        bool landed=false;
+    };
     struct HealBurst { float x=0,y=0; float t=0,dur=1.25f; int faction=0; int kind=0; };
     void draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
     // Debug/test hooks for screenshots.
@@ -177,17 +183,7 @@ public:
         bool arm_cut[2]={false,false}; // 0: +Y arm(group1), 1: attacking arm(group2)
         bool leg_cut[2]={false,false}; // 0: +Y leg(group3), 1: -Y leg(group4)
         float head_bleed_max=0.0f;
-        float head_x=0.0f,head_y=0.0f,head_z=0.0f;
-        float head_vx=0.0f,head_vy=0.0f,head_vz=0.0f;
-        float head_yaw=0.0f,head_spin=0.0f;
         float blood_t=0.0f;
-        bool head_landed=false;
-        // Detached limb/torso physics props (parts 1..5; 0=head above).
-        bool part_active[6]={false,false,false,false,false,false};
-        bool part_landed[6]={false,false,false,false,false,false};
-        float part_x[6]={0},part_y[6]={0},part_z[6]={0};
-        float part_vx[6]={0},part_vy[6]={0},part_vz[6]={0};
-        float part_yaw[6]={0},part_spin[6]={0};
         bool blocking=false;
         bool moustache=false; // Team Commander: funny moustache on his sprite
         bool sniper=false;   // Sniper soldier: very long shooting range
@@ -249,6 +245,7 @@ public:
     std::string npc_settlement_name(int idx) const;
 private:
     std::vector<Npc> list_;
+    std::vector<DetachedPart> detached_parts_;
     unsigned int rng_=741852963u;
     int war_alarms_=0, captures_=0;
     uint32_t seed_=741852963u;
