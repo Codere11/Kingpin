@@ -95,7 +95,7 @@ g++ line is stale — use `make -j12` for `blockproject_native`.
 | `settlements.cpp/.hpp`, `factions.hpp` | `SettlementSystem`: ~150 camps, 4 shore European colonies, names, jobs[10], fields/orchards, crop strains, conquered area, template stamping, **wall_orders**, save/load |
 | `npc.cpp/.hpp`, `npc_mesh.hpp`, `*_npc_assets.hpp` | `NpcSystem`: workers, jobs (farmer/logger/artisan/researcher/courier/deliveryman/brewer/scout/commander), production chains, combat, captures, AI research, delivery trips, **wall order builder**, navigation with DDA wall collision, horses |
 | `weapons.cpp`, `weapons.hpp` | ranged weapons/ammo/reload/aim, projectiles, shooting skill, NPC damage, sniper/medic/grenadier |
-| `ship.cpp`, `market.cpp/.hpp` | player ship anchor + per-empire supply/demand markets |
+| `ship.cpp`, `market.cpp/.hpp` | player ship anchor + per-empire supply/demand markets; ship anchored just offshore directly in front of the home settlement, hull angle parallel to the shore tangent, oriented hull collision |
 | `horse.cpp/.hpp` | horse herds, riding, breeding (wheat), hitching at authored horse posts (3 per European camp), rope/standing animation, capsule collision, delivery/scout reservations |
 | `pigeon.cpp` | wild pigeons, bread taming, Pigeon Coop breeding |
 | `delivery.cpp` | delivery orders (once/indefinite), deliveryman trips, bundled cargo |
@@ -141,10 +141,12 @@ Bounded **50 km × 50 km** map, 1 block = 32 units = 1 m, centre (0,0).
   `bp_shore_dist` divides the field by its gradient near the waterline so it is
   a real distance (beach band `BP_BEACH = 110`, clamps, spawn search). ~67-75 %
   of the map is land; every seed has its own outline.
-* **Landing**: `bp_spawn_point` finds a shore site near mid-latitude; the
-  player's faction colony is planted on the **west shore** near the landing
-  and the three other European factions get north/east/south shores (random
-  assignment per seed, rotated template).
+* **Landing**: `bp_spawn_point` is the seed's mid-latitude landing used during
+  generation. After settlements exist, `bp_settlement_shore_placement` places
+  the new-game player on the beach directly in front of the player home
+  settlement (camp -> shore -> spawn -> ship line = shore normal) facing the
+  camp; the ship anchors offshore on the same normal, parallel to the shore
+  tangent; rival/European settlement ship anchors use the same front-shore rule.
 * **Biomes**: **17 biome ids** in **24 Voronoi regions** (roughly equal,
   jittered 6×4 lattice, biome types shuffled per seed): TUNDRA..JUNGLE (0..8),
   BARREN 9, TROPICS 10, FLOWER 11, BLACK 12, BLAST 13, COLORFUL 14, STONE 15,

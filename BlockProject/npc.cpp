@@ -456,17 +456,11 @@ void NpcSystem::retarget(Npc&n,float cx,float cy,float radius){
     n.tx=cx+std::cos(a)*r;n.ty=cy+std::sin(a)*r;
 }
 
-// A ship anchor on the shore of a settlement: walk from the camp away from
-// the island centre until the water is deep enough for a ship.
+// A ship anchor directly in front of a settlement on its shoreline, parallel
+// to the shore, plus the matching shore spawn point.
 static void settlement_ship_anchor(float sx0,float sy0,int seed,float&ax,float&ay){
-    float dx=sx0,dy=sy0,l=std::sqrt(dx*dx+dy*dy);   // outward = away from the island centre
-    if(l<1e-3f){dx=1.0f;dy=0.0f;l=1.0f;}
-    dx/=l;dy/=l;
-    float t=0.0f;
-    for(;t<2.0f*BP_WORLD_HALF;t+=200.0f){
-        if(bp_shore_dist(sx0+dx*t,sy0+dy*t,seed)<=-120.0f)break;
-    }
-    ax=sx0+dx*t;ay=sy0+dy*t;
+    float spx=0,spy=0,ang=0;
+    bp_settlement_shore_placement(sx0,sy0,seed,spx,spy,ax,ay,ang);
 }
 NpcSystem::NpcSystem(SettlementSystem& settlements,int seed):rng_((unsigned)seed),seed_((uint32_t)seed),settlements_(&settlements){
     ship_ax_.assign(settlements.count(),0.0f);ship_ay_.assign(settlements.count(),0.0f);

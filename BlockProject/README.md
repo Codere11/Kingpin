@@ -33,8 +33,10 @@ game g++ line is stale — use `make`.
 
 Bounded **50 km × 50 km** island, 1 block = 32 units = 1 m; x, y in ±800000.
 One organic continent defined by multi-scale noise (lobes, bays, crags,
-pebbles + deep-sea border), player lands on a shore near mid-latitude, ship
-anchors just offshore. 67-75 % land. 17 biome ids in 24 Voronoi regions:
+pebbles + deep-sea border). New games spawn the player on the beach directly
+in front of the home settlement (facing the camp), with the ship anchored just
+offshore parallel to the shoreline; the home colony is on the west shore.
+67-75 % land. 17 biome ids in 24 Voronoi regions:
 TUNDRA..JUNGLE (0..8), BARREN 9, TROPICS 10, FLOWER 11, BLACK 12, BLAST 13,
 COLORFUL 14, STONE 15, CLAY 16.
 
@@ -77,8 +79,10 @@ post), 7 categorized chests (BREAD, BEER, TOBACCO, CIGAR, WOOD, WHEAT, SEEDS),
 * Map/strategy: `map.cpp` — M chart (biomes/logistics/territory), Voronoi
   territory discovery fog (unvisited sea blue, land grey with black coast,
   markers/biomes/names hidden), diplomacy popups, faction contact gates.
-* Economy: `market.cpp` per-empire supply & demand; `ship.cpp`; `delivery.cpp`
-  orders/trips; `weapons.cpp` ranged weapons/soldiers.
+* Economy: `market.cpp` per-empire supply & demand; `ship.cpp` (player ship
+  anchored in front of the home settlement, hull oriented parallel to shore,
+  oriented collision); `delivery.cpp` orders/trips; `weapons.cpp` ranged
+  weapons/soldiers.
 * Inventory: full-stack drag/move/merge/swap with count + quality preserved.
 
 ## Controls

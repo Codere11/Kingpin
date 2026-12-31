@@ -21,6 +21,14 @@ float bp_shore_dist(float x, float y, int seed);   // > 0 inland, <= 0 water (wo
 bool bp_is_water(float x, float y, int seed);
 void bp_spawn_point(int seed, float &x, float &y);         // the landing on a shore at mid-latitude
 void bp_ship_anchor(int seed, float &x, float &y);         // offshore just out from the landing
+// Place a settlement's player/shore spawn and its ship directly in front of
+// the camp along the shore normal. Ship angle is world heading of the bow
+// (local +X) parallel to the shoreline tangent.
+void bp_settlement_shore_placement(float camp_x, float camp_y, int seed,
+                                   float &spawn_x, float &spawn_y,
+                                   float &ship_x, float &ship_y, float &ship_angle);
+// Heading parallel to the shoreline at an offshore point (ship anchor).
+float bp_shore_tangent_angle(float x, float y, int seed);
 void bp_clamp_inland(float &x, float &y, int seed, float margin);
 TileInfo bp_tile_info(int tx, int ty, int seed);   // cached tile (tx,ty) sample
 void bp_biome_rgb(int biome, uint8_t *rgb);

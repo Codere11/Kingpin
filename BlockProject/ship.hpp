@@ -10,6 +10,7 @@ class ShipSystem {
 public:
     int seed_=741852963;
     float ax_=120.0f, ay_=90.0f;
+    float angle_=3.14159265f;   // world heading of local +X (bow), parallel to shore
     int hold_ids[32]{};int hold_counts[32]{};int hold_grades[32];
     std::vector<int> visible_market_;
     bool local_known_[16]{};
@@ -21,8 +22,10 @@ public:
     bool item_unlocked(int id) const;
     void unlock_settlement(const SettlementSystem& settlements,int index);
     void set_seed(int seed);
+    void set_anchor(float x,float y,float angle);
     float anchor_x() const;
     float anchor_y() const;
+    float ship_angle() const;
     void collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
     void collide_player(float &x,float &y,float r) const;
     bool near(float x,float y,float distance=260.0f) const;

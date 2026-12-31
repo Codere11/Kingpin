@@ -1464,8 +1464,9 @@ int main(int argc,char**argv){
     ShipSystem rivalShip;   // the rival power's supply ship, anchored off its camp
     MarketSystem markets;   // per-empire ship markets (supply & demand)
     if(settlements.rival_settlement>=0&&settlements.rival_settlement<settlements.count()){
-        rivalShip.ax_=npcs.ship_ax(settlements.rival_settlement);
-        rivalShip.ay_=npcs.ship_ay(settlements.rival_settlement);
+        float rax=npcs.ship_ax(settlements.rival_settlement);
+        float ray=npcs.ship_ay(settlements.rival_settlement);
+        rivalShip.set_anchor(rax,ray,bp_shore_tangent_angle(rax,ray,(int)world_seed));
     }
     npcs.set_faction_ship(&rivalShip);
     npcs.set_player_ship(&ship);
@@ -1475,7 +1476,17 @@ int main(int argc,char**argv){
     stones.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
     clays.set_blocked([&](float x,float y){return settlements.blocked(x,y);});
     float spawn_x=0.0f,spawn_y=0.0f;
-    bp_spawn_point((int)world_seed,spawn_x,spawn_y);
+    auto place_home_shore=[&](){
+        if(settlements.player_settlement<0||settlements.player_settlement>=settlements.count())return false;
+        const Settlement*hs=settlements.get(settlements.player_settlement);
+        if(!hs)return false;
+        float shx=0,shy=0,sha=0;
+        bp_settlement_shore_placement(hs->x,hs->y,(int)world_seed,spawn_x,spawn_y,shx,shy,sha);
+        ship.set_anchor(shx,shy,sha);
+        bp_set_spawn(spawn_x,spawn_y);
+        return true;
+    };
+    if(!place_home_shore())bp_spawn_point((int)world_seed,spawn_x,spawn_y);
     bp_set_spawn(spawn_x,spawn_y);
     BlockAtlas atlas;
     bp_load_atlas(ren, atlas);
@@ -1889,13 +1900,20 @@ int main(int argc,char**argv){
     bool loaded=false;
     if(choice.load){
         loaded=load_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,hotbar_grade,inv_grade,markets,worldmap);
-        if(loaded)npcs.recount_jobs();
+        if(loaded){
+            npcs.recount_jobs();
+            place_home_shore();   // ship always floats parallel in front of the home settlement
+        }
         /* a corrupt or pre-v22 (old-world) slot falls back to a fresh world */
     }
-    // A new game starts just off the ship, on the east shore at
-    // mid-latitude (the landing picked by bp_spawn_point).
+    // A new game starts on the shore right in front of the home settlement,
+    // facing the camp, with the ship anchored parallel just offshore.
     if(!loaded){
         p.x=spawn_x;p.y=spawn_y;p.z=0.0f;p.vz=0.0f;
+        if(settlements.player_settlement>=0&&settlements.player_settlement<settlements.count()){
+            const Settlement*hs=settlements.get(settlements.player_settlement);
+            if(hs){p.yaw=std::atan2(hs->y-spawn_y,hs->x-spawn_x);p.pitch=-0.05f;}
+        }
         if(creative){
             int pf=settlements.player_faction;
             const Settlement*oldp=settlements.player_settlement>=0?settlements.get(settlements.player_settlement):nullptr;

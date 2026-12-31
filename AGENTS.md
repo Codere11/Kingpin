@@ -72,6 +72,11 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   (Spain, yellow), 4 Tortugal (Portugal, green). One colony per cardinal
   shore each seed: player on west, three AI powers on north/east/south in
   random order; ~150 camps total, rest native until captured/europeanized.
+- New-game spawn: player stands on the beach directly in front of the home
+  settlement facing the camp; player ship anchors just offshore on the same
+  shore normal, hull bow heading parallel to the shoreline tangent (oriented
+  hull collision). `bp_settlement_shore_placement` in `biomes.cpp`; other
+  European settlement ship anchors use the same front-shore rule.
 - European camp template (`camp_template.dat`): 369 workbenches = 348 walls +
   12 beds + artisan kind1 + brewer kind2 + 3 coops kind3 + 3 horse posts kind5
   at (-13,-39),(-7,-39),(-1,-39) bz0 rot0 + 1 jobs post kind4 at (1,0) bz0 rot1;

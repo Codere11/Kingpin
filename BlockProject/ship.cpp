@@ -45,14 +45,18 @@ static void addBox(std::vector<SceneTri>&out,float x,float y,float z,float w,flo
 }
 
 void ShipSystem::collide_player(float&x,float&y,float r) const{
-    // Hull + the bow pier are solid.  Keep the player outside the footprint.
-    // Solid hull footprint.
-    float x0=anchor_x()-228.0f-r,x1=anchor_x()+198.0f+r;
-    float y0=anchor_y()-70.0f-r,y1=anchor_y()+70.0f+r;
-    if(x<=x0||x>=x1||y<=y0||y>=y1)return;
-    float dl=x-x0,dr=x1-x,db=y-y0,dt=y1-y;
+    // Oriented hull footprint: keep the player outside the ship even when
+    // the ship is rotated parallel to an arbitrary shoreline.
+    float dx=x-anchor_x(),dy=y-anchor_y();
+    float ca=std::cos(angle_),sa=std::sin(angle_);
+    float lx=dx*ca+dy*sa, ly=-dx*sa+dy*ca;
+    float x0=-198.0f-r,x1=228.0f+r,y0=-70.0f-r,y1=70.0f+r;
+    if(lx<=x0||lx>=x1||ly<=y0||ly>=y1)return;
+    float dl=lx-x0,dr=x1-lx,db=ly-y0,dt=y1-ly;
     float m=std::min(std::min(dl,dr),std::min(db,dt));
-    if(m==dl)x=x0;else if(m==dr)x=x1;else if(m==db)y=y0;else y=y1;
+    if(m==dl)lx=x0;else if(m==dr)lx=x1;else if(m==db)ly=y0;else ly=y1;
+    x=anchor_x()+lx*ca-ly*sa;
+    y=anchor_y()+lx*sa+ly*ca;
 }
 
 static double market_base(int id){return market_base_price(id);}
@@ -98,9 +102,11 @@ void ShipSystem::unlock_settlement(const SettlementSystem& settlements,int index
     unlock_item(crop_market_item(s->leaf_kind));
     for(const auto&f:s->fields)if(f.active)unlock_item(crop_market_item(f.target_kind>=0?f.target_kind:f.kind));
 }
-void ShipSystem::set_seed(int seed){seed_=seed;bp_ship_anchor(seed_,ax_,ay_);}
+void ShipSystem::set_seed(int seed){seed_=seed;bp_ship_anchor(seed_,ax_,ay_);angle_=bp_shore_tangent_angle(ax_,ay_,seed_);}
+void ShipSystem::set_anchor(float x,float y,float angle){ax_=x;ay_=y;angle_=angle;}
 float ShipSystem::anchor_x() const{return ax_;}
 float ShipSystem::anchor_y() const{return ay_;}
+float ShipSystem::ship_angle() const{return angle_;}
 void ShipSystem::set_local_known(int id,bool known){
     if(!is_local_style_id(id))return;bool before=local_known_[id-67];if(before==known)return;
     local_known_[id-67]=known;if(known)unlocked_.insert(id);refresh_market();
@@ -128,10 +134,8 @@ void ShipSystem::collect(int W,int H,const ShipCamera&cam,float px,float py,std:
     if(std::hypot(anchor_x()-px,anchor_y()-py)>5200.0f)return;
     for(int i=0;i<SHIP_BOX_COUNT;i++){
         const ShipBox&b=SHIP_BOXES[i];
-        // Rotate the long axis slightly so it reads as anchored at an angle.
         float lx=b.x*SHIP_SCALE,ly=b.y*SHIP_SCALE,lz=b.z*SHIP_SCALE;
-        // Bow faces west, toward the beach and the spawn point.
-        float ca=-1.0f,sa=0.0f;
+        float ca=std::cos(angle_),sa=std::sin(angle_);
         float wx=anchor_x()+lx*ca-ly*sa;
         float wy=anchor_y()+lx*sa+ly*ca;
         addBox(out,wx,wy,lz,b.w*SHIP_SCALE,b.h*SHIP_SCALE,b.d*SHIP_SCALE,b.r,b.g,b.b,cam,W,H);

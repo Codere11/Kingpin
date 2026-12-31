@@ -124,6 +124,69 @@ void bp_ship_anchor(int seed,float &x,float &y){
     for(int it=0;it<80&&bp_shore_dist(sx+ux*t,sy+uy*t,seed)>-120.f;it++)t+=40.f;
     x=sx+ux*t;y=sy+uy*t;
 }
+static void shore_outward(float x,float y,int seed,float&ox,float&oy){
+    float gx,gy;shore_grad(x,y,seed,gx,gy);
+    float g=std::sqrt(gx*gx+gy*gy);
+    if(g<1e-6f){
+        float dx=x,dy=y,l=std::sqrt(dx*dx+dy*dy);
+        if(l<1e-3f){dx=1.0f;dy=0.0f;l=1.0f;}
+        ox=dx/l;oy=dy/l;return;
+    }
+    ox=-gx/g;oy=-gy/g;
+}
+float bp_shore_tangent_angle(float x,float y,int seed){
+    float ox,oy;shore_outward(x,y,seed,ox,oy);
+    float tx=-oy,ty=ox;                 // parallel to shoreline
+    return std::atan2(ty,tx);
+}
+void bp_settlement_shore_placement(float camp_x,float camp_y,int seed,
+                                   float &spawn_x,float &spawn_y,
+                                   float &ship_x,float &ship_y,float &ship_angle){
+    float ox,oy;shore_outward(camp_x,camp_y,seed,ox,oy);
+    float lx=camp_x,ly=camp_y,wx=camp_x,wy=camp_y;bool hit=false;
+    for(float t=100.0f;t<=140000.0f;t+=100.0f){
+        float x=camp_x+ox*t,y=camp_y+oy*t;
+        if(bp_shore_dist(x,y,seed)<=0.0f){
+            float ax=lx,ay=ly,bx=x,by=y;
+            for(int it=0;it<18;it++){
+                float mx=(ax+bx)*0.5f,my=(ay+by)*0.5f;
+                if(bp_shore_dist(mx,my,seed)>0.0f){ax=mx;ay=my;}else{bx=mx;by=my;}
+            }
+            wx=ax;wy=ay;hit=true;break;
+        }
+        lx=x;ly=y;
+    }
+    if(!hit){
+        float sx,sy;bp_ship_anchor(seed,sx,sy);
+        wx=sx;wy=sy;
+        shore_outward(wx,wy,seed,ox,oy);
+    } else {
+        // Slide along the shoreline to the shore point nearest the camp, so
+        // the camp -> shore -> spawn -> ship line is exactly the shore normal.
+        for(int it=0;it<24;it++){
+            shore_outward(wx,wy,seed,ox,oy);
+            float d=bp_shore_dist(wx,wy,seed);
+            wx+=ox*d;wy+=oy*d;                 // back onto the waterline
+            float tx=-oy,ty=ox;
+            float along=(wx-camp_x)*tx+(wy-camp_y)*ty;
+            if(std::fabs(along)<1.0f)break;
+            float step=std::clamp(along,-6000.0f,6000.0f);
+            wx-=tx*step;wy-=ty*step;
+        }
+        shore_outward(wx,wy,seed,ox,oy);
+        float d=bp_shore_dist(wx,wy,seed);
+        wx+=ox*d;wy+=oy*d;
+        shore_outward(wx,wy,seed,ox,oy);
+    }
+    // Player spawn: dry beach in front of the camp, shore_dist ~90.
+    float sx=wx,sy=wy;
+    for(int it=0;it<80&&bp_shore_dist(sx,sy,seed)<90.0f;it++){sx-=ox*4.0f;sy-=oy*4.0f;}
+    // Ship anchor: just offshore, far enough for the rotated hull to float.
+    float ax=wx,ay=wy;
+    for(int it=0;it<140&&bp_shore_dist(ax,ay,seed)>-180.0f;it++){ax+=ox*4.0f;ay+=oy*4.0f;}
+    float tx=-oy,ty=ox;
+    spawn_x=sx;spawn_y=sy;ship_x=ax;ship_y=ay;ship_angle=std::atan2(ty,tx);
+}
 void bp_set_spawn(float x,float y){SPAWN_X=x;SPAWN_Y=y;}
 
 // ============================================================================
