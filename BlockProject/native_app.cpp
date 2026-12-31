@@ -3909,7 +3909,8 @@ int main(int argc,char**argv){
             if(p.stamina<=0.05f){p.stamina=0.0f;player_blocking=false;player_block_exhausted=true;}
         }else if(sprint)p.stamina=std::max(0.0f,p.stamina-14.0f*dt);
         else p.stamina=std::min(p.max_stamina,p.stamina+8.0f*dt);
-        float fx=std::cos(p.yaw),fy=std::sin(p.yaw),rx=-fy,ry=fx;
+        float fyaw=p.headless?p.head_yaw:p.yaw;
+        float fx=std::cos(fyaw),fy=std::sin(fyaw),rx=-fy,ry=fx;
         bool walking=false;
         if(riding){
             float forward=(k[SDL_SCANCODE_W]?1.0f:0.0f)-(k[SDL_SCANCODE_S]?1.0f:0.0f);
@@ -4128,8 +4129,7 @@ int main(int argc,char**argv){
                 p.head_vx=ux*300.0f-uy*side*140.0f;p.head_vy=uy*300.0f+ux*side*140.0f;
                 p.head_vz=230.0f+std::fabs(std::sin(p.y*0.02f))*60.0f;
                 p.head_land_z=8.0f;
-                float hdx=p.x-p.head_x,hdy=p.y-p.head_y;
-                p.head_yaw=std::atan2(hdy,hdx);p.head_pitch=std::atan2((p.z+32.0f)-p.head_z,std::hypot(hdx,hdy));
+                p.head_yaw=p.yaw;p.head_pitch=p.pitch;
                 if(TRACE)fprintf(stderr,"PLAYER HEAD CUT at %.0f %.0f hp=%.1f\n",p.x,p.y,p.health);
             }}
             if(!creative&&p.health<=0.0f&&!game_over){
