@@ -12,7 +12,9 @@ public:
     int nsett(int f) const { return (f>=1&&f<=4)?nsett_[f]:0; }
     float capacity(int f) const {
         int n=(f>=1&&f<=4)?nsett_[f]:0;
-        return 140.0f + 55.0f * (float)n;
+        // Large per-empire absorption capacity: meaningful price pressure
+        // needs thousands of units, so trade income can fund research/armies.
+        return 1200.0f + 450.0f * (float)n;
     }
     float supply(int f,int id) const;
     // supply & demand multiplier: scarce -> up to 1.8x, glutted -> down to 0.12x

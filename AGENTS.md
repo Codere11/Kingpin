@@ -143,6 +143,8 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   30 food, sells via `MarketSystem::sell` (updates supply), routes via nearest
   owned settlements when >15k from ship restocking food, returns coins to Coin
   chest in native settlement. Old map delivery-order UI is hidden/unused.
+  Market capacity `1200 + 450*settlements` (softer supply/demand, thousands of
+  units per meaningful price drop).
 - Player controls: WASD/mouse, Shift sprint, Space jump, 1–5 world speed
   ×1..×16, mouse wheel/6–8 hotbar, E interact, C crafting, R research,
   B Build menu, M map, F1 capture, F3 stone, F4 barren, F5 Colorful Forest,
