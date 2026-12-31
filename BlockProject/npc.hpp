@@ -27,7 +27,7 @@ struct ScoutReport {
 class NpcSystem {
 public:
     explicit NpcSystem(SettlementSystem& settlements,int seed=741852963);
-    void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();detached_parts_.clear();reset_player_parts();}
+    void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();detached_parts_.clear();npc_arrows_.clear();reset_player_parts();}
     struct ProfileStats {
         double upd_sum=0,upd_max=0,loop_sum=0,fb_sum=0,rest_sum=0,nav_sum=0,move_sum=0,unstick_sum=0,ai_sum=0;
         int updates=0,paths=0,fail=0,move_calls=0,unsticks=0;
@@ -101,6 +101,7 @@ public:
     };
     struct HealBurst { float x=0,y=0; float t=0,dur=1.25f; int faction=0; int kind=0; };
     void draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
+    void draw_arrows(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
     // Debug/test hooks for screenshots.
     void debug_heal_burst(float x,float y,int fac){HealBurst b;b.x=x;b.y=y;b.t=0.30f;b.dur=1.25f;b.faction=fac;heal_bursts_.push_back(b);}
     void debug_heal_grenade(float sx,float sy,float tx,float ty,float dur,int fac){HealGrenade g;g.sx=sx;g.sy=sy;g.sz=52;g.tx=tx;g.ty=ty;g.dur=dur;g.faction=fac;g.t=dur*0.5f;heal_grenades_.push_back(g);}
@@ -302,6 +303,8 @@ private:
     void commander_decide(int si,const ScoutReport&rep);
     std::vector<HealGrenade> heal_grenades_;
     std::vector<HealBurst> heal_bursts_;
+    struct NpcArrow { float x=0,y=0,z=0,px=0,py=0,pz=0,dx=1,dy=0,dz=0,speed=0,travel=0,maxd=0,damage=12,skill=0.5f,sx=0,sy=0; };
+    std::vector<NpcArrow> npc_arrows_;
     float player_hp_=100.0f,player_max_hp_=100.0f,player_heal_pending_=0.0f,player_damage_pending_=0.0f;
     SDL_Texture* med_icon_=nullptr;
     std::vector<uint8_t> med_alpha_;

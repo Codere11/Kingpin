@@ -682,6 +682,22 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             }
         }
     };
+    for(size_t ai=0;ai<npc_arrows_.size();){
+        NpcArrow &a=npc_arrows_[ai];
+        float remain=a.speed*dt;bool done=false;
+        while(remain>0.0f&&!done){
+            float step=std::min(remain,20.0f);remain-=step;
+            a.px=a.x;a.py=a.y;a.pz=a.z;
+            a.x+=a.dx*step;a.y+=a.dy*step;a.z+=a.dz*step;a.travel+=step;
+            float ddx=a.x-px,ddy=a.y-py;
+            if(ddx*ddx+ddy*ddy<=30.0f*30.0f&&a.z>=pz+2.0f&&a.z<=pz+74.0f){
+                add_player_damage(a.damage,a.sx,a.sy,a.skill,true);
+                done=true;
+            }else if(a.travel>=a.maxd||a.z<0.0f){done=true;}
+        }
+        if(done)npc_arrows_.erase(npc_arrows_.begin()+ai);
+        else ai++;
+    }
     for(auto &n:list_)if(n.role>0)n.blocking=false;
     for(int si=0;si<settlements.count();si++){
         const Settlement*s=settlements.get(si);if(!s||s->conquered)continue;
@@ -745,10 +761,23 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
                             add_player_damage(dmg,n.x,n.y,n.shooting_skill,true);
                             n.ammo--;
                         }
+                    }else if(n.role==2){
+                        float fdx=dx/d,fdy=dy/d;
+                        NpcArrow a;
+                        float sx=n.x+fdx*16.0f,sy=n.y+fdy*16.0f,sz=n.z+48.0f;
+                        float tx=px,ty=py,tz=pz+38.0f;
+                        float ax=tx-sx,ay=ty-sy,az=tz-sz;
+                        float al=std::sqrt(ax*ax+ay*ay+az*az);
+                        if(al<1e-4f){ax=1.0f;ay=0.0f;az=0.0f;al=1.0f;}
+                        a.x=a.px=sx;a.y=a.py=sy;a.z=a.pz=sz;
+                        a.dx=ax/al;a.dy=ay/al;a.dz=az/al;
+                        a.speed=1100.0f;a.maxd=1900.0f;a.damage=12.0f;a.skill=n.shooting_skill;
+                        a.sx=n.x;a.sy=n.y;
+                        npc_arrows_.push_back(a);
+                        if(std::getenv("BP_TRACE"))fprintf(stderr,"ARCHER ARROW from %.0f %.0f -> player d=%.0f\n",n.x,n.y,d);
                     }else{
-                        float dmg=(n.role==2)?12.0f:std::round(10.0f*(0.75f+0.25f*n.axe_skill));
-                        float sk=(n.role==2)?n.shooting_skill:n.axe_skill;
-                        add_player_damage(dmg,n.x,n.y,sk,n.role==2);
+                        float dmg=std::round(10.0f*(0.75f+0.25f*n.axe_skill));
+                        add_player_damage(dmg,n.x,n.y,n.axe_skill,false);
                     }
                 }
                 n.attack_anim=0.36f;n.attack_windup_total=0.0f;n.blocking=false;
@@ -841,7 +870,7 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
             float bx=px+(n.x-px)/d*stand,by=py+(n.y-py)/d*stand;
             npc_move_toward(n,bx,by,0.0f,n.speed*0.95f,dt);
         }
-        bool guarding=(n.attack_anim<=0.05f&&n.block_recover<=0.0f&&d<=(n.role==2?560.0f:130.0f));
+        bool guarding=(n.attack_anim<=0.05f&&n.block_recover<=0.0f&&n.role!=2&&d<=130.0f);
         if(guarding)n.blocking=true;
         if(n.attack_cd<=0.0f&&n.attack_anim<=0.0f&&d<hitRange&&(!archer||d>340.0f)){
             float cooldown=(n.role==2)?1.35f:(2.0f+(0.1f-2.0f)*n.axe_skill);
@@ -3797,6 +3826,34 @@ void NpcSystem::draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam
         }
     }
 }
+void NpcSystem::draw_arrows(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const{
+    if(npc_arrows_.empty())return;
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw;
+    float ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    float focal=W*0.5f/fov_tan();
+    auto proj=[&](float x,float y,float z,float&sx,float&sy)->bool{
+        float dx=x-cam.x,dy=y-cam.y,dz=z-cam.z;
+        float cz=fx*dx+fy*dy+fz*dz;if(cz<2.0f)return false;
+        float xx=rx*dx+ry*dy,yy=ux*dx+uy*dy+uz*dz;
+        sx=W*0.5f+focal*xx/cz;sy=H*0.5f-focal*yy/cz;return true;
+    };
+    for(auto&a:npc_arrows_){
+        float hx=a.x+a.dx*22.0f,hy=a.y+a.dy*22.0f,hz=a.z+a.dz*22.0f;
+        float tx=a.x-a.dx*14.0f,ty=a.y-a.dy*14.0f,tz=a.z-a.dz*14.0f;
+        float x0,y0,x1,y1;
+        if(!proj(tx,ty,tz,x0,y0)||!proj(hx,hy,hz,x1,y1))continue;
+        float dist=std::max(40.0f,std::hypot(a.x-cam.x,a.y-cam.y));
+        int th=std::clamp((int)(focal*1.4f/dist),2,6);
+        SDL_SetRenderDrawColor(r,188,148,88,255);
+        for(int o=-th/2;o<=th/2;o++)SDL_RenderDrawLine(r,(int)x0+o,(int)y0,(int)x1+o,(int)y1);
+        SDL_SetRenderDrawColor(r,238,241,246,255);
+        int hsz=std::clamp(th+2,3,7);
+        SDL_Rect hr{(int)x1-hsz/2,(int)y1-hsz/2,hsz,hsz};SDL_RenderFillRect(r,&hr);
+        SDL_SetRenderDrawColor(r,224,228,232,255);
+        SDL_Rect fr{(int)x0-1,(int)y0-2,3,5};SDL_RenderFillRect(r,&fr);
+    }
+}
 static void npc_weapon_box(std::vector<NpcMeshTri>&out,float x0,float x1,float y0,float y1,float z0,float z1,uint8_t r,uint8_t g,uint8_t b,uint8_t group,uint8_t shade=255){
     float c[8][3]={{x0,y0,z0},{x1,y0,z0},{x1,y1,z0},{x0,y1,z0},{x0,y0,z1},{x1,y0,z1},{x1,y1,z1},{x0,y1,z1}};
     static const int f[6][4]={{0,1,2,3},{4,7,6,5},{0,4,5,1},{2,6,7,3},{1,5,6,2},{3,7,4,0}};
@@ -4629,7 +4686,7 @@ void NpcSystem::save(std::ostream&o) const{
     for(int f=1;f<=4;f++)ai_res_[f].save(o);
 }
 void NpcSystem::load(std::istream&i){
-    list_.clear();detached_parts_.clear();reset_player_parts();rpod(i,war_alarms_);rpod(i,captures_);uint32_t n=0;rpod(i,n);
+    list_.clear();detached_parts_.clear();npc_arrows_.clear();reset_player_parts();rpod(i,war_alarms_);rpod(i,captures_);uint32_t n=0;rpod(i,n);
     for(uint32_t k=0;k<n;k++){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
         rpod(i,x.speed);rpod(i,x.wait);rpod(i,x.hurt);rpod(i,x.health);rpod(i,x.hunger);rpod(i,x.axe_skill);

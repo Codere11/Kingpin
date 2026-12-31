@@ -136,7 +136,8 @@ void main(){
         float dx=p.x-uArmX,dy=p.y-py;
         p.x=uArmX+dx*iArm.x-dy*iArm.y;
         p.y=py+dx*iArm.y+dy*iArm.x;
-        if(blk>0.001){
+        bool isBow=wpn>1.5;
+        if(!isBow&&blk>0.001){
             float a=-1.05*blk;
             float c=cos(a),s=sin(a);
             float rz=p.z-uArmZ;
@@ -144,19 +145,38 @@ void main(){
             p.x=uArmX+dxB*c+rz*s;
             p.z=uArmZ-dxB*s+rz*c;
         }
-        if(charge>0.001){
-            float a=-1.45*charge;
-            float c=cos(a),s=sin(a);
-            float dxC=p.x-uArmX,rz=p.z-uArmZ;
-            p.x=uArmX+dxC*c+rz*s;
-            p.z=uArmZ-dxC*s+rz*c;
-        }
-        if(atk>0.0001){
-            float a=(atk<0.45)?(-1.45+3.2*(atk/0.45)):(1.75*(1.0-(atk-0.45)/0.55));
-            float c=cos(a),s=sin(a);
-            float dx2=p.x-uArmX,rz=p.z-uArmZ;
-            p.x=uArmX+dx2*c+rz*s;
-            p.z=uArmZ-dx2*s+rz*c;
+        if(isBow){
+            float aim=charge;
+            if(atk>0.0001)aim=max(aim,max(0.0,1.0-atk*1.6));
+            if(aim>0.001){
+                float a=-1.15*aim;
+                float c=cos(a),s=sin(a);
+                float dxC=p.x-uArmX,rz=p.z-uArmZ;
+                p.x=uArmX+dxC*c+rz*s;
+                p.z=uArmZ-dxC*s+rz*c;
+            }
+            if(atk>0.0001){
+                float a=0.30*sin(min(1.0,atk*2.2)*3.14159265);
+                float c=cos(a),s=sin(a);
+                float dxR=p.x-uArmX,rz=p.z-uArmZ;
+                p.x=uArmX+dxR*c+rz*s;
+                p.z=uArmZ-dxR*s+rz*c;
+            }
+        }else{
+            if(charge>0.001){
+                float a=-1.45*charge;
+                float c=cos(a),s=sin(a);
+                float dxC=p.x-uArmX,rz=p.z-uArmZ;
+                p.x=uArmX+dxC*c+rz*s;
+                p.z=uArmZ-dxC*s+rz*c;
+            }
+            if(atk>0.0001){
+                float a=(atk<0.45)?(-1.45+3.2*(atk/0.45)):(1.75*(1.0-(atk-0.45)/0.55));
+                float c=cos(a),s=sin(a);
+                float dx2=p.x-uArmX,rz=p.z-uArmZ;
+                p.x=uArmX+dx2*c+rz*s;
+                p.z=uArmZ-dx2*s+rz*c;
+            }
         }
         if(torsoCut)p.z-=22.0;
         if(bothLegs)p.z-=23.0;
@@ -184,26 +204,63 @@ void main(){
             float dx=p.x-uArmX,dy=p.y-py;
             p.x=uArmX+dx*iArm.x-dy*iArm.y;p.y=py+dx*iArm.y+dy*iArm.x;
             bool weaponArm=weaponOffhand?(group<1.5):(group>1.5);
-            if(weaponArm&&blk>0.001){
+            bool isBow=wpn>1.5;
+            if(!isBow&&weaponArm&&blk>0.001){
                 float a=-1.05*blk;
                 float c=cos(a),s=sin(a);
                 float dx2=p.x-uArmX,rz=p.z-uArmZ;
                 p.x=uArmX+dx2*c+rz*s;
                 p.z=uArmZ-dx2*s+rz*c;
             }
-            if(weaponArm&&charge>0.001){
-                float a=-1.45*charge;
-                float c=cos(a),s=sin(a);
-                float dxC=p.x-uArmX,rz=p.z-uArmZ;
-                p.x=uArmX+dxC*c+rz*s;
-                p.z=uArmZ-dxC*s+rz*c;
-            }
-            if(weaponArm&&atk>0.0001){
-                float a=(atk<0.45)?(-1.45+3.2*(atk/0.45)):(1.75*(1.0-(atk-0.45)/0.55));
-                float c=cos(a),s=sin(a);
-                float dxA=p.x-uArmX,rz=p.z-uArmZ;
-                p.x=uArmX+dxA*c+rz*s;
-                p.z=uArmZ-dxA*s+rz*c;
+            if(isBow){
+                float aim=charge;
+                if(atk>0.0001)aim=max(aim,max(0.0,1.0-atk*1.6));
+                if(weaponArm){
+                    if(aim>0.001){
+                        float a=-1.15*aim;
+                        float c=cos(a),s=sin(a);
+                        float dxC=p.x-uArmX,rz=p.z-uArmZ;
+                        p.x=uArmX+dxC*c+rz*s;
+                        p.z=uArmZ-dxC*s+rz*c;
+                    }
+                    if(atk>0.0001){
+                        float a=0.30*sin(min(1.0,atk*2.2)*3.14159265);
+                        float c=cos(a),s=sin(a);
+                        float dxA=p.x-uArmX,rz=p.z-uArmZ;
+                        p.x=uArmX+dxA*c+rz*s;
+                        p.z=uArmZ-dxA*s+rz*c;
+                    }
+                }else{
+                    if(charge>0.001){
+                        float a=0.65*charge;
+                        float c=cos(a),s=sin(a);
+                        float dxD=p.x-uArmX,rz=p.z-uArmZ;
+                        p.x=uArmX+dxD*c+rz*s;
+                        p.z=uArmZ-dxD*s+rz*c;
+                    }
+                    if(atk>0.0001){
+                        float a=-0.45*sin(min(1.0,atk*2.2)*3.14159265);
+                        float c=cos(a),s=sin(a);
+                        float dxR=p.x-uArmX,rz=p.z-uArmZ;
+                        p.x=uArmX+dxR*c+rz*s;
+                        p.z=uArmZ-dxR*s+rz*c;
+                    }
+                }
+            }else if(weaponArm){
+                if(charge>0.001){
+                    float a=-1.45*charge;
+                    float c=cos(a),s=sin(a);
+                    float dxC=p.x-uArmX,rz=p.z-uArmZ;
+                    p.x=uArmX+dxC*c+rz*s;
+                    p.z=uArmZ-dxC*s+rz*c;
+                }
+                if(atk>0.0001){
+                    float a=(atk<0.45)?(-1.45+3.2*(atk/0.45)):(1.75*(1.0-(atk-0.45)/0.55));
+                    float c=cos(a),s=sin(a);
+                    float dxA=p.x-uArmX,rz=p.z-uArmZ;
+                    p.x=uArmX+dxA*c+rz*s;
+                    p.z=uArmZ-dxA*s+rz*c;
+                }
             }
             if(torsoCut)p.z-=22.0;
             if(bothLegs)p.z-=23.0;
