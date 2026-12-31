@@ -1837,9 +1837,9 @@ int main(int argc,char**argv){
     int inv[32]={0};
     int inv_count[32]={0};
     int inv_grade[32];for(int i=0;i<32;i++)inv_grade[i]=-1;
-    int hotbar[8]={ITEM_AXE,0,0,0,0,0,0,0};
+    int hotbar[8]={ITEM_AXE,ITEM_BOW,ITEM_ARROW,0,0,0,0,0};
     bool creative=std::getenv("BP_CREATIVE")!=nullptr;
-    int hotbar_count[8]={1,0,0,0,0,0,0,0};
+    int hotbar_count[8]={1,1,50,0,0,0,0,0};
     int hotbar_grade[8];for(int i=0;i<8;i++)hotbar_grade[i]=-1;
     RangedSystem ranged;WeaponState wstate;
     BlockWorld blocks;
