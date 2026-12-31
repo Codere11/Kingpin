@@ -2468,7 +2468,7 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
     if(dl<1e-4f){dirx=1.0f;diry=0.0f;}else{dirx/=dl;diry/=dl;}
     float rx=-diry,ry=dirx;
     int added=0;
-    for(int w=0;w<1;w++)
+    for(int w=0;w<0;w++)
     {
         float side=-1.0f;
         float dist=480.0f;
