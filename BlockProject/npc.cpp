@@ -1176,19 +1176,69 @@ bool NpcSystem::work_house_orders(Npc&n,int idx,int si,float dt){
         }
         return true;
     }
+    auto col_top=[&](int cx,int cy)->int{
+        uint32_t m=blocks_->column_mask(cx,cy);int h=-1;
+        for(int z=31;z>=0;--z)if(m&(1u<<z)){h=z;break;}
+        return (h+1)*32;
+    };
+    auto pick_stand=[&](int wx,int wy,int bz,float&sxw,float&syw,int&sz,int skipx=-9999,int skipy=-9999)->bool{
+        bool found=false;float best=1e30f;
+        for(int r=1;r<=2&&!found;r++){
+            for(int dy=-r;dy<=r;dy++)for(int dx=-r;dx<=r;dx++){
+                if(std::max(std::abs(dx),std::abs(dy))!=r)continue;
+                int cx=wx+dx,cy=wy+dy;
+                if(cx==skipx&&cy==skipy)continue;
+                int top=col_top(cx,cy);
+                int diff=std::abs(top-bz*32);
+                if(diff>44)continue;
+                if(workbenches_->wall_blocks(cx,cy,(float)top))continue;
+                float cwx=(cx+0.5f)*32.0f,cwy=(cy+0.5f)*32.0f;
+                float twx=(wx+0.5f)*32.0f,twy=(wy+0.5f)*32.0f;
+                float score=diff*0.5f+std::hypot(cwx-twx,cwy-twy)+std::hypot(cwx-n.x,cwy-n.y)*0.002f;
+                if(score<best){best=score;sxw=cwx;syw=cwy;sz=top;found=true;}
+            }
+        }
+        return found;
+    };
+    auto move_to_stand=[&](float hcx,float hcy,float sxw,float syw,int sz,float dt)->bool{
+        // Walk normally to the house vicinity, then physically move/climb to
+        // the chosen work position next to the current block.
+        if(std::hypot(n.x-hcx,n.y-hcy)>14.0f*32.0f){
+            if(walk_to(n,hcx,hcy,42.0f,dt))return true;
+        }
+        float dx=sxw-n.x,dy=syw-n.y,d=std::hypot(dx,dy);
+        n.house_climb=true;
+        float spd=n.speed*0.52f;
+        if(d>0.5f){
+            float st=std::min(d,spd*dt);
+            n.x+=dx/d*st;n.y+=dy/d*st;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
+        }
+        float dz=(float)sz-n.z;
+        float zt=160.0f*dt;
+        if(std::fabs(dz)<=zt)n.z=(float)sz;else n.z+=dz>0?zt:-zt;
+        n.nav_n=0;
+        return d>6.0f||std::fabs(dz)>3.0f;
+    };
     if(remBlocks>0&&firstBlock>=0&&wood<1){
         if(fetch_wood(std::min(500,remBlocks)))return true;
         return false;
     }
-    float hcx=(o.tx+4.0f)*32.0f,hcy=(o.ty+4.0f)*32.0f;
-    if(std::hypot(n.x-hcx,n.y-hcy)>130.0f){
-        if(walk_to(n,hcx,hcy,42.0f,dt))return true;
-    }
-    if(remBlocks>0&&firstBlock>=0){
-        n.house_timer+=dt;if(n.house_timer<0.10f)return true;n.house_timer=0.0f;
+    bool floorDone=(firstBlock<0||pf.blocks[firstBlock].bz>0);
+    bool bedsReadyToPlace=missingBeds>0&&bedsHave>=missingBeds&&floorDone;
+    if(remBlocks>0&&firstBlock>=0&&!bedsReadyToPlace){
         const HousePrefab::Block&b=pf.blocks[firstBlock];
         int rx,ry;house_rotate_cell(b.dx,b.dy,o.rot,rx,ry);
         int wx=o.tx+rx,wy=o.ty+ry;
+        float txw=(wx+0.5f)*32.0f,tyw=(wy+0.5f)*32.0f;
+        float sxw=txw,syw=tyw;int sxz=col_top(wx,wy);
+        if(!pick_stand(wx,wy,b.bz,sxw,syw,sxz)){sxw=txw;syw=tyw;sxz=col_top(wx,wy);}
+        float hcx=(o.tx+4.0f)*32.0f,hcy=(o.ty+4.0f)*32.0f;
+        if(move_to_stand(hcx,hcy,sxw,syw,sxz,dt))return true;
+        n.house_climb=true;
+        float hdist=std::hypot(n.x-txw,n.y-tyw);
+        float vdist=std::fabs(n.z-(float)b.bz*32.0f);
+        if(hdist>80.0f||vdist>50.0f)return true;
+        n.house_timer+=dt;if(n.house_timer<0.10f)return true;n.house_timer=0.0f;
         if(blocks_->place(wx,wy,b.bz,b.type))consume_wood(1);
         return true;
     }
@@ -1198,6 +1248,15 @@ bool NpcSystem::work_house_orders(Npc&n,int idx,int si,float dt){
             int wx=o.tx+rx,wy=o.ty+ry;int br=bed.rot^(o.rot&1);
             if(wb_has_kind_at(9,wx,wy,bed.bz))continue;
             if(npc_item_count(n,ITEM_BED)<1)return false;
+            int skipx=wx+((br&1)?0:1),skipy=wy+((br&1)?1:0);
+            float sxw=(wx+0.5f)*32.0f,syw=(wy+0.5f)*32.0f;int sxz=col_top(wx,wy);
+            if(!pick_stand(wx,wy,bed.bz,sxw,syw,sxz,skipx,skipy)){sxw=(wx+0.5f)*32.0f;syw=(wy+0.5f)*32.0f;sxz=col_top(wx,wy);}
+            float hcx=(o.tx+4.0f)*32.0f,hcy=(o.ty+4.0f)*32.0f;
+            if(move_to_stand(hcx,hcy,sxw,syw,sxz,dt))return true;
+            n.house_climb=true;
+            float hdist=std::hypot(n.x-((wx+0.5f)*32.0f),n.y-((wy+0.5f)*32.0f));
+            float vdist=std::fabs(n.z-(float)bed.bz*32.0f);
+            if(hdist>60.0f||vdist>44.0f)return true;
             n.house_timer+=dt;if(n.house_timer<0.20f)return true;n.house_timer=0.0f;
             if(workbenches_->place(wx,wy,bed.bz,br,9)){
                 npc_take_item(n,ITEM_BED,1);
@@ -2446,7 +2505,9 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         n.phase+=dt*5.0f;
         // Ground/blocks: stand on the block under the feet; walls are solid
         // and blocked by the grid pathfinder (doors are simply gaps).
-        if(!nonav&&(blocks_||g_npc_wb)){
+        bool houseClimb= n.house_climb;
+        n.house_climb=false;
+        if(!houseClimb&&!nonav&&(blocks_||g_npc_wb)){
             float oldx=n.prev_x,oldy=n.prev_y;bool hadPrev=n.prev_ok;
             n.nav_probe_cd-=dt;
             if(n.nav_probe_cd<=0.0f){

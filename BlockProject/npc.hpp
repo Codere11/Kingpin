@@ -177,6 +177,7 @@ public:
         bool hauling=false;
         float wall_timer=0.0f;
         float house_timer=0.0f;
+        bool house_climb=false;
         // transient grid path (doors / around walls)
         int nav_x[96]{};int nav_y[96]{};int nav_n=0,nav_i=0,nav_gx=0,nav_gy=0;
         float nav_z=0.0f;

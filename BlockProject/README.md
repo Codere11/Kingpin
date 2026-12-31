@@ -78,8 +78,11 @@ post), 7 categorized chests (BREAD, BEER, TOBACCO, CIGAR, WOOD, WHEAT, SEEDS),
   Workers (unemployed first, else farmer) dismantle marked walls/houses
   top-down keeping recovered wood/beds in inventory. For house orders the same
   worker crafts 2 beds at the workshop (25 wood each) if missing, fetches wood
-  from local chests (1 wood per house block), walks to the site and builds the
-  exact model layer-by-layer bottom-to-top, then places both beds.
+  from local chests (1 wood per house block), walks to the site and physically
+  moves/climbs to each block's stand position (within ~1 block height / 2 tiles
+  horizontal reach) building the exact model layer-by-layer from floor through
+  roof, placing the 2 beds after the floor before the roof, then records the
+  house.
 * Horses: `horse.cpp` — herds, riding, breeding (wheat), delivery/scout
   reservations, auto-hitch at 3 authored horse posts per European camp,
   capacity 4, rope anchored to mesh muzzle, stationary standing pose.

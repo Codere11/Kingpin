@@ -100,9 +100,11 @@ all edges, ~150 evenly scattered settlement camps, 24 Voronoi biome regions,
   with DOOR arrow facing settlement centre; **R** rotates preview/orientation
   (Build menu consumes R, does not open research); click queues `HouseOrder`. Worker
   crafts 2 beds at workshop (25 wood each) if missing, fetches wood (1 per
-  block), builds exact model floor→roof via `BlockWorld::place`, places 2
-  beds (adds `SettlementBed`), then records `HouseInstance` (`HOUSE BED`,
-  `HOUSE BUILT`). Clicking any part of a built house with WALL OFF marks it
+  block), moves/climbs to a nearby stand cell (`pick_stand`, `move_to_stand`,
+  `house_climb`) before each block and places only within ~80 horizontal /
+  50 vertical units (≤1 block height off), builds exact model floor→walls→roof
+  with beds placed after floor before roof, then records `HouseInstance`
+  (`HOUSE BED`, `HOUSE BUILT`). Clicking any part of a built house with WALL OFF marks it
   `demolish`; worker removes blocks top-down (`BlockWorld::remove_block`),
   beds via `WorkbenchSystem::remove_kind_at(9,...)`, recovers wood/beds into
   inventory (`HOUSE DEMOLISHED`). Builder (unemployed first, else farmer) fetches wood from local
