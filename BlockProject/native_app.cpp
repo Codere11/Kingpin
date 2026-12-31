@@ -3141,6 +3141,18 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F11){set_fullscreen(!fullscreen);continue;}
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_F12){want_shot=true;continue;}
+            if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_t && !e.key.repeat && !p.headless && !creative && !game_over && !paused && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !market_menu && !naming_open && !war_popup && !worldmap.is_open() && !research_open){
+                float drop=(p.torso_cut?22.0f:0.0f)+((p.leg_cut[0]&&p.leg_cut[1])?23.0f:0.0f);
+                p.headless=true;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;
+                p.head_x=p.x;p.head_y=p.y;p.head_z=p.z+(p.crouch?38.0f:56.0f)-drop;
+                float fx=std::cos(p.yaw),fy=std::sin(p.yaw);
+                float side=(((int)std::floor((p.x+p.y)*0.013f)&1)?1.0f:-1.0f);
+                p.head_vx=-fx*170.0f-fy*side*60.0f;p.head_vy=-fy*170.0f+fx*side*60.0f;
+                p.head_vz=285.0f;p.head_land_z=8.0f;p.head_yaw=p.yaw;p.head_pitch=p.pitch;
+                p.head_spin=side*6.5f;
+                if(TRACE)fprintf(stderr,"PLAYER HEAD CUT (T key)\n");
+                continue;
+            }
             if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE && !research_open){
                 if(npc_menu){npc_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}
                 if(jobs_menu){jobs_menu=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);continue;}

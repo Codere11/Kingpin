@@ -3,6 +3,7 @@
 #include "npc_mesh.hpp"
 #include "european_npc_assets.hpp"
 #include "native_npc_assets.hpp"
+#include "unarmored_npc_assets.hpp"
 #include <set>
 #include <algorithm>
 #include "settlements.hpp"
@@ -2467,7 +2468,7 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
     if(dl<1e-4f){dirx=1.0f;diry=0.0f;}else{dirx/=dl;diry/=dl;}
     float rx=-diry,ry=dirx;
     int added=0;
-    for(int w=0;w<0;w++)
+    for(int w=0;w<1;w++)
     {
         float side=-1.0f;
         float dist=480.0f;
@@ -2478,7 +2479,7 @@ int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
         n.home_x=px;n.home_y=py;n.home_r=6000.0f;
         n.bed_x=px;n.bed_y=py;
         for(int q=0;q<16;q++)n.inv_grade[q]=-1;
-        n.role=1;n.job=-1;n.passive_static=false;n.hostile_test=true;n.warrior_idx=1+w;
+        n.role=1;n.job=-1;n.passive_static=false;n.hostile_test=true;n.no_armor=true;n.warrior_idx=1+w;
         n.conquered=false;n.musket=false;n.rifleman=false;n.sniper=false;n.medic=false;n.grenadier=true;
         n.health=130.0f;n.axe_skill=0.5f;n.shooting_skill=0.5f;n.movement_skill=0.0f;
         n.ammo=10;
@@ -4185,7 +4186,7 @@ void NpcSystem::spawn_player_part(int part,float x,float y,float z,float yaw,flo
 void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const{
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw;
-    static GlNpcMesh native_mesh,euro_mesh;static bool mesh_ready=false;
+    static GlNpcMesh native_mesh,euro_mesh,unarmored_mesh;static bool mesh_ready=false;
     if(!mesh_ready){
         auto build=[&](const NpcMeshTri* tris,int count)->GlNpcMesh{
             std::vector<GlNpcVertex> v;v.reserve((size_t)count*3);
@@ -4212,11 +4213,16 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
             npc_append_native_weapons(extra);
             euro_mesh=build(extra.data(),(int)extra.size());
         }
+        {
+            std::vector<NpcMeshTri> extra(NPC_UNARMORED_TRIS,NPC_UNARMORED_TRIS+NPC_UNARMORED_TRI_COUNT);
+            npc_append_native_weapons(extra);
+            unarmored_mesh=build(extra.data(),(int)extra.size());
+        }
         mesh_ready=true;
     }
-    static std::vector<GlNpcInstance> native_inst,euro_inst;
-    native_inst.clear();euro_inst.clear();
-    native_inst.reserve(64);euro_inst.reserve(64);
+    static std::vector<GlNpcInstance> native_inst,euro_inst,unarmored_inst;
+    native_inst.clear();euro_inst.clear();unarmored_inst.clear();
+    native_inst.reserve(64);euro_inst.reserve(64);unarmored_inst.reserve(16);
     std::vector<GlInstance> gore_boxes;
     auto push_gore=[&](float x,float y,float z,float sx,float sy,float sz,float rot,float r,float g,float b){
         GlInstance bi{};bi.x=x;bi.y=y;bi.z=z;bi.sx=sx;bi.sy=sy;bi.sz=sz;bi.rot=rot;
@@ -4340,7 +4346,8 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
             in.coatR=NPC_FAC_COAT[fac][0]/255.0f;in.coatG=NPC_FAC_COAT[fac][1]/255.0f;in.coatB=NPC_FAC_COAT[fac][2]/255.0f;
             in.accR=NPC_FAC_ACC[fac][0]/255.0f;in.accG=NPC_FAC_ACC[fac][1]/255.0f;in.accB=NPC_FAC_ACC[fac][2]/255.0f;
         } else {in.coatR=in.coatG=in.coatB=1.0f;in.accR=in.accG=in.accB=1.0f;}
-        if(euro)euro_inst.push_back(in);else native_inst.push_back(in);
+        if(n.no_armor)unarmored_inst.push_back(in);
+        else if(euro)euro_inst.push_back(in);else native_inst.push_back(in);
     }
     // Detached body parts live at system scope: they fly, bounce and land
     // independently of the NPC, so they persist even if the NPC dies.
@@ -4406,6 +4413,8 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         NPC_NATIVE_MODEL_HIP_X,NPC_NATIVE_MODEL_HIP_Z,NPC_NATIVE_MODEL_ARM_X,NPC_NATIVE_MODEL_ARM_Z,NPC_NATIVE_MODEL_SHOULDER_Y);
     if(!euro_inst.empty())gl.drawNpcInstances(euro_mesh,euro_inst,
         NPC_EURO_MODEL_HIP_X,NPC_EURO_MODEL_HIP_Z,NPC_EURO_MODEL_ARM_X,NPC_EURO_MODEL_ARM_Z,NPC_EURO_MODEL_SHOULDER_Y);
+    if(!unarmored_inst.empty())gl.drawNpcInstances(unarmored_mesh,unarmored_inst,
+        NPC_UNARMORED_MODEL_HIP_X,NPC_UNARMORED_MODEL_HIP_Z,NPC_UNARMORED_MODEL_ARM_X,NPC_UNARMORED_MODEL_ARM_Z,NPC_UNARMORED_MODEL_SHOULDER_Y);
     if(!gore_boxes.empty())gl.drawBoxes(gore_boxes);
 }
 void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,

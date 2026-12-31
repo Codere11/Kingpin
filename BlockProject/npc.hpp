@@ -197,6 +197,7 @@ public:
         unsigned regrow_mask=0; // part bits: 1=head,2=arm0,4=arm1,8=leg0,16=leg1,32=torso
         bool passive_static=false;
         bool hostile_test=false;
+        bool no_armor=false;
         float head_bleed_max=0.0f;
         float blood_t=0.0f;
         bool blocking=false;
