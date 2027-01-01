@@ -93,12 +93,15 @@ private:
     bool team_tpl_loaded_=false;
     int team_off_[15]{};
     int team_def_[10]{};
+    int team_off_armor_[15]{}, team_def_armor_[10]{};
+    int team_off_weapon_[15]{}, team_def_weapon_[10]{};
     int team_sel_=-1;
     int team_paint_=0;                 // selected soldier brush type (1..6)
     float team_anchor_x_=0.0f, team_anchor_y_=0.0f;
     std::string team_toast_;
     uint32_t team_toast_until_=0;
     void ensure_team_templates();
+    void team_click(int x,int y,int W,int H);
     SDL_Texture* terr_tex_=nullptr;
     uint32_t terr_sig_=0;
     const SettlementSystem* settlements_=nullptr;
