@@ -17,6 +17,7 @@
 void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
 static const int N=160;
 static const float MIN_HALF=6000.0f,MAX_HALF=BP_WORLD_HALF;
+static const float MIN_TEAM_HALF=100.0f,MAX_TEAM_HALF=20000000.0f;
 static const Uint8 PAPER[3]={72,66,54},OCEAN[3]={30,92,150},BORDER[3]={18,16,20};
 static const Uint8 SNOW[3]={236,246,255},DESERT[3]={246,214,132},FOREST[3]={104,184,96},SAVANNA[3]={232,198,92};
 static const Uint8 BARREN[3]={158,158,150},TROPICS[3]={42,178,96},FLOWER[3]={190,120,214},BLACK[3]={52,44,66},BLAST[3]={184,78,48},COLORFUL[3]={104,190,142},STONE[3]={150,144,132},CLAY[3]={186,132,100};
@@ -419,7 +420,8 @@ void MapSystem::click(int x,int y,int W,int H){
 }
 void MapSystem::zoom(float factor){
     if(!open_)return;
-    half_=std::clamp(half_/factor,MIN_HALF,MAX_HALF);
+    float mn=teams_?MIN_TEAM_HALF:MIN_HALF,mx=teams_?MAX_TEAM_HALF:MAX_HALF;
+    half_=std::clamp(half_/factor,mn,mx);
 }
 void MapSystem::update(float px,float py,float dt){
     if(settlements_){
@@ -445,11 +447,13 @@ void MapSystem::update(float px,float py,float dt){
     if(k[SDL_SCANCODE_D]||k[SDL_SCANCODE_RIGHT])cx_+=sp;
     if(k[SDL_SCANCODE_W]||k[SDL_SCANCODE_UP])cy_-=sp;
     if(k[SDL_SCANCODE_S]||k[SDL_SCANCODE_DOWN])cy_+=sp;
-    if(k[SDL_SCANCODE_Q])half_=std::min(MAX_HALF,half_*1.03f);
-    if(k[SDL_SCANCODE_E])half_=std::max(MIN_HALF,half_/1.03f);
+    if(k[SDL_SCANCODE_Q])half_=std::min(teams_?MAX_TEAM_HALF:MAX_HALF,half_*1.03f);
+    if(k[SDL_SCANCODE_E])half_=std::max(teams_?MIN_TEAM_HALF:MIN_HALF,half_/1.03f);
     if(k[SDL_SCANCODE_C]){cx_=px;cy_=py;}
-    half_=std::clamp(half_,MIN_HALF,MAX_HALF);
-    float lim=std::max(0.0f,BP_WORLD_HALF-half_);cx_=std::clamp(cx_,-lim,lim);cy_=std::clamp(cy_,-lim,lim);
+    half_=std::clamp(half_,teams_?MIN_TEAM_HALF:MIN_HALF,teams_?MAX_TEAM_HALF:MAX_HALF);
+    if(!teams_){
+        float lim=std::max(0.0f,BP_WORLD_HALF-half_);cx_=std::clamp(cx_,-lim,lim);cy_=std::clamp(cy_,-lim,lim);
+    }
 }
 void MapSystem::draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements){
     const int MN=64;const float half=10000.0f;
@@ -532,12 +536,12 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     // and it is only rebuilt when the view leaves the chart or gets much
     // smaller than it.
     uint32_t discSig=discovery_sig();
-    bool need_chart=!tex_
+    bool need_chart=!teams_&&(!tex_
         ||discSig!=chart_disc_sig_
         ||half_>chart_half_*0.95f
         ||half_<chart_half_*0.30f
         ||std::fabs(cx_-chart_cx_)+half_>chart_half_*0.95f
-        ||std::fabs(cy_-chart_cy_)+half_>chart_half_*0.95f;
+        ||std::fabs(cy_-chart_cy_)+half_>chart_half_*0.95f);
     if(need_chart){
         chart_disc_sig_=discSig;
         chart_cx_=cx_;chart_cy_=cy_;chart_half_=half_*1.6f;
@@ -643,7 +647,9 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     SDL_Rect src{0,0,N,N};
     SDL_Rect dstrect{x0,y0,size,size};
     float stepc=2*chart_half_/(float)N;
-    {
+    if(teams_){
+        vx0_=cx_-half_;vy0_=cy_-half_;vw_=vh_=2.0f*half_;
+    }else{
         float cx0=(cx_-half_-(chart_cx_-chart_half_))/(2*chart_half_)*(float)N;
         float cy0=(cy_-half_-(chart_cy_-chart_half_))/(2*chart_half_)*(float)N;
         float cw=2*half_/(2*chart_half_)*(float)N;
@@ -651,11 +657,11 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         if(src.w<1)src.w=1; if(src.h<1)src.h=1;
         if(src.x<0){src.w+=src.x;src.x=0;} if(src.y<0){src.h+=src.y;src.y=0;}
         if(src.x+src.w>N)src.w=N-src.x; if(src.y+src.h>N)src.h=N-src.y;
+        // The markers use the SAME rectangle that is actually copied from the
+        // chart (integer crop), so a camp can never drift off its own pixel.
+        vx0_=chart_cx_-chart_half_+src.x*stepc;vy0_=chart_cy_-chart_half_+src.y*stepc;
+        vw_=src.w*stepc;vh_=src.h*stepc;
     }
-    // The markers use the SAME rectangle that is actually copied from the
-    // chart (integer crop), so a camp can never drift off its own pixel.
-    vx0_=chart_cx_-chart_half_+src.x*stepc;vy0_=chart_cy_-chart_half_+src.y*stepc;
-    vw_=src.w*stepc;vh_=src.h*stepc;
     auto mapxy=[&](float wx,float wy,int&mx,int&my){mx=x0+(int)((wx-vx0_)/vw_*size);my=y0+(int)((wy-vy0_)/vh_*size);};
     SDL_Rect dst=dstrect;
     bool terr_ok=territory_&&!logistics_&&!teams_;
@@ -728,7 +734,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         float ppu=(float)size/std::max(1.0f,vw_);
         float stepW=1000.0f;
         while(stepW*ppu<26.0f)stepW*=2.0f;
-        while(stepW*ppu>110.0f&&stepW>125.0f)stepW*=0.5f;
+        while(stepW*ppu>110.0f&&stepW>1.5625f)stepW*=0.5f;
         float wx0=vx0_,wx1=vx0_+vw_,wy0=vy0_,wy1=vy0_+vh_;
         long long gsx=(long long)std::floor(wx0/stepW);
         for(long long gi=gsx;;gi++){
