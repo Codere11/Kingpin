@@ -94,6 +94,7 @@ private:
     int team_off_[15]{};
     int team_def_[10]{};
     int team_sel_=-1;
+    int team_paint_=0;                 // selected soldier brush type (1..6)
     std::string team_toast_;
     uint32_t team_toast_until_=0;
     void ensure_team_templates();
