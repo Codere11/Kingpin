@@ -2,6 +2,7 @@
 #include "ship.hpp"
 #include "biomes.hpp"
 #include "ship_mesh_assets.hpp"
+#include "gl_scene.hpp"
 #include "saveio.hpp"
 #include "trees.hpp"
 #include "quality.hpp"
@@ -130,31 +131,69 @@ int ShipSystem::sell_all(int id){
 }
 void ShipSystem::save(std::ostream&o) const{for(int i=0;i<32;i++){wpod(o,hold_ids[i]);wpod(o,hold_counts[i]);wpod(o,hold_grades[i]);}wpod(o,(uint32_t)unlocked_.size());for(int id:unlocked_)wpod(o,id);}
 void ShipSystem::load(std::istream&i){unlocked_.clear();for(int j=0;j<32;j++){rpod(i,hold_ids[j]);rpod(i,hold_counts[j]);rpod(i,hold_grades[j]);}uint32_t n=0;rpod(i,n);for(uint32_t j=0;j<n;j++){int id=0;rpod(i,id);unlocked_.insert(id);}refresh_market();}
+void ShipSystem::collect_gl(GlScene& gl,float px,float py) const{
+    if(std::hypot(anchor_x()-px,anchor_y()-py)>5600.0f)return;
+    const float ca=std::cos(angle_),sa=std::sin(angle_);
+    std::vector<GlVertex> v;v.reserve(SHIP_TRI_COUNT*3);
+    for(int i=0;i<SHIP_TRI_COUNT;i++){
+        const ShipMeshTri&t=SHIP_TRIS[i];
+        float X[3]={t.ax*SHIP_SCALE,t.bx*SHIP_SCALE,t.cx*SHIP_SCALE};
+        float Y[3]={t.ay*SHIP_SCALE,t.by*SHIP_SCALE,t.cy*SHIP_SCALE};
+        float Z[3]={t.az*SHIP_SCALE,t.bz*SHIP_SCALE,t.cz*SHIP_SCALE};
+        for(int k=0;k<3;k++){
+            GlVertex q{};
+            q.x=anchor_x()+X[k]*ca-Y[k]*sa;
+            q.y=anchor_y()+X[k]*sa+Y[k]*ca;
+            q.z=Z[k];
+            q.r=t.r/255.0f;q.g=t.g/255.0f;q.b=t.b/255.0f;q.a=1.0f;
+            q.u=q.v=0.0f;q.aux0=0.0f;q.aux1=1.0f;
+            v.push_back(q);
+        }
+    }
+    gl.drawWorldMesh(v);
+}
 void ShipSystem::collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
     if(std::hypot(anchor_x()-px,anchor_y()-py)>5600.0f)return;
     const float f=W*.5f/fov_tan();
     const float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
     const float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
     const float ca=std::cos(angle_),sa=std::sin(angle_);
+    const float NEAR=6.0f;
+    struct CV{float x,y,d;};
     for(int i=0;i<SHIP_TRI_COUNT;i++){
         const ShipMeshTri&t=SHIP_TRIS[i];
         float X[3]={t.ax*SHIP_SCALE,t.bx*SHIP_SCALE,t.cx*SHIP_SCALE};
         float Y[3]={t.ay*SHIP_SCALE,t.by*SHIP_SCALE,t.cy*SHIP_SCALE};
         float Z[3]={t.az*SHIP_SCALE,t.bz*SHIP_SCALE,t.cz*SHIP_SCALE};
-        float sx[3],sy[3],dd[3];
-        bool ok=true;
+        CV in[3];
         for(int k=0;k<3;k++){
             float wx=anchor_x()+X[k]*ca-Y[k]*sa;
             float wy=anchor_y()+X[k]*sa+Y[k]*ca;
             float dxw=wx-cam.x,dyw=wy-cam.y,dzw=Z[k]-cam.z;
-            dd[k]=fx*dxw+fy*dyw+fz*dzw;
-            if(dd[k]<4.0f){ok=false;break;}
-            float xx=rx*dxw+ry*dyw,yy=ux*dxw+uy*dyw+uz*dzw;
-            sx[k]=W*.5f+f*xx/dd[k];sy[k]=H*.5f-f*yy/dd[k];
+            in[k].x=rx*dxw+ry*dyw;
+            in[k].y=ux*dxw+uy*dyw+uz*dzw;
+            in[k].d=fx*dxw+fy*dyw+fz*dzw;
         }
-        if(!ok)continue;
-        SceneTri st;st.d=(dd[0]+dd[1]+dd[2])/3.0f;st.r=t.r;st.g=t.g;st.b=t.b;
-        st.x[0]=sx[0];st.y[0]=sy[0];st.x[1]=sx[1];st.y[1]=sy[1];st.x[2]=sx[2];st.y[2]=sy[2];
-        out.push_back(st);
+        CV poly[6];int pn=0;
+        for(int k=0;k<3;k++){
+            CV a=in[k],b=in[(k+1)%3];
+            bool ain=a.d>=NEAR,bin=b.d>=NEAR;
+            if(ain)poly[pn++]=a;
+            if(ain!=bin){
+                float u=(NEAR-a.d)/(b.d-a.d);
+                poly[pn++]={a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u,NEAR};
+            }
+        }
+        if(pn<3)continue;
+        float sx[6],sy[6];
+        for(int k=0;k<pn;k++){
+            sx[k]=W*.5f+f*poly[k].x/poly[k].d;
+            sy[k]=H*.5f-f*poly[k].y/poly[k].d;
+        }
+        for(int k=1;k<pn-1;k++){
+            SceneTri st;st.d=(poly[0].d+poly[k].d+poly[k+1].d)/3.0f;st.r=t.r;st.g=t.g;st.b=t.b;
+            st.x[0]=sx[0];st.y[0]=sy[0];st.x[1]=sx[k];st.y[1]=sy[k];st.x[2]=sx[k+1];st.y[2]=sy[k+1];
+            out.push_back(st);
+        }
     }
 }

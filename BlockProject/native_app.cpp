@@ -3926,6 +3926,8 @@ int main(int argc,char**argv){
                 const Settlement*hs=settlements.get(settlements.player_settlement);
                 if(hs){p.yaw=std::atan2(hs->y-p.y,hs->x-p.x);p.pitch=-0.05f;}
             }
+            if(TRACE&&((int)(intro_t*2.0f)>(int)((intro_t-step)*2.0f)))
+                fprintf(stderr,"INTRO t=%.2f ship=%.1f,%.1f p=%.1f,%.1f,%.1f yaw=%.3f\n",intro_t,ship.anchor_x(),ship.anchor_y(),p.x,p.y,p.z,p.yaw);
             if(u>=1.0f){
                 ship.set_anchor(intro_final_x,intro_final_y,intro_final_angle);
                 p.x=spawn_x;p.y=spawn_y;p.z=0.0f;p.vz=0.0f;
@@ -4537,8 +4539,8 @@ int main(int argc,char**argv){
                 {Uint64 rt=SDL_GetPerformanceCounter();chests.collect_gl(gl,ChestCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y);rmark(6,rt);}
                 pmark(5,ps);
                 {Uint64 rt=SDL_GetPerformanceCounter();
-                ship.collect(W,H,ShipCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,scene2);
-                if(settlements.rival_settlement>=0)rivalShip.collect(W,H,ShipCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,scene2);
+                ship.collect_gl(gl,p.x,p.y);
+                if(settlements.rival_settlement>=0)rivalShip.collect_gl(gl,p.x,p.y);
                 horses.collect(W,H,HorseCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,scene2);
                 pigeons.collect(W,H,PigeonCamera{p.x,p.y,camz,p.yaw,p.pitch},p.x,p.y,scene2);
                 ranged.collect(W,H,WeaponCamera{p.x,p.y,camz,p.yaw,p.pitch},scene2);
@@ -4735,7 +4737,7 @@ int main(int argc,char**argv){
             pmark(9,ps);
             p.x=save_px;p.y=save_py;p.z=save_pz;p.yaw=save_pyaw;p.pitch=save_ppitch;p.crouch=save_pcrouch;
             pui_start=SDL_GetPerformanceCounter();
-            if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused && !research_open){
+            if(!intro_active && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused && !research_open){
             if(!render_headless && !both_arms()){
             auto draw_held=[&](){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f,player_blocking?1.0f:0.0f);
@@ -4776,9 +4778,9 @@ int main(int argc,char**argv){
             }
         }
         }
-        draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
+        if(!intro_active)draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
         // C++ HUD: crosshair, bars, scrollable hotbar.
-        if(!inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused && !research_open){
+        if(!intro_active && !inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused && !research_open){
             bool scoped=(hotbar[selected]==ITEM_SNIPER_RIFLE&&wstate.aim_t>0.5f);
             if(!scoped){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
@@ -5675,7 +5677,7 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,20,20,24,255);
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
-        if(!worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !market_menu && !paused && !research_open)
+        if(!intro_active && !worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !market_menu && !paused && !research_open)
             {Uint64 mm=SDL_GetPerformanceCounter();worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);pmark(10,mm);}
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         if((shot_mode&&shot_frame>=shot_target)||want_shot){

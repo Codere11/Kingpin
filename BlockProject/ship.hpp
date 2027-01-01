@@ -6,6 +6,7 @@
 struct ShipCamera { float x,y,z,yaw,pitch; };
 class SettlementSystem;
 class MarketSystem;
+class GlScene;
 class ShipSystem {
 public:
     int seed_=741852963;
@@ -27,6 +28,7 @@ public:
     float anchor_y() const;
     float ship_angle() const;
     void collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const;
+    void collect_gl(GlScene& gl,float px,float py) const;
     void collide_player(float &x,float &y,float r) const;
     bool near(float x,float y,float distance=260.0f) const;
     int hold_count(int id) const;
