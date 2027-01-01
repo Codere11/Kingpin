@@ -721,8 +721,31 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         if(ts.x+ts.w>TN)ts.w=TN-ts.x;if(ts.y+ts.h>TN)ts.h=TN-ts.y;
         if(ts.w<1)ts.w=1;if(ts.h<1)ts.h=1;
         if(terr_tex_)SDL_RenderCopy(r,terr_tex_,&ts,&dst);
-    } else if(logistics_||teams_){
-        // Logistics and Teams are clean boards, not a second terrain map.
+    } else if(teams_){
+        // Empty Teams board with a world-space grid so zoom/pan are visible.
+        SDL_SetRenderDrawColor(r,30,32,36,255);SDL_RenderFillRect(r,&dst);
+        SDL_SetRenderDrawColor(r,43,46,52,255);
+        float ppu=(float)size/std::max(1.0f,vw_);
+        float stepW=1000.0f;
+        while(stepW*ppu<26.0f)stepW*=2.0f;
+        while(stepW*ppu>110.0f&&stepW>125.0f)stepW*=0.5f;
+        float wx0=vx0_,wx1=vx0_+vw_,wy0=vy0_,wy1=vy0_+vh_;
+        long long gsx=(long long)std::floor(wx0/stepW);
+        for(long long gi=gsx;;gi++){
+            float gx=(float)gi*stepW;if(gx>wx1)break;
+            int px=x0+(int)std::lround((gx-vx0_)/vw_*size);
+            if(px>=x0&&px<=x0+size)SDL_RenderDrawLine(r,px,y0,px,y0+size);
+        }
+        long long gsy=(long long)std::floor(wy0/stepW);
+        for(long long gj=gsy;;gj++){
+            float gy=(float)gj*stepW;if(gy>wy1)break;
+            int py=y0+(int)std::lround((gy-vy0_)/vh_*size);
+            if(py>=y0&&py<=y0+size)SDL_RenderDrawLine(r,x0,py,x0+size,py);
+        }
+    } else if(logistics_){
+        // Logistics is a planning board, not a second terrain map.  A clean
+        // charcoal field keeps flags, names and hover cards readable without
+        // drawing the old biome chart underneath them.
         SDL_SetRenderDrawColor(r,30,32,36,255);SDL_RenderFillRect(r,&dst);
         SDL_SetRenderDrawColor(r,43,46,52,255);
         for(int gx=x0;gx<=x0+size;gx+=32)SDL_RenderDrawLine(r,gx,y0,gx,y0+size);
