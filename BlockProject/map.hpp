@@ -94,6 +94,13 @@ private:
     bool teams_=false;                // empty Teams tab
     int team_mode_=0;                 // 0=Offensive, 1=Defensive
     bool team_tpl_loaded_=false;
+    struct TeamSavedTemplate {
+        int x=0,y=0;
+        int off[15]{};int def[10]{};
+        int off_armor[15]{},off_weapon[15]{};
+        int def_armor[10]{},def_weapon[10]{};
+    };
+    std::vector<TeamSavedTemplate> team_saved_;
     int team_off_[15]{};
     int team_def_[10]{};
     int team_off_armor_[15]{}, team_def_armor_[10]{};
@@ -104,6 +111,8 @@ private:
     std::string team_toast_;
     uint32_t team_toast_until_=0;
     void ensure_team_templates();
+    bool save_team_templates();
+    void sync_team_template_from_selection();
     void team_click(int x,int y,int W,int H);
     SDL_Texture* terr_tex_=nullptr;
     uint32_t terr_sig_=0;
