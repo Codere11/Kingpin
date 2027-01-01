@@ -133,6 +133,87 @@ static int npc_state_owner(const SettlementSystem&ss,float x,float y){
     }
     return best;
 }
+const NpcSystem::WallBoundary& NpcSystem::wall_boundary(int si) const{
+    if(si<0||!settlements_){
+        static WallBoundary empty;return empty;
+    }
+    if(si>=(int)wall_bounds_.size())wall_bounds_.resize(si+1);
+    WallBoundary&wb=wall_bounds_[si];
+    double now=(double)SDL_GetTicks()/1000.0;
+    if(wb.ready&&now-wb.stamp<1.5)return wb;
+    wb.ready=true;wb.stamp=now;wb.has_walls=false;wb.hull.clear();wb.radius=0.0f;
+    const Settlement*ss=settlements_->get(si);
+    if(!ss)return wb;
+    wb.cx=ss->x;wb.cy=ss->y;
+    std::vector<std::pair<int,int>> cells;
+    if(workbenches_){
+        float lim=std::max(5000.0f,ss->clear_radius+1500.0f);
+        for(auto&w:workbenches_->all()){
+            if(w.kind!=8)continue;
+            float wx=(w.bx+0.5f)*32.0f,wy=(w.by+0.5f)*32.0f;
+            if(std::hypot(wx-ss->x,wy-ss->y)>lim)continue;
+            cells.push_back({w.bx,w.by});
+        }
+    }
+    std::sort(cells.begin(),cells.end());
+    cells.erase(std::unique(cells.begin(),cells.end()),cells.end());
+    if(cells.size()>=3){
+        struct P{float x,y;};
+        std::vector<P> pts;pts.reserve(cells.size());
+        for(auto&c:cells)pts.push_back({(c.first+0.5f)*32.0f,(c.second+0.5f)*32.0f});
+        std::sort(pts.begin(),pts.end(),[](const P&a,const P&b){return a.x<b.x||(a.x==b.x&&a.y<b.y);});
+        auto cross=[&](const P&o,const P&a,const P&b){return (a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);};
+        std::vector<P> hull;hull.reserve(pts.size()*2);
+        for(auto&p:pts){
+            while(hull.size()>=2&&cross(hull[hull.size()-2],hull.back(),p)<=0.0f)hull.pop_back();
+            hull.push_back(p);
+        }
+        size_t lower=hull.size()+1;
+        for(int i=(int)pts.size()-2;i>=0;i--){
+            auto&p=pts[i];
+            while(hull.size()>=lower&&cross(hull[hull.size()-2],hull.back(),p)<=0.0f)hull.pop_back();
+            hull.push_back(p);
+        }
+        if(hull.size()>1)hull.pop_back();
+        if(hull.size()>=3){
+            wb.has_walls=true;
+            float area2=0.0f;
+            for(size_t i=0;i<hull.size();i++){auto&a=hull[i];auto&b=hull[(i+1)%hull.size()];area2+=a.x*b.y-b.x*a.y;}
+            if(area2<0.0f)std::reverse(hull.begin(),hull.end());
+            float maxr=0.0f;
+            for(auto&p:hull){wb.hull.push_back({p.x,p.y});maxr=std::max(maxr,std::hypot(p.x-ss->x,p.y-ss->y));}
+            wb.radius=maxr;
+        }
+    }
+    if(!wb.has_walls)wb.radius=std::max(280.0f,ss->ring*32.0f*1.15f);
+    return wb;
+}
+bool NpcSystem::in_settlement_walls(int si,float x,float y,float margin) const{
+    const WallBoundary&wb=wall_boundary(si);
+    if(!wb.has_walls){
+        return std::hypot(x-wb.cx,y-wb.cy)<wb.radius+margin;
+    }
+    if(wb.hull.size()<3)return false;
+    // Convex hull is CCW: point is inside (or within margin of an edge) when
+    // it is on the left of every edge.
+    for(size_t i=0;i<wb.hull.size();i++){
+        auto&a=wb.hull[i];auto&b=wb.hull[(i+1)%wb.hull.size()];
+        float ex=b.first-a.first,ey=b.second-a.second;
+        float len=std::hypot(ex,ey);if(len<1e-4f)continue;
+        float cr=ex*(y-a.second)-ey*(x-a.first);
+        if(cr < -margin*len)return false;
+    }
+    return true;
+}
+float NpcSystem::settlement_wall_extent(int si,float fx,float fy) const{
+    const WallBoundary&wb=wall_boundary(si);
+    float fl=std::hypot(fx,fy);if(fl<1e-4f)return wb.radius;
+    fx/=fl;fy/=fl;
+    if(!wb.has_walls)return wb.radius;
+    float d=0.0f;
+    for(auto&p:wb.hull)d=std::max(d,(p.first-wb.cx)*fx+(p.second-wb.cy)*fy);
+    return d;
+}
 static double g_nav_ms=0.0;
 static double g_upd_loop_ms=0.0,g_fb_ms=0.0,g_rest_ms=0.0;
 static int g_nav_paths=0,g_nav_fail=0;
@@ -2508,7 +2589,7 @@ void NpcSystem::apply_team_template(int home_si,const int off[15],const int def[
         n.x=ox;n.y=oy;n.z=0.0f;n.tx=ox;n.ty=oy;
         n.fx=n.dfx=ffx;n.fy=n.dfy=ffy;
         n.template_arrived=false;n.roam_timer=0.0f;n.roam_x=n.x;n.roam_y=n.y;
-        if(posture==1&&postx!=0.0f&&posty!=0.0f){
+        if(postx!=0.0f&&posty!=0.0f){
             n.post_x=postx;n.post_y=posty;n.post_fx=ffx;n.post_fy=ffy;
         }else{
             n.post_x=ss->x;n.post_y=ss->y;n.post_fx=ffx;n.post_fy=ffy;
@@ -2517,36 +2598,47 @@ void NpcSystem::apply_team_template(int home_si,const int off[15],const int def[
         if(posture==1)defCount++;else offCount++;
         return true;
     };
-    int drows=2,cols=5;float sideSpacing=92.0f,rowSpacing=86.0f;
-    float baseDist=std::min(1400.0f,std::max(320.0f,ss->ring*32.0f*1.15f+120.0f));
+    int cols=5;float sideSpacing=220.0f,rowSpacing=180.0f;
+    float frontExtent=settlement_wall_extent(home_si,ffx,ffy);
     auto post_valid=[&](float x,float y,float&outz)->bool{
         if(!npc_pos_on_land(x,y))return false;
+        if(in_settlement_walls(home_si,x,y,26.0f))return false;
         return npc_cell_clear_at(g_npc_blocks,x,y,0.0f,outz);
     };
-    auto formation_post=[&](int slot,float&px,float&py){
+    auto formation_post=[&](int slot,int rows,float baseDist,float&px,float&py){
         int row=slot/cols,col=slot%cols;
-        float fwd=baseDist+(float)(drows-row)*rowSpacing;
+        float fwd=baseDist+(float)(rows-row)*rowSpacing;
         float side=((float)col-(float)(cols-1)*0.5f)*sideSpacing;
         px=ss->x+ffx*fwd+srx*side;py=ss->y+ffy*fwd+sry*side;
         float oz=0.0f;
         if(post_valid(px,py,oz))return;
-        for(int ring=1;ring<=8;ring++){
-            for(int a=0;a<8;a++){
-                float ang=(float)a*0.7853982f;
-                float cx=px+std::cos(ang)*(float)ring*24.0f,cy=py+std::sin(ang)*(float)ring*24.0f;
+        for(int ring=1;ring<=12;ring++){
+            for(int a=0;a<12;a++){
+                float ang=(float)a*0.5235988f;
+                float cx=px+std::cos(ang)*(float)ring*32.0f,cy=py+std::sin(ang)*(float)ring*32.0f;
                 if(post_valid(cx,cy,oz)){px=cx;py=cy;return;}
             }
         }
         bp_clamp_inland(px,py,(int)seed_,80.0f);
+        float ex=px-ss->x,ey=py-ss->y;
+        if(in_settlement_walls(home_si,px,py,40.0f)){
+            float dl=std::hypot(ex,ey);if(dl<1e-4f){ex=ffx;ey=ffy;dl=1.0f;}
+            float outR=frontExtent+520.0f;
+            px=ss->x+ex/dl*outR;py=ss->y+ey/dl*outR;
+            bp_clamp_inland(px,py,(int)seed_,80.0f);
+        }
     };
+    float defBase=frontExtent+140.0f;
     for(int i=0;i<10;i++){
         if(def[i]<1||def[i]>6)continue;
-        float px=0,py=0;formation_post(i,px,py);
+        float px=0,py=0;formation_post(i,2,defBase,px,py);
         spawn_one(1,i,def[i],def_weapon[i],def_armor[i],px,py);
     }
+    float offBase=frontExtent+150.0f;
     for(int i=0;i<15;i++){
         if(off[i]<1||off[i]>6)continue;
-        spawn_one(0,i,off[i],off_weapon[i],off_armor[i],ss->x,ss->y);
+        float px=0,py=0;formation_post(i,3,offBase,px,py);
+        spawn_one(0,i,off[i],off_weapon[i],off_armor[i],px,py);
     }
     if(std::getenv("BP_TRACE"))fprintf(stderr,"TEAM DEPLOY camp=%d %s offense=%d defense=%d spawned=%d shore=%.0f,%.0f\n",home_si,ss->name.c_str(),offCount,defCount,spawned,spx,spy);
 }
@@ -3654,20 +3746,30 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                 continue;
             }
             int owner=npc_state_owner(*settlements_,n.x,n.y);
+            bool insideWalls=in_settlement_walls(n.home_settlement,n.x,n.y,24.0f);
             if(!n.template_arrived){
-                float homeStop=std::max(220.0f,ts->ring*32.0f*1.15f);
-                float dhome=std::hypot(ts->x-n.x,ts->y-n.y);
-                if(owner==n.home_settlement&&dhome<=homeStop+180.0f){
+                float dx=n.post_x-n.x,dy=n.post_y-n.y,d=std::hypot(dx,dy);
+                if(owner==n.home_settlement&&!insideWalls&&d<=28.0f){
                     n.template_arrived=true;n.roam_timer=0.0f;
                     if(std::getenv("BP_TRACE"))fprintf(stderr,"TEAM ENTER STATE camp=%d %s slot=%d at %.0f,%.0f\n",n.home_settlement,n.name.c_str(),n.template_slot,n.x,n.y);
                 }else{
-                    npc_move_toward(n,ts->x,ts->y,homeStop,n.speed*1.45f,dt);
+                    npc_move_toward(n,n.post_x,n.post_y,10.0f,n.speed*1.45f,dt);
                     continue;
                 }
             }
             if(owner!=n.home_settlement){
                 n.roam_timer=0.0f;
-                npc_move_toward(n,ts->x,ts->y,std::max(180.0f,ts->ring*16.0f),n.speed*1.2f,dt);
+                npc_move_toward(n,n.post_x,n.post_y,20.0f,n.speed*1.2f,dt);
+                continue;
+            }
+            if(insideWalls){
+                n.roam_timer=0.0f;
+                float dx=n.x-ts->x,dy=n.y-ts->y,d=std::hypot(dx,dy);
+                if(d<1.0f){dx=n.post_fx;dy=n.post_fy;d=1.0f;}
+                float outR=settlement_wall_extent(n.home_settlement,dx/d,dy/d)+480.0f;
+                float ox=ts->x+dx/d*outR,oy=ts->y+dy/d*outR;
+                if(in_settlement_walls(n.home_settlement,ox,oy,40.0f)||!npc_pos_on_land(ox,oy)){ox=n.post_x;oy=n.post_y;}
+                npc_move_toward(n,ox,oy,4.0f,n.speed*1.15f,dt);
                 continue;
             }
             n.roam_timer-=dt;
@@ -3675,23 +3777,24 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
             if(rd<26.0f)n.roam_timer=0.0f;
             if(n.roam_timer<=0.0f||rd<26.0f){
                 bool found=false;float rtx=0,rty=0;
-                for(int tries=0;tries<36;tries++){
+                for(int tries=0;tries<48;tries++){
                     float ang=frand()*6.2831853f;
-                    float rad=std::max(220.0f,ts->ring*32.0f*0.8f)+frand()*3200.0f;
+                    float rad=std::max(500.0f,ts->ring*32.0f*0.9f)+frand()*3600.0f;
                     rtx=ts->x+std::cos(ang)*rad;rty=ts->y+std::sin(ang)*rad;
                     if(std::fabs(rtx)>BP_WORLD_HALF-1200.0f||std::fabs(rty)>BP_WORLD_HALF-1200.0f)continue;
                     if(!npc_pos_on_land(rtx,rty))continue;
                     if(npc_state_owner(*settlements_,rtx,rty)!=n.home_settlement)continue;
+                    if(in_settlement_walls(n.home_settlement,rtx,rty,90.0f))continue;
                     found=true;break;
                 }
                 if(found){n.roam_x=rtx;n.roam_y=rty;n.roam_timer=5.0f+frand()*9.0f;}
-                else{n.roam_timer=1.2f;n.roam_x=ts->x;n.roam_y=ts->y;}
+                else{n.roam_timer=1.2f;n.roam_x=n.post_x;n.roam_y=n.post_y;}
             }
             if(std::hypot(n.roam_x-n.x,n.roam_y-n.y)>18.0f){
                 npc_move_toward(n,n.roam_x,n.roam_y,4.0f,n.speed*0.58f,dt);
-                if(npc_state_owner(*settlements_,n.x,n.y)!=n.home_settlement){
+                if(npc_state_owner(*settlements_,n.x,n.y)!=n.home_settlement||in_settlement_walls(n.home_settlement,n.x,n.y,24.0f)){
                     n.roam_timer=0.0f;
-                    npc_move_toward(n,ts->x,ts->y,std::max(180.0f,ts->ring*16.0f),n.speed*1.05f,dt);
+                    npc_move_toward(n,n.post_x,n.post_y,12.0f,n.speed*1.15f,dt);
                 }
             }
             n.tx=n.roam_x;n.ty=n.roam_y;

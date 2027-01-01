@@ -301,6 +301,17 @@ private:
         return diplomacy_->atWarBetween(a,b);
     }
     WorkbenchSystem* workbenches_=nullptr;
+    struct WallBoundary {
+        bool ready=false;
+        double stamp=-1e9;
+        bool has_walls=false;
+        float cx=0.0f,cy=0.0f,radius=0.0f;
+        std::vector<std::pair<float,float>> hull;
+    };
+    mutable std::vector<WallBoundary> wall_bounds_;
+    const WallBoundary& wall_boundary(int si) const;
+    bool in_settlement_walls(int si,float x,float y,float margin=0.0f) const;
+    float settlement_wall_extent(int si,float fx,float fy) const;
     struct BlockWorld* blocks_=nullptr;
     ChestSystem* chests_=nullptr;
     DeliverySystem* delivery_=nullptr;
