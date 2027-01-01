@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL2/SDL.h>
 #include <cstdio>
+#include <string>
 #include <vector>
 #include <iosfwd>
 #include "settlements.hpp"
@@ -88,6 +89,13 @@ private:
     bool territory_=false;            // political map view
     bool teams_=false;                // empty Teams tab
     int team_mode_=0;                 // 0=Offensive, 1=Defensive
+    bool team_tpl_loaded_=false;
+    int team_off_[15]{};
+    int team_def_[10]{};
+    int team_sel_=-1;
+    std::string team_toast_;
+    uint32_t team_toast_until_=0;
+    void ensure_team_templates();
     SDL_Texture* terr_tex_=nullptr;
     uint32_t terr_sig_=0;
     const SettlementSystem* settlements_=nullptr;
