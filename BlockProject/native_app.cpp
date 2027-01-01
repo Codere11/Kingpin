@@ -2592,8 +2592,9 @@ int main(int argc,char**argv){
         }
     }
     bool intro_active=false;
-    float intro_t=0.0f,intro_duration=20.0f,intro_distance=2600.0f;
+    float intro_t=0.0f,intro_duration=60.0f,intro_distance=3200.0f;
     float intro_final_x=0.0f,intro_final_y=0.0f,intro_final_angle=0.0f;
+    float intro_travel_angle=0.0f;
     float intro_dir_x=1.0f,intro_dir_y=0.0f;
     float intro_local_x=SHIP_DECK_X,intro_local_y=SHIP_DECK_Y;
     MusicPlayer intro_music;
@@ -2610,7 +2611,10 @@ int main(int argc,char**argv){
         float ox=intro_final_x-spawn_x,oy=intro_final_y-spawn_y,ol=std::hypot(ox,oy);
         if(ol<1.0f){ox=1.0f;oy=0.0f;ol=1.0f;}
         intro_dir_x=ox/ol;intro_dir_y=oy/ol;
-        ship.set_anchor(intro_final_x+intro_dir_x*intro_distance,intro_final_y+intro_dir_y*intro_distance,intro_final_angle);
+        // Bow (+X) faces the land during the voyage; only the final docking
+        // stretch swings the ship parallel to the shoreline.
+        intro_travel_angle=std::atan2(-intro_dir_y,-intro_dir_x);
+        ship.set_anchor(intro_final_x+intro_dir_x*intro_distance,intro_final_y+intro_dir_y*intro_distance,intro_travel_angle);
         intro_t=0.0f;intro_active=true;
         update_player_on_ship_deck();
         if(settlements.player_settlement>=0&&settlements.player_settlement<settlements.count()){
@@ -3927,7 +3931,18 @@ int main(int argc,char**argv){
             float u=std::clamp(intro_t/intro_duration,0.0f,1.0f);
             float e=u*u*(3.0f-2.0f*u);
             float dist=(1.0f-e)*intro_distance;
-            ship.set_anchor(intro_final_x+intro_dir_x*dist,intro_final_y+intro_dir_y*dist,intro_final_angle);
+            float ship_ang=intro_travel_angle;
+            const float turnStart=0.82f;
+            if(u>turnStart){
+                float v=(u-turnStart)/(1.0f-turnStart);
+                float te=v*v*(3.0f-2.0f*v);
+                const float PI=3.14159265358979323846f;
+                float diff=std::fmod(intro_final_angle-intro_travel_angle+PI,2.0f*PI);
+                if(diff<0.0f)diff+=2.0f*PI;
+                diff-=PI;
+                ship_ang=intro_travel_angle+diff*te;
+            }
+            ship.set_anchor(intro_final_x+intro_dir_x*dist,intro_final_y+intro_dir_y*dist,ship_ang);
             // Intro-only deck walking: stay on the ship surface, independent
             // of all normal ground physics and collisions.
             const Uint8*ik=SDL_GetKeyboardState(nullptr);
