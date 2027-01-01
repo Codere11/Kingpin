@@ -334,6 +334,11 @@ void MapSystem::ensure_team_templates(){
     if(!with_eq)return;
     for(int i=0;i<15;i++){int a=15,w=0;if(!f.read((char*)&a,sizeof(a)))return;if(!f.read((char*)&w,sizeof(w)))return;team_off_armor_[i]=a&15;team_off_weapon_[i]=(w>=0&&w<=1)?w:0;}
     for(int i=0;i<10;i++){int a=15,w=0;if(!f.read((char*)&a,sizeof(a)))return;if(!f.read((char*)&w,sizeof(w)))return;team_def_armor_[i]=a&15;team_def_weapon_[i]=(w>=0&&w<=1)?w:0;}
+    auto sync=[&](int* types,int* arm,int* wp,int n){
+        for(int i=0;i<n;i++){int t=types[i];if(t<=0)continue;for(int j=i+1;j<n;j++)if(types[j]==t){arm[j]=arm[i];wp[j]=wp[i];}}
+    };
+    sync(team_off_,team_off_armor_,team_off_weapon_,15);
+    sync(team_def_,team_def_armor_,team_def_weapon_,10);
 }
 static void order_list_geom(int&ox,int&oy,int&ow,int&rowh){ox=18;oy=78;ow=300;rowh=28;}
 static void order_editor_geom(int W,int H,int&ex,int&ey,int&ew,int&eh){
@@ -461,12 +466,19 @@ void MapSystem::team_click(int x,int y,int W,int H){
     int* arr=team_mode_==0?team_off_:team_def_;
     int* armor=team_mode_==0?team_off_armor_:team_def_armor_;
     int* wpn=team_mode_==0?team_off_weapon_:team_def_weapon_;
+    auto set_slot_type=[&](int idx,int typ){
+        if(typ<=0||arr[idx]==typ)return;
+        int src=-1;for(int j=0;j<nslots;j++)if(j!=idx&&arr[j]==typ){src=j;break;}
+        armor[idx]=src>=0?armor[src]:15;
+        wpn[idx]=src>=0?wpn[src]:0;
+        arr[idx]=typ;
+    };
     for(int i=0;i<nslots;i++){
         int rr=i/5,cc=i%5;
         int sx=L.gx+cc*(L.cw+L.gap),sy=L.gy+rr*(L.ch+L.gap);
         if(bx>=sx&&bx<sx+L.cw&&by>=sy&&by<sy+L.ch){
             team_sel_=i;
-            if(team_paint_>0&&arr[i]!=team_paint_){arr[i]=team_paint_;wpn[i]=0;}
+            if(team_paint_>0)set_slot_type(i,team_paint_);
             return;
         }
     }
@@ -490,22 +502,31 @@ void MapSystem::team_click(int x,int y,int W,int H){
         int px=L.gx+cc*(L.palCW+L.palGap),py=L.palY+rr*(L.palCH+L.palGap);
         if(bx>=px&&bx<px+L.palCW&&by>=py&&by<py+L.palCH){
             team_paint_=k+1;
-            if(team_sel_>=0&&team_sel_<nslots&&arr[team_sel_]!=k+1){arr[team_sel_]=k+1;wpn[team_sel_]=0;}
+            if(team_sel_>=0&&team_sel_<nslots)set_slot_type(team_sel_,k+1);
             return;
         }
     }
     bool has_sel=team_sel_>=0&&team_sel_<nslots;
+    bool eq_active=has_sel&&arr[team_sel_]>0;
     for(int r=0;r<4;r++){
         int ax=L.armorX,ay=L.armorY+r*(L.armorH+L.armorGap);
         if(bx>=ax&&bx<ax+L.armorW&&by>=ay&&by<ay+L.armorH){
-            if(has_sel)armor[team_sel_]^=(1<<r);
+            if(eq_active){
+                int typ=arr[team_sel_];
+                int nm=armor[team_sel_]^(1<<r);
+                for(int j=0;j<nslots;j++)if(arr[j]==typ)armor[j]=nm;
+            }
             return;
         }
     }
     if(bx>=L.weaponX&&bx<L.weaponX+L.weaponW&&by>=L.weaponY&&by<L.weaponY+L.weaponH){
-        if(has_sel&&arr[team_sel_]>0){
-            int cnt=team_weapon_count(arr[team_sel_]);
-            if(cnt>1)wpn[team_sel_]=(wpn[team_sel_]+1)%cnt;
+        if(eq_active){
+            int typ=arr[team_sel_];
+            int cnt=team_weapon_count(typ);
+            if(cnt>1){
+                int nw=(wpn[team_sel_]+1)%cnt;
+                for(int j=0;j<nslots;j++)if(arr[j]==typ)wpn[j]=nw;
+            }
         }
         return;
     }
@@ -1048,18 +1069,20 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             SDL_Rect pan{ex,ey,ew,eh};SDL_SetRenderDrawColor(r,25,27,31,242);SDL_RenderFillRect(r,&pan);
             SDL_SetRenderDrawColor(r,114,104,82,255);SDL_RenderDrawRect(r,&pan);
             draw5(r,"EQUIPMENT",ex+12,ey+8,1,206,184,122);
+            if(has_sel&&arr[team_sel_]>0)draw5(r,"SHARED BY SOLDIER TYPE",ex+74,ey+8,1,146,138,120);
             std::string ehdr;
             if(has_sel){
                 char sb[64];std::snprintf(sb,sizeof(sb),"SLOT %02d - %s",team_sel_+1,arr[team_sel_]>0?TEAM_CLASS_NAME[arr[team_sel_]-1]:"EMPTY");
                 ehdr=sb;
             }else ehdr="NO SLOT SELECTED";
             draw5(r,ehdr,ex+ew-12-(int)ehdr.size()*6,ey+8,1,has_sel?190:124,has_sel?182:120,has_sel?160:106);
-            int mask=has_sel?armor[team_sel_]:0;
+            bool eq_active=has_sel&&arr[team_sel_]>0;
+            int mask=eq_active?armor[team_sel_]:0;
             for(int ai=0;ai<4;ai++){
                 int ux=L.armorX,uy=L.armorY+ai*(L.armorH+L.armorGap);
                 int ax=ux+dxoff,ay=uy+dyoff;
-                bool on=has_sel&&((mask>>ai)&1);
-                bool hov=mbx>=ux&&mbx<ux+L.armorW&&mby>=uy&&mby<uy+L.armorH;
+                bool on=eq_active&&((mask>>ai)&1);
+                bool hov=eq_active&&mbx>=ux&&mbx<ux+L.armorW&&mby>=uy&&mby<uy+L.armorH;
                 SDL_Rect ash{ax+2,ay+2,L.armorW,L.armorH};SDL_SetRenderDrawColor(r,8,7,7,170);SDL_RenderFillRect(r,&ash);
                 SDL_SetRenderDrawColor(r,on?(hov?58:48):(hov?46:38),on?(hov?62:52):(hov?44:38),on?(hov?44:36):(hov?40:36),245);
                 SDL_Rect ab{ax,ay,L.armorW,L.armorH};SDL_RenderFillRect(r,&ab);
@@ -1079,9 +1102,9 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             // Weapon selector left of the torso.
             {
                 int ux=L.weaponX,uy=L.weaponY;int ax=ux+dxoff,ay=uy+dyoff;
-                int styp=has_sel?arr[team_sel_]:0;
+                int styp=eq_active?arr[team_sel_]:0;
                 bool can=styp>0&&team_weapon_count(styp)>1;
-                bool hov=mbx>=ux&&mbx<ux+L.weaponW&&mby>=uy&&mby<uy+L.weaponH;
+                bool hov=eq_active&&mbx>=ux&&mbx<ux+L.weaponW&&mby>=uy&&mby<uy+L.weaponH;
                 SDL_Rect wsh{ax+2,ay+2,L.weaponW,L.weaponH};SDL_SetRenderDrawColor(r,8,7,7,170);SDL_RenderFillRect(r,&wsh);
                 SDL_Rect wb{ax,ay,L.weaponW,L.weaponH};
                 SDL_SetRenderDrawColor(r,can?(hov?54:44):(hov?42:34),can?(hov?58:46):(hov?40:36),can?(hov?42:34):(hov?36:32),245);SDL_RenderFillRect(r,&wb);
