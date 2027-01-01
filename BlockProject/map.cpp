@@ -403,18 +403,33 @@ void MapSystem::sync_team_template_from_selection(){
         for(int si:selected_si_){
             if(team_panels_.size()>=12)break;
             const Settlement*s=settlements_->get(si);if(!s)continue;
-            TeamPanelTemplate P;
-            P.settlement_index=si;P.sx=(int)std::lround(s->x);P.sy=(int)std::lround(s->y);
-            P.name=s->name.empty()?("SETTLEMENT "+std::to_string(si+1)):s->name;
-            if(TeamSavedTemplate*r=find_record(P.sx,P.sy)){
-                std::memcpy(P.off,r->off,sizeof(P.off));std::memcpy(P.def,r->def,sizeof(P.def));
-                std::memcpy(P.off_armor,r->off_armor,sizeof(P.off_armor));std::memcpy(P.off_weapon,r->off_weapon,sizeof(P.off_weapon));
-                std::memcpy(P.def_armor,r->def_armor,sizeof(P.def_armor));std::memcpy(P.def_weapon,r->def_weapon,sizeof(P.def_weapon));
+            int sx=(int)std::lround(s->x),sy=(int)std::lround(s->y);
+            TeamPanelTemplate tmp;
+            if(TeamSavedTemplate*r=find_record(sx,sy)){
+                std::memcpy(tmp.off,r->off,sizeof(tmp.off));std::memcpy(tmp.def,r->def,sizeof(tmp.def));
+                std::memcpy(tmp.off_armor,r->off_armor,sizeof(tmp.off_armor));std::memcpy(tmp.off_weapon,r->off_weapon,sizeof(tmp.off_weapon));
+                std::memcpy(tmp.def_armor,r->def_armor,sizeof(tmp.def_armor));std::memcpy(tmp.def_weapon,r->def_weapon,sizeof(tmp.def_weapon));
             }
-            team_panels_.push_back(P);
+            int same=-1;
+            for(size_t pi=0;pi<team_panels_.size();pi++){
+                const TeamPanelTemplate&q=team_panels_[pi];
+                if(std::memcmp(tmp.off,q.off,sizeof(tmp.off))==0&&std::memcmp(tmp.def,q.def,sizeof(tmp.def))==0&&
+                   std::memcmp(tmp.off_armor,q.off_armor,sizeof(tmp.off_armor))==0&&std::memcmp(tmp.off_weapon,q.off_weapon,sizeof(tmp.off_weapon))==0&&
+                   std::memcmp(tmp.def_armor,q.def_armor,sizeof(tmp.def_armor))==0&&std::memcmp(tmp.def_weapon,q.def_weapon,sizeof(tmp.def_weapon))==0){same=(int)pi;break;}
+            }
+            if(same>=0){team_panels_[same].settlement_indices.push_back(si);}
+            else{
+                tmp.settlement_index=si;tmp.sx=sx;tmp.sy=sy;
+                tmp.settlement_indices.push_back(si);
+                tmp.name=s->name.empty()?("SETTLEMENT "+std::to_string(si+1)):s->name;
+                team_panels_.push_back(tmp);
+            }
         }
         if(team_panels_.empty()){
             TeamPanelTemplate P;P.name="NO SETTLEMENT";team_panels_.push_back(P);
+        }
+        for(auto&P:team_panels_){
+            if(P.settlement_indices.size()>1)P.name=P.name+" +"+std::to_string(P.settlement_indices.size()-1);
         }
     }
     team_active_panel_=0;team_sel_=-1;team_paint_=0;
@@ -591,23 +606,27 @@ void MapSystem::team_click(int x,int y,int W,int H){
     }
     if(bx>=L.saveX&&bx<L.saveX+L.saveW&&by>=L.saveY&&by<L.saveY+L.saveH){
         ensure_team_templates();
-        if(P.settlement_index<0||!settlements_){
+        if(P.settlement_indices.empty()||!settlements_){
             team_toast_="SELECT SETTLEMENT ON MAP";team_toast_until_=SDL_GetTicks()+1800;return;
         }
-        const Settlement*s=settlements_->get(P.settlement_index);
-        if(!s){team_toast_="SELECT SETTLEMENT ON MAP";team_toast_until_=SDL_GetTicks()+1800;return;}
-        int sx=(int)std::lround(s->x),sy=(int)std::lround(s->y);
-        TeamSavedTemplate* rec=nullptr;
-        for(auto&r:team_saved_)if(r.x==sx&&r.y==sy){rec=&r;break;}
-        if(!rec){TeamSavedTemplate nr{};nr.x=sx;nr.y=sy;team_saved_.push_back(nr);rec=&team_saved_.back();}
-        std::memcpy(rec->off,P.off,sizeof(rec->off));
-        std::memcpy(rec->def,P.def,sizeof(rec->def));
-        std::memcpy(rec->off_armor,P.off_armor,sizeof(rec->off_armor));
-        std::memcpy(rec->off_weapon,P.off_weapon,sizeof(rec->off_weapon));
-        std::memcpy(rec->def_armor,P.def_armor,sizeof(rec->def_armor));
-        std::memcpy(rec->def_weapon,P.def_weapon,sizeof(rec->def_weapon));
-        bool ok=save_team_templates();
-        team_toast_=ok?"TEMPLATE SAVED":"SAVE FAILED";team_toast_until_=SDL_GetTicks()+1800;return;
+        int savedCount=0;
+        for(int si:P.settlement_indices){
+            const Settlement*s=settlements_->get(si);if(!s)continue;
+            int sx=(int)std::lround(s->x),sy=(int)std::lround(s->y);
+            TeamSavedTemplate* rec=nullptr;
+            for(auto&r:team_saved_)if(r.x==sx&&r.y==sy){rec=&r;break;}
+            if(!rec){TeamSavedTemplate nr{};nr.x=sx;nr.y=sy;team_saved_.push_back(nr);rec=&team_saved_.back();}
+            std::memcpy(rec->off,P.off,sizeof(rec->off));
+            std::memcpy(rec->def,P.def,sizeof(rec->def));
+            std::memcpy(rec->off_armor,P.off_armor,sizeof(rec->off_armor));
+            std::memcpy(rec->off_weapon,P.off_weapon,sizeof(rec->off_weapon));
+            std::memcpy(rec->def_armor,P.def_armor,sizeof(rec->def_armor));
+            std::memcpy(rec->def_weapon,P.def_weapon,sizeof(rec->def_weapon));
+            savedCount++;
+        }
+        bool ok=savedCount>0&&save_team_templates();
+        team_toast_=ok?(savedCount>1?("TEMPLATE SAVED x"+std::to_string(savedCount)):"TEMPLATE SAVED"):"SAVE FAILED";
+        team_toast_until_=SDL_GetTicks()+1800;return;
     }
     if(bx>=L.clearX&&bx<L.clearX+L.saveW&&by>=L.saveY&&by<L.saveY+L.saveH){
         for(int i=0;i<nslots;i++){arr[i]=0;armor[i]=0;wpn[i]=0;}

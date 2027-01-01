@@ -104,6 +104,7 @@ private:
     struct TeamPanelTemplate {
         int settlement_index=-1;
         int sx=0,sy=0;
+        std::vector<int> settlement_indices;
         std::string name;
         int off[15]{};int def[10]{};
         int off_armor[15]{},off_weapon[15]{};
