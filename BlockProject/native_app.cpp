@@ -2582,6 +2582,11 @@ int main(int argc,char**argv){
         int nh=horses.spawn_starter_horses(p.x,p.y,hdx,hdy);
         int hh=hs?horses.spawn_hitched_starter_horses(hs->x,hs->y):0;
         int na=(!creative)?npcs.spawn_native_attackers(p.x,p.y,hdx,hdy):0;
+        if(settlements.player_settlement>=0){
+            float mx=p.x+125.0f,my=p.y+65.0f;
+            bp_clamp_inland(mx,my,(int)world_seed,70.0f);
+            npcs.spawn_test_musician(mx,my,p.x,p.y,settlements.player_settlement);
+        }
         if(std::getenv("BP_TRACE"))fprintf(stderr,"STARTER HORSES spawned=%d hitch=%d test_archer=%d camp=%d at %.0f,%.0f\n",nh,hh,na,settlements.player_settlement,p.x,p.y);
     }
     worldmap.deploy_saved_templates();
@@ -2598,6 +2603,42 @@ int main(int argc,char**argv){
     float intro_dir_x=1.0f,intro_dir_y=0.0f;
     float intro_local_x=SHIP_DECK_X,intro_local_y=SHIP_DECK_Y;
     MusicPlayer intro_music;
+    MusicPlayer musician_music;
+    bool musician_armed=false,musician_audio_started=false,musician_audio_ok=false;
+    int musician_track=-1;
+    float musician_arm_t=0.0f;
+    MusicPlayer::Decoded musician_tracks[2];
+    bool musician_track_ready[2]={false,false};
+    {
+        static const char*TRACKS[2]={"Juana Bussy.mp3","Guzice na mizi.mp3"};
+        for(int ti=0;ti<2;ti++){
+            std::string name=TRACKS[ti];
+            bool ok=false;
+            if(const char*hm=std::getenv("HOME")){
+                std::string pth=std::string(hm)+"/Downloads/"+name;
+                FILE*mf=std::fopen(pth.c_str(),"rb");
+                if(mf){std::fclose(mf);ok=MusicPlayer::decode_file(pth.c_str(),musician_tracks[ti]);}
+            }
+            if(!ok){
+                std::string bundled=std::string("music/")+name;
+                ok=MusicPlayer::decode_file(bundled.c_str(),musician_tracks[ti]);
+            }
+            musician_track_ready[ti]=ok;
+        }
+    }
+    auto play_musician_track=[&](int idx)->bool{
+        idx%=2;
+        if(musician_track_ready[idx])return musician_music.play_decoded(musician_tracks[idx]);
+        static const char*TRACKS[2]={"Juana Bussy.mp3","Guzice na mizi.mp3"};
+        std::string name=TRACKS[idx];
+        if(const char*hm=std::getenv("HOME")){
+            std::string pth=std::string(hm)+"/Downloads/"+name;
+            FILE*mf=std::fopen(pth.c_str(),"rb");
+            if(mf){std::fclose(mf);if(musician_music.play_file(pth.c_str()))return true;}
+        }
+        std::string bundled=std::string("music/")+name;
+        return musician_music.play_file(bundled.c_str());
+    };
     auto update_player_on_ship_deck=[&](){
         intro_local_x=std::clamp(intro_local_x,SHIP_WALK_X0,SHIP_WALK_X1);
         intro_local_y=std::clamp(intro_local_y,SHIP_WALK_Y0,SHIP_WALK_Y1);
@@ -3969,10 +4010,31 @@ int main(int argc,char**argv){
                     if(hs)p.yaw=std::atan2(hs->y-p.y,hs->x-p.x);
                 }
                 p.pitch=-0.05f;
+                intro_music.stop();
                 intro_active=false;
                 if(TRACE)fprintf(stderr,"INTRO ARRIVED player teleported from deck to shore %.0f,%.0f\n",p.x,p.y);
             }
             dt=0.0f;
+        }
+        if(!intro_active && npcs.has_musician()){
+            if(!musician_armed){
+                musician_armed=true;musician_arm_t=0.0f;
+                npcs.set_musician_playing(true,0);
+                if(TRACE)fprintf(stderr,"MUSICIAN PULLOUT\n");
+            }else if(!musician_audio_started){
+                musician_arm_t+=std::clamp(real_dt,0.0f,0.1f);
+                if(musician_arm_t>=0.95f || npcs.musician_guitar_out()>=0.82f){
+                    musician_audio_started=true;musician_track=0;
+                    musician_audio_ok=play_musician_track(0);
+                    npcs.set_musician_song(0);
+                    if(TRACE)fprintf(stderr,"MUSICIAN PLAY %s ok=%d\n","Juana Bussy.mp3",musician_audio_ok?1:0);
+                }
+            }else if(musician_audio_ok && musician_music.finished()){
+                musician_track=(musician_track+1)%2;
+                musician_audio_ok=play_musician_track(musician_track);
+                npcs.set_musician_song(musician_track);
+                if(TRACE)fprintf(stderr,"MUSICIAN PLAY %s ok=%d\n",musician_track==0?"Juana Bussy.mp3":"Guzice na mizi.mp3",musician_audio_ok?1:0);
+            }
         }
         {float old_clock=world_clock;
         world_clock=creative?300.0f:std::fmod(world_clock+dt,900.0f);npcs.set_clock(world_clock);
@@ -4767,6 +4829,7 @@ int main(int argc,char**argv){
             npcs.draw_zzz(ren,W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},world_clock);
             npcs.draw_grenades(ren,W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch});
             npcs.draw_heal_effects(ren,W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch});
+            npcs.draw_music_effects(ren,W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch});
             npcs.draw_arrows(ren,W,H,NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch});
             horses.draw_hearts(ren,W,H,HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},SDL_GetTicks()/1000.0f);
             pigeons.draw_hearts(ren,W,H,PigeonCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},SDL_GetTicks()/1000.0f);

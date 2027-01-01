@@ -86,6 +86,13 @@ public:
     // to the ship; they belong to the given player settlement and defend it.
     // kind: 0 = infantryman, 1 = team commander, 2 = sniper, 3 = medic.
     int spawn_player_unit(float x,float y,int home_si,int faction,int kind,const std::string&name);
+    // Test musician NPC: stands still, pulls out the authored guitar and plays
+    // the playlist managed by the app while emitting note/music effects.
+    int spawn_test_musician(float x,float y,float look_x,float look_y,int home_si);
+    bool has_musician() const;
+    void set_musician_playing(bool playing,int song=-1);
+    void set_musician_song(int song);
+    float musician_guitar_out() const;
     void apply_team_template(int home_si,const int off[15],const int def[10],const int off_armor[15],const int off_weapon[15],const int def_armor[10],const int def_weapon[10]);
     bool has_template_units(int home_si) const;
     int spawn_native_attackers(float px,float py,float dirx,float diry);
@@ -105,6 +112,7 @@ public:
     };
     struct HealBurst { float x=0,y=0; float t=0,dur=1.25f; int faction=0; int kind=0; };
     void draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
+    void draw_music_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
     void draw_arrows(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
     void draw_grenades(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const;
     // Debug/test hooks for screenshots.
@@ -205,6 +213,12 @@ public:
         bool passive_static=false;
         bool hostile_test=false;
         bool no_armor=false;
+        // Test musician: guitar pull-out/playing animation (transient).
+        bool musician=false;
+        bool music_playing=false;
+        int music_song=0;
+        float guitar_anim=0.0f;
+        float music_time=0.0f;
         // Template-designed soldiers (Teams screen).
         bool template_unit=false;
         int template_posture=0;      // 0 offensive, 1 defensive

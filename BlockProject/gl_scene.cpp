@@ -107,6 +107,7 @@ void main(){
     bool torsoCut=(cut&1)!=0;
     bool weaponOffhand=(cut&32)!=0;
     bool bothLegs=(cut&24)==24;
+    bool isMusician=(wpn>6.5&&wpn<7.5);
     if(torsoCut&&group<0.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
     if((cut&2)!=0&&group>0.5&&group<1.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
     if((cut&4)!=0&&group>1.5&&group<2.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
@@ -237,7 +238,22 @@ void main(){
                 p.x=uArmX+dx2*c+rz*s;
                 p.z=uArmZ-dx2*s+rz*c;
             }
-            if(isBow){
+            if(isMusician){
+                float pose=clamp(atk,0.0f,1.0f);
+                pose=pose*pose*(3.0f-2.0f*pose);
+                float sgn=(group<1.5?1.0f:-1.0f);
+                float ang=-sgn*1.08f*pose;
+                float c=cos(ang),s=sin(ang);
+                float dxM=p.x-uArmX,dyM=p.y-py;
+                p.x=uArmX+dxM*c-dyM*s;
+                p.y=py+dxM*s+dyM*c;
+                float fwd=max(0.0f,p.x-uArmX);
+                if(sgn>0.0f)p.z+=fwd*0.34f*pose;
+                else{
+                    p.z-=fwd*0.50f*pose;
+                    p.z+=fwd*0.18f*sin(charge*10.5f)*pose;
+                }
+            }else if(isBow){
                 float aim=charge;
                 if(atk>0.0001)aim=max(aim,max(0.0,1.0-atk*1.6));
                 if(weaponArm){
@@ -358,7 +374,7 @@ void main(){
         if(slot>0.5&&slot<1.5)col=iFac.yzw*shade;
         else if(slot>1.5&&slot<2.5)col=iAcc*shade;
     }
-    col=mix(col,vec3(1.0,0.42,0.12),0.30*charge);
+    col=mix(col,vec3(1.0,0.42,0.12),isMusician?0.0:0.30*charge);
     if(hurt>0.5)col=col*0.55+vec3(200.0/255.0,40.0/255.0,30.0/255.0)*0.45;
     vColor=col;vDepth=depth;
 }

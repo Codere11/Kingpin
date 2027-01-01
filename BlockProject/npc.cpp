@@ -26,6 +26,7 @@
 #include "horse.hpp"
 #include "gl_scene.hpp"
 #include "pomegranade_assets.hpp"
+#include "guitar_mesh_assets.hpp"
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
 // European names per faction (1 Mingland-England, 2 Cance-France,
@@ -1536,7 +1537,7 @@ void NpcSystem::sync_jobs(int si,const int jobs[10]){
     std::vector<int> workers[10];
     std::vector<int> pool;
     for(int i=0;i<(int)list_.size();i++){
-        Npc&n=list_[i];if(n.health<=0||n.home_settlement!=si||n.role!=0)continue;
+        Npc&n=list_[i];if(n.health<=0||n.home_settlement!=si||n.role!=0||n.musician)continue;
         int j=n.job;
         if(valid(j))workers[j].push_back(i);else pool.push_back(i);
     }
@@ -2538,6 +2539,37 @@ int NpcSystem::spawn_player_unit(float x,float y,int home_si,int faction,int kin
     n.moustache=commander;
     list_.push_back(n);
     return (int)list_.size()-1;
+}
+int NpcSystem::spawn_test_musician(float x,float y,float look_x,float look_y,int home_si){
+    const Settlement*ss=settlements_?settlements_->get(home_si):nullptr;
+    Npc n;n.musician=true;n.no_armor=true;n.passive_static=false;n.hostile_test=false;
+    n.name="TEST MUSICIAN";n.home_settlement=home_si;
+    n.home_x=ss?ss->x:x;n.home_y=ss?ss->y:y;
+    n.home_r=std::max(100.0f,ss?ss->ring*32.0f*1.15f:400.0f);
+    for(int q=0;q<16;q++)n.inv_grade[q]=-1;
+    n.role=0;n.job=-1;n.conquered=true;n.health=200.0f;n.speed=0.0f;n.phase=0.0f;
+    n.x=x;n.y=y;n.z=0.0f;n.tx=x;n.ty=y;n.bed_x=x;n.bed_y=y;
+    float fx=look_x-x,fy=look_y-y,fl=std::hypot(fx,fy);
+    if(fl<1e-4f){fx=1.0f;fy=0.0f;}else{fx/=fl;fy/=fl;}
+    n.fx=n.dfx=fx;n.fy=n.dfy=fy;
+    n.variant=0;
+    list_.push_back(n);
+    if(std::getenv("BP_TRACE"))fprintf(stderr,"TEST MUSICIAN spawned at %.0f,%.0f home_camp=%d\n",x,y,home_si);
+    return (int)list_.size()-1;
+}
+bool NpcSystem::has_musician() const{
+    for(auto&n:list_)if(n.musician&&n.health>0.0f)return true;
+    return false;
+}
+void NpcSystem::set_musician_playing(bool playing,int song){
+    for(auto&n:list_)if(n.musician){n.music_playing=playing;if(song>=0)n.music_song=song;}
+}
+void NpcSystem::set_musician_song(int song){
+    for(auto&n:list_)if(n.musician)n.music_song=song;
+}
+float NpcSystem::musician_guitar_out() const{
+    float out=0.0f;for(auto&n:list_)if(n.musician&&n.health>0.0f)out=std::max(out,n.guitar_anim);
+    return out;
 }
 void NpcSystem::apply_team_template(int home_si,const int off[15],const int def[10],const int off_armor[15],const int off_weapon[15],const int def_armor[10],const int def_weapon[10]){
     if(!settlements_)return;
@@ -3676,6 +3708,28 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         if(n.headless){}
         {float bt=n.blocking?1.0f:0.0f;n.block_anim+=(bt-n.block_anim)*std::min(1.0f,dt*12.0f);}
         n.blocking=false;
+        if(n.musician){
+            n.passive_static=false;n.sleeping=false;n.walking=false;
+            n.hurt=std::max(0.0f,n.hurt-dt);n.attack_cd=0.0f;n.speed=0.0f;
+            n.tx=n.x;n.ty=n.y;n.prev_x=n.x;n.prev_y=n.y;n.prev_ok=true;
+            float mdx=px-n.x,mdy=py-n.y,ml=std::hypot(mdx,mdy);
+            if(dt>0.0f&&ml>4.0f&&ml<1400.0f){
+                float wx=mdx/ml,wy=mdy/ml;
+                float cl=std::hypot(n.dfx,n.dfy);if(cl<1e-4f){n.dfx=wx;n.dfy=wy;}
+                float kk=std::min(1.0f,dt*2.6f);
+                n.dfx+=(wx-n.dfx)*kk;n.dfy+=(wy-n.dfy)*kk;
+                float nl=std::hypot(n.dfx,n.dfy);if(nl>1e-4f){n.dfx/=nl;n.dfy/=nl;}
+                n.fx=n.dfx;n.fy=n.dfy;
+            }
+            if(n.music_playing){
+                n.guitar_anim=std::min(1.0f,n.guitar_anim+dt/1.15f);
+                n.music_time+=dt;
+            }else{
+                n.guitar_anim=std::max(0.0f,n.guitar_anim-dt/0.55f);
+                n.music_time=0.0f;
+            }
+            continue;
+        }
         if(n.passive_static||n.name.rfind("PASSIVE VILLAGER",0)==0){
             n.passive_static=true;
             n.sleeping=false;n.walking=false;n.hurt=std::max(0.0f,n.hurt-dt);n.attack_cd=0.0f;
@@ -4312,6 +4366,154 @@ void NpcSystem::draw_heal_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam
         }
     }
 }
+// Floating colourful notes, halos and sparkles drifting from the test
+// musician's guitar (screen-space overlay after the 3D frame).
+void NpcSystem::draw_music_effects(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const{
+    bool any=false;
+    for(auto&n:list_){
+        if(n.musician&&n.health>0.0f&&n.music_playing&&n.guitar_anim>0.45f&&std::hypot(n.x-cam.x,n.y-cam.y)<2600.0f){any=true;break;}
+    }
+    if(!any)return;
+    float f=W*.5f/fov_tan();
+    float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    auto proj=[&](float wx,float wy,float wz,float&sx,float&sy,float&dep)->bool{
+        float dx=wx-cam.x,dy=wy-cam.y,dz=wz-cam.z;
+        dep=fx*dx+fy*dy+fz*dz;
+        if(dep<6.0f)return false;
+        sx=W*.5f+f*(rx*dx+ry*dy)/dep;
+        sy=H*.5f-f*(ux*dx+uy*dy+uz*dz)/dep;
+        return true;
+    };
+    struct MC { Uint8 r,g,b,a; };
+    static std::vector<SDL_Vertex> vb;vb.clear();vb.reserve(7000);
+    auto pushV=[&](float x,float y,MC c){
+        SDL_Vertex v{};v.position={x,y};v.color={c.r,c.g,c.b,c.a};v.tex_coord={0.0f,0.0f};vb.push_back(v);
+    };
+    auto pushTri=[&](float ax,float ay,float bx,float by,float cx,float cy,MC c){
+        pushV(ax,ay,c);pushV(bx,by,c);pushV(cx,cy,c);
+    };
+    static const Uint8 PAL[6][3]={
+        {112,236,255},{255,196,96},{255,126,214},
+        {174,152,255},{132,255,184},{255,240,132}
+    };
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    for(auto&n:list_){
+        if(!(n.musician&&n.health>0.0f&&n.music_playing&&n.guitar_anim>0.45f&&std::hypot(n.x-cam.x,n.y-cam.y)<2600.0f))continue;
+        float cf=n.dfx,sf=n.dfy,fl=std::hypot(cf,sf);
+        if(fl<1e-4f){cf=1.0f;sf=0.0f;}else{cf/=fl;sf/=fl;}
+        float tt=n.music_time;
+        // Soft pulsing aura around the guitar so the musician reads at a glance.
+        {
+            float gxw=n.x+cf*18.0f-sf*(-2.0f),gyw=n.y+sf*18.0f+cf*(-2.0f),gzw=n.z+42.0f;
+            float gsx,gsy,gdep;
+            if(proj(gxw,gyw,gzw,gsx,gsy,gdep)){
+                int ci=(n.music_song*2)%6;
+                Uint8 cr=PAL[ci][0],cg=PAL[ci][1],cb=PAL[ci][2];
+                float rr=std::clamp(f*22.0f/gdep,10.0f,48.0f)*(1.0f+0.06f*std::sin(tt*4.2f));
+                auto glowDisc=[&](float r2,MC col){
+                    float px=0.0f,py=0.0f;bool have=false;
+                    for(int i=0;i<=16;i++){
+                        float ang=(float)i*6.2831853f/16.0f;
+                        float ox=gsx+std::cos(ang)*r2,oy=gsy+std::sin(ang)*r2*1.12f;
+                        if(have)pushTri(gsx,gsy,px,py,ox,oy,col);
+                        px=ox;py=oy;have=true;
+                    }
+                };
+                glowDisc(rr*1.35f,MC{cr,cg,cb,(Uint8)(34.0f+10.0f*std::sin(tt*2.3f))});
+                glowDisc(rr*0.90f,MC{255,246,214,(Uint8)(20.0f+8.0f*std::sin(tt*3.1f))});
+                glowDisc(rr*0.52f,MC{cr,cg,cb,(Uint8)(26.0f+10.0f*std::sin(tt*2.7f))});
+            }
+        }
+        for(int k=0;k<12;k++){
+            float life=std::fmod(tt*0.17f+(float)k*0.381966f,1.0f);
+            if(life<0.0f)life+=1.0f;
+            float sideSign=(k&1)?1.0f:-1.0f;
+            float side=sideSign*(13.0f+34.0f*life+5.0f*std::sin(tt*1.1f+(float)k*1.7f));
+            float up=28.0f+78.0f*life+8.0f*std::sin(tt*1.8f+(float)k*0.9f);
+            float fw=18.0f+8.0f*std::sin(life*5.0f+(float)k*0.8f);
+            float wx=n.x+cf*fw-sf*side,wy=n.y+sf*fw+cf*side,wz=n.z+up;
+            float sx,sy,dep;if(!proj(wx,wy,wz,sx,sy,dep))continue;
+            float al=std::clamp(std::sin(3.14159265f*life)*1.25f,0.0f,1.0f);
+            if(al<0.03f)continue;
+            al=std::sqrt(al);
+            int ci=(k+n.music_song*2)%6;
+            Uint8 cr=PAL[ci][0],cg=PAL[ci][1],cb=PAL[ci][2];
+            Uint8 a=(Uint8)(232.0f*al);
+            float sz=std::clamp(f*9.0f/dep,6.0f,22.0f)*(0.62f+0.44f*life);
+            float rot=0.18f*std::sin(tt*1.5f+(float)k*1.9f)+sideSign*0.10f;
+            float ca=std::cos(rot),sa=std::sin(rot);
+            auto T=[&](float lx,float ly,float&ox,float&oy){ox=sx+(lx*ca-ly*sa)*sz;oy=sy+(lx*sa+ly*ca)*sz;};
+            auto emitEllipse=[&](float ex,float ey,float erx,float ery,float tilt,MC col,int seg){
+                float ct=std::cos(tilt),st=std::sin(tilt);
+                float c0x,c0y;T(ex,ey,c0x,c0y);
+                float px=0.0f,py=0.0f;bool have=false;
+                for(int i=0;i<=seg;i++){
+                    float ang=(float)i*6.2831853f/(float)seg;
+                    float u=std::cos(ang)*erx,v=std::sin(ang)*ery;
+                    float lx=ex+u*ct-v*st,ly=ey+u*st+v*ct;
+                    float ox,oy;T(lx,ly,ox,oy);
+                    if(have)pushTri(c0x,c0y,px,py,ox,oy,col);
+                    px=ox;py=oy;have=true;
+                }
+            };
+            auto emitQuad=[&](float x0,float y0,float x1,float y1,float w,MC col){
+                float dx=x1-x0,dy=y1-y0,dl=std::hypot(dx,dy);if(dl<1e-4f)return;
+                float nx=-dy/dl*w*0.5f,ny=dx/dl*w*0.5f;
+                float ax,ay,bx,by,cx,cy,dxp,dyp;
+                T(x0+nx,y0+ny,ax,ay);T(x0-nx,y0-ny,bx,by);T(x1-nx,y1-ny,cx,cy);T(x1+nx,y1+ny,dxp,dyp);
+                pushTri(ax,ay,bx,by,cx,cy,col);pushTri(ax,ay,cx,cy,dxp,dyp,col);
+            };
+            MC mainc{cr,cg,cb,a};
+            MC lightc{(Uint8)std::min(255,(int)cr+55),(Uint8)std::min(255,(int)cg+55),(Uint8)std::min(255,(int)cb+55),a};
+            emitEllipse(0.0f,0.0f,1.05f,0.92f,0.0f,MC{cr,cg,cb,(Uint8)(a*0.15f)},14);
+            emitEllipse(0.0f,0.0f,0.66f,0.58f,0.0f,MC{cr,cg,cb,(Uint8)(a*0.14f)},12);
+            bool dbl=(k%4==2);
+            if(dbl){
+                emitEllipse(-0.52f,0.56f,0.40f,0.27f,-0.35f,mainc,12);
+                emitEllipse(0.42f,0.38f,0.40f,0.27f,-0.35f,mainc,12);
+                emitEllipse(-0.55f,0.52f,0.22f,0.14f,-0.35f,lightc,10);
+                emitEllipse(0.39f,0.34f,0.22f,0.14f,-0.35f,lightc,10);
+                emitQuad(0.02f,0.56f,0.02f,-0.74f,0.15f,mainc);
+                emitQuad(0.96f,0.38f,0.96f,-0.92f,0.15f,mainc);
+                emitQuad(0.02f,-0.74f,0.96f,-0.92f,0.19f,lightc);
+            }else{
+                emitEllipse(-0.32f,0.55f,0.42f,0.29f,-0.35f,mainc,12);
+                emitEllipse(-0.35f,0.51f,0.23f,0.14f,-0.35f,lightc,10);
+                emitQuad(0.02f,0.55f,0.02f,-0.86f,0.15f,mainc);
+                emitQuad(0.02f,-0.86f,0.20f,-0.70f,0.15f,mainc);
+                emitQuad(0.20f,-0.70f,0.42f,-0.49f,0.13f,mainc);
+                emitQuad(0.42f,-0.49f,0.52f,-0.24f,0.10f,mainc);
+            }
+        }
+        for(int k=0;k<16;k++){
+            float ph=std::fmod(tt*0.34f+(float)k*0.6180339f,1.0f);
+            if(ph<0.0f)ph+=1.0f;
+            float ang=(float)k*2.39996f+tt*0.45f;
+            float rad=11.0f+38.0f*ph+8.0f*std::sin(tt+(float)k);
+            float up=26.0f+74.0f*ph+12.0f*std::sin((float)k*1.3f);
+            float wx=n.x+cf*18.0f+std::cos(ang)*rad;
+            float wy=n.y+sf*18.0f+std::sin(ang)*rad;
+            float wz=n.z+up;
+            float sx,sy,dep;if(!proj(wx,wy,wz,sx,sy,dep))continue;
+            float al=std::sin(3.14159265f*ph);if(al<0.05f)continue;
+            al=std::sqrt(al);
+            float s=std::clamp(f*2.0f/dep,1.6f,6.5f)*(0.6f+0.7f*al);
+            Uint8 sr=255,sg=245,sb=200;
+            if(k%3==1){sr=140;sg=235;sb=255;}else if(k%3==2){sr=255;sg=180;sb=235;}
+            MC core{sr,sg,sb,(Uint8)(230.0f*al)};
+            MC glow{sr,sg,sb,(Uint8)(80.0f*al)};
+            auto diamond=[&](float rx2,float ry2,MC col){
+                pushTri(sx,sy-ry2,sx+rx2,sy,sx,sy+ry2,col);
+                pushTri(sx,sy-ry2,sx-rx2,sy,sx,sy+ry2,col);
+            };
+            diamond(s*1.8f,s*1.8f,glow);
+            diamond(s*0.52f,s*1.75f,core);
+            diamond(s*1.75f,s*0.52f,core);
+        }
+    }
+    if(!vb.empty())SDL_RenderGeometry(r,nullptr,vb.data(),(int)vb.size(),nullptr,0);
+}
 void NpcSystem::draw_arrows(SDL_Renderer*r,int W,int H,const NpcCamera&cam) const{
     if(npc_arrows_.empty())return;
     float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
@@ -4557,6 +4759,8 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
     native_inst.clear();euro_inst.clear();unarmored_inst.clear();
     native_inst.reserve(64);euro_inst.reserve(64);unarmored_inst.reserve(16);
     std::vector<GlInstance> gore_boxes;
+    std::vector<GlVertex> guitar_verts;
+    guitar_verts.reserve(512);
     auto push_gore=[&](float x,float y,float z,float sx,float sy,float sz,float rot,float r,float g,float b){
         GlInstance bi{};bi.x=x;bi.y=y;bi.z=z;bi.sx=sx;bi.sy=sy;bi.sz=sz;bi.rot=rot;
         bi.tr=r;bi.tg=g;bi.tb=b;bi.cr=bi.cg=bi.cb=1.0f;gore_boxes.push_back(bi);
@@ -4583,6 +4787,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.cf=cf;in.sf=sf;
         in.cArm=std::cos(armA);in.sArm=std::sin(armA);
         in.cLeg=std::cos(legA);in.sLeg=std::sin(legA);
+        if(n.musician){in.cArm=1.0f;in.sArm=0.0f;in.cLeg=1.0f;in.sLeg=0.0f;}
         bool bothLegs=n.leg_cut[0]&&n.leg_cut[1];
         bool bothArms=n.arm_cut[0]&&n.arm_cut[1];
         int lost=npc_parts_lost(n);
@@ -4594,7 +4799,8 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.hurt=(n.hurt>0.0f)?1.0f:0.0f;
         in.useFac=euro?1.0f:0.0f;
         int wk=0;
-        if(n.role>0&&!bothArms){
+        if(n.musician)wk=(n.guitar_anim>0.03f)?7:0;
+        else if(n.role>0&&!bothArms){
             if(n.template_unit&&n.template_type==3)wk=(n.ammo>0)?6:0;
             else if(n.grenadier)wk=(n.ammo>0&&n.attack_anim<=0.05f)?5:0;
             else if(n.musket)wk=(n.rifleman||n.sniper)?4:3;
@@ -4608,6 +4814,11 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.swing=wswing;
         in.block=n.blocking?std::max(n.block_anim,0.60f):n.block_anim;
         in.pad=sleeping?(n.bed_has?n.bed_pillow:0.0f):wcharge;
+        if(n.musician){
+            in.weapon=(n.guitar_anim>0.03f)?7.0f:0.0f;
+            in.swing=std::clamp(n.guitar_anim,0.0f,1.0f);
+            in.block=0.0f;in.pad=n.music_time;
+        }
         in.headless=n.headless?1.0f:0.0f;
         int cutMask=0;
         if(n.torso_cut)cutMask|=1;
@@ -4684,6 +4895,43 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         } else {in.coatR=in.coatG=in.coatB=1.0f;in.accR=in.accG=in.accB=1.0f;}
         if(n.no_armor)unarmored_inst.push_back(in);
         else if(euro)euro_inst.push_back(in);else native_inst.push_back(in);
+        if(n.musician&&n.guitar_anim>0.01f&&!n.torso_cut&&!n.headless&&!(n.arm_cut[0]&&n.arm_cut[1])){
+            float gp=std::clamp(n.guitar_anim,0.0f,1.0f);
+            float ge=gp*gp*(3.0f-2.0f*gp);
+            float arc=std::sin(ge*3.14159265f);
+            float t=n.music_time;
+            float strum=std::sin(t*10.5f);
+            float lx=-12.0f*(1.0f-ge)+18.5f*ge+10.0f*arc+ge*0.7f*strum;
+            float ly=-8.0f*(1.0f-ge)-3.0f*ge-16.0f*arc;
+            float lz=34.0f*(1.0f-ge)+40.5f*ge+3.0f*arc+ge*0.8f*std::sin(t*2.2f)+ge*0.4f*std::sin(t*5.2f);
+            float roll=-1.15f*(1.0f-ge)-0.35f*ge-0.30f*arc+ge*0.035f*std::sin(t*1.9f)+ge*0.018f*strum;
+            float yaw=-1.35f*(1.0f-ge)-0.35f*arc+ge*0.05f*std::sin(t*1.35f);
+            float pitch=ge*0.06f*std::sin(t*2.6f);
+            float cr=std::cos(roll),sr=std::sin(roll),cy=std::cos(yaw),sy=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
+            auto guitar_point=[&](float gx,float gy,float gz,float &wx,float &wy,float &wz){
+                float y1=gy*cr-gz*sr;
+                float z1=gy*sr+gz*cr;
+                float x2=gx*cy-y1*sy;
+                float y2=gx*sy+y1*cy;
+                float x3=x2*cp+z1*sp;
+                float z3=-x2*sp+z1*cp;
+                float nlx=lx+x3,nly=ly+y2,nlz=lz+z3;
+                wx=n.x+nlx*cf-nly*sf;
+                wy=n.y+nlx*sf+nly*cf;
+                wz=n.z+nlz;
+            };
+            for(int gi=0;gi<GUITAR_TRI_COUNT;gi++){
+                const GuitarTri &gtri=GUITAR_TRIS[gi];
+                const float gx[3]={gtri.ax,gtri.bx,gtri.cx},gy[3]={gtri.ay,gtri.by,gtri.cy},gz[3]={gtri.az,gtri.bz,gtri.cz};
+                for(int k=0;k<3;k++){
+                    GlVertex q{};
+                    guitar_point(gx[k],gy[k],gz[k],q.x,q.y,q.z);
+                    q.r=gtri.r/255.0f;q.g=gtri.g/255.0f;q.b=gtri.b/255.0f;q.a=1.0f;
+                    q.u=q.v=0.0f;q.aux0=0.0f;q.aux1=1.0f;
+                    guitar_verts.push_back(q);
+                }
+            }
+        }
     }
     // Detached body parts live at system scope: they fly, bounce and land
     // independently of the NPC, so they persist even if the NPC dies.
@@ -4751,6 +4999,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         NPC_EURO_MODEL_HIP_X,NPC_EURO_MODEL_HIP_Z,NPC_EURO_MODEL_ARM_X,NPC_EURO_MODEL_ARM_Z,NPC_EURO_MODEL_SHOULDER_Y);
     if(!unarmored_inst.empty())gl.drawNpcInstances(unarmored_mesh,unarmored_inst,
         NPC_UNARMORED_MODEL_HIP_X,NPC_UNARMORED_MODEL_HIP_Z,NPC_UNARMORED_MODEL_ARM_X,NPC_UNARMORED_MODEL_ARM_Z,NPC_UNARMORED_MODEL_SHOULDER_Y);
+    if(!guitar_verts.empty())gl.drawWorldMesh(guitar_verts);
     if(!gore_boxes.empty())gl.drawBoxes(gore_boxes);
 }
 void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
@@ -5299,6 +5548,7 @@ void NpcSystem::load(std::istream&i,uint32_t ver){
         rpod(i,x.food_si);rpod(i,x.next_field);rpod(i,x.task_fi);rpod(i,x.task_action);rpod(i,x.work_timer);rpod(i,x.produce_acc);rpod(i,x.bench_idx);rpod(i,x.orchard_group);rpod(i,x.known_style);rpod(i,x.phase);rpod(i,x.variant);
         rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.sleeping);rpod(i,x.bed_x);rpod(i,x.bed_y);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);rpod(i,x.ammo);int _mk=0;rpod(i,_mk);x.musket=_mk!=0;
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
+        if(x.name=="TEST MUSICIAN"){x.musician=true;x.no_armor=true;x.passive_static=false;x.role=0;x.job=-1;x.speed=0.0f;}
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);
         for(int j=0;j<16;j++){rpod(i,x.inv[j]);rpod(i,x.inv_count[j]);rpod(i,x.inv_grade[j]);}
         uint32_t dm=0;rpod(i,dm);x.delivery_orders.resize(dm);for(uint32_t j=0;j<dm;j++)rpod(i,x.delivery_orders[j]);
