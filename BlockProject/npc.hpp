@@ -86,6 +86,8 @@ public:
     // to the ship; they belong to the given player settlement and defend it.
     // kind: 0 = infantryman, 1 = team commander, 2 = sniper, 3 = medic.
     int spawn_player_unit(float x,float y,int home_si,int faction,int kind,const std::string&name);
+    void apply_team_template(int home_si,const int off[15],const int def[10],const int off_armor[15],const int off_weapon[15],const int def_armor[10],const int def_weapon[10]);
+    bool has_template_units(int home_si) const;
     int spawn_native_attackers(float px,float py,float dirx,float diry);
     // Combat medic support: the player counts as a friendly soldier of their own
     // faction (for wounded checks and healing).
@@ -134,7 +136,7 @@ public:
     void collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) const;
     void collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase,int cutMask,int regrowMask,float regrowProgress) const;
     void save(std::ostream&o) const;
-    void load(std::istream&i);
+    void load(std::istream&i,uint32_t ver=0);
     struct Npc {
         float x=0,y=0,z=0;
         float tx=0,ty=0;
@@ -203,6 +205,17 @@ public:
         bool passive_static=false;
         bool hostile_test=false;
         bool no_armor=false;
+        // Template-designed soldiers (Teams screen).
+        bool template_unit=false;
+        int template_posture=0;      // 0 offensive, 1 defensive
+        int template_slot=0;         // slot index in the template (row*5+col)
+        int template_type=0;         // 1 rifleman, 2 sniper, 3 medic, 4 grenadier, 5 axeman, 6 archer
+        int template_weapon=0;       // selected weapon variant (rifleman 0 musket / 1 rifle)
+        int template_armor=0;        // armor bit mask (head/torso/arms/legs)
+        float post_x=0.0f, post_y=0.0f;
+        float post_fx=0.0f, post_fy=1.0f;
+        bool template_arrived=false;
+        float roam_timer=0.0f, roam_x=0.0f, roam_y=0.0f;
         float head_bleed_max=0.0f;
         float blood_t=0.0f;
         bool blocking=false;

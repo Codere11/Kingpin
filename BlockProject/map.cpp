@@ -5,6 +5,7 @@
 #include "biomes.hpp"
 #include "delivery.hpp"
 #include "chest.hpp"
+#include "npc.hpp"
 #include <cmath>
 #include <cstring>
 #include <algorithm>
@@ -386,6 +387,18 @@ bool MapSystem::save_team_templates(){
     }
     return f.good();
 }
+void MapSystem::deploy_saved_templates(){
+    ensure_team_templates();
+    if(!npcs_||!settlements_)return;
+    for(auto&r:team_saved_){
+        for(int si=0;si<settlements_->count();si++){
+            const Settlement*s=settlements_->get(si);if(!s)continue;
+            if((int)std::lround(s->x)!=r.x||(int)std::lround(s->y)!=r.y)continue;
+            if(!npcs_->has_template_units(si))npcs_->apply_team_template(si,r.off,r.def,r.off_armor,r.off_weapon,r.def_armor,r.def_weapon);
+            break;
+        }
+    }
+}
 void MapSystem::sync_team_template_from_selection(){
     ensure_team_templates();
     team_panels_.clear();
@@ -625,6 +638,9 @@ void MapSystem::team_click(int x,int y,int W,int H){
             savedCount++;
         }
         bool ok=savedCount>0&&save_team_templates();
+        if(ok&&npcs_){
+            for(int si:P.settlement_indices)npcs_->apply_team_template(si,P.off,P.def,P.off_armor,P.off_weapon,P.def_armor,P.def_weapon);
+        }
         team_toast_=ok?(savedCount>1?("TEMPLATE SAVED x"+std::to_string(savedCount)):"TEMPLATE SAVED"):"SAVE FAILED";
         team_toast_until_=SDL_GetTicks()+1800;return;
     }

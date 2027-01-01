@@ -9,6 +9,7 @@
 struct MapFlight { float x=0,y=0,tx=0,ty=0; bool returning=false; };
 class DeliverySystem;
 class ChestSystem;
+class NpcSystem;
 class MapSystem {
 public:
     explicit MapSystem(uint32_t seed=741852963u):seed_(seed){}
@@ -21,6 +22,8 @@ public:
     void click(int x,int y,int W,int H);
     void set_delivery(DeliverySystem* d){delivery_=d;}
     void set_chests(const ChestSystem* c){chests_=c;}
+    void set_npcs(NpcSystem* n){npcs_=n;}
+    void deploy_saved_templates();
     void set_settlements(SettlementSystem* s){settlements_=s;settlements_mut_=s;}
     void discover_territory(int si);
     void discover_home(int si,int faction);
@@ -66,6 +69,7 @@ private:
     int mouse_x_=0,mouse_y_=0;
     DeliverySystem* delivery_=nullptr;
     const ChestSystem* chests_=nullptr;
+    NpcSystem* npcs_=nullptr;
     int drag_from_=-1;
     bool dragging_=false;
     int selected_order_=-1;

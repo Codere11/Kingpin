@@ -124,6 +124,15 @@ static bool npc_pos_on_land(float x,float y){
     if(!g_npc_seed)return true;
     return npc_cell_on_land((int)std::floor(x/32.0f),(int)std::floor(y/32.0f));
 }
+static int npc_state_owner(const SettlementSystem&ss,float x,float y){
+    int best=-1;float bd=1e30f;
+    for(int i=0;i<ss.count();i++){
+        const Settlement*s=ss.get(i);if(!s)continue;
+        float dx=x-s->x,dy=y-s->y,d=dx*dx+dy*dy;
+        if(d<bd){bd=d;best=i;}
+    }
+    return best;
+}
 static double g_nav_ms=0.0;
 static double g_upd_loop_ms=0.0,g_fb_ms=0.0,g_rest_ms=0.0;
 static int g_nav_paths=0,g_nav_fail=0;
@@ -745,6 +754,7 @@ float NpcSystem::combat(float px,float py,float pz,float dt,SettlementSystem& se
     for(size_t ni=0;ni<list_.size();++ni){
         auto &n=list_[ni];
         if(n.role<=0)continue;
+        if(n.template_unit)continue;
         const Settlement*s=settlements.get(n.home_settlement);
         if(!s||s->conquered){n.attack_windup=0.0f;n.attack_windup_total=0.0f;continue;}
         float dx=px-n.x,dy=py-n.y,d=std::sqrt(dx*dx+dy*dy);
@@ -2448,6 +2458,102 @@ int NpcSystem::spawn_player_unit(float x,float y,int home_si,int faction,int kin
     list_.push_back(n);
     return (int)list_.size()-1;
 }
+void NpcSystem::apply_team_template(int home_si,const int off[15],const int def[10],const int off_armor[15],const int off_weapon[15],const int def_armor[10],const int def_weapon[10]){
+    if(!settlements_)return;
+    const Settlement*ss=settlements_->get(home_si);if(!ss)return;
+    for(size_t i=0;i<list_.size();){
+        if(list_[i].template_unit&&list_[i].home_settlement==home_si)list_.erase(list_.begin()+i);
+        else i++;
+    }
+    float spx=ss->x,spy=ss->y,shx=ss->x,shy=ss->y,sang=0.0f;
+    bp_settlement_shore_placement(ss->x,ss->y,(int)seed_,spx,spy,shx,shy,sang);
+    float ffx=shx-ss->x,ffy=shy-ss->y,fl=std::hypot(ffx,ffy);
+    if(fl<1e-4f){ffx=1.0f;ffy=0.0f;}else{ffx/=fl;ffy/=fl;}
+    float srx=-ffy,sry=ffx;
+    int spawned=0,offCount=0,defCount=0;
+    auto spawn_one=[&](int posture,int slot,int type,int wsel,int armorMask,float postx,float posty)->bool{
+        if(type<1||type>6)return false;
+        Npc n;
+        n.template_unit=true;n.template_posture=posture;n.template_slot=slot;n.template_type=type;
+        n.template_weapon=wsel;n.template_armor=armorMask;
+        n.home_settlement=home_si;n.home_x=ss->x;n.home_y=ss->y;n.home_r=std::max(200.0f,ss->ring*32.0f*1.15f);
+        n.food_si=home_si;n.conquered=ss->conquered;n.settlement_id=home_si;n.settlement_name=ss->name;
+        for(int q=0;q<16;q++)n.inv_grade[q]=-1;
+        n.role=1;n.job=-1;
+        n.musket=false;n.rifleman=false;n.sniper=false;n.medic=false;n.grenadier=false;
+        n.moustache=false;n.passive_static=false;n.hostile_test=false;n.no_armor=false;
+        n.axe_skill=0.45f;n.shooting_skill=0.55f;n.movement_skill=0.0f;n.ammo=0;
+        const char*label="SOLDIER";
+        if(type==1){
+            n.musket=true;n.rifleman=(wsel==1);n.ammo=100;n.health=147.5f;
+            n.shooting_skill=wsel?0.72f:0.55f;label=wsel?"RIFLEMAN":"MUSKETEER";
+        }else if(type==2){
+            n.musket=true;n.sniper=true;n.ammo=100;n.health=110.0f;n.shooting_skill=0.88f;label="SNIPER";
+        }else if(type==3){
+            n.medic=true;n.ammo=30;n.health=130.0f;n.axe_skill=0.35f;n.shooting_skill=0.40f;label="MEDIC";
+        }else if(type==4){
+            n.grenadier=true;n.ammo=10;n.health=130.0f;n.axe_skill=0.40f;n.shooting_skill=0.50f;label="GRENADIER";
+        }else if(type==5){
+            n.axe_skill=0.75f;n.health=100.0f;label="AXEMAN";
+        }else{
+            n.role=2;n.shooting_skill=0.65f;n.health=100.0f;label="ARCHER";
+        }
+        n.name=std::string(label)+" "+faction_person_name(ss->faction==0?1:ss->faction,spawned*3+slot);
+        n.speed=90.0f;n.phase=frand()*6.2831853f;
+        n.variant=(int)(frand()*NPC_VARIANTS)&(NPC_VARIANTS-1);
+        float a=(float)(spawned%11)*2.39996f+0.5f;
+        float ox=spx+std::cos(a)*(42.0f+24.0f*(float)(spawned%4));
+        float oy=spy+std::sin(a)*(42.0f+24.0f*(float)(spawned%4));
+        bp_clamp_inland(ox,oy,(int)seed_,70.0f);
+        n.x=ox;n.y=oy;n.z=0.0f;n.tx=ox;n.ty=oy;
+        n.fx=n.dfx=ffx;n.fy=n.dfy=ffy;
+        n.template_arrived=false;n.roam_timer=0.0f;n.roam_x=n.x;n.roam_y=n.y;
+        if(posture==1&&postx!=0.0f&&posty!=0.0f){
+            n.post_x=postx;n.post_y=posty;n.post_fx=ffx;n.post_fy=ffy;
+        }else{
+            n.post_x=ss->x;n.post_y=ss->y;n.post_fx=ffx;n.post_fy=ffy;
+        }
+        list_.push_back(n);spawned++;
+        if(posture==1)defCount++;else offCount++;
+        return true;
+    };
+    int drows=2,cols=5;float sideSpacing=92.0f,rowSpacing=86.0f;
+    float baseDist=std::min(1400.0f,std::max(320.0f,ss->ring*32.0f*1.15f+120.0f));
+    auto post_valid=[&](float x,float y,float&outz)->bool{
+        if(!npc_pos_on_land(x,y))return false;
+        return npc_cell_clear_at(g_npc_blocks,x,y,0.0f,outz);
+    };
+    auto formation_post=[&](int slot,float&px,float&py){
+        int row=slot/cols,col=slot%cols;
+        float fwd=baseDist+(float)(drows-row)*rowSpacing;
+        float side=((float)col-(float)(cols-1)*0.5f)*sideSpacing;
+        px=ss->x+ffx*fwd+srx*side;py=ss->y+ffy*fwd+sry*side;
+        float oz=0.0f;
+        if(post_valid(px,py,oz))return;
+        for(int ring=1;ring<=8;ring++){
+            for(int a=0;a<8;a++){
+                float ang=(float)a*0.7853982f;
+                float cx=px+std::cos(ang)*(float)ring*24.0f,cy=py+std::sin(ang)*(float)ring*24.0f;
+                if(post_valid(cx,cy,oz)){px=cx;py=cy;return;}
+            }
+        }
+        bp_clamp_inland(px,py,(int)seed_,80.0f);
+    };
+    for(int i=0;i<10;i++){
+        if(def[i]<1||def[i]>6)continue;
+        float px=0,py=0;formation_post(i,px,py);
+        spawn_one(1,i,def[i],def_weapon[i],def_armor[i],px,py);
+    }
+    for(int i=0;i<15;i++){
+        if(off[i]<1||off[i]>6)continue;
+        spawn_one(0,i,off[i],off_weapon[i],off_armor[i],ss->x,ss->y);
+    }
+    if(std::getenv("BP_TRACE"))fprintf(stderr,"TEAM DEPLOY camp=%d %s offense=%d defense=%d spawned=%d shore=%.0f,%.0f\n",home_si,ss->name.c_str(),offCount,defCount,spawned,spx,spy);
+}
+bool NpcSystem::has_template_units(int home_si) const{
+    for(auto&n:list_)if(n.template_unit&&n.home_settlement==home_si&&n.health>0.0f)return true;
+    return false;
+}
 int NpcSystem::spawn_native_attackers(float px,float py,float dirx,float diry){
     if(!settlements_)return 0;
     int home_si=-1;
@@ -3458,8 +3564,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
             if(ddx*ddx+ddy*ddy>2600.0f*2600.0f){
                 n.defer_dt+=frame_dt;
                 if(n.defer_dt<0.5f)continue;
-                if(far_budget<=0)continue;
-                far_budget--;
+                if(!n.template_unit){if(far_budget<=0)continue;far_budget--;}
                 dt=std::min(n.defer_dt,0.6f);n.defer_dt=0.0f;
             } else n.defer_dt=0.0f;
         }
@@ -3523,6 +3628,74 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
             n.walking=(md>0.02f&&md<80.0f);
             if(n.walking){n.walk_phase=std::fmod(n.walk_phase+md*0.22f,6.2831853f);}
             n.prev_x=n.x;n.prev_y=n.y;
+        }
+        if(n.template_unit){
+            const Settlement*ts=settlements_?settlements_->get(n.home_settlement):nullptr;
+            if(!ts)continue;
+            n.sleeping=false;
+            n.hurt=std::max(0.0f,n.hurt-dt);
+            n.attack_cd=std::max(0.0f,n.attack_cd-dt);
+            n.heal_cd=std::max(0.0f,n.heal_cd-dt);
+            if(n.template_posture==1){
+                if(!n.template_arrived){
+                    float dx=n.post_x-n.x,dy=n.post_y-n.y,d=std::hypot(dx,dy);
+                    if(d<=7.0f){
+                        n.template_arrived=true;n.x=n.post_x;n.y=n.post_y;n.tx=n.post_x;n.ty=n.post_y;
+                        n.fx=n.dfx=n.post_fx;n.fy=n.dfy=n.post_fy;n.walking=false;
+                        if(std::getenv("BP_TRACE"))fprintf(stderr,"TEAM POST camp=%d %s slot=%d at %.0f,%.0f\n",n.home_settlement,n.name.c_str(),n.template_slot,n.x,n.y);
+                    }else{
+                        npc_move_toward(n,n.post_x,n.post_y,1.5f,n.speed*1.45f,dt);
+                    }
+                }else{
+                    float dx=n.post_x-n.x,dy=n.post_y-n.y,d=std::hypot(dx,dy);
+                    if(d>8.0f)npc_move_toward(n,n.post_x,n.post_y,1.5f,n.speed,dt);
+                    else{n.fx=n.dfx=n.post_fx;n.fy=n.dfy=n.post_fy;}
+                }
+                continue;
+            }
+            int owner=npc_state_owner(*settlements_,n.x,n.y);
+            if(!n.template_arrived){
+                float homeStop=std::max(220.0f,ts->ring*32.0f*1.15f);
+                float dhome=std::hypot(ts->x-n.x,ts->y-n.y);
+                if(owner==n.home_settlement&&dhome<=homeStop+180.0f){
+                    n.template_arrived=true;n.roam_timer=0.0f;
+                    if(std::getenv("BP_TRACE"))fprintf(stderr,"TEAM ENTER STATE camp=%d %s slot=%d at %.0f,%.0f\n",n.home_settlement,n.name.c_str(),n.template_slot,n.x,n.y);
+                }else{
+                    npc_move_toward(n,ts->x,ts->y,homeStop,n.speed*1.45f,dt);
+                    continue;
+                }
+            }
+            if(owner!=n.home_settlement){
+                n.roam_timer=0.0f;
+                npc_move_toward(n,ts->x,ts->y,std::max(180.0f,ts->ring*16.0f),n.speed*1.2f,dt);
+                continue;
+            }
+            n.roam_timer-=dt;
+            float rdx=n.roam_x-n.x,rdy=n.roam_y-n.y,rd=std::hypot(rdx,rdy);
+            if(rd<26.0f)n.roam_timer=0.0f;
+            if(n.roam_timer<=0.0f||rd<26.0f){
+                bool found=false;float rtx=0,rty=0;
+                for(int tries=0;tries<36;tries++){
+                    float ang=frand()*6.2831853f;
+                    float rad=std::max(220.0f,ts->ring*32.0f*0.8f)+frand()*3200.0f;
+                    rtx=ts->x+std::cos(ang)*rad;rty=ts->y+std::sin(ang)*rad;
+                    if(std::fabs(rtx)>BP_WORLD_HALF-1200.0f||std::fabs(rty)>BP_WORLD_HALF-1200.0f)continue;
+                    if(!npc_pos_on_land(rtx,rty))continue;
+                    if(npc_state_owner(*settlements_,rtx,rty)!=n.home_settlement)continue;
+                    found=true;break;
+                }
+                if(found){n.roam_x=rtx;n.roam_y=rty;n.roam_timer=5.0f+frand()*9.0f;}
+                else{n.roam_timer=1.2f;n.roam_x=ts->x;n.roam_y=ts->y;}
+            }
+            if(std::hypot(n.roam_x-n.x,n.roam_y-n.y)>18.0f){
+                npc_move_toward(n,n.roam_x,n.roam_y,4.0f,n.speed*0.58f,dt);
+                if(npc_state_owner(*settlements_,n.x,n.y)!=n.home_settlement){
+                    n.roam_timer=0.0f;
+                    npc_move_toward(n,ts->x,ts->y,std::max(180.0f,ts->ring*16.0f),n.speed*1.05f,dt);
+                }
+            }
+            n.tx=n.roam_x;n.ty=n.roam_y;
+            continue;
         }
         // Workers run away when attacked (player or an enemy soldier storming
         // the camp) instead of standing in the field.
@@ -4176,6 +4349,10 @@ static void npc_append_native_weapons(std::vector<NpcMeshTri>&out){
                        CX+t.cx*S,CY+t.cy*S,CZ+t.cz*S,
                        t.r,t.g,t.b,(uint8_t)255,(uint8_t)28,(uint8_t)0});
     }
+    // Group 29: combat medic kit (white satchel with a red cross).
+    npc_weapon_box(out,12.0f,20.0f,-32.0f,-25.0f,37.0f,46.0f,232,228,214,29);
+    npc_weapon_box(out,12.6f,19.4f,-32.4f,-31.6f,40.4f,42.6f,190,44,44,29);
+    npc_weapon_box(out,15.0f,17.0f,-32.4f,-31.6f,38.0f,45.0f,190,44,44,29);
 }
 void NpcSystem::collect_player_body_gl(GlScene&gl,float x,float y,float z,float yaw,bool headless,int faction,int weapon,float swing,float block,bool walking,float walk_phase,int cutMask,int regrowMask,float regrowProgress) const{
     static GlNpcMesh euro_mesh;static bool ready=false;
@@ -4315,7 +4492,8 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.useFac=euro?1.0f:0.0f;
         int wk=0;
         if(n.role>0&&!bothArms){
-            if(n.grenadier)wk=(n.ammo>0&&n.attack_anim<=0.05f)?5:0;
+            if(n.template_unit&&n.template_type==3)wk=(n.ammo>0)?6:0;
+            else if(n.grenadier)wk=(n.ammo>0&&n.attack_anim<=0.05f)?5:0;
             else if(n.musket)wk=(n.rifleman||n.sniper)?4:3;
             else wk=(n.role==2?2:1);
         }
@@ -5003,12 +5181,14 @@ void NpcSystem::save(std::ostream&o) const{
         wpod(o,n.scout_phase);wpod(o,n.scout_target);wpod(o,n.scout_timer);wpod(o,n.attack_target);
         wpod(o,(int)(n.moustache?1:0));wpod(o,(int)(n.sniper?1:0));wpod(o,(int)(n.medic?1:0));wpod(o,(int)(n.grenadier?1:0));
         wpod(o,(uint32_t)n.reports.size());for(auto&r:n.reports){wpod(o,r.clock);wpod(o,r.settlement);wstr(o,r.city);wpod(o,r.people);wpod(o,r.warriors);wpod(o,(int)(r.delivered?1:0));}
+        wpod(o,(int)(n.template_unit?1:0));wpod(o,n.template_posture);wpod(o,n.template_slot);wpod(o,n.template_type);wpod(o,n.template_weapon);wpod(o,n.template_armor);
+        wpod(o,n.post_x);wpod(o,n.post_y);wpod(o,n.post_fx);wpod(o,n.post_fy);wpod(o,(int)(n.template_arrived?1:0));wpod(o,n.roam_timer);wpod(o,n.roam_x);wpod(o,n.roam_y);
     }
     wpod(o,(uint32_t)bench_orders_.size());
     for(auto&b:bench_orders_){wpod(o,b.si);wpod(o,b.tx);wpod(o,b.ty);wpod(o,b.rot);}
     for(int f=1;f<=4;f++)ai_res_[f].save(o);
 }
-void NpcSystem::load(std::istream&i){
+void NpcSystem::load(std::istream&i,uint32_t ver){
     list_.clear();detached_parts_.clear();npc_arrows_.clear();reset_player_parts();rpod(i,war_alarms_);rpod(i,captures_);uint32_t n=0;rpod(i,n);
     for(uint32_t k=0;k<n;k++){
         Npc x;rpod(i,x.x);rpod(i,x.y);rpod(i,x.z);rpod(i,x.tx);rpod(i,x.ty);rpod(i,x.fx);rpod(i,x.fy);rpod(i,x.dfx);rpod(i,x.dfy);
@@ -5030,6 +5210,13 @@ void NpcSystem::load(std::istream&i){
         {int _md=0;rpod(i,_md);x.medic=_md!=0;}
         {int _gr=0;rpod(i,_gr);x.grenadier=_gr!=0;}
         uint32_t rm=0;rpod(i,rm);x.reports.resize(rm);for(uint32_t j=0;j<rm;j++){rpod(i,x.reports[j].clock);rpod(i,x.reports[j].settlement);x.reports[j].city=rstr(i);rpod(i,x.reports[j].people);rpod(i,x.reports[j].warriors);int dl=0;rpod(i,dl);x.reports[j].delivered=dl!=0;}
+        if(ver>=50){
+            int tu=0;rpod(i,tu);x.template_unit=tu!=0;
+            rpod(i,x.template_posture);rpod(i,x.template_slot);rpod(i,x.template_type);rpod(i,x.template_weapon);rpod(i,x.template_armor);
+            rpod(i,x.post_x);rpod(i,x.post_y);rpod(i,x.post_fx);rpod(i,x.post_fy);
+            int ar=0;rpod(i,ar);x.template_arrived=ar!=0;
+            rpod(i,x.roam_timer);rpod(i,x.roam_x);rpod(i,x.roam_y);
+        }
         list_.push_back(x);
     }
     uint32_t bo=0;rpod(i,bo);bench_orders_.resize(bo);

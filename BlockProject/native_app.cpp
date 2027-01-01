@@ -1451,7 +1451,7 @@ static bool save_game(const std::string&path,const Player&p,const int hotbar[8],
                       const BlockWorld&blocks,const WorkbenchSystem&wb,const ChestSystem&chests,
                       const FarmingSystem&farms,const SettlementSystem&settlements,const NpcSystem&npcs,const ShipSystem&ship,const HorseSystem&horses,const DeliverySystem&deliveries,const StoneSystem&stones,const StoneSystem&clays,const MarketSystem&markets,const MapSystem&worldmap,const int armor_dur[4],const int hotbar_adur[8],const int inv_adur[32]){
     std::ofstream o(path,std::ios::binary);if(!o)return false;
-    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=49;wpod(o,ver);wpod(o,world_seed);
+    const char magic[6]={'S','W','C','P','2','1'};swrite(o,magic,6);uint32_t ver=50;wpod(o,ver);wpod(o,world_seed);
     wpod(o,p.x);wpod(o,p.y);wpod(o,p.z);wpod(o,p.vz);wpod(o,p.yaw);wpod(o,p.pitch);wpod(o,p.crouch);
     wpod(o,p.health);wpod(o,p.max_health);wpod(o,p.hunger);wpod(o,p.max_hunger);wpod(o,p.hurt_flash);
     wpod(o,p.stamina);wpod(o,p.max_stamina);wpod(o,p.swing_cd);wpod(o,p.swing_anim);
@@ -1481,7 +1481,7 @@ static bool load_game(const std::string&path,Player&p,int hotbar[8],int hc[8],in
     for(int i=0;i<8;i++)rpod(in,hg[i]);for(int i=0;i<32;i++)rpod(in,ig[i]);
     rpod(in,selected);rpod(in,captured);rpod(in,world_clock);
     for(int i=0;i<3;i++)rpod(in,ws.mags[i]);rpod(in,ws.reload);rpod(in,ws.reload_total);rpod(in,ws.reload_slot);rpod(in,ws.gun_cd);rpod(in,ws.bow_charge);rpod(in,ws.bow_holding);rpod(in,ws.aim);rpod(in,ws.aim_t);
-    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in,ver);npcs.load(in);ship.load(in);horses.load(in);deliveries.load(in);stones.load(in);clays.load(in);markets.load(in);
+    blocks.load(in);wb.load(in);chests.load(in);farms.load(in);settlements.load(in,ver);npcs.load(in,ver);ship.load(in);horses.load(in);deliveries.load(in);stones.load(in);clays.load(in);markets.load(in);
     if(ver>=40)worldmap.load(in);
     if(ver>=47){for(int i=0;i<4;i++)rpod(in,armor_dur[i]);}
     else{for(int i=0;i<4;i++)armor_dur[i]=0;}
@@ -1903,6 +1903,7 @@ int main(int argc,char**argv){
     npcs.set_blocks(&blocks);
     ChestSystem chests(world_seed);
     worldmap.set_chests(&chests);
+    worldmap.set_npcs(&npcs);
     DeliverySystem deliveries;
     deliveries.set_systems(&settlements,&chests,&ship,&horses);
     worldmap.set_delivery(&deliveries);
@@ -2581,6 +2582,7 @@ int main(int argc,char**argv){
         int na=(!creative)?npcs.spawn_native_attackers(p.x,p.y,hdx,hdy):0;
         if(std::getenv("BP_TRACE"))fprintf(stderr,"STARTER HORSES spawned=%d hitch=%d test_archer=%d camp=%d at %.0f,%.0f\n",nh,hh,na,settlements.player_settlement,p.x,p.y);
     }
+    worldmap.deploy_saved_templates();
     if(settlements.player_settlement>=0){
         for(int si=0;si<settlements.count();si++){
             const Settlement*ps=settlements.get(si);

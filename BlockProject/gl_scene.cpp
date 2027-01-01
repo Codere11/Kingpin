@@ -131,7 +131,8 @@ void main(){
         bool isBow=(wpn>1.5&&wpn<2.5);
         bool isGun=(wpn>2.5&&wpn<4.5);
         bool isPome=(wpn>4.5&&wpn<5.5);
-        bool want=(axePart&&wpn>0.5&&wpn<1.5)||(group>21.5&&group<23.5&&isBow)||(group>23.5&&group<25.5&&wpn>2.5&&wpn<3.5)||(group>25.5&&group<27.5&&wpn>3.5&&wpn<4.5)||(group>27.5&&group<28.5&&isPome);
+        bool isMed=(wpn>5.5&&wpn<6.5);
+        bool want=(axePart&&wpn>0.5&&wpn<1.5)||(group>21.5&&group<23.5&&isBow)||(group>23.5&&group<25.5&&wpn>2.5&&wpn<3.5)||(group>25.5&&group<27.5&&wpn>3.5&&wpn<4.5)||(group>27.5&&group<28.5&&isPome)||(group>28.5&&group<29.5&&isMed);
         if(!want||sleeping>0.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
         // Weapon verts are authored on the right (-Y) arm: mirror the Y
         // coordinate onto the left (+Y) arm when the attacking arm is gone.
@@ -140,7 +141,7 @@ void main(){
         float dx=p.x-uArmX,dy=p.y-py;
         p.x=uArmX+dx*iArm.x-dy*iArm.y;
         p.y=py+dx*iArm.y+dy*iArm.x;
-        if(!isBow&&!isGun&&!isPome&&blk>0.001){
+        if(!isBow&&!isGun&&!isPome&&!isMed&&blk>0.001){
             float a=-1.05*blk;
             float c=cos(a),s=sin(a);
             float rz=p.z-uArmZ;
@@ -182,8 +183,8 @@ void main(){
                 p.x=uArmX+dxK*c+rz*s;
                 p.z=uArmZ-dxK*s+rz*c;
             }
-        }else if(isPome){
-            // held pomegranade follows the hand without melee/gun gestures
+        }else if(isPome||isMed){
+            // held pomegranade / medic kit follows the hand without melee/gun gestures
         }else{
             if(charge>0.001){
                 float a=-1.45*charge;
