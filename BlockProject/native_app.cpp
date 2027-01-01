@@ -2595,11 +2595,14 @@ int main(int argc,char**argv){
     float intro_t=0.0f,intro_duration=20.0f,intro_distance=2600.0f;
     float intro_final_x=0.0f,intro_final_y=0.0f,intro_final_angle=0.0f;
     float intro_dir_x=1.0f,intro_dir_y=0.0f;
+    float intro_local_x=SHIP_DECK_X,intro_local_y=SHIP_DECK_Y;
     MusicPlayer intro_music;
     auto update_player_on_ship_deck=[&](){
+        intro_local_x=std::clamp(intro_local_x,SHIP_WALK_X0,SHIP_WALK_X1);
+        intro_local_y=std::clamp(intro_local_y,SHIP_WALK_Y0,SHIP_WALK_Y1);
         float ca=std::cos(ship.ship_angle()),sa=std::sin(ship.ship_angle());
-        p.x=ship.anchor_x()+SHIP_DECK_X*ca-SHIP_DECK_Y*sa;
-        p.y=ship.anchor_y()+SHIP_DECK_X*sa+SHIP_DECK_Y*ca;
+        p.x=ship.anchor_x()+intro_local_x*ca-intro_local_y*sa;
+        p.y=ship.anchor_y()+intro_local_x*sa+intro_local_y*ca;
         p.z=SHIP_DECK_Z;p.vz=0.0f;p.crouch=false;p.body_walking=false;
     };
     if(!loaded&&!creative){
@@ -2765,6 +2768,10 @@ int main(int argc,char**argv){
             if(e.type==SDL_QUIT) run=false;
             if(intro_active){
                 if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_F12)want_shot=true;
+                if(e.type==SDL_MOUSEMOTION){
+                    p.yaw+=e.motion.xrel*0.0032f;
+                    p.pitch=std::max(-PITCH_LIMIT,std::min(PITCH_LIMIT,p.pitch-e.motion.yrel*0.0028f));
+                }
                 continue;
             }
             if(game_over){
@@ -3921,13 +3928,24 @@ int main(int argc,char**argv){
             float e=u*u*(3.0f-2.0f*u);
             float dist=(1.0f-e)*intro_distance;
             ship.set_anchor(intro_final_x+intro_dir_x*dist,intro_final_y+intro_dir_y*dist,intro_final_angle);
-            update_player_on_ship_deck();
-            if(settlements.player_settlement>=0&&settlements.player_settlement<settlements.count()){
-                const Settlement*hs=settlements.get(settlements.player_settlement);
-                if(hs){p.yaw=std::atan2(hs->y-p.y,hs->x-p.x);p.pitch=-0.05f;}
+            // Intro-only deck walking: stay on the ship surface, independent
+            // of all normal ground physics and collisions.
+            const Uint8*ik=SDL_GetKeyboardState(nullptr);
+            float fwd=((ik[SDL_SCANCODE_W]||ik[SDL_SCANCODE_UP])?1.0f:0.0f)-((ik[SDL_SCANCODE_S]||ik[SDL_SCANCODE_DOWN])?1.0f:0.0f);
+            float str=((ik[SDL_SCANCODE_D]||ik[SDL_SCANCODE_RIGHT])?1.0f:0.0f)-((ik[SDL_SCANCODE_A]||ik[SDL_SCANCODE_LEFT])?1.0f:0.0f);
+            if(fwd!=0.0f||str!=0.0f){
+                float fy=std::cos(p.yaw),fx2=std::sin(p.yaw);
+                float dx=fy*fwd+(-fx2)*str,dy=fx2*fwd+fy*str;
+                float ca=std::cos(ship.ship_angle()),sa=std::sin(ship.ship_angle());
+                float lx=dx*ca+dy*sa,ly=-dx*sa+dy*ca;
+                float ll=std::hypot(lx,ly);
+                if(ll>1e-4f){
+                    float move=95.0f*step;
+                    intro_local_x+=lx/ll*move;
+                    intro_local_y+=ly/ll*move;
+                }
             }
-            if(TRACE&&((int)(intro_t*2.0f)>(int)((intro_t-step)*2.0f)))
-                fprintf(stderr,"INTRO t=%.2f ship=%.1f,%.1f p=%.1f,%.1f,%.1f yaw=%.3f\n",intro_t,ship.anchor_x(),ship.anchor_y(),p.x,p.y,p.z,p.yaw);
+            update_player_on_ship_deck();
             if(u>=1.0f){
                 ship.set_anchor(intro_final_x,intro_final_y,intro_final_angle);
                 p.x=spawn_x;p.y=spawn_y;p.z=0.0f;p.vz=0.0f;
@@ -4175,7 +4193,9 @@ int main(int argc,char**argv){
         if(p.body_walking)p.body_walk_phase=std::fmod(p.body_walk_phase+std::max(60.0f,sp)*dt*0.22f,6.2831853f);
         }
         // The sea is impassable and the world is bounded: keep the player on
-        // land, away from all four shorelines.
+        // land, away from all four shorelines.  The intro has its own rules
+        // (deck-local movement) and must never run this ground clamp.
+        if(!intro_active){
         if(riding){
             bp_clamp_inland(p.x,p.y,(int)world_seed,16.0f);
             trees.collide(p.x,p.y,12.0f);
@@ -4236,6 +4256,7 @@ int main(int argc,char**argv){
                     }
                 }
             }
+        }
         }
         simmark(7,st_player);
         {Uint64 st=SDL_GetPerformanceCounter();trees.update(SDL_GetTicks()/1000.0f);simmark(10,st);}

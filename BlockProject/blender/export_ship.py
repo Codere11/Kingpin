@@ -113,6 +113,8 @@ with open(OUT_H, 'w') as f:
             % (stand_x * S, stand_y * S, deck_blend_z * S))
     f.write('static const float SHIP_COLLIDE_X0=%.3ff, SHIP_COLLIDE_X1=%.3ff, SHIP_COLLIDE_Y0=%.3ff, SHIP_COLLIDE_Y1=%.3ff;\n'
             % (hminx, hmaxx, hminy, hmaxy))
+    f.write('static const float SHIP_WALK_X0=%.3ff, SHIP_WALK_X1=%.3ff, SHIP_WALK_Y0=%.3ff, SHIP_WALK_Y1=%.3ff;\n'
+            % (hminx + 25.0, hmaxx - 25.0, hminy + 22.0, hmaxy - 20.0))
     f.write('static const ShipMeshTri SHIP_TRIS[] = {\n')
     for pts, rgb, name in tris:
         (a, b, c) = pts

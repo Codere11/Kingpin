@@ -4,6 +4,7 @@
 struct ShipMeshTri { float ax,ay,az,bx,by,bz,cx,cy,cz; uint8_t r,g,b; };
 static const float SHIP_DECK_X=120.754f, SHIP_DECK_Y=-0.000f, SHIP_DECK_Z=116.238f;
 static const float SHIP_COLLIDE_X0=-191.207f, SHIP_COLLIDE_X1=310.689f, SHIP_COLLIDE_Y0=-78.677f, SHIP_COLLIDE_Y1=73.585f;
+static const float SHIP_WALK_X0=-166.207f, SHIP_WALK_X1=285.689f, SHIP_WALK_Y0=-56.677f, SHIP_WALK_Y1=53.585f;
 static const ShipMeshTri SHIP_TRIS[] = {
   {-169.09f,5.97f,-0.21f,-172.57f,5.41f,9.76f,-169.09f,49.54f,9.76f,107,70,40},
   {-169.09f,5.97f,-0.21f,-169.09f,49.54f,9.76f,-169.09f,45.55f,-0.21f,107,70,40},
