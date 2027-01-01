@@ -2664,13 +2664,13 @@ int main(int argc,char**argv){
             if(hs){p.yaw=std::atan2(hs->y-p.y,hs->x-p.x);p.pitch=-0.05f;}
         }
         std::string music_path;
-        if(const char*hm=std::getenv("HOME"))music_path=std::string(hm)+"/Downloads/Virgin Land(4).mp3";
+        if(const char*hm=std::getenv("HOME"))music_path=std::string(hm)+"/Downloads/Captain, Take Us to the Sea(1).mp3";
         bool started=false;
         if(!music_path.empty()){
             FILE*mf=std::fopen(music_path.c_str(),"rb");
             if(mf){std::fclose(mf);started=intro_music.play_file(music_path.c_str());}
         }
-        if(!started)started=intro_music.play_file("music/Virgin Land(4).mp3");
+        if(!started)started=intro_music.play_file("music/Captain, Take Us to the Sea(1).mp3");
         if(std::getenv("BP_TRACE"))fprintf(stderr,"INTRO START ship=%.0f,%.0f -> %.0f,%.0f deck=%.2f,%.2f,%.2f music=%d\n",
             ship.anchor_x(),ship.anchor_y(),intro_final_x,intro_final_y,SHIP_DECK_X,SHIP_DECK_Y,SHIP_DECK_Z,started?1:0);
     }
