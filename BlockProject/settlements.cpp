@@ -335,6 +335,38 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
             }
             if(std::getenv("BP_TRACE"))fprintf(stderr,"START faction=%d shore=%s camp=%d at %.0f,%.0f\n",st.fac,DIRNAME[st.dir],si,cx,cy);
         }
+        // The player starts with four additional settlements clustered near
+        // their landing camp. They are real conquered player camps (template,
+        // houses, fields, beds, workers and defenders).
+        if(player_settlement>=0){
+            float mx=list_[player_settlement].x,my=list_[player_settlement].y;
+            int made=1;
+            for(int pass=0;pass<2&&made<5;pass++){
+                float minsep=pass==0?9000.0f:6500.0f;
+                for(float R=13000.0f;R<=28000.0f&&made<5;R+=1000.0f){
+                    for(int a=0;a<40&&made<5;a++){
+                        float ang=a*6.2831853f/40.0f;
+                        float x=mx+std::cos(ang)*R,y=my+std::sin(ang)*R;
+                        if(std::fabs(x)>BP_WORLD_HALF-2000||std::fabs(y)>BP_WORLD_HALF-2000)continue;
+                        if(bp_shore_dist(x,y,seed_)<1500.0f)continue;
+                        GroundSample gs;bp_ground_sample(x,y,seed_,0,0,0,&gs);
+                        if(gs.biome<0||gs.biome==15||gs.biome==16)continue;
+                        bool clear=true;
+                        for(auto&o:list_)if(std::hypot(x-o.x,y-o.y)<minsep){clear=false;break;}
+                        if(!clear)continue;
+                        list_.push_back(make_starter((int)list_.size(),x,y));
+                        int si=(int)list_.size()-1;Settlement&ns=list_.back();
+                        ns.faction=player_faction;ns.conquered=true;ns.scouted_by=player_faction;
+                        ns.name="Settlement "+std::to_string(made+1);
+                        faction_crops(ns,seed_);
+                        apply_tpl(ns,0);
+                        made++;
+                        if(std::getenv("BP_TRACE"))fprintf(stderr,"START extra-player camp=%d at %.0f,%.0f dist=%.0f\n",si,x,y,std::hypot(x-mx,y-my));
+                    }
+                }
+            }
+            if(std::getenv("BP_TRACE"))fprintf(stderr,"START player settlements=%d\n",made);
+        }
         (void)DIRNAME;
     }
 #if 0

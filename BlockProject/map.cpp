@@ -358,6 +358,16 @@ bool MapSystem::logistics_visible(const Settlement&s) const{
     if(!chests_->has_coin_chest(s.x,s.y,r))return false;
     return !chests_->sellable_resources_in_radius(s.x,s.y,r).empty();
 }
+bool MapSystem::settlement_selected(int si) const{
+    return std::find(selected_si_.begin(),selected_si_.end(),si)!=selected_si_.end();
+}
+void MapSystem::toggle_settlement_selected(int si,bool shift){
+    if(si<0)return;
+    auto it=std::find(selected_si_.begin(),selected_si_.end(),si);
+    if(it!=selected_si_.end()){selected_si_.erase(it);return;}
+    if(!shift)selected_si_.clear();
+    selected_si_.push_back(si);
+}
 std::vector<int> MapSystem::settlement_resources(const Settlement&s) const{
     if(!chests_)return {};
     return chests_->sellable_resources_in_radius(s.x,s.y,export_radius(s));
@@ -427,6 +437,7 @@ void MapSystem::save(std::ostream&o) const{
     for(int f=0;f<5;f++)o.write((const char*)&known_fac_[f],1);
 }
 void MapSystem::load(std::istream&i){
+    selected_si_.clear();
     uint32_t n=0;if(!i.read((char*)&n,4)||n>100000)return;
     visited_.assign(n,0);if(n)i.read((char*)visited_.data(),n);
     visited_biome_.assign(n,-1);
@@ -585,22 +596,31 @@ void MapSystem::mouse_down(int x,int y,int W,int H,const SettlementSystem&settle
         }
     }
     if(!logistics_){
-        // Click a settlement of another European power -> diplomacy popup.
+        // Main map click: toggle settlement selection. Shift-click extends the
+        // selection; clicking a selected settlement unselects it. Keeping the
+        // old diplomacy popup on a first non-shift click of a known foreign
+        // European settlement preserves access to diplomacy.
         int x0,y0,size;map_geom(W,H,x0,y0,size);
+        int hit=-1;
         if(x>=x0&&y>=y0&&x<=x0+size&&y<=y0+size){
             for(int i=0;i<settlements.count();i++){
                 const Settlement*s=settlements.get(i);if(!s)continue;
+                if(!territory_visited(i))continue;
                 int mx=x0+(int)((s->x-vx0_)/vw_*size);
                 int my=y0+(int)((s->y-vy0_)/vh_*size);
-                if(std::abs(x-mx)<=22&&std::abs(y-my)<=22){
-                    if(s->faction>0&&s->faction!=player_faction_&&territory_visited(i)&&faction_known(s->faction)){
-                        diplo_si_=i;diplo_open_t_=SDL_GetTicks()/1000.0f;
-                        dragging_=false;drag_from_=-1;selected_order_=-1;
-                        return;
-                    }
-                    break;
-                }
+                if(std::abs(x-mx)<=22&&std::abs(y-my)<=22){hit=i;break;}
             }
+        }
+        if(hit>=0){
+            bool shift=(SDL_GetModState()&KMOD_SHIFT)!=0;
+            bool was=settlement_selected(hit);
+            toggle_settlement_selected(hit,shift);
+            dragging_=false;drag_from_=-1;selected_order_=-1;
+            const Settlement*s=settlements.get(hit);
+            if(!was&&!shift&&s&&s->faction>0&&s->faction!=player_faction_&&faction_known(s->faction)){
+                diplo_si_=hit;diplo_open_t_=SDL_GetTicks()/1000.0f;
+            }
+            return;
         }
         return;
     }
@@ -1213,6 +1233,16 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         if(mx<x0+12||mx>x0+size-12||my<y0+12||my>y0+size-12)continue;
         int isc=half_>250000.0f/BP_WORLD_SCALE?1:2;
         screen_icon_outlined(r,s->conquered?flag:camp,mx,my,isc);
+        if(!logistics_&&!teams_&&settlement_selected(i)){
+            int rad=isc==1?13:19;
+            SDL_SetRenderDrawColor(r,246,214,86,235);
+            for(int k=0;k<48;k++){
+                float a0=k*6.2831853f/48.0f,a1=(k+1)*6.2831853f/48.0f;
+                float c0=std::cos(a0),s0=std::sin(a0),c1=std::cos(a1),s1=std::sin(a1);
+                SDL_RenderDrawLine(r,mx+(int)std::lround(c0*rad),my+(int)std::lround(s0*rad),mx+(int)std::lround(c1*rad),my+(int)std::lround(s1*rad));
+                SDL_RenderDrawLine(r,mx+(int)std::lround(c0*(rad+1)),my+(int)std::lround(s0*(rad+1)),mx+(int)std::lround(c1*(rad+1)),my+(int)std::lround(s1*(rad+1)));
+            }
+        }
         int hitr=isc==1?11:18;
         if(logistics_&&s->conquered&&std::abs(mouse_x_-mx)<=hitr&&std::abs(mouse_y_-my)<=hitr)hover_si=i;
         if(s->conquered||s->faction>0){

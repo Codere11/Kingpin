@@ -45,6 +45,8 @@ public:
     void mouse_up(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y);
     bool logistics() const {return logistics_;}
     bool logistics_visible(const Settlement&s) const;
+    bool settlement_selected(int si) const;
+    void toggle_settlement_selected(int si,bool shift);
     std::vector<int> settlement_resources(const Settlement&s) const;
     void draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements,float ship_x,float ship_y);
     void draw_minimap(SDL_Renderer*r,int W,int H,float px,float py,float yaw,const SettlementSystem&settlements);
@@ -88,6 +90,7 @@ private:
     MapFlight flights_[8];int flight_n_=0;
     SDL_Texture* ptex_[2]={nullptr,nullptr};bool ptex_init_=false;
     bool territory_=false;            // political map view
+    std::vector<int> selected_si_;    // selected settlements on the main map
     bool teams_=false;                // empty Teams tab
     int team_mode_=0;                 // 0=Offensive, 1=Defensive
     bool team_tpl_loaded_=false;

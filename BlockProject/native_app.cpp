@@ -2581,7 +2581,12 @@ int main(int argc,char**argv){
         int na=(!creative)?npcs.spawn_native_attackers(p.x,p.y,hdx,hdy):0;
         if(std::getenv("BP_TRACE"))fprintf(stderr,"STARTER HORSES spawned=%d hitch=%d test_archer=%d camp=%d at %.0f,%.0f\n",nh,hh,na,settlements.player_settlement,p.x,p.y);
     }
-    if(settlements.player_settlement>=0)worldmap.discover_home(settlements.player_settlement,settlements.player_faction);
+    if(settlements.player_settlement>=0){
+        for(int si=0;si<settlements.count();si++){
+            const Settlement*ps=settlements.get(si);
+            if(ps&&ps->conquered&&ps->faction==settlements.player_faction)worldmap.discover_home(si,settlements.player_faction);
+        }
+    }
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);
     SDL_SetWindowMouseGrab(win, SDL_TRUE);
