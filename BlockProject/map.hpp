@@ -86,6 +86,7 @@ private:
     MapFlight flights_[8];int flight_n_=0;
     SDL_Texture* ptex_[2]={nullptr,nullptr};bool ptex_init_=false;
     bool territory_=false;            // political map view
+    bool teams_=false;                // empty Teams tab
     SDL_Texture* terr_tex_=nullptr;
     uint32_t terr_sig_=0;
     const SettlementSystem* settlements_=nullptr;

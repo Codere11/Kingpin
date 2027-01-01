@@ -348,9 +348,11 @@ void MapSystem::mouse_down(int x,int y,int W,int H,const SettlementSystem&settle
         diplo_si_=-1;
         return;
     }
-    int bw=210,bh=40,by=H-58,bxL=W/2-216,bxR=W/2+6;
-    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
-    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){territory_=!territory_;export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    int bw=210,bh=40,by=H-58,bxL=W/2-321,bxM=bxL+216,bxR=bxM+216;
+    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;if(logistics_){territory_=false;teams_=false;}export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    if(x>=bxM&&x<bxM+bw&&y>=by&&y<by+bh){territory_=!territory_;if(territory_){logistics_=false;teams_=false;}export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){teams_=!teams_;if(teams_){logistics_=false;territory_=false;}export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
+    if(teams_)return;
     if(logistics_&&export_si_>=0){
         const Settlement*es=settlements.get(export_si_);
         if(!es||!logistics_visible(*es)){export_si_=-1;}
@@ -410,9 +412,10 @@ void MapSystem::toggle(float px,float py){
 }
 void MapSystem::click(int x,int y,int W,int H){
     if(!open_)return;mouse_x_=x;mouse_y_=y;
-    int bw=210,bh=40,by=H-58,bxL=W/2-216,bxR=W/2+6;
-    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;export_si_=-1;}
-    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){territory_=!territory_;export_si_=-1;}
+    int bw=210,bh=40,by=H-58,bxL=W/2-321,bxM=bxL+216,bxR=bxM+216;
+    if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;if(logistics_){territory_=false;teams_=false;}export_si_=-1;}
+    if(x>=bxM&&x<bxM+bw&&y>=by&&y<by+bh){territory_=!territory_;if(territory_){logistics_=false;teams_=false;}export_si_=-1;}
+    if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){teams_=!teams_;if(teams_){logistics_=false;territory_=false;}export_si_=-1;}
 }
 void MapSystem::zoom(float factor){
     if(!open_)return;
@@ -635,8 +638,8 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     SDL_SetRenderDrawColor(r,20,19,18,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
     int size=std::min(W-120,H-120),x0=W/2-size/2,y0=H/2-size/2;
     SDL_Rect panel{x0-10,y0-10,size+20,size+20};
-    SDL_SetRenderDrawColor(r,logistics_?36:58,logistics_?38:50,logistics_?43:38,255);SDL_RenderFillRect(r,&panel);
-    SDL_SetRenderDrawColor(r,logistics_?102:150,logistics_?106:116,logistics_?112:70,255);SDL_RenderDrawRect(r,&panel);
+    SDL_SetRenderDrawColor(r,(logistics_||teams_)?36:58,(logistics_||teams_)?38:50,(logistics_||teams_)?43:38,255);SDL_RenderFillRect(r,&panel);
+    SDL_SetRenderDrawColor(r,(logistics_||teams_)?102:150,(logistics_||teams_)?106:116,(logistics_||teams_)?112:70,255);SDL_RenderDrawRect(r,&panel);
     SDL_Rect src{0,0,N,N};
     SDL_Rect dstrect{x0,y0,size,size};
     float stepc=2*chart_half_/(float)N;
@@ -655,7 +658,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     vw_=src.w*stepc;vh_=src.h*stepc;
     auto mapxy=[&](float wx,float wy,int&mx,int&my){mx=x0+(int)((wx-vx0_)/vw_*size);my=y0+(int)((wy-vy0_)/vh_*size);};
     SDL_Rect dst=dstrect;
-    bool terr_ok=territory_&&!logistics_;
+    bool terr_ok=territory_&&!logistics_&&!teams_;
     if(terr_ok){
         // Political view: every point of the map belongs to its nearest
         // settlement (Voronoi), coloured by the nation that owns it.  No
@@ -718,10 +721,8 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         if(ts.x+ts.w>TN)ts.w=TN-ts.x;if(ts.y+ts.h>TN)ts.h=TN-ts.y;
         if(ts.w<1)ts.w=1;if(ts.h<1)ts.h=1;
         if(terr_tex_)SDL_RenderCopy(r,terr_tex_,&ts,&dst);
-    } else if(logistics_){
-        // Logistics is a planning board, not a second terrain map.  A clean
-        // charcoal field keeps flags, names and hover cards readable without
-        // drawing the old biome chart underneath them.
+    } else if(logistics_||teams_){
+        // Logistics and Teams are clean boards, not a second terrain map.
         SDL_SetRenderDrawColor(r,30,32,36,255);SDL_RenderFillRect(r,&dst);
         SDL_SetRenderDrawColor(r,43,46,52,255);
         for(int gx=x0;gx<=x0+size;gx+=32)SDL_RenderDrawLine(r,gx,y0,gx,y0+size);
@@ -729,8 +730,8 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     }else{
         SDL_RenderCopy(r,tex_,&src,&dst);
     }
-    SDL_SetRenderDrawColor(r,logistics_?102:150,logistics_?106:116,logistics_?112:70,255);SDL_RenderDrawRect(r,&dst);
-    if(!logistics_&&!terr_ok){
+    SDL_SetRenderDrawColor(r,(logistics_||teams_)?102:150,(logistics_||teams_)?106:116,(logistics_||teams_)?112:70,255);SDL_RenderDrawRect(r,&dst);
+    if(!logistics_&&!teams_&&!terr_ok){
         static MapIcon i_snow=load_map_icon("snowtree"),i_forest=load_map_icon("forest"),i_black=load_map_icon("blacktree"),i_blast=load_map_icon("blasttree"),i_cactus=load_map_icon("cactus"),i_acacia=load_map_icon("acacia"),i_palm=load_map_icon("palm"),i_flower=load_map_icon("flower"),i_rock=load_map_icon("rock"),i_rgb=load_map_icon("rgbtree"),i_sc=load_map_icon("stoneclump"),i_cc=load_map_icon("clayclump");
         int isc=half_<90000.0f/BP_WORLD_SCALE?2:1;
         for(const auto&sp:icon_spots_){
@@ -757,10 +758,10 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             draw5(r,"ORDER "+std::to_string(o->id),hx-14,hy-14,1,244,238,214);
         }
     }
-    if(mx>=x0&&mx<=x0+size&&my>=y0&&my<=y0+size)player_marker(r,mx,my,yaw,10);
+    if(!teams_&&mx>=x0&&mx<=x0+size&&my>=y0&&my<=y0+size)player_marker(r,mx,my,yaw,10);
     static MapIcon camp=load_map_icon("campfire"),flag=load_map_icon("flag");
     int hover_si=-1;
-    for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(!s)continue;
+    for(int i=0;i<settlements.count()&&!teams_;i++){const Settlement*s=settlements.get(i);if(!s)continue;
         if(!territory_visited(i))continue;
         if(logistics_&&!logistics_visible(*s))continue;
         mapxy(s->x,s->y,mx,my);
@@ -782,7 +783,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     }
     // The ship is part of both the normal chart and the Logistics board.  It
     // is deliberately drawn even when the settlement filter hides every camp.
-    {
+    if(!teams_){
         int sx,sy;mapxy(ship_x,ship_y,sx,sy);
         sx=std::clamp(sx,x0+14,x0+size-14);sy=std::clamp(sy,y0+14,y0+size-14);
         ship_icon(r,sx,sy);
@@ -850,9 +851,10 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             draw5(r,"ONCE = ONE TRIP   INDEFINITE = REPEAT",ex+14,ey+270,1,158,154,142);
         }else selected_order_=-1;
     }
-    int bw=210,bh=40,by=H-58,bxL=W/2-216,bxR=W/2+6;
+    int bw=210,bh=40,by=H-58,bxL=W/2-321,bxM=bxL+216,bxR=bxM+216;
     bool button_hover=mouse_x_>=bxL&&mouse_x_<bxL+bw&&mouse_y_>=by&&mouse_y_<by+bh;
-    bool territory_hover=mouse_x_>=bxR&&mouse_x_<bxR+bw&&mouse_y_>=by&&mouse_y_<by+bh;
+    bool territory_hover=mouse_x_>=bxM&&mouse_x_<bxM+bw&&mouse_y_>=by&&mouse_y_<by+bh;
+    bool teams_hover=mouse_x_>=bxR&&mouse_x_<bxR+bw&&mouse_y_>=by&&mouse_y_<by+bh;
     if(hover_si>=0&&!button_hover&&!ui_hover){
         const Settlement*s=settlements.get(hover_si);
         std::vector<std::string> products;
@@ -937,12 +939,12 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
     }
     // Lower-screen Logistics toggle.  This is only a view filter for now;
     // delivery routes and their configuration will be added later.
-    for(int bi=0;bi<2;bi++){
-        int bx=bi==0?bxL:bxR;bool hov=bi==0?button_hover:territory_hover;bool on=bi==0?logistics_:territory_;
+    for(int bi=0;bi<3;bi++){
+        int bx=bi==0?bxL:(bi==1?bxM:bxR);bool hov=bi==0?button_hover:(bi==1?territory_hover:teams_hover);bool on=bi==0?logistics_:(bi==1?territory_:teams_);
         SDL_Rect bshadow{bx+4,by+4,bw,bh};SDL_SetRenderDrawColor(r,8,7,7,220);SDL_RenderFillRect(r,&bshadow);
         SDL_SetRenderDrawColor(r,hov?54:40,hov?58:38,hov?40:30,255);SDL_Rect bb{bx,by,bw,bh};SDL_RenderFillRect(r,&bb);
         SDL_SetRenderDrawColor(r,hov?238:176,hov?204:144,hov?110:82,255);SDL_RenderDrawRect(r,&bb);
-        draw5(r,bi==0?"LOGISTICS":"TERRITORY",bx+16,by+13,2,238,224,190);
+        draw5(r,bi==0?"LOGISTICS":(bi==1?"TERRITORY":"TEAMS"),bx+16,by+13,2,238,224,190);
         draw5(r,on?"ON":"OFF",bx+150,by+13,2,on?126:158,on?218:150,on?112:132);
     }
     // ---- pigeon flights: real-time icon + dotted route with arrowhead -----
