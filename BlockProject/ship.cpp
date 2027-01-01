@@ -1,7 +1,7 @@
 #include "fov.hpp"
 #include "ship.hpp"
 #include "biomes.hpp"
-#include "ship_assets.hpp"
+#include "ship_mesh_assets.hpp"
 #include "saveio.hpp"
 #include "trees.hpp"
 #include "quality.hpp"
@@ -10,7 +10,7 @@
 #include <cmath>
 #include <algorithm>
 
-static const float SHIP_SCALE=6.0f;
+static const float SHIP_SCALE=1.0f;
 
 static void addBox(std::vector<SceneTri>&out,float x,float y,float z,float w,float h,float d,
                    unsigned char r,unsigned char g,unsigned char b,const ShipCamera&cam,int W,int H){
@@ -50,7 +50,7 @@ void ShipSystem::collide_player(float&x,float&y,float r) const{
     float dx=x-anchor_x(),dy=y-anchor_y();
     float ca=std::cos(angle_),sa=std::sin(angle_);
     float lx=dx*ca+dy*sa, ly=-dx*sa+dy*ca;
-    float x0=-198.0f-r,x1=228.0f+r,y0=-70.0f-r,y1=70.0f+r;
+    float x0=SHIP_COLLIDE_X0-r,x1=SHIP_COLLIDE_X1+r,y0=SHIP_COLLIDE_Y0-r,y1=SHIP_COLLIDE_Y1+r;
     if(lx<=x0||lx>=x1||ly<=y0||ly>=y1)return;
     float dl=lx-x0,dr=x1-lx,db=ly-y0,dt=y1-ly;
     float m=std::min(std::min(dl,dr),std::min(db,dt));
@@ -131,13 +131,30 @@ int ShipSystem::sell_all(int id){
 void ShipSystem::save(std::ostream&o) const{for(int i=0;i<32;i++){wpod(o,hold_ids[i]);wpod(o,hold_counts[i]);wpod(o,hold_grades[i]);}wpod(o,(uint32_t)unlocked_.size());for(int id:unlocked_)wpod(o,id);}
 void ShipSystem::load(std::istream&i){unlocked_.clear();for(int j=0;j<32;j++){rpod(i,hold_ids[j]);rpod(i,hold_counts[j]);rpod(i,hold_grades[j]);}uint32_t n=0;rpod(i,n);for(uint32_t j=0;j<n;j++){int id=0;rpod(i,id);unlocked_.insert(id);}refresh_market();}
 void ShipSystem::collect(int W,int H,const ShipCamera&cam,float px,float py,std::vector<SceneTri>&out) const{
-    if(std::hypot(anchor_x()-px,anchor_y()-py)>5200.0f)return;
-    for(int i=0;i<SHIP_BOX_COUNT;i++){
-        const ShipBox&b=SHIP_BOXES[i];
-        float lx=b.x*SHIP_SCALE,ly=b.y*SHIP_SCALE,lz=b.z*SHIP_SCALE;
-        float ca=std::cos(angle_),sa=std::sin(angle_);
-        float wx=anchor_x()+lx*ca-ly*sa;
-        float wy=anchor_y()+lx*sa+ly*ca;
-        addBox(out,wx,wy,lz,b.w*SHIP_SCALE,b.h*SHIP_SCALE,b.d*SHIP_SCALE,b.r,b.g,b.b,cam,W,H);
+    if(std::hypot(anchor_x()-px,anchor_y()-py)>5600.0f)return;
+    const float f=W*.5f/fov_tan();
+    const float cyw=std::cos(cam.yaw),syw=std::sin(cam.yaw),cp=std::cos(cam.pitch),sp=std::sin(cam.pitch);
+    const float fx=cyw*cp,fy=syw*cp,fz=sp,rx=-syw,ry=cyw,ux=-sp*cyw,uy=-sp*syw,uz=cp;
+    const float ca=std::cos(angle_),sa=std::sin(angle_);
+    for(int i=0;i<SHIP_TRI_COUNT;i++){
+        const ShipMeshTri&t=SHIP_TRIS[i];
+        float X[3]={t.ax*SHIP_SCALE,t.bx*SHIP_SCALE,t.cx*SHIP_SCALE};
+        float Y[3]={t.ay*SHIP_SCALE,t.by*SHIP_SCALE,t.cy*SHIP_SCALE};
+        float Z[3]={t.az*SHIP_SCALE,t.bz*SHIP_SCALE,t.cz*SHIP_SCALE};
+        float sx[3],sy[3],dd[3];
+        bool ok=true;
+        for(int k=0;k<3;k++){
+            float wx=anchor_x()+X[k]*ca-Y[k]*sa;
+            float wy=anchor_y()+X[k]*sa+Y[k]*ca;
+            float dxw=wx-cam.x,dyw=wy-cam.y,dzw=Z[k]-cam.z;
+            dd[k]=fx*dxw+fy*dyw+fz*dzw;
+            if(dd[k]<4.0f){ok=false;break;}
+            float xx=rx*dxw+ry*dyw,yy=ux*dxw+uy*dyw+uz*dzw;
+            sx[k]=W*.5f+f*xx/dd[k];sy[k]=H*.5f-f*yy/dd[k];
+        }
+        if(!ok)continue;
+        SceneTri st;st.d=(dd[0]+dd[1]+dd[2])/3.0f;st.r=t.r;st.g=t.g;st.b=t.b;
+        st.x[0]=sx[0];st.y[0]=sy[0];st.x[1]=sx[1];st.y[1]=sy[1];st.x[2]=sx[2];st.y[2]=sy[2];
+        out.push_back(st);
     }
 }

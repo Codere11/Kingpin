@@ -42,6 +42,8 @@
 #include "npc.hpp"
 #include "weapons.hpp"
 #include "ship.hpp"
+#include "ship_mesh_assets.hpp"
+#include "music.hpp"
 #include "market.hpp"
 #include "horse.hpp"
 #include "pigeon.hpp"
@@ -2589,6 +2591,40 @@ int main(int argc,char**argv){
             if(ps&&ps->conquered&&ps->faction==settlements.player_faction)worldmap.discover_home(si,settlements.player_faction);
         }
     }
+    bool intro_active=false;
+    float intro_t=0.0f,intro_duration=20.0f,intro_distance=2600.0f;
+    float intro_final_x=0.0f,intro_final_y=0.0f,intro_final_angle=0.0f;
+    float intro_dir_x=1.0f,intro_dir_y=0.0f;
+    MusicPlayer intro_music;
+    auto update_player_on_ship_deck=[&](){
+        float ca=std::cos(ship.ship_angle()),sa=std::sin(ship.ship_angle());
+        p.x=ship.anchor_x()+SHIP_DECK_X*ca-SHIP_DECK_Y*sa;
+        p.y=ship.anchor_y()+SHIP_DECK_X*sa+SHIP_DECK_Y*ca;
+        p.z=SHIP_DECK_Z;p.vz=0.0f;p.crouch=false;
+    };
+    if(!loaded&&!creative){
+        intro_final_x=ship.anchor_x();intro_final_y=ship.anchor_y();intro_final_angle=ship.ship_angle();
+        float ox=intro_final_x-spawn_x,oy=intro_final_y-spawn_y,ol=std::hypot(ox,oy);
+        if(ol<1.0f){ox=1.0f;oy=0.0f;ol=1.0f;}
+        intro_dir_x=ox/ol;intro_dir_y=oy/ol;
+        ship.set_anchor(intro_final_x+intro_dir_x*intro_distance,intro_final_y+intro_dir_y*intro_distance,intro_final_angle);
+        intro_t=0.0f;intro_active=true;
+        update_player_on_ship_deck();
+        if(settlements.player_settlement>=0&&settlements.player_settlement<settlements.count()){
+            const Settlement*hs=settlements.get(settlements.player_settlement);
+            if(hs){p.yaw=std::atan2(hs->y-p.y,hs->x-p.x);p.pitch=-0.05f;}
+        }
+        std::string music_path;
+        if(const char*hm=std::getenv("HOME"))music_path=std::string(hm)+"/Downloads/Virgin Land(4).mp3";
+        bool started=false;
+        if(!music_path.empty()){
+            FILE*mf=std::fopen(music_path.c_str(),"rb");
+            if(mf){std::fclose(mf);started=intro_music.play_file(music_path.c_str());}
+        }
+        if(!started)started=intro_music.play_file("music/Virgin Land(4).mp3");
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"INTRO START ship=%.0f,%.0f -> %.0f,%.0f deck=%.2f,%.2f,%.2f music=%d\n",
+            ship.anchor_x(),ship.anchor_y(),intro_final_x,intro_final_y,SHIP_DECK_X,SHIP_DECK_Y,SHIP_DECK_Z,started?1:0);
+    }
     SDL_SetRelativeMouseMode(SDL_TRUE);
     SDL_CaptureMouse(SDL_TRUE);
     SDL_SetWindowMouseGrab(win, SDL_TRUE);
@@ -2727,6 +2763,10 @@ int main(int argc,char**argv){
         SDL_Event e;
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) run=false;
+            if(intro_active){
+                if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_F12)want_shot=true;
+                continue;
+            }
             if(game_over){
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
                     int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);
@@ -3874,6 +3914,31 @@ int main(int argc,char**argv){
         }
         if(paused||market_menu)dt=0.0f;
         else dt*=SPEED_MULT[speed_idx];
+        if(intro_active){
+            float step=std::clamp(real_dt,0.0f,0.05f);
+            intro_t+=step;
+            float u=std::clamp(intro_t/intro_duration,0.0f,1.0f);
+            float e=u*u*(3.0f-2.0f*u);
+            float dist=(1.0f-e)*intro_distance;
+            ship.set_anchor(intro_final_x+intro_dir_x*dist,intro_final_y+intro_dir_y*dist,intro_final_angle);
+            update_player_on_ship_deck();
+            if(settlements.player_settlement>=0&&settlements.player_settlement<settlements.count()){
+                const Settlement*hs=settlements.get(settlements.player_settlement);
+                if(hs){p.yaw=std::atan2(hs->y-p.y,hs->x-p.x);p.pitch=-0.05f;}
+            }
+            if(u>=1.0f){
+                ship.set_anchor(intro_final_x,intro_final_y,intro_final_angle);
+                p.x=spawn_x;p.y=spawn_y;p.z=0.0f;p.vz=0.0f;
+                if(settlements.player_settlement>=0&&settlements.player_settlement<settlements.count()){
+                    const Settlement*hs=settlements.get(settlements.player_settlement);
+                    if(hs)p.yaw=std::atan2(hs->y-p.y,hs->x-p.x);
+                }
+                p.pitch=-0.05f;
+                intro_active=false;
+                if(TRACE)fprintf(stderr,"INTRO ARRIVED player teleported from deck to shore %.0f,%.0f\n",p.x,p.y);
+            }
+            dt=0.0f;
+        }
         {float old_clock=world_clock;
         world_clock=creative?300.0f:std::fmod(world_clock+dt,900.0f);npcs.set_clock(world_clock);
         if(world_clock<old_clock&&dt>0.0f){
@@ -4252,8 +4317,8 @@ int main(int argc,char**argv){
         {Uint64 st=SDL_GetPerformanceCounter();int nsc[5]={0,0,0,0,0};for(int i=0;i<settlements.count();i++){const Settlement*s=settlements.get(i);if(s&&s->faction>=1&&s->faction<=4)nsc[s->faction]++;}markets.update(dt,nsc);simmark(9,st);}
         {Uint64 st=SDL_GetPerformanceCounter();horses.update(dt);
         horses.update_look(HorseCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},dt);simmark(2,st);}
-        settlements.collide_player(p.x,p.y,12.0f);
-        ship.collide_player(p.x,p.y,12.0f);
+        if(!intro_active)settlements.collide_player(p.x,p.y,12.0f);
+        if(!intro_active)ship.collide_player(p.x,p.y,12.0f);
         npcs.set_player_status(p.health,p.max_health);
         if(!creative){
             {Uint64 st=SDL_GetPerformanceCounter();npcs.update(dt,p.x,p.y,p.yaw,p.pitch);simmark(3,st);}
@@ -5658,7 +5723,13 @@ int main(int argc,char**argv){
         if(false&&PROF){pframe++;if(pframe>=120){fprintf(stderr,"PROF frame=%.2fms [sim=%.2f ground=%.2f plants=%.2f trees=%.2f blocks=%.2f wb=%.2f chest=%.2f settle=%.2f farms=%.2f sort=%.2f draw=%.2f mini=%.2f ui=%.2f] maxframe=%.1f maxground=%.1f maxsettle=%.1f maxsort=%.1f maxdraw=%.1f maxmini=%.1f scene=%zu\n",pacc[11]/pframe,pacc[12]/pframe,pacc[0]/pframe,pacc[1]/pframe,pacc[2]/pframe,pacc[3]/pframe,pacc[4]/pframe,pacc[5]/pframe,pacc[6]/pframe,pacc[7]/pframe,pacc[8]/pframe,pacc[9]/pframe,pacc[10]/pframe,pacc[13]/pframe,pmax[11],pmax[0],pmax[6],pmax[8],pmax[9],pmax[10],pscene);for(int i=0;i<14;i++){pacc[i]=0;pmax[i]=0;}fprintf(stderr,"COUNTS trees=%zu blocks=%zu wb=%zu chest=%zu settle=%zu npc=%zu total=%zu after=%zu\n",dbg_trees,dbg_blocks-dbg_trees,dbg_wb-dbg_blocks,dbg_chest-dbg_wb,dbg_settle-dbg_chest,dbg_npc-dbg_settle,dbg_npc,dbg_after);fprintf(stderr,"SIMSTATS pigs=%.2f settle=%.2f horses=%.2f npcup=%.2f combat=%.2f coll=%.2f ranged=%.2f\n",simacc[0]/pframe,simacc[1]/pframe,simacc[2]/pframe,simacc[3]/pframe,simacc[4]/pframe,simacc[5]/pframe,simacc[6]/pframe);fprintf(stderr,"RSTATS tree=%.2f settle=%.2f farms=%.2f foliage=%.2f blocks=%.2f wb=%.2f chest=%.2f npc=%.2f legacy=%.2f\n",racc[0]/pframe,racc[1]/pframe,racc[2]/pframe,racc[3]/pframe,racc[4]/pframe,racc[5]/pframe,racc[6]/pframe,racc[8]/pframe,racc[9]/pframe);for(int i=0;i<8;i++)simacc[i]=0;for(int i=0;i<10;i++)racc[i]=0;pframe=0;pscene=0;}}
         SDL_Delay(1);
     }
-    if(!restart_game)save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap,armor_dur,hotbar_adur,inv_adur);
+    if(!restart_game){
+        if(intro_active){
+            ship.set_anchor(intro_final_x,intro_final_y,intro_final_angle);
+            p.x=spawn_x;p.y=spawn_y;p.z=0.0f;p.vz=0.0f;intro_active=false;
+        }
+        save_game(save_path(game_slot),p,hotbar,hotbar_count,inv,inv_count,hotbar_grade,inv_grade,selected,wstate,captured_count,world_clock,world_seed,blocks,workbenches,chests,farms,settlements,npcs,ship,horses,deliveries,stones,clays,markets,worldmap,armor_dur,hotbar_adur,inv_adur);
+    }
     if(restart_game){
         char path[1024];ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if(n>0){
