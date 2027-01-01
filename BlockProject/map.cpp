@@ -212,6 +212,11 @@ static void player_marker(SDL_Renderer*r,int x,int y,float yaw,int scale){
 static void map_geom(int W,int H,int&x0,int&y0,int&size){
     size=std::min(W-120,H-120);x0=W/2-size/2;y0=H/2-size/2;
 }
+static void team_mode_geom(int W,int H,int&ox,int&oy,int&dx,int&dy,int&bw,int&bh){
+    int x0,y0,size;map_geom(W,H,x0,y0,size);
+    bw=190;bh=36;int gap=12;int total=bw*2+gap;
+    ox=x0+size/2-total/2;oy=y0+12;dx=ox+bw+gap;dy=oy;
+}
 static void order_list_geom(int&ox,int&oy,int&ow,int&rowh){ox=18;oy=78;ow=300;rowh=28;}
 static void order_editor_geom(int W,int H,int&ex,int&ey,int&ew,int&eh){
     ew=360;eh=294;ex=W-ew-18;ey=H-eh-78;
@@ -354,7 +359,12 @@ void MapSystem::mouse_down(int x,int y,int W,int H,const SettlementSystem&settle
     if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;if(logistics_){territory_=false;teams_=false;}export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
     if(x>=bxM&&x<bxM+bw&&y>=by&&y<by+bh){territory_=!territory_;if(territory_){logistics_=false;teams_=false;}export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
     if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){teams_=!teams_;if(teams_){logistics_=false;territory_=false;}export_si_=-1;selected_order_=-1;dragging_=false;drag_from_=-1;return;}
-    if(teams_)return;
+    if(teams_){
+        int ox,oy,dx,dy,bw2,bh2;team_mode_geom(W,H,ox,oy,dx,dy,bw2,bh2);
+        if(x>=ox&&x<ox+bw2&&y>=oy&&y<oy+bh2){team_mode_=0;return;}
+        if(x>=dx&&x<dx+bw2&&y>=dy&&y<dy+bh2){team_mode_=1;return;}
+        return;
+    }
     if(logistics_&&export_si_>=0){
         const Settlement*es=settlements.get(export_si_);
         if(!es||!logistics_visible(*es)){export_si_=-1;}
@@ -418,6 +428,11 @@ void MapSystem::click(int x,int y,int W,int H){
     if(x>=bxL&&x<bxL+bw&&y>=by&&y<by+bh){logistics_=!logistics_;if(logistics_){territory_=false;teams_=false;}export_si_=-1;}
     if(x>=bxM&&x<bxM+bw&&y>=by&&y<by+bh){territory_=!territory_;if(territory_){logistics_=false;teams_=false;}export_si_=-1;}
     if(x>=bxR&&x<bxR+bw&&y>=by&&y<by+bh){teams_=!teams_;if(teams_){logistics_=false;territory_=false;}export_si_=-1;}
+    if(teams_){
+        int ox,oy,dx,dy,bw2,bh2;team_mode_geom(W,H,ox,oy,dx,dy,bw2,bh2);
+        if(x>=ox&&x<ox+bw2&&y>=oy&&y<oy+bh2){team_mode_=0;return;}
+        if(x>=dx&&x<dx+bw2&&y>=dy&&y<dy+bh2){team_mode_=1;return;}
+    }
 }
 void MapSystem::zoom(float factor){
     if(!open_)return;
@@ -746,6 +761,18 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             float gy=(float)gj*stepW;if(gy>wy1)break;
             int py=y0+(int)std::lround((gy-vy0_)/vh_*size);
             if(py>=y0&&py<=y0+size)SDL_RenderDrawLine(r,x0,py,x0+size,py);
+        }
+        // Fixed screen-space team posture tabs at the top of the grid.
+        int ox,oy,dx,dy,tw,th;team_mode_geom(W,H,ox,oy,dx,dy,tw,th);
+        for(int k=0;k<2;k++){
+            int bx=k==0?ox:dx,byy=k==0?oy:dy;
+            bool on=(team_mode_==k);
+            bool hov=mouse_x_>=bx&&mouse_x_<bx+tw&&mouse_y_>=byy&&mouse_y_<byy+th;
+            SDL_Rect sh{bx+4,byy+4,tw,th};SDL_SetRenderDrawColor(r,8,7,7,215);SDL_RenderFillRect(r,&sh);
+            SDL_SetRenderDrawColor(r,on?(hov?78:66):(hov?52:40),on?(hov?68:58):(hov?48:42),on?(hov?46:38):(hov?40:36),255);
+            SDL_Rect bb{bx,byy,tw,th};SDL_RenderFillRect(r,&bb);
+            SDL_SetRenderDrawColor(r,on?238:(hov?210:150),on?204:(hov?184:132),on?110:(hov?110:88),255);SDL_RenderDrawRect(r,&bb);
+            draw5(r,k==0?"OFFENSIVE":"DEFENSIVE",bx+42,byy+11,2,on?245:205,on?230:198,on?178:164);
         }
     } else if(logistics_){
         // Logistics is a planning board, not a second terrain map.  A clean
