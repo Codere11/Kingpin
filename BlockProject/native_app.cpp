@@ -5146,11 +5146,6 @@ int main(int argc,char**argv){
             worldmap.draw(ren,W,H,p.x,p.y,p.yaw,settlements,ship.anchor_x(),ship.anchor_y());
 
             draw5(ren,"MAP",W/2-30,H/2-320,3,238,224,190);
-            {
-                unsigned char fr,fg,fb;faction_rgb(settlements.player_faction,fr,fg,fb);
-                std::string pf=faction_name(settlements.player_faction);
-                draw5(ren,pf.c_str(),W/2-(int)pf.size()*9,H/2-278,3,fr,fg,fb);
-            }
             draw5(ren,"M CLOSE",30,H-40,2,238,224,190);
             draw5(ren,"WASD PAN  Q/E ZOOM  C CENTER",30,H-70,1,190,182,164);
         }
