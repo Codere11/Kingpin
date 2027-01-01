@@ -17,7 +17,8 @@
 void draw5(SDL_Renderer*,const std::string&,int,int,int,Uint8,Uint8,Uint8);
 static const int N=160;
 static const float MIN_HALF=6000.0f,MAX_HALF=BP_WORLD_HALF;
-static const float MIN_TEAM_HALF=100.0f,MAX_TEAM_HALF=20000000.0f;
+static const float MIN_TEAM_HALF=100.0f,MAX_TEAM_HALF=1000000.0f;
+static const float TEAM_GRID_WORLD=2000.0f;
 static const Uint8 PAPER[3]={72,66,54},OCEAN[3]={30,92,150},BORDER[3]={18,16,20};
 static const Uint8 SNOW[3]={236,246,255},DESERT[3]={246,214,132},FOREST[3]={104,184,96},SAVANNA[3]={232,198,92};
 static const Uint8 BARREN[3]={158,158,150},TROPICS[3]={42,178,96},FLOWER[3]={190,120,214},BLACK[3]={52,44,66},BLAST[3]={184,78,48},COLORFUL[3]={104,190,142},STONE[3]={150,144,132},CLAY[3]={186,132,100};
@@ -728,13 +729,11 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         if(ts.w<1)ts.w=1;if(ts.h<1)ts.h=1;
         if(terr_tex_)SDL_RenderCopy(r,terr_tex_,&ts,&dst);
     } else if(teams_){
-        // Empty Teams board with a world-space grid so zoom/pan are visible.
+        // Empty Teams board with a fixed world-space grid; zooming simply
+        // scales the same boxes instead of changing their world size.
         SDL_SetRenderDrawColor(r,30,32,36,255);SDL_RenderFillRect(r,&dst);
         SDL_SetRenderDrawColor(r,43,46,52,255);
-        float ppu=(float)size/std::max(1.0f,vw_);
-        float stepW=1000.0f;
-        while(stepW*ppu<26.0f)stepW*=2.0f;
-        while(stepW*ppu>110.0f&&stepW>1.5625f)stepW*=0.5f;
+        float stepW=TEAM_GRID_WORLD;
         float wx0=vx0_,wx1=vx0_+vw_,wy0=vy0_,wy1=vy0_+vh_;
         long long gsx=(long long)std::floor(wx0/stepW);
         for(long long gi=gsx;;gi++){
