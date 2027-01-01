@@ -5191,6 +5191,7 @@ bool NpcSystem::inv_add(int idx,int id,int count,int grade){
     return count==0;
 }
 std::string NpcSystem::npc_name(int idx) const{return idx>=0&&idx<(int)list_.size()?list_[idx].name:"";}
+bool NpcSystem::npc_is_musician(int idx) const{return idx>=0&&idx<(int)list_.size()&&list_[idx].musician;}
 int NpcSystem::npc_role(int idx) const{return idx>=0&&idx<(int)list_.size()?list_[idx].role:0;}
 float NpcSystem::npc_hunger(int idx) const{return idx>=0&&idx<(int)list_.size()?list_[idx].hunger:0;}
 int NpcSystem::npc_settlement_id(int idx) const{return idx>=0&&idx<(int)list_.size()?list_[idx].settlement_id:(-1);}

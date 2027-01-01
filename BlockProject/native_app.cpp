@@ -2607,6 +2607,7 @@ int main(int argc,char**argv){
     bool musician_armed=false,musician_audio_started=false,musician_audio_ok=false;
     int musician_track=-1;
     float musician_arm_t=0.0f;
+    bool musician_skip_requested=false;
     MusicPlayer::Decoded musician_tracks[2];
     bool musician_track_ready[2]={false,false};
     {
@@ -3663,7 +3664,7 @@ int main(int argc,char**argv){
             if(!npc_menu && !workbench_menu && !chest_menu && !market_menu && !inventory && !crafting && !paused &&
                e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_LEFT && capture){
                 int ni=npcs.pick_conquered(NpcCamera{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch},6.0f*BLOCK);
-                if(ni>=0){npc_menu=true;open_npc=ni;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);continue;}
+                if(ni>=0){npc_menu=true;open_npc=ni;if(npcs.npc_is_musician(ni))musician_skip_requested=true;SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);continue;}
             }
             bool farmAction=false;
             if(!workbench_menu && !chest_menu && !inventory && !crafting && !paused &&
@@ -4024,16 +4025,20 @@ int main(int argc,char**argv){
             }else if(!musician_audio_started){
                 musician_arm_t+=std::clamp(real_dt,0.0f,0.1f);
                 if(musician_arm_t>=0.95f || npcs.musician_guitar_out()>=0.82f){
-                    musician_audio_started=true;musician_track=0;
-                    musician_audio_ok=play_musician_track(0);
-                    npcs.set_musician_song(0);
-                    if(TRACE)fprintf(stderr,"MUSICIAN PLAY %s ok=%d\n","Juana Bussy.mp3",musician_audio_ok?1:0);
+                    musician_audio_started=true;
+                    musician_track=musician_skip_requested?1:0;
+                    musician_skip_requested=false;
+                    musician_audio_ok=play_musician_track(musician_track);
+                    npcs.set_musician_song(musician_track);
+                    if(TRACE)fprintf(stderr,"MUSICIAN PLAY %s ok=%d\n",musician_track==0?"Juana Bussy.mp3":"Guzice na mizi.mp3",musician_audio_ok?1:0);
                 }
-            }else if(musician_audio_ok && musician_music.finished()){
+            }else if(musician_skip_requested || (musician_audio_ok && musician_music.finished())){
+                bool skipped=musician_skip_requested;
+                musician_skip_requested=false;
                 musician_track=(musician_track+1)%2;
                 musician_audio_ok=play_musician_track(musician_track);
                 npcs.set_musician_song(musician_track);
-                if(TRACE)fprintf(stderr,"MUSICIAN PLAY %s ok=%d\n",musician_track==0?"Juana Bussy.mp3":"Guzice na mizi.mp3",musician_audio_ok?1:0);
+                if(TRACE)fprintf(stderr,"MUSICIAN %s %s ok=%d\n",skipped?"OPEN":"PLAY",musician_track==0?"Juana Bussy.mp3":"Guzice na mizi.mp3",musician_audio_ok?1:0);
             }
         }
         {float old_clock=world_clock;

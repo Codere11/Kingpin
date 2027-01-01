@@ -286,6 +286,7 @@ public:
     float ship_ax(int si) const { return (si>=0&&si<(int)ship_ax_.size())?ship_ax_[si]:0.0f; }
     float ship_ay(int si) const { return (si>=0&&si<(int)ship_ay_.size())?ship_ay_[si]:0.0f; }
     std::string npc_name(int idx) const;
+    bool npc_is_musician(int idx) const;
     int npc_role(int idx) const;
     float npc_hunger(int idx) const;
     float npc_skill(int idx,int skill) const;
