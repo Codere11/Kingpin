@@ -294,7 +294,7 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
                     SettlementBed bed;
                     bed.x=(rot==0?(bx+1):(bx+0.5f))*32.0f;
                     bed.y=(rot==0?(by+0.5f):(by+1))*32.0f;
-                    bed.has_mesh=true;ns.beds.push_back(bed);
+                    bed.has_mesh=true;bed.axis_x=(rot==0);bed.top_z=13.45f;bed.z=(float)wb.bz*32.0f;ns.beds.push_back(bed);
                 }
                 maxr=std::max(maxr,std::hypot((rminx+0.5f)*32.0f,(rminy+0.5f)*32.0f));
             }
@@ -507,6 +507,7 @@ Settlement SettlementSystem::make_starter(int index,float ax,float ay) const {
     for(int i=0;i<s.teepees;i++){
         float a=i*6.2831853f/s.teepees;
         SettlementBed bed;bed.x=s.x+std::cos(a)*s.ring*TS;bed.y=s.y+std::sin(a)*s.ring*TS;
+        bed.axis_x=false;bed.top_z=3.2f;bed.z=0.0f;
         s.beds.push_back(bed);
     }
     float field_ring=(s.ring+7.0f)*TS;
@@ -1034,7 +1035,7 @@ void SettlementSystem::save(std::ostream&o) const{
         wpod(o,s.x);wpod(o,s.y);wpod(o,s.clear_radius);wpod(o,s.ring);wpod(o,s.people);wpod(o,s.teepees);
         wpod(o,s.food_kind);wpod(o,s.leaf_kind);wpod(o,s.campfire);wpod(o,s.conflict);wpod(o,s.conquered);wpod(o,s.smoke);wstr(o,s.name);wpod(o,s.food);for(int j=0;j<8;j++)wpod(o,s.jobs[j]);
         wpod(o,(uint32_t)s.field_owner.size());for(int v:s.field_owner)wpod(o,v);
-        wpod(o,(uint32_t)s.beds.size());for(auto&b:s.beds){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);wpod(o,b.has_mesh);}
+        wpod(o,(uint32_t)s.beds.size());for(auto&b:s.beds){wpod(o,b.x);wpod(o,b.y);wpod(o,b.occupied);wpod(o,b.has_mesh);wpod(o,b.axis_x);wpod(o,b.top_z);wpod(o,b.z);}
         wpod(o,(uint32_t)s.fields.size());for(auto&f:s.fields){wpod(o,f.tx);wpod(o,f.ty);wpod(o,f.kind);wpod(o,f.span);wpod(o,f.age);wpod(o,f.group);wpod(o,f.target_kind);wpod(o,f.active);wpod(o,f.type);wpod(o,f.tilled);}
         for(int j=0;j<22;j++){wpod(o,s.crop_strains[j].count);for(int k=0;k<3;k++){wpod(o,s.crop_strains[j].targets[k]);wpod(o,s.crop_strains[j].progress[k]);}}
         wpod(o,s.known_styles);wpod(o,s.explosiveness);wpod(o,s.faction);wpod(o,s.scouted_by);
@@ -1058,7 +1059,11 @@ void SettlementSystem::load(std::istream&i,uint32_t ver){
         Settlement s;rpod(i,s.x);rpod(i,s.y);rpod(i,s.clear_radius);rpod(i,s.ring);rpod(i,s.people);rpod(i,s.teepees);
         rpod(i,s.food_kind);rpod(i,s.leaf_kind);rpod(i,s.campfire);rpod(i,s.conflict);rpod(i,s.conquered);rpod(i,s.smoke);s.name=rstr(i);rpod(i,s.food);for(int j=0;j<8;j++)rpod(i,s.jobs[j]);s.jobs[8]=0;s.jobs[9]=0;
         uint32_t m=0;rpod(i,m);s.field_owner.resize(m);for(uint32_t j=0;j<m;j++)rpod(i,s.field_owner[j]);
-        rpod(i,m);s.beds.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.beds[j].x);rpod(i,s.beds[j].y);rpod(i,s.beds[j].occupied);rpod(i,s.beds[j].has_mesh);}
+        rpod(i,m);s.beds.resize(m);for(uint32_t j=0;j<m;j++){
+            rpod(i,s.beds[j].x);rpod(i,s.beds[j].y);rpod(i,s.beds[j].occupied);rpod(i,s.beds[j].has_mesh);
+            if(ver>=49){rpod(i,s.beds[j].axis_x);rpod(i,s.beds[j].top_z);rpod(i,s.beds[j].z);}
+            else{s.beds[j].axis_x=s.beds[j].has_mesh&&(std::fabs(std::fmod(std::fabs(s.beds[j].x),32.0f)-16.0f)>8.0f);s.beds[j].top_z=s.beds[j].has_mesh?13.45f:3.2f;s.beds[j].z=0.0f;}
+        }
         rpod(i,m);s.fields.resize(m);for(uint32_t j=0;j<m;j++){rpod(i,s.fields[j].tx);rpod(i,s.fields[j].ty);rpod(i,s.fields[j].kind);rpod(i,s.fields[j].span);rpod(i,s.fields[j].age);rpod(i,s.fields[j].group);rpod(i,s.fields[j].target_kind);rpod(i,s.fields[j].active);rpod(i,s.fields[j].type);rpod(i,s.fields[j].tilled);}
         for(int j=0;j<22;j++){rpod(i,s.crop_strains[j].count);for(int k=0;k<3;k++){rpod(i,s.crop_strains[j].targets[k]);rpod(i,s.crop_strains[j].progress[k]);}}
         rpod(i,s.known_styles);rpod(i,s.explosiveness);rpod(i,s.faction);rpod(i,s.scouted_by);

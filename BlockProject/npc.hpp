@@ -175,6 +175,8 @@ public:
         float bed_x=0,bed_y=0;
         int bed_claim=-1;
         bool sleep_ground=false;
+        bool bed_has=false, bed_axis_x=false, bed_mesh=false;
+        float bed_top_z=3.2f, bed_z=0.0f, bed_pillow=0.0f;
         int warrior_idx=0;
         float attack_cd=0.0f;
         bool musket=false;   // European warriors carry a musket, not a bow/axe

@@ -93,6 +93,7 @@ layout(location=12) in vec4 iCombat;
 layout(location=13) in float iHeadless;
 layout(location=14) in float iCutMask;
 layout(location=15) in float iRegrow;
+layout(location=3) in vec2 iSleep;
 uniform vec3 uCamPos,uRight,uUp,uForward;
 uniform float uTanHalf,uAspect,uNear,uFar;
 uniform float uHipX,uHipZ,uArmX,uArmZ,uShy;
@@ -218,7 +219,7 @@ void main(){
         return;
     }
     if(sleeping>0.5){
-        if(group>0.5&&group<2.5){float dx=p.x-uArmX,dz=p.z-uArmZ;p.x=uArmX+dz;p.z=uArmZ-dx;}
+        if(group>0.5&&group<2.5){float sgn=(group<1.5?1.0:-1.0);float dx=p.x-uArmX,dz=p.z-uArmZ;p.x=uArmX+dz;p.z=uArmZ-dx;p.y=sgn*uShy+(p.y-sgn*uShy)*0.32;}
     }else{
         if(group>0.5&&group<2.5){
             float sgn=(group<1.5?1.0:-1.0);float py=sgn*uShy;
@@ -333,8 +334,13 @@ void main(){
         if(bothLegs&&group<0.5)p.z-=23.0;
     }
     vec3 wp;
-    if(sleeping>0.5)wp=vec3(iPos.x+p.y*0.8,iPos.y+(p.z-32.0)*0.8,iPos.z+4.0+p.x*0.8);
-    else wp=vec3(iPos.x+p.x*iDir.x-p.y*iDir.y,iPos.y+p.x*iDir.y+p.y*iDir.x,iPos.z+p.z);
+    if(sleeping>0.5){
+        float ss=0.80;
+        float lx=p.y*ss,ly=(p.z-32.0)*ss;
+        float scy=cos(iSleep.x),ssy=sin(iSleep.x);
+        float pl=charge*clamp((ly-6.0)/10.0,0.0,1.0);
+        wp=vec3(iPos.x+lx*scy-ly*ssy,iPos.y+lx*ssy+ly*scy,iPos.z+iSleep.y+p.x*ss+pl);
+    }else wp=vec3(iPos.x+p.x*iDir.x-p.y*iDir.y,iPos.y+p.x*iDir.y+p.y*iDir.x,iPos.z+p.z);
     float bias=slot>2.5?(slot<3.5?1.4:0.9):0.0;
     // Face layers (hair/hat/eyes/brows/nose/mouth) must be pulled slightly
     // toward the camera, not pushed behind the head skin.
@@ -676,6 +682,7 @@ GlNpcMesh GlScene::createNpcMesh(const std::vector<GlNpcVertex>&verts){
     glEnableVertexAttribArray(13);glVertexAttribPointer(13,1,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,headless));glVertexAttribDivisor(13,1);
     glEnableVertexAttribArray(14);glVertexAttribPointer(14,1,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,cutMask));glVertexAttribDivisor(14,1);
     glEnableVertexAttribArray(15);glVertexAttribPointer(15,1,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,regrow));glVertexAttribDivisor(15,1);
+    glEnableVertexAttribArray(3);glVertexAttribPointer(3,2,GL_FLOAT,GL_FALSE,sizeof(GlNpcInstance),(void*)offsetof(GlNpcInstance,sleepYaw));glVertexAttribDivisor(3,1);
     glBindVertexArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);
     return m;
 }

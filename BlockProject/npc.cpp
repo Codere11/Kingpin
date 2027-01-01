@@ -1837,7 +1837,7 @@ bool NpcSystem::work_house_orders(Npc&n,int idx,int si,float dt){
                 npc_take_item(n,ITEM_BED,1);
                 float bcx=(br==0?(wx+1.0f):(wx+0.5f))*32.0f;
                 float bcy=(br==0?(wy+0.5f):(wy+1.0f))*32.0f;
-                sm->beds.push_back({bcx,bcy,false,true});
+                sm->beds.push_back([&](){SettlementBed nb;nb.x=bcx;nb.y=bcy;nb.has_mesh=true;nb.axis_x=(br==0);nb.top_z=13.45f;nb.z=(float)bed.bz*32.0f;return nb;}());
                 if(std::getenv("BP_TRACE"))fprintf(stderr,"HOUSE BED PLACED camp=%d tile=%d,%d rot=%d by=%s\n",si,wx,wy,br,n.name.c_str());
             }
             return true;
@@ -3567,6 +3567,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                 if(n.bed_claim>=0&&n.bed_claim<(int)bsm->beds.size()){
                     auto&b=bsm->beds[n.bed_claim];b.occupied=true;
                     n.bed_x=b.x;n.bed_y=b.y;n.sleep_ground=false;hasBed=true;
+                    n.bed_has=true;n.bed_axis_x=b.axis_x;n.bed_mesh=b.has_mesh;n.bed_top_z=b.top_z;n.bed_z=b.z;n.bed_pillow=b.has_mesh?3.3f:2.3f;
                 }else{
                     n.bed_claim=-1;
                     int best=-1;float bd=1e30f;
@@ -3578,6 +3579,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                     if(best>=0){
                         n.bed_claim=best;auto&b=bsm->beds[best];b.occupied=true;
                         n.bed_x=b.x;n.bed_y=b.y;n.sleep_ground=false;hasBed=true;
+                        n.bed_has=true;n.bed_axis_x=b.axis_x;n.bed_mesh=b.has_mesh;n.bed_top_z=b.top_z;n.bed_z=b.z;n.bed_pillow=b.has_mesh?3.3f:2.3f;
                     }
                 }
             }
@@ -3587,7 +3589,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                 else{n.x=n.bed_x;n.y=n.bed_y;n.sleeping=true;}
             }else{
                 // Too few beds: sleep on the ground around the camp.
-                n.sleep_ground=true;
+                n.sleep_ground=true;n.bed_has=false;n.bed_axis_x=false;n.bed_mesh=false;n.bed_top_z=0.0f;n.bed_z=0.0f;n.bed_pillow=0.0f;
                 float a=2.39996f*(float)(ni%17)+0.7f;
                 float gr=std::max(90.0f,n.home_r*0.9f)+25.0f+12.0f*(float)(ni%5);
                 float gx=n.home_x+std::cos(a)*gr,gy=n.home_y+std::sin(a)*gr;
@@ -4307,6 +4309,8 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         float bodyDrop=(n.torso_cut?22.0f:0.0f)+(bothLegs?23.0f:0.0f);
         in.bob=(n.walking&&!sleeping)?((n.leg_cut[0]!=n.leg_cut[1])?std::fabs(std::sin(n.walk_phase*1.7f))*8.0f:std::fabs(sw)*1.9f):0.0f;
         in.sleeping=sleeping?1.0f:0.0f;
+        in.sleepYaw=(n.bed_has&&n.bed_axis_x)?-1.5707963f:0.0f;
+        in.sleepZ=(n.sleep_ground?0.0f:(n.bed_z+n.bed_top_z))+4.8f;
         in.hurt=(n.hurt>0.0f)?1.0f:0.0f;
         in.useFac=euro?1.0f:0.0f;
         int wk=0;
@@ -4322,7 +4326,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.weapon=n.sleeping?0.0f:(float)wk;
         in.swing=wswing;
         in.block=n.blocking?std::max(n.block_anim,0.60f):n.block_anim;
-        in.pad=wcharge;
+        in.pad=sleeping?(n.bed_has?n.bed_pillow:0.0f):wcharge;
         in.headless=n.headless?1.0f:0.0f;
         int cutMask=0;
         if(n.torso_cut)cutMask|=1;
@@ -4547,10 +4551,15 @@ void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
             float wp[3][3];
             if(sleeping){
                 const float ss=0.80f;
+                float syaw=(n.bed_has&&n.bed_axis_x)?-1.5707963f:0.0f;
+                float scy=std::cos(syaw),ssy=std::sin(syaw);
+                float base=(n.sleep_ground?0.0f:(n.bed_z+n.bed_top_z))+4.8f;
                 for(int vi=0;vi<3;vi++){
-                    wp[vi][0]=n.x+pp[vi][1]*ss;
-                    wp[vi][1]=n.y+(pp[vi][2]-32.0f)*ss;
-                    wp[vi][2]=n.z+4.0f+pp[vi][0]*ss;
+                    float lx=pp[vi][1]*ss,ly=(pp[vi][2]-32.0f)*ss;
+                    float pl=(n.bed_has&&n.bed_pillow>0.0f)?std::clamp((ly-6.0f)/10.0f,0.0f,1.0f)*n.bed_pillow:0.0f;
+                    wp[vi][0]=n.x+lx*scy-ly*ssy;
+                    wp[vi][1]=n.y+lx*ssy+ly*scy;
+                    wp[vi][2]=n.z+base+pp[vi][0]*ss+pl;
                 }
             } else {
                 for(int vi=0;vi<3;vi++){

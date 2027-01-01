@@ -17,7 +17,7 @@ class GlScene;
 inline bool orchard_slot(int tx,int ty){return ((tx&3)==2)&&((ty&3)==2);}
 static const float ORCHARD_TREE_FULL_R=40.0f;
 struct SettlementField { int tx,ty,kind,span; float age; int group=-1; int target_kind=-1; bool active=true; int type=0; bool tilled=true; int chop_strikes=0; float chop_until=0.0f; };
-struct SettlementBed { float x,y; bool occupied=false; bool has_mesh=false; };
+struct SettlementBed { float x,y; bool occupied=false; bool has_mesh=false; bool axis_x=false; float top_z=3.2f; float z=0.0f; };
 struct CropStrain {
     uint8_t count=0;
     uint8_t targets[3]{0,0,0};
