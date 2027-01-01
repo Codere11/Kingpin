@@ -41,6 +41,7 @@ public:
     bool diplomacy_open() const { return diplo_si_>=0; }
     void debug_open_diplomacy(int si){ diplo_si_=si; diplo_open_t_=SDL_GetTicks()/1000.0f; }
     void mouse_down(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y);
+    void mouse_right_down(int x,int y,int W,int H);
     void mouse_up(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y);
     bool logistics() const {return logistics_;}
     bool logistics_visible(const Settlement&s) const;

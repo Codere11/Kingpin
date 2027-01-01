@@ -3280,6 +3280,7 @@ int main(int argc,char**argv){
                 }
                 if(e.type==SDL_MOUSEMOTION){int gx,gy;logical_point(e.motion.x,e.motion.y,gx,gy);worldmap.mouse_move(gx,gy);}
                 if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);worldmap.mouse_down(gx,gy,W,H,settlements,ship.anchor_x(),ship.anchor_y());}
+                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_RIGHT){int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);worldmap.mouse_right_down(gx,gy,W,H);}
                 if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT){int gx,gy;logical_point(e.button.x,e.button.y,gx,gy);worldmap.mouse_up(gx,gy,W,H,settlements,ship.anchor_x(),ship.anchor_y());}
                 if(e.type==SDL_MOUSEWHEEL){ worldmap.zoom(e.wheel.y>0?1.16f:1.0f/1.16f); }
                 continue;

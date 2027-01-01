@@ -521,6 +521,18 @@ void MapSystem::mouse_down(int x,int y,int W,int H,const SettlementSystem&settle
         if(es&&logistics_visible(*es)){export_si_=si;selected_order_=-1;dragging_=false;drag_from_=-1;}
     }
 }
+void MapSystem::mouse_right_down(int x,int y,int W,int H){
+    if(!open_||!teams_)return;
+    mouse_x_=x;mouse_y_=y;
+    ensure_team_templates();
+    TeamLayout L=team_layout(W,H,team_mode_);
+    int nslots=team_mode_==0?15:10;int* arr=team_mode_==0?team_off_:team_def_;
+    for(int i=0;i<nslots;i++){
+        int rr=i/5,cc=i%5;
+        int sx=L.gx+cc*(L.cw+L.gap),sy=L.gy+rr*(L.ch+L.gap);
+        if(x>=sx&&x<sx+L.cw&&y>=sy&&y<sy+L.ch){arr[i]=0;return;}
+    }
+}
 void MapSystem::mouse_up(int x,int y,int W,int H,const SettlementSystem&settlements,float ship_x,float ship_y){
     (void)x;(void)y;(void)W;(void)H;(void)settlements;(void)ship_x;(void)ship_y;
     dragging_=false;drag_from_=-1;
