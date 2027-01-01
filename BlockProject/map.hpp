@@ -101,6 +101,17 @@ private:
         int def_armor[10]{},def_weapon[10]{};
     };
     std::vector<TeamSavedTemplate> team_saved_;
+    struct TeamPanelTemplate {
+        int settlement_index=-1;
+        int sx=0,sy=0;
+        std::string name;
+        int off[15]{};int def[10]{};
+        int off_armor[15]{},off_weapon[15]{};
+        int def_armor[10]{},def_weapon[10]{};
+        int sel=-1;
+    };
+    std::vector<TeamPanelTemplate> team_panels_;
+    int team_active_panel_=0;
     int team_off_[15]{};
     int team_def_[10]{};
     int team_off_armor_[15]{}, team_def_armor_[10]{};

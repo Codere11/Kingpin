@@ -246,13 +246,22 @@ static TeamLayout team_layout(int mode){
     return L;
 }
 struct TeamXf { int x0,y0,size; float sc,offX,offY; };
-static TeamXf team_xf(int W,int H,float cx,float cy,float half,float ax,float ay){
+static void team_panel_grid(int n,int&cols,int&rows,int&boardW,int&boardH){
+    const int gap=80;
+    if(n<=1){cols=1;rows=1;}
+    else if(n==2){cols=2;rows=1;}
+    else if(n<=4){cols=2;rows=2;}
+    else {cols=3;rows=(n+2)/3;}
+    boardW=cols*600+(cols-1)*gap;
+    boardH=rows*600+(rows-1)*gap;
+}
+static TeamXf team_xf(int W,int H,float cx,float cy,float half,float ax,float ay,float boardW,float boardH){
     TeamXf t{};
     map_geom(W,H,t.x0,t.y0,t.size);
     float zc=half/TEAM_REF_HALF;
     t.sc=(float)t.size/(600.0f*zc);
-    t.offX=300.0f*(zc-1.0f)+(ax-cx)/100.0f;
-    t.offY=300.0f*(zc-1.0f)+(ay-cy)/100.0f;
+    t.offX=300.0f*zc-boardW*0.5f+(ax-cx)/100.0f;
+    t.offY=300.0f*zc-boardH*0.5f+(ay-cy)/100.0f;
     return t;
 }
 static const char* TEAM_CLASS_NAME[6]={"RIFLEMAN","SNIPER","MEDIC","GRENADIER","AXEMAN","ARCHER"};
@@ -379,23 +388,41 @@ bool MapSystem::save_team_templates(){
 }
 void MapSystem::sync_team_template_from_selection(){
     ensure_team_templates();
-    if(selected_si_.empty()||!settlements_)return;
-    TeamSavedTemplate* found=nullptr;
-    for(int si:selected_si_){
-        const Settlement*s=settlements_->get(si);if(!s)continue;
-        int sx=(int)std::lround(s->x),sy=(int)std::lround(s->y);
-        for(auto&r:team_saved_)if(r.x==sx&&r.y==sy){found=&r;break;}
-        if(found)break;
+    team_panels_.clear();
+    auto find_record=[&](int sx,int sy)->TeamSavedTemplate*{
+        for(auto&r:team_saved_)if(r.x==sx&&r.y==sy)return &r;
+        return nullptr;
+    };
+    if(selected_si_.empty()||!settlements_){
+        TeamPanelTemplate P;P.name="NO SETTLEMENT";
+        std::memcpy(P.off,team_off_,sizeof(P.off));std::memcpy(P.def,team_def_,sizeof(P.def));
+        std::memcpy(P.off_armor,team_off_armor_,sizeof(P.off_armor));std::memcpy(P.off_weapon,team_off_weapon_,sizeof(P.off_weapon));
+        std::memcpy(P.def_armor,team_def_armor_,sizeof(P.def_armor));std::memcpy(P.def_weapon,team_def_weapon_,sizeof(P.def_weapon));
+        team_panels_.push_back(P);
+    }else{
+        for(int si:selected_si_){
+            if(team_panels_.size()>=12)break;
+            const Settlement*s=settlements_->get(si);if(!s)continue;
+            TeamPanelTemplate P;
+            P.settlement_index=si;P.sx=(int)std::lround(s->x);P.sy=(int)std::lround(s->y);
+            P.name=s->name.empty()?("SETTLEMENT "+std::to_string(si+1)):s->name;
+            if(TeamSavedTemplate*r=find_record(P.sx,P.sy)){
+                std::memcpy(P.off,r->off,sizeof(P.off));std::memcpy(P.def,r->def,sizeof(P.def));
+                std::memcpy(P.off_armor,r->off_armor,sizeof(P.off_armor));std::memcpy(P.off_weapon,r->off_weapon,sizeof(P.off_weapon));
+                std::memcpy(P.def_armor,r->def_armor,sizeof(P.def_armor));std::memcpy(P.def_weapon,r->def_weapon,sizeof(P.def_weapon));
+            }
+            team_panels_.push_back(P);
+        }
+        if(team_panels_.empty()){
+            TeamPanelTemplate P;P.name="NO SETTLEMENT";team_panels_.push_back(P);
+        }
     }
-    std::memset(team_off_,0,sizeof(team_off_));std::memset(team_def_,0,sizeof(team_def_));
-    std::memset(team_off_armor_,0,sizeof(team_off_armor_));std::memset(team_off_weapon_,0,sizeof(team_off_weapon_));
-    std::memset(team_def_armor_,0,sizeof(team_def_armor_));std::memset(team_def_weapon_,0,sizeof(team_def_weapon_));
-    if(found){
-        std::memcpy(team_off_,found->off,sizeof(team_off_));std::memcpy(team_def_,found->def,sizeof(team_def_));
-        std::memcpy(team_off_armor_,found->off_armor,sizeof(team_off_armor_));std::memcpy(team_off_weapon_,found->off_weapon,sizeof(team_off_weapon_));
-        std::memcpy(team_def_armor_,found->def_armor,sizeof(team_def_armor_));std::memcpy(team_def_weapon_,found->def_weapon,sizeof(team_def_weapon_));
-    }
-    team_sel_=-1;team_paint_=0;
+    team_active_panel_=0;team_sel_=-1;team_paint_=0;
+    int n=(int)team_panels_.size(),cols=1,rows=1,bw=600,bh=600;
+    team_panel_grid(n,cols,rows,bw,bh);
+    float fit=(n<=1)?1.0f:(std::max((float)bw,(float)bh)/600.0f*1.06f);
+    cx_=team_anchor_x_;cy_=team_anchor_y_;
+    half_=std::clamp(TEAM_REF_HALF*fit,MIN_TEAM_HALF,MAX_TEAM_HALF);
 }
 static void order_list_geom(int&ox,int&oy,int&ow,int&rowh){ox=18;oy=78;ow=300;rowh=28;}
 static void order_editor_geom(int W,int H,int&ex,int&ey,int&ew,int&eh){
@@ -524,16 +551,28 @@ bool MapSystem::hit_ship(int x,int y,int W,int H,float ship_x,float ship_y) cons
 }
 void MapSystem::team_click(int x,int y,int W,int H){
     int ox,oy,dx,dy,bw2,bh2;team_mode_geom(W,H,ox,oy,dx,dy,bw2,bh2);
-    if(x>=ox&&x<ox+bw2&&y>=oy&&y<oy+bh2){if(team_mode_!=0)team_sel_=-1;team_mode_=0;return;}
-    if(x>=dx&&x<dx+bw2&&y>=dy&&y<dy+bh2){if(team_mode_!=1)team_sel_=-1;team_mode_=1;return;}
+    if(x>=ox&&x<ox+bw2&&y>=oy&&y<oy+bh2){if(team_mode_!=0)for(auto&q:team_panels_)q.sel=-1;team_mode_=0;return;}
+    if(x>=dx&&x<dx+bw2&&y>=dy&&y<dy+bh2){if(team_mode_!=1)for(auto&q:team_panels_)q.sel=-1;team_mode_=1;return;}
     ensure_team_templates();
+    if(team_panels_.empty())return;
+    int npan=(int)team_panels_.size(),cols=1,rows=1,bw=600,bh=600;
+    team_panel_grid(npan,cols,rows,bw,bh);
     TeamLayout L=team_layout(team_mode_);
-    TeamXf tx=team_xf(W,H,cx_,cy_,half_,team_anchor_x_,team_anchor_y_);
-    float bx=(x-tx.x0)/tx.sc-tx.offX, by=(y-tx.y0)/tx.sc-tx.offY;
+    TeamXf tx=team_xf(W,H,cx_,cy_,half_,team_anchor_x_,team_anchor_y_,(float)bw,(float)bh);
+    float boardX=(x-tx.x0)/tx.sc-tx.offX,boardY=(y-tx.y0)/tx.sc-tx.offY;
+    const int pgap=80;int pi=-1;float bx=0,by=0;
+    for(int q=0;q<npan;q++){
+        float px0=(float)((q%cols)*(600+pgap)),py0=(float)((q/cols)*(600+pgap));
+        float lx=boardX-px0,ly=boardY-py0;
+        if(lx>=0&&lx<600&&ly>=0&&ly<600){pi=q;bx=lx;by=ly;break;}
+    }
+    if(pi<0)return;
+    TeamPanelTemplate&P=team_panels_[pi];
+    team_active_panel_=pi;
     int nslots=team_mode_==0?15:10;
-    int* arr=team_mode_==0?team_off_:team_def_;
-    int* armor=team_mode_==0?team_off_armor_:team_def_armor_;
-    int* wpn=team_mode_==0?team_off_weapon_:team_def_weapon_;
+    int* arr=team_mode_==0?P.off:P.def;
+    int* armor=team_mode_==0?P.off_armor:P.def_armor;
+    int* wpn=team_mode_==0?P.off_weapon:P.def_weapon;
     auto set_slot_type=[&](int idx,int typ){
         if(typ<=0||arr[idx]==typ)return;
         int src=-1;for(int j=0;j<nslots;j++)if(j!=idx&&arr[j]==typ){src=j;break;}
@@ -545,66 +584,52 @@ void MapSystem::team_click(int x,int y,int W,int H){
         int rr=i/5,cc=i%5;
         int sx=L.gx+cc*(L.cw+L.gap),sy=L.gy+rr*(L.ch+L.gap);
         if(bx>=sx&&bx<sx+L.cw&&by>=sy&&by<sy+L.ch){
-            team_sel_=i;
+            P.sel=i;
             if(team_paint_>0)set_slot_type(i,team_paint_);
             return;
         }
     }
     if(bx>=L.saveX&&bx<L.saveX+L.saveW&&by>=L.saveY&&by<L.saveY+L.saveH){
         ensure_team_templates();
-        std::vector<int> targets;
-        if(settlements_){
-            for(int si:selected_si_){
-                const Settlement*s=settlements_->get(si);
-                if(s)targets.push_back(si);
-            }
-        }
-        if(targets.empty()){
+        if(P.settlement_index<0||!settlements_){
             team_toast_="SELECT SETTLEMENT ON MAP";team_toast_until_=SDL_GetTicks()+1800;return;
         }
-        int savedCount=0;
-        for(int si:targets){
-            const Settlement*s=settlements_->get(si);if(!s)continue;
-            int sx=(int)std::lround(s->x),sy=(int)std::lround(s->y);
-            TeamSavedTemplate* rec=nullptr;
-            for(auto&r:team_saved_)if(r.x==sx&&r.y==sy){rec=&r;break;}
-            if(!rec){
-                TeamSavedTemplate nr{};nr.x=sx;nr.y=sy;
-                team_saved_.push_back(nr);rec=&team_saved_.back();
-            }
-            std::memcpy(rec->off,team_off_,sizeof(rec->off));
-            std::memcpy(rec->def,team_def_,sizeof(rec->def));
-            std::memcpy(rec->off_armor,team_off_armor_,sizeof(rec->off_armor));
-            std::memcpy(rec->off_weapon,team_off_weapon_,sizeof(rec->off_weapon));
-            std::memcpy(rec->def_armor,team_def_armor_,sizeof(rec->def_armor));
-            std::memcpy(rec->def_weapon,team_def_weapon_,sizeof(rec->def_weapon));
-            savedCount++;
-        }
-        bool ok=savedCount>0&&save_team_templates();
-        team_toast_=ok?(savedCount>1?("TEMPLATE SAVED x"+std::to_string(savedCount)):"TEMPLATE SAVED"):"SAVE FAILED";
-        team_toast_until_=SDL_GetTicks()+1800;return;
+        const Settlement*s=settlements_->get(P.settlement_index);
+        if(!s){team_toast_="SELECT SETTLEMENT ON MAP";team_toast_until_=SDL_GetTicks()+1800;return;}
+        int sx=(int)std::lround(s->x),sy=(int)std::lround(s->y);
+        TeamSavedTemplate* rec=nullptr;
+        for(auto&r:team_saved_)if(r.x==sx&&r.y==sy){rec=&r;break;}
+        if(!rec){TeamSavedTemplate nr{};nr.x=sx;nr.y=sy;team_saved_.push_back(nr);rec=&team_saved_.back();}
+        std::memcpy(rec->off,P.off,sizeof(rec->off));
+        std::memcpy(rec->def,P.def,sizeof(rec->def));
+        std::memcpy(rec->off_armor,P.off_armor,sizeof(rec->off_armor));
+        std::memcpy(rec->off_weapon,P.off_weapon,sizeof(rec->off_weapon));
+        std::memcpy(rec->def_armor,P.def_armor,sizeof(rec->def_armor));
+        std::memcpy(rec->def_weapon,P.def_weapon,sizeof(rec->def_weapon));
+        bool ok=save_team_templates();
+        team_toast_=ok?"TEMPLATE SAVED":"SAVE FAILED";team_toast_until_=SDL_GetTicks()+1800;return;
     }
     if(bx>=L.clearX&&bx<L.clearX+L.saveW&&by>=L.saveY&&by<L.saveY+L.saveH){
         for(int i=0;i<nslots;i++){arr[i]=0;armor[i]=0;wpn[i]=0;}
-        team_sel_=-1;team_paint_=0;team_toast_="TEMPLATE CLEARED";team_toast_until_=SDL_GetTicks()+1800;return;
+        P.sel=-1;team_paint_=0;team_toast_="TEMPLATE CLEARED";team_toast_until_=SDL_GetTicks()+1800;return;
     }
     for(int k=0;k<6;k++){
         int rr=k/3,cc=k%3;
         int px=L.gx+cc*(L.palCW+L.palGap),py=L.palY+rr*(L.palCH+L.palGap);
         if(bx>=px&&bx<px+L.palCW&&by>=py&&by<py+L.palCH){
             team_paint_=k+1;
-            if(team_sel_>=0&&team_sel_<nslots)set_slot_type(team_sel_,k+1);
+            if(P.sel>=0&&P.sel<nslots)set_slot_type(P.sel,k+1);
             return;
         }
     }
-    bool has_sel=team_sel_>=0&&team_sel_<nslots;
-    bool eq_active=has_sel&&arr[team_sel_]>0;
+    bool has_sel=P.sel>=0&&P.sel<nslots;
+    bool eq_active=has_sel&&arr[P.sel]>0;
     for(int r=0;r<4;r++){
         int ax=L.armorX,ay=L.armorY+r*(L.armorH+L.armorGap);
         if(bx>=ax&&bx<ax+L.armorW&&by>=ay&&by<ay+L.armorH){
             if(eq_active){
-                int typ=arr[team_sel_];
-                int nm=armor[team_sel_]^(1<<r);
+                int typ=arr[P.sel];
+                int nm=armor[P.sel]^(1<<r);
                 for(int j=0;j<nslots;j++)if(arr[j]==typ)armor[j]=nm;
             }
             return;
@@ -612,10 +637,10 @@ void MapSystem::team_click(int x,int y,int W,int H){
     }
     if(bx>=L.weaponX&&bx<L.weaponX+L.weaponW&&by>=L.weaponY&&by<L.weaponY+L.weaponH){
         if(eq_active){
-            int typ=arr[team_sel_];
+            int typ=arr[P.sel];
             int cnt=team_weapon_count(typ);
             if(cnt>1){
-                int nw=(wpn[team_sel_]+1)%cnt;
+                int nw=(wpn[P.sel]+1)%cnt;
                 for(int j=0;j<nslots;j++)if(arr[j]==typ)wpn[j]=nw;
             }
         }
@@ -714,12 +739,24 @@ void MapSystem::mouse_right_down(int x,int y,int W,int H){
     if(!open_||!teams_)return;
     mouse_x_=x;mouse_y_=y;
     ensure_team_templates();
+    if(team_panels_.empty())return;
+    int npan=(int)team_panels_.size(),cols=1,rows=1,bw=600,bh=600;
+    team_panel_grid(npan,cols,rows,bw,bh);
     TeamLayout L=team_layout(team_mode_);
-    TeamXf tx=team_xf(W,H,cx_,cy_,half_,team_anchor_x_,team_anchor_y_);
-    float bx=(x-tx.x0)/tx.sc-tx.offX, by=(y-tx.y0)/tx.sc-tx.offY;
-    int nslots=team_mode_==0?15:10;int* arr=team_mode_==0?team_off_:team_def_;
-    int* armor=team_mode_==0?team_off_armor_:team_def_armor_;
-    int* wpn=team_mode_==0?team_off_weapon_:team_def_weapon_;
+    TeamXf tx=team_xf(W,H,cx_,cy_,half_,team_anchor_x_,team_anchor_y_,(float)bw,(float)bh);
+    float boardX=(x-tx.x0)/tx.sc-tx.offX,boardY=(y-tx.y0)/tx.sc-tx.offY;
+    const int pgap=80;int pi=-1;float bx=0,by=0;
+    for(int q=0;q<npan;q++){
+        float px0=(float)((q%cols)*(600+pgap)),py0=(float)((q/cols)*(600+pgap));
+        float lx=boardX-px0,ly=boardY-py0;
+        if(lx>=0&&lx<600&&ly>=0&&ly<600){pi=q;bx=lx;by=ly;break;}
+    }
+    if(pi<0)return;
+    TeamPanelTemplate&P=team_panels_[pi];
+    int nslots=team_mode_==0?15:10;
+    int* arr=team_mode_==0?P.off:P.def;
+    int* armor=team_mode_==0?P.off_armor:P.def_armor;
+    int* wpn=team_mode_==0?P.off_weapon:P.def_weapon;
     for(int i=0;i<nslots;i++){
         int rr=i/5,cc=i%5;
         int sx=L.gx+cc*(L.cw+L.gap),sy=L.gy+rr*(L.ch+L.gap);
@@ -1071,22 +1108,39 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
             if(py>=y0&&py<=y0+size)SDL_RenderDrawLine(r,x0,py,x0+size,py);
         }
         ensure_team_templates();
+        int npan=(int)team_panels_.size();
+        int pcols=1,prows=1,pbw=600,pbh=600;
+        team_panel_grid(npan,pcols,prows,pbw,pbh);
         TeamLayout L=team_layout(team_mode_);
-        TeamXf txf=team_xf(W,H,cx_,cy_,half_,team_anchor_x_,team_anchor_y_);
-        float mbx=(mouse_x_-txf.x0)/txf.sc-txf.offX,mby=(mouse_y_-txf.y0)/txf.sc-txf.offY;
-        int dxoff=(int)std::lround(txf.offX),dyoff=(int)std::lround(txf.offY);
-        int nslots=team_mode_==0?15:10;int* arr=team_mode_==0?team_off_:team_def_;
-        int* armor=team_mode_==0?team_off_armor_:team_def_armor_;
-        int* wpn=team_mode_==0?team_off_weapon_:team_def_weapon_;
-        int filled=0;for(int i=0;i<nslots;i++)if(arr[i]>0)filled++;
+        TeamXf txf=team_xf(W,H,cx_,cy_,half_,team_anchor_x_,team_anchor_y_,(float)pbw,(float)pbh);
+        float mbxBoard=(mouse_x_-txf.x0)/txf.sc-txf.offX,mbyBoard=(mouse_y_-txf.y0)/txf.sc-txf.offY;
+        int dxoffBase=(int)std::lround(txf.offX),dyoffBase=(int)std::lround(txf.offY);
         SDL_Rect oldvp;SDL_RenderGetViewport(r,&oldvp);
         float oldsx=1.0f,oldsy=1.0f;SDL_RenderGetScale(r,&oldsx,&oldsy);
         SDL_Rect tclip{x0,y0,size,size};SDL_RenderSetViewport(r,&tclip);SDL_RenderSetScale(r,txf.sc,txf.sc);
-        {
-            char hdr[64];std::snprintf(hdr,sizeof(hdr),"%s TEAM   %d / %d SLOTS",team_mode_==0?"OFFENSIVE":"DEFENSIVE",filled,nslots);
-            int hw=(int)std::string(hdr).size()*6;
-            draw5(r,hdr,dxoff+300-hw/2,dyoff+51,1,206,184,122);
-        }
+        for(int pi=0;pi<npan;pi++){
+            TeamPanelTemplate&P=team_panels_[pi];
+            int pBX=(pi%pcols)*(600+80),pBY=(pi/pcols)*(600+80);
+            int dxoff=dxoffBase+pBX,dyoff=dyoffBase+pBY;
+            float mbx=mbxBoard-pBX,mby=mbyBoard-pBY;
+            int nslots=team_mode_==0?15:10;
+            int* arr=team_mode_==0?P.off:P.def;
+            int* armor=team_mode_==0?P.off_armor:P.def_armor;
+            int* wpn=team_mode_==0?P.off_weapon:P.def_weapon;
+            int &team_sel_=P.sel;
+            bool active_panel=(pi==team_active_panel_);
+            SDL_Rect pbg{dxoff+4,dyoff+42,592,552};
+            SDL_SetRenderDrawColor(r,16,18,22,225);SDL_RenderFillRect(r,&pbg);
+            SDL_SetRenderDrawColor(r,active_panel?152:74,active_panel?128:72,active_panel?70:64,255);SDL_RenderDrawRect(r,&pbg);
+            int filled=0;for(int i=0;i<nslots;i++)if(arr[i]>0)filled++;
+            {
+                char pname[40];std::snprintf(pname,sizeof(pname),"%s",P.name.empty()?"SETTLEMENT":P.name.c_str());
+                for(char&c:pname)if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
+                if(std::strlen(pname)>20)pname[20]=0;
+                char hdr[128];std::snprintf(hdr,sizeof(hdr),"%s  -  %s TEAM   %d / %d SLOTS",pname,team_mode_==0?"OFFENSIVE":"DEFENSIVE",filled,nslots);
+                int hw=(int)std::string(hdr).size()*6;
+                draw5(r,hdr,dxoff+300-hw/2,dyoff+51,1,active_panel?224:188,active_panel?198:168,active_panel?132:112);
+            }
         // Division slots: 3x5 for Offensive, 2x5 for Defensive.
         for(int i=0;i<nslots;i++){
             int rr=i/5,cc=i%5;
@@ -1236,7 +1290,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
         {
             int hy=L.eqY+L.eqH+4+dyoff;
             uint32_t now=SDL_GetTicks();
-            if(now<team_toast_until_){
+            if(now<team_toast_until_&&active_panel){
                 int tw=(int)team_toast_.size()*6;
                 draw5(r,team_toast_,dxoff+300-tw/2,hy,1,244,212,118);
             }else{
@@ -1249,6 +1303,7 @@ void MapSystem::draw(SDL_Renderer*r,int W,int H,float px,float py,float yaw,cons
                 int tw=(int)hint.size()*6;
                 draw5(r,hint,dxoff+300-tw/2,hy,1,174,166,148);
             }
+        }
         }
         SDL_RenderSetScale(r,oldsx,oldsy);
         SDL_RenderSetViewport(r,&oldvp);
