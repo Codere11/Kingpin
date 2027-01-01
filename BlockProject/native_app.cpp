@@ -2600,7 +2600,7 @@ int main(int argc,char**argv){
         float ca=std::cos(ship.ship_angle()),sa=std::sin(ship.ship_angle());
         p.x=ship.anchor_x()+SHIP_DECK_X*ca-SHIP_DECK_Y*sa;
         p.y=ship.anchor_y()+SHIP_DECK_X*sa+SHIP_DECK_Y*ca;
-        p.z=SHIP_DECK_Z;p.vz=0.0f;p.crouch=false;
+        p.z=SHIP_DECK_Z;p.vz=0.0f;p.crouch=false;p.body_walking=false;
     };
     if(!loaded&&!creative){
         intro_final_x=ship.anchor_x();intro_final_y=ship.anchor_y();intro_final_angle=ship.ship_angle();
@@ -4065,7 +4065,7 @@ int main(int argc,char**argv){
             if(k[SDL_SCANCODE_A]){gc.x-=rx*sp*dt;gc.y-=ry*sp*dt;}
             if(k[SDL_SCANCODE_SPACE])gc.z+=sp*dt;
             if(k[SDL_SCANCODE_LCTRL])gc.z-=sp*dt;
-        } else {
+        } else if(!intro_active) {
         p.swing_cd=std::max(0.0f,p.swing_cd-dt);
         p.swing_anim=std::max(0.0f,p.swing_anim-dt);
         if(p.regrow_t>0.0f){p.regrow_t=std::max(0.0f,p.regrow_t-dt);if(p.regrow_t<=0.0f)p.regrow_mask=0;}
