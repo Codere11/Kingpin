@@ -3816,6 +3816,7 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         {float bt=n.blocking?1.0f:0.0f;n.block_anim+=(bt-n.block_anim)*std::min(1.0f,dt*12.0f);}
         n.blocking=false;
         if(n.dancer){
+            if(n.on_deck)continue; // intro update drives deck dance/bottles
             n.passive_static=false;n.sleeping=false;n.walking=false;
             n.hurt=std::max(0.0f,n.hurt-dt);n.attack_cd=0.0f;n.speed=0.0f;
             n.tx=n.x;n.ty=n.y;n.prev_x=n.x;n.prev_y=n.y;n.prev_ok=true;
