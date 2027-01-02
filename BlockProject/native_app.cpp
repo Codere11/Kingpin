@@ -1411,18 +1411,39 @@ static void draw_war_popup(SDL_Renderer*r,int W,int H,int faction,int mx,int my,
 }
 static void draw_game_over(SDL_Renderer*r,int W,int H,int mx,int my){
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(r,7,6,9,235);SDL_Rect full{0,0,W,H};SDL_RenderFillRect(r,&full);
-    draw5(r,"GAME OVER",W/2-150,H/2-130,6,238,92,72);
+    // Keep the live first-person scene behind a thick drifting fog instead
+    // of covering it with an opaque black screen.
+    {
+        auto V=[](float x,float y,Uint8 rr,Uint8 gg,Uint8 bb,Uint8 aa){
+            SDL_Vertex q{};q.position={x,y};q.color={rr,gg,bb,aa};q.tex_coord={0.0f,0.0f};return q;
+        };
+        SDL_Vertex q[6]={V(0,0,206,214,222,128),V((float)W,0,206,214,222,128),V((float)W,(float)H,134,144,156,176),
+                         V(0,0,206,214,222,128),V((float)W,(float)H,134,144,156,176),V(0,(float)H,134,144,156,176)};
+        SDL_RenderGeometry(r,nullptr,q,6,nullptr,0);
+    }
+    float t=SDL_GetTicks()/1000.0f;
+    for(int i=0;i<7;i++){
+        float bandY=std::fmod((float)H*(0.15f*(float)i)+t*(9.0f+3.0f*(float)i),(float)H);
+        float bandX=std::fmod(t*(11.0f+4.0f*(float)i)+(float)i*210.0f,(float)W+420.0f)-210.0f;
+        SDL_SetRenderDrawColor(r,232,238,244,(Uint8)(14+5*(i%3)));
+        SDL_Rect band{(int)bandX,(int)bandY,360+(i%3)*90,44+(i%2)*26};
+        SDL_RenderFillRect(r,&band);
+    }
+    // Subtle dark haze at the top and bottom so the red title and buttons stay readable.
+    SDL_SetRenderDrawColor(r,30,34,40,62);SDL_Rect top{0,0,W,H/2-90};SDL_RenderFillRect(r,&top);
+    SDL_SetRenderDrawColor(r,24,28,34,82);SDL_Rect bot{0,H/2+40,W,H/2-40};SDL_RenderFillRect(r,&bot);
+    draw5(r,"GAME OVER",W/2-150+4,H/2-130+4,6,18,14,16);
+    draw5(r,"GAME OVER",W/2-150,H/2-130,6,226,66,54);
     int rx=W/2-170,ry=H/2+20,rw=340,rh=54;
     bool rhot=mx>=rx&&mx<=rx+rw&&my>=ry&&my<=ry+rh;
     SDL_Rect rb{rx,ry,rw,rh};
-    SDL_SetRenderDrawColor(r,rhot?84:52,rhot?70:44,rhot?48:34,255);SDL_RenderFillRect(r,&rb);
+    SDL_SetRenderDrawColor(r,rhot?84:52,rhot?70:44,rhot?48:34,245);SDL_RenderFillRect(r,&rb);
     SDL_SetRenderDrawColor(r,214,176,92,255);SDL_RenderDrawRect(r,&rb);
     draw5(r,"RESTART",rx+118,ry+14,2,255,232,160);
     int qy=ry+84;
     bool qhot=mx>=rx&&mx<=rx+rw&&my>=qy&&my<=qy+rh;
     SDL_Rect qb{rx,qy,rw,rh};
-    SDL_SetRenderDrawColor(r,qhot?78:52,qhot?46:40,qhot?40:34,255);SDL_RenderFillRect(r,&qb);
+    SDL_SetRenderDrawColor(r,qhot?78:52,qhot?46:40,qhot?40:34,245);SDL_RenderFillRect(r,&qb);
     SDL_SetRenderDrawColor(r,190,110,92,255);SDL_RenderDrawRect(r,&qb);
     draw5(r,"QUIT GAME",rx+118,qy+14,2,248,198,168);
 }
@@ -3941,10 +3962,6 @@ int main(int argc,char**argv){
             }
             if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==1 && !capture){capture=true;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
         }
-        if(game_over){
-            int wmx,wmy, mx,my;SDL_GetMouseState(&wmx,&wmy);logical_point(wmx,wmy,mx,my);
-            draw_game_over(ren,W,H,mx,my);SDL_RenderPresent(ren);SDL_Delay(16);continue;
-        }
         if(naming_open){
             draw_naming_overlay(ren,W,H,naming_text,naming_placeholder);SDL_RenderPresent(ren);SDL_Delay(16);continue;
         }
@@ -4238,7 +4255,7 @@ int main(int argc,char**argv){
         p.hunger=std::max(0.0f,p.hunger-dt*(100.0f/600.0f));
         int lost_parts=(p.headless?1:0)+(p.arm_cut[0]?1:0)+(p.arm_cut[1]?1:0)+(p.leg_cut[0]?1:0)+(p.leg_cut[1]?1:0)+(p.torso_cut?1:0);
         if(p.hunger<=0.0f)p.health=std::max(0.0f,p.health-dt*2.0f);
-        else if(p.hunger>=80.0f&&lost_parts==0)p.health=std::min(p.max_health,p.health+dt*1.5f);
+        else if(!game_over&&p.hunger>=80.0f&&lost_parts==0)p.health=std::min(p.max_health,p.health+dt*1.5f);
         if(p.headless){
             if(!p.head_landed){
                 p.head_vz-=520.0f*dt;
@@ -4285,7 +4302,7 @@ int main(int argc,char**argv){
             player_knock_left=std::max(0.0f,player_knock_left-step);
         }
         bool player_staggered=player_stagger>0.0f;
-        p.crouch=k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL];
+        p.crouch=(k[SDL_SCANCODE_LCTRL]||k[SDL_SCANCODE_RCTRL])&&!game_over;
         bool want_block=false;
         if(!creative&&!riding&&!game_over&&!paused&&!player_staggered&&!both_arms()&&!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!naming_open&&!war_popup&&!worldmap.is_open()&&!research_open&&hotbar[selected]==ITEM_AXE&&hotbar_count[selected]>0){
             Uint32 mb=SDL_GetMouseState(nullptr,nullptr);
@@ -4297,6 +4314,7 @@ int main(int argc,char**argv){
         bool sprint=(k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])&&!player_blocking&&!player_staggered&&p.stamina>0.1f;
         float sf=0.55f+0.45f*(p.stamina/p.max_stamina);
         float sp=220.0f*(p.crouch?0.45f:1.0f)*sf*(sprint?1.65f:1.0f)*(0.75f+0.75f*p.movement_skill);
+        if(game_over)sp=0.0f;
         if(wstate.aim&&is_ranged_weapon(hotbar[selected]))sp*=0.65f;
         if(player_blocking)sp*=0.55f;
         if(player_staggered)sp=0.0f;
@@ -4327,6 +4345,7 @@ int main(int argc,char**argv){
         }
         if(walking)p.movement_skill=std::min(1.0f,p.movement_skill+(sp*dt/200000.0f));
         if(p.leg_cut[0]&&p.leg_cut[1])walking=false;
+        if(game_over)walking=false;
         p.body_walking=walking&&!riding;
         if(p.body_walking)p.body_walk_phase=std::fmod(p.body_walk_phase+std::max(60.0f,sp)*dt*0.22f,6.2831853f);
         }
@@ -4348,7 +4367,7 @@ int main(int argc,char**argv){
                 prev_sp=spNow;
             }
             bool onGround=(p.z<=0.01f)||blocks.grounded(p.x,p.y,p.z,12.0f);
-            if(!(creative&&creative_fly)&&k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround&&!(p.leg_cut[0]&&p.leg_cut[1])){p.vz=190.0f;jumpLatch=true;}
+            if(!(creative&&creative_fly)&&!game_over&&k[SDL_SCANCODE_SPACE]&&!jumpLatch&&onGround&&!(p.leg_cut[0]&&p.leg_cut[1])){p.vz=190.0f;jumpLatch=true;}
             if(!k[SDL_SCANCODE_SPACE])jumpLatch=false;
             float vertical_fly=(creative&&creative_fly)?((k[SDL_SCANCODE_SPACE]?320.0f:0.0f)-((k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT])?320.0f:0.0f)):0.0f;
             bool flying=creative&&creative_fly;
@@ -4897,7 +4916,7 @@ int main(int argc,char**argv){
             pmark(9,ps);
             p.x=save_px;p.y=save_py;p.z=save_pz;p.yaw=save_pyaw;p.pitch=save_ppitch;p.crouch=save_pcrouch;
             pui_start=SDL_GetPerformanceCounter();
-            if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused && !research_open){
+            if(!inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !market_menu && !paused && !game_over && !research_open){
             if(!render_headless && !both_arms()){
             auto draw_held=[&](){
             if(hotbar[selected]==ITEM_AXE) draw_axe_view(ren,W,H,hand,axe,p.swing_anim>0.0f?1.0f-p.swing_anim/0.32f:0.0f,player_blocking?1.0f:0.0f);
@@ -4938,9 +4957,9 @@ int main(int argc,char**argv){
             }
         }
         }
-        if(!intro_active)draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
+        if(!intro_active&&!game_over)draw_damage_veins(ren,W,H,1.0f-p.health/p.max_health,p.hurt_flash,SDL_GetTicks()/1000.0f);
         // C++ HUD: crosshair, bars, scrollable hotbar.
-        if(!intro_active && !inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused && !research_open){
+        if(!intro_active && !inventory && !crafting && !workbench_menu && !chest_menu && !market_menu && !paused && !game_over && !research_open){
             bool scoped=(hotbar[selected]==ITEM_SNIPER_RIFLE&&wstate.aim_t>0.5f);
             if(!scoped){
             SDL_SetRenderDrawColor(ren,238,238,238,255);
@@ -5837,7 +5856,7 @@ int main(int argc,char**argv){
             SDL_SetRenderDrawColor(ren,20,20,24,255);
             SDL_RenderDrawLine(ren,mouse_x+2,mouse_y+2,mouse_x+12,mouse_y+6);
         }
-        if(!intro_active && !worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !market_menu && !paused && !research_open)
+        if(!intro_active && !game_over && !worldmap.is_open() && !inventory && !crafting && !workbench_menu && !chest_menu && !npc_menu && !jobs_menu && !field_menu && !market_menu && !paused && !research_open)
             {Uint64 mm=SDL_GetPerformanceCounter();worldmap.draw_minimap(ren,W,H,p.x,p.y,p.yaw,settlements);pmark(10,mm);}
         draw_level_fx(ren,W,H,level_fx,level_fx_life,level_fx_level);
         if((shot_mode&&shot_frame>=shot_target)||want_shot){
@@ -5845,12 +5864,16 @@ int main(int argc,char**argv){
             bp_capture(shot_mode?cli_out:std::string("/tmp/bp_live"));
             if(shot_mode)exit(0);
         }
-        {char sb[40];std::snprintf(sb,sizeof(sb),"WORLD SPEED %dX  [1-5]",(int)SPEED_MULT[speed_idx]);
+        if(!game_over){char sb[40];std::snprintf(sb,sizeof(sb),"WORLD SPEED %dX  [1-5]",(int)SPEED_MULT[speed_idx]);
          draw5(ren,sb,16,16,2,speed_idx?250:228,speed_idx?224:222,speed_idx?140:208);}
         if(creative){
             draw5(ren,"CREATIVE MODE  DOUBLE-SPACE=FLY  SHIFT=DOWN  Y=SAVE CAMP  B=FIELDS",16,44,1,236,226,170);
             if(creative_fly)draw5(ren,"FLYING",16,62,2,160,232,255);
             if(creative_toast>0.0f){creative_toast-=0.016f;draw5(ren,"CAMP SAVED",W/2-90,110,4,160,255,160);}
+        }
+        if(game_over){
+            int wmx,wmy,mx,my;SDL_GetMouseState(&wmx,&wmy);logical_point(wmx,wmy,mx,my);
+            draw_game_over(ren,W,H,mx,my);
         }
         SDL_RenderPresent(ren);
         if(pui_start)pmark(13,pui_start);
