@@ -2821,6 +2821,39 @@ int main(int argc,char**argv){
         }
         fprintf(stderr,"shot -> %s.bmp/.txt\n",out.c_str());
     };
+    auto handle_paused_ui=[&](const SDL_Event&e){
+        int lx,ly;logical_point(e.type==SDL_MOUSEMOTION?e.motion.x:(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP?e.button.x:mouse_x),
+                                e.type==SDL_MOUSEMOTION?e.motion.y:(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP?e.button.y:mouse_y),lx,ly);
+        if(e.type==SDL_MOUSEMOTION||e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){mouse_x=lx;mouse_y=ly;}
+        int mpx=W/2-160,mpy=H/2-146,opx=W/2-180,opy=H/2-123;
+        SDL_Rect main_rects[4]={{mpx+40,mpy+62,240,40},{mpx+40,mpy+110,240,40},{mpx+40,mpy+158,240,40},{mpx+40,mpy+206,240,40}};
+        SDL_Rect volume{opx+36,opy+68,288,40},full_btn{opx+36,opy+116,288,40},back_btn{opx+36,opy+174,288,40};
+        pause_hover=-1;
+        if(pause_page==0){for(int i=0;i<4;i++)if(mouse_x>=main_rects[i].x&&mouse_x<main_rects[i].x+main_rects[i].w&&mouse_y>=main_rects[i].y&&mouse_y<main_rects[i].y+main_rects[i].h)pause_hover=i;}
+        else{if(mouse_x>=volume.x&&mouse_x<volume.x+volume.w&&mouse_y>=volume.y&&mouse_y<volume.y+volume.h)pause_hover=0;else if(mouse_x>=full_btn.x&&mouse_x<full_btn.x+full_btn.w&&mouse_y>=full_btn.y&&mouse_y<full_btn.y+full_btn.h)pause_hover=1;else if(mouse_x>=back_btn.x&&mouse_x<back_btn.x+back_btn.w&&mouse_y>=back_btn.y&&mouse_y<back_btn.y+back_btn.h)pause_hover=2;}
+        if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
+            if(pause_page==0){
+                if(pause_hover==0){paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                else if(pause_hover==1)pause_page=1;
+                else if(pause_hover==2){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;p.head_spin=0.0f;p.arm_cut[0]=p.arm_cut[1]=false;p.leg_cut[0]=p.leg_cut[1]=false;p.torso_cut=false;p.regrow_t=0.0f;p.regrow_mask=0;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                else if(pause_hover==3)run=false;
+            }else{
+                if(pause_hover==0){volume_drag=true;master_volume=std::clamp((mouse_x-volume.x)/(float)volume.w,0.0f,1.0f);}
+                else if(pause_hover==1)set_fullscreen(!fullscreen);
+                else if(pause_hover==2)pause_page=0;
+            }
+        }
+        if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT)volume_drag=false;
+        if(e.type==SDL_MOUSEMOTION&&volume_drag&&pause_page==1)master_volume=std::clamp((mouse_x-volume.x)/(float)volume.w,0.0f,1.0f);
+        if(e.type==SDL_KEYDOWN){
+            if(e.key.keysym.sym==SDLK_ESCAPE){if(pause_page==1)pause_page=0;else{paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}}
+            else if(pause_page==0&&e.key.keysym.sym==SDLK_o)pause_page=1;
+            else if(pause_page==0&&e.key.keysym.sym==SDLK_r){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;p.head_spin=0.0f;p.arm_cut[0]=p.arm_cut[1]=false;p.leg_cut[0]=p.leg_cut[1]=false;p.torso_cut=false;p.regrow_t=0.0f;p.regrow_mask=0;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+            else if(pause_page==0&&e.key.keysym.sym==SDLK_q)run=false;
+        }
+    };
+    bool music_paused_synced=false;
+    float music_volume_synced=1.0f;
     while(run){
         Uint64 pframe_start=SDL_GetPerformanceCounter();
         Uint64 pframe_all=pframe_start;
@@ -2829,6 +2862,20 @@ int main(int argc,char**argv){
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT) run=false;
             if(intro_active){
+                if(e.type==SDL_KEYDOWN && e.key.keysym.sym==SDLK_ESCAPE){
+                    if(paused){
+                        if(pause_page==1)pause_page=0;
+                        else{paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
+                    }else{
+                        paused=true;
+                        pause_page=0;pause_hover=-1;volume_drag=false;
+                        SDL_SetRelativeMouseMode(SDL_FALSE);SDL_ShowCursor(SDL_DISABLE);
+                        int gmx=0,gmy=0;SDL_GetMouseState(&gmx,&gmy);logical_point(gmx,gmy,mouse_x,mouse_y);
+                        capture=true;
+                    }
+                    continue;
+                }
+                if(paused){handle_paused_ui(e);continue;}
                 if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_F12)want_shot=true;
                 if(e.type==SDL_KEYDOWN && (e.key.keysym.sym>=SDLK_1&&e.key.keysym.sym<=SDLK_5 ||
                    e.key.keysym.sym>=SDLK_KP_1&&e.key.keysym.sym<=SDLK_KP_5)){
@@ -3298,35 +3345,7 @@ int main(int argc,char**argv){
                 continue;
             }
             if(paused){
-                int lx,ly;logical_point(e.type==SDL_MOUSEMOTION?e.motion.x:(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP?e.button.x:mouse_x),
-                                        e.type==SDL_MOUSEMOTION?e.motion.y:(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP?e.button.y:mouse_y),lx,ly);
-                if(e.type==SDL_MOUSEMOTION||e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){mouse_x=lx;mouse_y=ly;}
-                int mpx=W/2-160,mpy=H/2-146,opx=W/2-180,opy=H/2-123;
-                SDL_Rect main_rects[4]={{mpx+40,mpy+62,240,40},{mpx+40,mpy+110,240,40},{mpx+40,mpy+158,240,40},{mpx+40,mpy+206,240,40}};
-                SDL_Rect volume{opx+36,opy+68,288,40},full_btn{opx+36,opy+116,288,40},back_btn{opx+36,opy+174,288,40};
-                pause_hover=-1;
-                if(pause_page==0){for(int i=0;i<4;i++)if(mouse_x>=main_rects[i].x&&mouse_x<main_rects[i].x+main_rects[i].w&&mouse_y>=main_rects[i].y&&mouse_y<main_rects[i].y+main_rects[i].h)pause_hover=i;}
-                else{if(mouse_x>=volume.x&&mouse_x<volume.x+volume.w&&mouse_y>=volume.y&&mouse_y<volume.y+volume.h)pause_hover=0;else if(mouse_x>=full_btn.x&&mouse_x<full_btn.x+full_btn.w&&mouse_y>=full_btn.y&&mouse_y<full_btn.y+full_btn.h)pause_hover=1;else if(mouse_x>=back_btn.x&&mouse_x<back_btn.x+back_btn.w&&mouse_y>=back_btn.y&&mouse_y<back_btn.y+back_btn.h)pause_hover=2;}
-                if(e.type==SDL_MOUSEBUTTONDOWN&&e.button.button==SDL_BUTTON_LEFT){
-                    if(pause_page==0){
-                        if(pause_hover==0){paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
-                        else if(pause_hover==1)pause_page=1;
-                        else if(pause_hover==2){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;p.head_spin=0.0f;p.arm_cut[0]=p.arm_cut[1]=false;p.leg_cut[0]=p.leg_cut[1]=false;p.torso_cut=false;p.regrow_t=0.0f;p.regrow_mask=0;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
-                        else if(pause_hover==3)run=false;
-                    }else{
-                        if(pause_hover==0){volume_drag=true;master_volume=std::clamp((mouse_x-volume.x)/(float)volume.w,0.0f,1.0f);}
-                        else if(pause_hover==1)set_fullscreen(!fullscreen);
-                        else if(pause_hover==2)pause_page=0;
-                    }
-                }
-                if(e.type==SDL_MOUSEBUTTONUP&&e.button.button==SDL_BUTTON_LEFT)volume_drag=false;
-                if(e.type==SDL_MOUSEMOTION&&volume_drag&&pause_page==1)master_volume=std::clamp((mouse_x-volume.x)/(float)volume.w,0.0f,1.0f);
-                if(e.type==SDL_KEYDOWN){
-                    if(e.key.keysym.sym==SDLK_ESCAPE){if(pause_page==1)pause_page=0;else{paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}}
-                    else if(pause_page==0&&e.key.keysym.sym==SDLK_o)pause_page=1;
-                    else if(pause_page==0&&e.key.keysym.sym==SDLK_r){p.max_health=100.0f;p.health=p.max_health;p.hunger=std::max(p.hunger,60.0f);p.hurt_flash=0.0f;p.x=0.0f;p.y=0.0f;p.z=0.0f;p.vz=0.0f;p.headless=false;p.head_landed=false;p.head_impact=false;p.head_roll=0.0f;p.head_spin=0.0f;p.arm_cut[0]=p.arm_cut[1]=false;p.leg_cut[0]=p.leg_cut[1]=false;p.torso_cut=false;p.regrow_t=0.0f;p.regrow_mask=0;npcs.reset_player_parts();game_over=false;paused=false;SDL_SetRelativeMouseMode(SDL_TRUE);SDL_ShowCursor(SDL_DISABLE);}
-                    else if(pause_page==0&&e.key.keysym.sym==SDLK_q)run=false;
-                }
+                handle_paused_ui(e);
                 continue;
             }            // The player charges and releases MEDICINE/POMEGRANADE.
             if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!market_menu&&!paused&&!worldmap.is_open()&&!research_open&&!both_arms()&&(hotbar[selected]==ITEM_MEDICINE||hotbar[selected]==ITEM_POMEGRENADE)){
@@ -3964,6 +3983,8 @@ int main(int argc,char**argv){
             }
             continue;
         }
+        if(music_paused_synced!=paused){music_paused_synced=paused;intro_music.set_paused(paused);musician_music.set_paused(paused);}
+        if(music_volume_synced!=master_volume){music_volume_synced=master_volume;intro_music.set_volume(master_volume);musician_music.set_volume(master_volume);}
         if(!inventory&&!crafting&&!workbench_menu&&!chest_menu&&!npc_menu&&!jobs_menu&&!field_menu&&!market_menu&&!paused&&!game_over&&!naming_open&&!war_popup&&!worldmap.is_open()&&!research_open){
             SDL_SetRelativeMouseMode(SDL_TRUE);
             SDL_CaptureMouse(SDL_TRUE);
@@ -3992,7 +4013,7 @@ int main(int argc,char**argv){
         if(paused||market_menu)dt=0.0f;
         else dt*=SPEED_MULT[speed_idx];
         if(intro_active){
-            float step=std::clamp(real_dt,0.0f,0.05f)*SPEED_MULT[speed_idx];
+            float step=paused?0.0f:std::clamp(real_dt,0.0f,0.05f)*SPEED_MULT[speed_idx];
             intro_t+=step;
             float u=std::clamp(intro_t/intro_duration,0.0f,1.0f);
             float e=u*u*(3.0f-2.0f*u);
@@ -4052,7 +4073,7 @@ int main(int argc,char**argv){
             }
             dt=0.0f;
         }
-        if(!intro_active && npcs.has_musician()){
+        if(!intro_active && !paused && npcs.has_musician()){
             if(!musician_armed){
                 musician_armed=true;musician_arm_t=0.0f;
                 npcs.set_musician_playing(true,0);

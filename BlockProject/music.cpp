@@ -1,23 +1,54 @@
 #include "music.hpp"
 #include <dlfcn.h>
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <vector>
 
+void MusicPlayer::audio_cb(void*ud,Uint8*stream,int len){
+    MusicPlayer*self=(MusicPlayer*)ud;
+    if(!stream||len<=0)return;
+    SDL_memset(stream,0,(size_t)len);
+    if(self->pcm_.empty())return;
+    size_t pos=self->pos_.load(std::memory_order_relaxed);
+    size_t avail=self->pcm_.size()>pos?self->pcm_.size()-pos:0;
+    size_t n=std::min((size_t)len,avail);
+    n&=~(size_t)1u;
+    if(n==0)return;
+    const int16_t*src=(const int16_t*)(self->pcm_.data()+pos);
+    int16_t*dst=(int16_t*)stream;
+    float v=self->vol_.load(std::memory_order_relaxed);
+    size_t samples=n/2;
+    for(size_t i=0;i<samples;i++){
+        int32_t val=(int32_t)((float)src[i]*v);
+        if(val>32767)val=32767;
+        else if(val<-32768)val=-32768;
+        dst[i]=(int16_t)val;
+    }
+    self->pos_.store(pos+n,std::memory_order_relaxed);
+}
 void MusicPlayer::stop(){
     if(dev){
-        SDL_ClearQueuedAudio((SDL_AudioDeviceID)dev);
         SDL_CloseAudioDevice((SDL_AudioDeviceID)dev);
         dev=0;
     }
     rate_=0;channels_=0;
+    pcm_.clear();
+    pos_.store(0,std::memory_order_relaxed);
+}
+void MusicPlayer::set_volume(float v){
+    vol_.store(std::clamp(v,0.0f,1.0f),std::memory_order_relaxed);
+}
+void MusicPlayer::set_paused(bool p){
+    paused_.store(p);
+    if(dev)SDL_PauseAudioDevice((SDL_AudioDeviceID)dev,p?1:0);
 }
 bool MusicPlayer::playing() const{
-    return dev && SDL_GetQueuedAudioSize((SDL_AudioDeviceID)dev)>0;
+    return dev&&pos_.load(std::memory_order_relaxed)<pcm_.size();
 }
 bool MusicPlayer::finished() const{
-    return !dev || SDL_GetQueuedAudioSize((SDL_AudioDeviceID)dev)==0;
+    return !dev||pos_.load(std::memory_order_relaxed)>=pcm_.size();
 }
 bool MusicPlayer::decode_file(const char* path,Decoded& out){
     out.pcm.clear();out.rate=0;out.channels=0;
@@ -67,30 +98,23 @@ bool MusicPlayer::decode_file(const char* path,Decoded& out){
 }
 bool MusicPlayer::play_decoded(const Decoded& audio){
     if(audio.pcm.empty()||audio.rate<=0||audio.channels<1)return false;
-    if(SDL_InitSubSystem(SDL_INIT_AUDIO)!=0)return false;
-    if(dev && rate_==audio.rate && channels_==audio.channels){
-        SDL_ClearQueuedAudio((SDL_AudioDeviceID)dev);
-        if(SDL_QueueAudio((SDL_AudioDeviceID)dev,audio.pcm.data(),(Uint32)audio.pcm.size())!=0)return false;
-        SDL_PauseAudioDevice((SDL_AudioDeviceID)dev,0);
-        return true;
-    }
     stop();
-    SDL_AudioSpec want{};want.freq=audio.rate;want.format=AUDIO_S16SYS;want.channels=(Uint8)audio.channels;want.samples=4096;want.callback=nullptr;
+    pcm_.assign(audio.pcm.begin(),audio.pcm.end());
+    pos_.store(0,std::memory_order_relaxed);
+    if(SDL_InitSubSystem(SDL_INIT_AUDIO)!=0){pcm_.clear();return false;}
+    SDL_AudioSpec want{};want.freq=audio.rate;want.format=AUDIO_S16SYS;want.channels=(Uint8)audio.channels;
+    want.samples=1024;want.callback=MusicPlayer::audio_cb;want.userdata=this;
     SDL_AudioSpec have{};
     SDL_AudioDeviceID d=SDL_OpenAudioDevice(nullptr,0,&want,&have,0);
-    if(!d)return false;
+    if(!d){pcm_.clear();return false;}
     if(have.format!=want.format||have.channels!=want.channels||have.freq!=want.freq){
-        SDL_CloseAudioDevice(d);return false;
+        SDL_CloseAudioDevice(d);pcm_.clear();return false;
     }
-    if(SDL_QueueAudio(d,audio.pcm.data(),(Uint32)audio.pcm.size())!=0){
-        SDL_CloseAudioDevice(d);return false;
-    }
-    SDL_PauseAudioDevice(d,0);
     dev=(unsigned int)d;rate_=audio.rate;channels_=audio.channels;
+    SDL_PauseAudioDevice(d,paused_.load()?1:0);
     return true;
 }
 bool MusicPlayer::play_file(const char* path){
-    stop();
     Decoded d;
     if(!decode_file(path,d))return false;
     return play_decoded(d);
