@@ -2665,6 +2665,7 @@ void NpcSystem::land_intro_party(float x,float y,float fx,float fy){
         n.dfx=n.fx=dx/dl;n.dfy=n.fy=dy/dl;
         n.walking=false;n.sleeping=false;n.role=0;n.job=-1;n.no_armor=true;n.passive_static=false;
         n.prev_x=n.x;n.prev_y=n.y;n.prev_ok=true;
+        if(n.dancer){n.party_time=0.0f;n.party_throw_t=0.0f;}
     }
 }
 void NpcSystem::set_musician_playing(bool playing,int song){
@@ -3827,7 +3828,9 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
                 float nl=std::hypot(n.dfx,n.dfy);if(nl>1e-4f){n.dfx/=nl;n.dfy/=nl;}
                 n.fx=n.dfx;n.fy=n.dfy;
             }
-            n.party_time+=dt;
+            // The dance/bottle party only happens on the ship; once off the
+            // deck the dancers idle in place.
+            n.party_time=0.0f;
             continue;
         }
         if(n.musician){
@@ -4925,7 +4928,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.useFac=euro?1.0f:0.0f;
         int wk=0;
         if(n.musician)wk=(n.guitar_anim>0.03f)?7:0;
-        else if(n.dancer)wk=8;
+        else if(n.dancer&&n.on_deck)wk=8;
         else if(n.role>0&&!bothArms){
             if(n.template_unit&&n.template_type==3)wk=(n.ammo>0)?6:0;
             else if(n.grenadier)wk=(n.ammo>0&&n.attack_anim<=0.05f)?5:0;
@@ -4944,7 +4947,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
             in.weapon=(n.guitar_anim>0.03f)?7.0f:0.0f;
             in.swing=std::clamp(n.guitar_anim,0.0f,1.0f);
             in.block=0.0f;in.pad=n.music_time;
-        }else if(n.dancer){
+        }else if(n.dancer&&n.on_deck){
             in.weapon=8.0f;in.swing=0.0f;in.block=0.0f;in.pad=n.party_time;
             in.bob=std::fabs(std::sin(n.party_time*5.6f+n.dancer_style*0.7f))*4.6f;
         }
