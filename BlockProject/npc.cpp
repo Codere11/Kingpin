@@ -401,7 +401,7 @@ static void npc_move_toward_once(NpcSystem::Npc&n,float tx,float ty,float stop,f
     const int MAXSTEP=44;
     int nav_tgx=std::clamp(tgx,nsx-MAXSTEP,nsx+MAXSTEP);
     int nav_tgy=std::clamp(tgy,nsy-MAXSTEP,nsy+MAXSTEP);
-    bool have_path=n.nav_n>0&&n.nav_i<n.nav_n&&n.nav_gx==nav_tgx&&n.nav_gy==nav_tgy;
+    bool have_path=n.nav_n>0&&n.nav_i<n.nav_n&&n.nav_gx==tgx&&n.nav_gy==tgy;
     if(!have_path){
         float nx=n.x+dx/d*step,ny=n.y+dy/d*step;
         if(npc_segment_passable(b,n.x,n.y,nx,ny,n.z)){
@@ -409,8 +409,12 @@ static void npc_move_toward_once(NpcSystem::Npc&n,float tx,float ty,float stop,f
             n.x=nx;n.y=ny;n.fx=dx/d;n.fy=dy/d;n.dfx=n.fx;n.dfy=n.fy;
             return;
         }
-        if(n.nav_fail_cd>0.0f&&n.nav_fail_gx==nav_tgx&&n.nav_fail_gy==nav_tgy)return;
-        if(!npc_build_path(n,nav_tgx,nav_tgy)){n.nav_fail_gx=nav_tgx;n.nav_fail_gy=nav_tgy;n.nav_fail_cd=2.0f;return;}
+        if(n.nav_fail_cd>0.0f&&n.nav_fail_gx==tgx&&n.nav_fail_gy==tgy)return;
+        if(!npc_build_path(n,nav_tgx,nav_tgy)){n.nav_fail_gx=tgx;n.nav_fail_gy=tgy;n.nav_fail_cd=2.0f;return;}
+        // Remember the real target cell, not the MAXSTEP-clamped chunk goal:
+        // comparing against the clamped cell made long paths oscillate/reset
+        // forever at every MAXSTEP boundary.
+        n.nav_gx=tgx;n.nav_gy=tgy;
         n.nav_fail_cd=0.0f;
     }
     float budget=step;
