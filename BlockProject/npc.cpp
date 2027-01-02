@@ -1625,7 +1625,9 @@ bool NpcSystem::work_wall_orders(Npc&n,int idx,int si,float dt){
             }
             if(found){sx=bx;sy=by;return true;}
         }
-        return false;
+        // No production table available (e.g. a freshly conquered native
+        // camp): the workers can still craft at the settlement campfire.
+        sx=sm->x;sy=sm->y;return true;
     };
     // Once the carried walls cover the pending orders (or there is no more
     // wood to turn into walls), place them exactly on the ordered tiles.
@@ -1727,7 +1729,8 @@ bool NpcSystem::work_house_orders(Npc&n,int idx,int si,float dt){
             }
             if(found){sx=bx;sy=by;return true;}
         }
-        return false;
+        // No production table: craft beds at the campfire instead of stalling.
+        sx=sm->x;sy=sm->y;return true;
     };
     auto fetch_wood=[&](int want)->bool{
         if(want<=0)return false;
@@ -3748,8 +3751,12 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
             bool hasMarkedHouse=false;for(auto&hh:sm->houses)if(hh.demolish){hasMarkedHouse=true;break;}
             if(sm->wall_orders.empty()&&sm->wall_demolish.empty()&&sm->house_orders.empty()&&!hasMarkedHouse)continue;
             int b=-1;
-            for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==-1){b=(int)i;break;}}
+            for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&!q.musician&&!q.dancer&&q.job==-1){b=(int)i;break;}}
             if(b<0)for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&q.job==0){b=(int)i;break;}}
+            // Production jobs must never starve construction: if every worker
+            // has a specialist job, one of them temporarily handles building
+            // orders first and returns to their job when construction is done.
+            if(b<0)for(size_t i=0;i<list_.size();i++){auto&q=list_[i];if(q.health>0&&q.home_settlement==si&&q.role==0&&!q.musician&&!q.dancer){b=(int)i;break;}}
             wall_builder[si]=b;
         }
     }
