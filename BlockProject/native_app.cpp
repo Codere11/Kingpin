@@ -2229,6 +2229,10 @@ int main(int argc,char**argv){
             selected=1;
         } else {
         // ---- normal game setup ----
+        // Starting supplies: axe, one campfire item, and ten loaves of bread.
+        hotbar[0]=ITEM_AXE;hotbar_count[0]=1;hotbar_grade[0]=-1;
+        hotbar[1]=ITEM_CAMPFIRE;hotbar_count[1]=1;hotbar_grade[1]=-1;
+        hotbar[2]=ITEM_BREAD;hotbar_count[2]=10;hotbar_grade[2]=-1;
         CampTemplate tpl; bool has_tpl=tpl.load(camp_template_path());
         // ---- EUROPEAN FACTION CAMP: artisan + brewer tables, chests ---------
         // Ammo chest right next to the campfire, two work tables and two
@@ -3807,7 +3811,7 @@ int main(int argc,char**argv){
             if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && !both_arms() && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
                e.button.button==SDL_BUTTON_RIGHT &&
                (hotbar[selected]==ITEM_WORKBENCH||hotbar[selected]==ITEM_ARTISAN_TABLE||
-                hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_CAMPFIRE||hotbar[selected]==ITEM_JOBS_POST||hotbar[selected]==ITEM_HITCHING_POST||hotbar[selected]==ITEM_PIGEON_COOP) && hotbar_count[selected]>0){
+                hotbar[selected]==ITEM_BREWER_TABLE||hotbar[selected]==ITEM_JOBS_POST||hotbar[selected]==ITEM_HITCHING_POST||hotbar[selected]==ITEM_PIGEON_COOP) && hotbar_count[selected]>0){
                 int item=hotbar[selected];
                 int kind=item==ITEM_WORKBENCH?0:(item==ITEM_ARTISAN_TABLE?1:(item==ITEM_BREWER_TABLE?2:(item==ITEM_JOBS_POST?4:(item==ITEM_HITCHING_POST?5:(item==ITEM_PIGEON_COOP?6:3)))));
                 BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};
@@ -3829,6 +3833,27 @@ int main(int argc,char**argv){
                         if(workbenches.place(tx,ty,tz,rot,kind)){
                             consume_selected();
                             if(kind==1||kind==2)npcs.auto_assign_jobs();
+                        }
+                    }
+                }
+            }
+            if(!plantPicked && !foodEaten && !farmAction && !workbench_menu && !chest_menu && !both_arms() && e.type==SDL_MOUSEBUTTONDOWN && capture && !inventory && !crafting &&
+               e.button.button==SDL_BUTTON_RIGHT && hotbar[selected]==ITEM_CAMPFIRE && hotbar_count[selected]>0){
+                BlockCamera bc{p.x,p.y,p.z+(p.crouch?38.0f:56.0f),p.yaw,p.pitch};BlockHit bh;
+                if(blocks.raycast(bc,6.0f*BLOCK,bh)){
+                    int tx=bh.bx,ty=bh.by,tz=bh.bz;
+                    if(bh.block){tx+=bh.nx;ty+=bh.ny;tz+=bh.nz;}else tz=0;
+                    float wx=(tx+0.5f)*BLOCK,wy=(ty+0.5f)*BLOCK;
+                    int rot=(std::abs(std::cos(p.yaw))>=std::abs(std::sin(p.yaw)))?0:1;
+                    bool free=(tz==0);
+                    if(blocks.occupied(tx,ty,tz)||workbenches.occupied(tx,ty,tz)||chests.occupied(tx,ty)||settlements.has_field(tx,ty))free=false;
+                    if(free&&!workbenches.overlaps_player(tx,ty,tz,rot,p.x,p.y,p.z,12.0f,58.0f,3)){
+                        int nsi=settlements.found_settlement(wx,wy);
+                        if(nsi>=0){
+                            consume_selected();
+                            ship.unlock_settlement(settlements,nsi);
+                            worldmap.discover_home(nsi,settlements.player_faction);
+                            if(TRACE)fprintf(stderr,"CAMPFIRE FOUNDED settlement=%d at %.0f,%.0f\n",nsi,wx,wy);
                         }
                     }
                 }

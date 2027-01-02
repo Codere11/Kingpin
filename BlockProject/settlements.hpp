@@ -81,6 +81,10 @@ public:
     // Every pair of settlements (i<j) whose Voronoi territories touch.
     void border_settlement_pairs(std::vector<std::pair<int,int>>&out) const;
     void mark_conquered(int i);
+    // Player places a campfire item: founds a brand-new conquered settlement
+    // centred on that campfire.  Returns its index or -1 if the site is not
+    // valid (water / inside another settlement's cleared area).
+    int found_settlement(float x,float y);
     void set_name(int i,const std::string&name);
     bool harvest_at(int tx,int ty,int&kind);
     BedrollStrike axe_hit_bedroll(const SettlementCamera& cam,float reach);

@@ -690,6 +690,25 @@ void SettlementSystem::mark_conquered(int i){
     if(player_settlement<0)player_settlement=i; // first conquered camp becomes home
     ensure_crop_strains(i);
 }
+int SettlementSystem::found_settlement(float x,float y){
+    if(bp_shore_dist(x,y,seed_)<8.0f)return -1;
+    for(auto&o:list_){
+        if(std::hypot(x-o.x,y-o.y)<o.clear_radius)return -1;
+    }
+    Settlement s;
+    s.x=x;s.y=y;s.people=0;s.teepees=0;
+    s.campfire=true;s.conquered=true;s.faction=player_faction;s.scouted_by=player_faction;
+    faction_crops(s,seed_);
+    s.ring=6.0f;
+    s.clear_radius=2200.0f;
+    int cnt=0;for(auto&o:list_)if(o.conquered&&o.faction==player_faction)cnt++;
+    s.name="Settlement "+std::to_string(cnt+1);
+    list_.push_back(s);
+    int si=(int)list_.size()-1;
+    if(player_settlement<0)player_settlement=si;
+    ensure_crop_strains(si);
+    return si;
+}
 void SettlementSystem::set_name(int i,const std::string&name){if(i>=0&&i<(int)list_.size())list_[i].name=name;}
 bool SettlementSystem::blocked(float x,float y) const {
     for(auto &s:list_){
