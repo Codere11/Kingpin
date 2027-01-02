@@ -115,6 +115,28 @@ with open(OUT_H, 'w') as f:
             % (hminx, hmaxx, hminy, hmaxy))
     f.write('static const float SHIP_WALK_X0=%.3ff, SHIP_WALK_X1=%.3ff, SHIP_WALK_Y0=%.3ff, SHIP_WALK_Y1=%.3ff;\n'
             % (hminx + 25.0, hmaxx - 25.0, hminy + 22.0, hmaxy - 20.0))
+    f.write('struct ShipObstacle { float x0,x1,y0,y1,z0,z1; };\n')
+    f.write('static const ShipObstacle SHIP_OBSTACLES[] = {\n')
+    for name, verts, faces, bb in ship_objs:
+        if name == 'Cube.015':
+            continue
+        ox0 = min(v.x for v in bb) * S
+        ox1 = max(v.x for v in bb) * S
+        oy0 = min(v.y for v in bb) * S
+        oy1 = max(v.y for v in bb) * S
+        oz0 = min(v.z for v in bb) * S
+        oz1 = max(v.z for v in bb) * S
+        # Old Blender bound_box is in local space; use evaluated world verts.
+        ox0 = min(v.x for v in verts) * S
+        ox1 = max(v.x for v in verts) * S
+        oy0 = min(v.y for v in verts) * S
+        oy1 = max(v.y for v in verts) * S
+        oz0 = min(v.z for v in verts) * S
+        oz1 = max(v.z for v in verts) * S
+        f.write('  {%.3ff,%.3ff,%.3ff,%.3ff,%.3ff,%.3ff}, // %s\n'
+                % (ox0, ox1, oy0, oy1, oz0, oz1, name))
+    f.write('};\n')
+    f.write('static const int SHIP_OBSTACLE_COUNT=(int)(sizeof(SHIP_OBSTACLES)/sizeof(SHIP_OBSTACLES[0]));\n')
     f.write('static const ShipMeshTri SHIP_TRIS[] = {\n')
     for pts, rgb, name in tris:
         (a, b, c) = pts

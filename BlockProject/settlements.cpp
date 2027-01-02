@@ -266,7 +266,10 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
         uint32_t hd=h32((uint32_t)seed_,0x5F0E5u,4242u);
         for(int i=2;i>0;i--){int j=(int)(h32(hd,(uint32_t)i,77u)%(uint32_t)(i+1));std::swap(dirsLeft[i],dirsLeft[j]);}
         struct StartFaction{int fac,dir,slot;};
-        StartFaction starts[4]={{player_faction,3,0},{rival_faction,dirsLeft[0],1},{third_faction,dirsLeft[1],2},{fourth_faction,dirsLeft[2],3}};
+        // The player starts with NO settlement: only the three AI powers
+        // found their shore colonies.  The player must conquer and build up
+        // their own home camp after landing.
+        StartFaction starts[3]={{rival_faction,dirsLeft[0],1},{third_faction,dirsLeft[1],2},{fourth_faction,dirsLeft[2],3}};
         static const char* DIRNAME[4]={"north","east","south","west"};
         CampTemplate tpl;
         bool has_tpl=tpl.load(camp_template_path());
@@ -318,55 +321,17 @@ SettlementSystem::SettlementSystem(int seed):seed_(seed){
             int si=(int)list_.size()-1;
             Settlement&ns=list_[si];
             ns.faction=st.fac;
-            if(st.slot==0){
-                ns.conquered=true;
-                if(ns.name.empty())ns.name="Settlement 1";
-                player_settlement=si;
-                apply_tpl(ns,st.dir);
-            } else {
-                ns.scouted_by=st.fac;
-                if(ns.name.empty())ns.name=make_city_name(st.fac,h32((uint32_t)seed_,(uint32_t)si,555u+(uint32_t)st.slot));
-                faction_crops(ns,seed_);
-                faction_fields(ns);
-                apply_tpl(ns,st.dir);
-                if(st.slot==1)rival_settlement=si;
-                else if(st.slot==2)third_settlement=si;
-                else fourth_settlement=si;
-            }
+            ns.scouted_by=st.fac;
+            if(ns.name.empty())ns.name=make_city_name(st.fac,h32((uint32_t)seed_,(uint32_t)si,555u+(uint32_t)st.slot));
+            faction_crops(ns,seed_);
+            faction_fields(ns);
+            apply_tpl(ns,st.dir);
+            if(st.slot==1)rival_settlement=si;
+            else if(st.slot==2)third_settlement=si;
+            else fourth_settlement=si;
             if(std::getenv("BP_TRACE"))fprintf(stderr,"START faction=%d shore=%s camp=%d at %.0f,%.0f\n",st.fac,DIRNAME[st.dir],si,cx,cy);
         }
-        // The player starts with four additional settlements clustered near
-        // their landing camp. They are real conquered player camps (template,
-        // houses, fields, beds, workers and defenders).
-        if(player_settlement>=0){
-            float mx=list_[player_settlement].x,my=list_[player_settlement].y;
-            int made=1;
-            for(int pass=0;pass<2&&made<5;pass++){
-                float minsep=pass==0?9000.0f:6500.0f;
-                for(float R=13000.0f;R<=28000.0f&&made<5;R+=1000.0f){
-                    for(int a=0;a<40&&made<5;a++){
-                        float ang=a*6.2831853f/40.0f;
-                        float x=mx+std::cos(ang)*R,y=my+std::sin(ang)*R;
-                        if(std::fabs(x)>BP_WORLD_HALF-2000||std::fabs(y)>BP_WORLD_HALF-2000)continue;
-                        if(bp_shore_dist(x,y,seed_)<1500.0f)continue;
-                        GroundSample gs;bp_ground_sample(x,y,seed_,0,0,0,&gs);
-                        if(gs.biome<0||gs.biome==15||gs.biome==16)continue;
-                        bool clear=true;
-                        for(auto&o:list_)if(std::hypot(x-o.x,y-o.y)<minsep){clear=false;break;}
-                        if(!clear)continue;
-                        list_.push_back(make_starter((int)list_.size(),x,y));
-                        int si=(int)list_.size()-1;Settlement&ns=list_.back();
-                        ns.faction=player_faction;ns.conquered=true;ns.scouted_by=player_faction;
-                        ns.name="Settlement "+std::to_string(made+1);
-                        faction_crops(ns,seed_);
-                        apply_tpl(ns,0);
-                        made++;
-                        if(std::getenv("BP_TRACE"))fprintf(stderr,"START extra-player camp=%d at %.0f,%.0f dist=%.0f\n",si,x,y,std::hypot(x-mx,y-my));
-                    }
-                }
-            }
-            if(std::getenv("BP_TRACE"))fprintf(stderr,"START player settlements=%d\n",made);
-        }
+        if(std::getenv("BP_TRACE"))fprintf(stderr,"START player settlements=0 (must conquer + build)\n");
         (void)DIRNAME;
     }
 #if 0
@@ -718,7 +683,13 @@ void SettlementSystem::setup_creative_camp(int faction,float x,float y){
     rival_settlement=third_settlement=fourth_settlement=-1;
     rival_faction=third_faction=fourth_faction=0;
 }
-void SettlementSystem::mark_conquered(int i){if(i>=0&&i<(int)list_.size()){list_[i].conquered=true;if(player_faction)list_[i].faction=player_faction;ensure_crop_strains(i);}}
+void SettlementSystem::mark_conquered(int i){
+    if(i<0||i>=(int)list_.size())return;
+    list_[i].conquered=true;
+    if(player_faction)list_[i].faction=player_faction;
+    if(player_settlement<0)player_settlement=i; // first conquered camp becomes home
+    ensure_crop_strains(i);
+}
 void SettlementSystem::set_name(int i,const std::string&name){if(i>=0&&i<(int)list_.size())list_[i].name=name;}
 bool SettlementSystem::blocked(float x,float y) const {
     for(auto &s:list_){
@@ -1123,4 +1094,10 @@ void SettlementSystem::load(std::istream&i,uint32_t ver){
         list_.push_back(s);
     }
     rpod(i,n);loose_beds_.resize(n);for(uint32_t j=0;j<n;j++){rpod(i,loose_beds_[j].x);rpod(i,loose_beds_[j].y);rpod(i,loose_beds_[j].occupied);}
+    // The player's home camp is whichever conquered player-faction camp was
+    // founded/captured first (there is no pre-owned starting camp anymore).
+    player_settlement=-1;
+    for(size_t k=0;k<list_.size();k++){
+        if(list_[k].conquered&&list_[k].faction==player_faction){player_settlement=(int)k;break;}
+    }
 }

@@ -108,6 +108,7 @@ void main(){
     bool weaponOffhand=(cut&32)!=0;
     bool bothLegs=(cut&24)==24;
     bool isMusician=(wpn>6.5&&wpn<7.5);
+    bool isDancer=(wpn>7.5&&wpn<8.5);
     if(torsoCut&&group<0.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
     if((cut&2)!=0&&group>0.5&&group<1.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
     if((cut&4)!=0&&group>1.5&&group<2.5){gl_Position=vec4(2.0,2.0,2.0,1.0);vColor=vec3(0.0);vDepth=0.0;return;}
@@ -126,6 +127,12 @@ void main(){
         if((rg&8)!=0&&group>2.5&&group<3.5){p.x=uHipX+(p.x-uHipX)*rgs;p.y*=rgs;p.z=uHipZ+(p.z-uHipZ)*rgs;}
         if((rg&16)!=0&&group>3.5&&group<4.5){p.x=uHipX+(p.x-uHipX)*rgs;p.y*=rgs;p.z=uHipZ+(p.z-uHipZ)*rgs;}
         if(group>19.5){bool off=(cut&32)!=0;bool armReg=off?((rg&2)!=0):((rg&4)!=0);if(armReg){float py=off?uShy:-uShy;p.x=uArmX+(p.x-uArmX)*rgs;p.y=py+(p.y-py)*rgs;p.z=uArmZ+(p.z-uArmZ)*rgs;}}
+    }
+    if(isDancer&&group<0.5&&p.z>46.5){
+        float dtm=charge;
+        p.z+=1.9*sin(dtm*6.2);
+        p.x+=1.4*sin(dtm*5.0+0.7);
+        p.y+=2.2*sin(dtm*3.1);
     }
     if(group>19.5){
         bool axePart=group<21.5;
@@ -238,7 +245,17 @@ void main(){
                 p.x=uArmX+dx2*c+rz*s;
                 p.z=uArmZ-dx2*s+rz*c;
             }
-            if(isMusician){
+            if(isDancer){
+                float dtm=charge;
+                float sgn=(group<1.5?1.0f:-1.0f);
+                float ang=-sgn*(0.72f+0.30f*sin(dtm*5.4f+sgn*1.1f));
+                float c=cos(ang),s=sin(ang);
+                float dxD=p.x-uArmX,dyD=p.y-py;
+                p.x=uArmX+dxD*c-dyD*s;
+                p.y=py+dxD*s+dyD*c;
+                float fwd=max(0.0f,p.x-uArmX);
+                p.z+=fwd*(0.52f+0.32f*sin(dtm*6.0f+sgn*0.9f));
+            }else if(isMusician){
                 float pose=clamp(atk,0.0f,1.0f);
                 pose=pose*pose*(3.0f-2.0f*pose);
                 float sgn=(group<1.5?1.0f:-1.0f);
@@ -374,7 +391,7 @@ void main(){
         if(slot>0.5&&slot<1.5)col=iFac.yzw*shade;
         else if(slot>1.5&&slot<2.5)col=iAcc*shade;
     }
-    col=mix(col,vec3(1.0,0.42,0.12),isMusician?0.0:0.30*charge);
+    col=mix(col,vec3(1.0,0.42,0.12),(isMusician||isDancer)?0.0:0.30*charge);
     if(hurt>0.5)col=col*0.55+vec3(200.0/255.0,40.0/255.0,30.0/255.0)*0.45;
     vColor=col;vDepth=depth;
 }

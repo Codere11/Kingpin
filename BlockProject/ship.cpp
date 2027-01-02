@@ -60,6 +60,24 @@ void ShipSystem::collide_player(float&x,float&y,float r) const{
     y=anchor_y()+lx*sa+ly*ca;
 }
 
+void ShipSystem::collide_deck(float&lx,float&ly,float r) const{
+    for(int it=0;it<3;it++){
+        for(int i=0;i<SHIP_OBSTACLE_COUNT;i++){
+            const ShipObstacle&o=SHIP_OBSTACLES[i];
+            // Only tall structures that intersect a walking/tall player;
+            // low trim/railings belong to the clamped deck edge.
+            if(o.z1<=SHIP_DECK_Z+20.0f||o.z0>=SHIP_DECK_Z+68.0f)continue;
+            float x0=o.x0-r,x1=o.x1+r,y0=o.y0-r,y1=o.y1+r;
+            if(lx<=x0||lx>=x1||ly<=y0||ly>=y1)continue;
+            float dl=lx-x0,dr=x1-lx,db=ly-y0,dt=y1-ly;
+            float m=std::min(std::min(dl,dr),std::min(db,dt));
+            if(m==dl)lx=x0;else if(m==dr)lx=x1;else if(m==db)ly=y0;else ly=y1;
+        }
+    }
+    lx=std::clamp(lx,SHIP_WALK_X0,SHIP_WALK_X1);
+    ly=std::clamp(ly,SHIP_WALK_Y0,SHIP_WALK_Y1);
+}
+
 static double market_base(int id){return market_base_price(id);}
 bool ShipSystem::near(float x,float y,float distance) const{return std::hypot(x-anchor_x(),y-anchor_y())<=distance;}
 int ShipSystem::hold_count(int id) const{int n=0;for(int i=0;i<32;i++)if(hold_ids[i]==id)n+=hold_counts[i];return n;}

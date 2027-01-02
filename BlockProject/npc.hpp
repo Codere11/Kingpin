@@ -27,7 +27,7 @@ struct ScoutReport {
 class NpcSystem {
 public:
     explicit NpcSystem(SettlementSystem& settlements,int seed=741852963);
-    void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();detached_parts_.clear();npc_arrows_.clear();reset_player_parts();}
+    void clear_all(){list_.clear();heal_grenades_.clear();heal_bursts_.clear();detached_parts_.clear();npc_arrows_.clear();party_bottles_.clear();reset_player_parts();}
     struct ProfileStats {
         double upd_sum=0,upd_max=0,loop_sum=0,fb_sum=0,rest_sum=0,nav_sum=0,move_sum=0,unstick_sum=0,ai_sum=0;
         int updates=0,paths=0,fail=0,move_calls=0,unsticks=0;
@@ -89,6 +89,10 @@ public:
     // Test musician NPC: stands still, pulls out the authored guitar and plays
     // the playlist managed by the app while emitting note/music effects.
     int spawn_test_musician(float x,float y,float look_x,float look_y,int home_si);
+    int spawn_test_dancer(float x,float y,float look_x,float look_y,int home_si,int style);
+    void set_deck_position(int idx,float lx,float ly,float local_yaw);
+    void update_intro_party(float dt,float ship_x,float ship_y,float ship_angle);
+    void land_intro_party(float x,float y,float fx,float fy);
     bool has_musician() const;
     void set_musician_playing(bool playing,int song=-1);
     void set_musician_song(int song);
@@ -219,6 +223,13 @@ public:
         int music_song=0;
         float guitar_anim=0.0f;
         float music_time=0.0f;
+        // Ship party companions: dancers bob/wave and toss authored bottles.
+        bool dancer=false;
+        int dancer_style=0;
+        float party_time=0.0f;
+        float party_throw_t=0.0f;
+        bool on_deck=false;
+        float deck_lx=0.0f,deck_ly=0.0f,deck_yaw=0.0f;
         // Template-designed soldiers (Teams screen).
         bool template_unit=false;
         int template_posture=0;      // 0 offensive, 1 defensive
@@ -353,6 +364,9 @@ private:
     void commander_decide(int si,const ScoutReport&rep);
     std::vector<HealGrenade> heal_grenades_;
     std::vector<HealBurst> heal_bursts_;
+    struct PartyBottle { float x=0,y=0,z=0,vx=0,vy=0,vz=0,rotx=0,roty=0,rotz=0,spinx=0,spiny=0,spinz=0,age=0; };
+    std::vector<PartyBottle> party_bottles_;
+    float party_ship_x_=0.0f,party_ship_y_=0.0f,party_ship_angle_=0.0f;
     struct NpcArrow { float x=0,y=0,z=0,px=0,py=0,pz=0,dx=1,dy=0,dz=0,speed=0,travel=0,maxd=0,damage=12,skill=0.5f,sx=0,sy=0;bool bullet=false; };
     std::vector<NpcArrow> npc_arrows_;
     float player_hp_=100.0f,player_max_hp_=100.0f,player_heal_pending_=0.0f,player_damage_pending_=0.0f;

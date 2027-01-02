@@ -27,6 +27,8 @@
 #include "gl_scene.hpp"
 #include "pomegranade_assets.hpp"
 #include "guitar_mesh_assets.hpp"
+#include "bottle_mesh_assets.hpp"
+#include "ship_mesh_assets.hpp"
 static const float NPC_W=64.0f, NPC_H=64.0f, NPC_R=13.0f;
 static const int NPC_FRAME=32, NPC_DIRS=8, NPC_VARIANTS=4;
 // European names per faction (1 Mingland-England, 2 Cance-France,
@@ -1537,7 +1539,7 @@ void NpcSystem::sync_jobs(int si,const int jobs[10]){
     std::vector<int> workers[10];
     std::vector<int> pool;
     for(int i=0;i<(int)list_.size();i++){
-        Npc&n=list_[i];if(n.health<=0||n.home_settlement!=si||n.role!=0||n.musician)continue;
+        Npc&n=list_[i];if(n.health<=0||n.home_settlement!=si||n.role!=0||n.musician||n.dancer)continue;
         int j=n.job;
         if(valid(j))workers[j].push_back(i);else pool.push_back(i);
     }
@@ -2560,6 +2562,110 @@ int NpcSystem::spawn_test_musician(float x,float y,float look_x,float look_y,int
 bool NpcSystem::has_musician() const{
     for(auto&n:list_)if(n.musician&&n.health>0.0f)return true;
     return false;
+}
+int NpcSystem::spawn_test_dancer(float x,float y,float look_x,float look_y,int home_si,int style){
+    const Settlement*ss=settlements_?settlements_->get(home_si):nullptr;
+    Npc n;n.dancer=true;n.dancer_style=style;n.no_armor=true;n.passive_static=false;n.hostile_test=false;
+    n.name=std::string("DECK DANCER ")+std::to_string(style+1);
+    n.home_settlement=home_si;n.home_x=ss?ss->x:x;n.home_y=ss?ss->y:y;
+    n.home_r=std::max(100.0f,ss?ss->ring*32.0f*1.15f:400.0f);
+    for(int q=0;q<16;q++)n.inv_grade[q]=-1;
+    n.role=0;n.job=-1;n.conquered=true;n.health=200.0f;n.speed=0.0f;n.phase=0.0f;
+    n.party_time=1.3f*(float)style;n.party_throw_t=0.45f+0.55f*(float)style;
+    n.x=x;n.y=y;n.z=0.0f;n.tx=x;n.ty=y;n.bed_x=x;n.bed_y=y;
+    float fx=look_x-x,fy=look_y-y,fl=std::hypot(fx,fy);
+    if(fl<1e-4f){fx=1.0f;fy=0.0f;}else{fx/=fl;fy/=fl;}
+    n.fx=n.dfx=fx;n.fy=n.dfy=fy;
+    n.variant=style&3;
+    list_.push_back(n);
+    return (int)list_.size()-1;
+}
+void NpcSystem::set_deck_position(int idx,float lx,float ly,float local_yaw){
+    if(idx<0||idx>=(int)list_.size())return;
+    Npc&n=list_[idx];n.on_deck=true;n.deck_lx=lx;n.deck_ly=ly;n.deck_yaw=local_yaw;
+    n.tx=n.x;n.ty=n.y;n.sleeping=false;n.walking=false;
+}
+void NpcSystem::update_intro_party(float dt,float ship_x,float ship_y,float ship_angle){
+    party_ship_x_=ship_x;party_ship_y_=ship_y;party_ship_angle_=ship_angle;
+    float ca=std::cos(ship_angle),sa=std::sin(ship_angle);
+    bool deck_party=false;
+    for(auto&n:list_){
+        if(!n.on_deck)continue;
+        deck_party=true;
+        float wy=n.deck_yaw+ship_angle;
+        n.x=ship_x+n.deck_lx*ca-n.deck_ly*sa;
+        n.y=ship_y+n.deck_lx*sa+n.deck_ly*ca;
+        n.z=SHIP_DECK_Z;
+        n.dfx=n.fx=std::cos(wy);n.dfy=n.fy=std::sin(wy);
+        n.tx=n.x;n.ty=n.y;n.walking=false;n.sleeping=false;n.hurt=0.0f;
+        if(n.musician){
+            n.music_playing=true;
+            n.guitar_anim=std::min(1.0f,n.guitar_anim+dt/1.15f);
+            n.music_time+=dt;
+        }
+        if(n.dancer){
+            n.party_time+=dt;
+            n.party_throw_t-=dt;
+            if(n.party_throw_t<=0.0f&&party_bottles_.size()<5){
+                n.party_throw_t=1.35f+0.55f*(float)n.dancer_style;
+                PartyBottle b;
+                float dirn=(n.dancer_style==0)?1.0f:-1.0f;
+                b.x=n.deck_lx+dirn*7.0f;
+                b.y=n.deck_ly+dirn*5.0f;
+                b.z=SHIP_DECK_Z+47.0f;
+                float tx=n.deck_lx+dirn*18.0f;
+                float ty=-n.deck_ly*0.85f;
+                float flight=0.55f;
+                b.vx=(tx-b.x)/flight;
+                b.vy=(ty-b.y)/flight;
+                b.vz=(SHIP_DECK_Z+50.0f-b.z+0.5f*520.0f*flight*flight)/flight;
+                b.rotx=0.35f;b.roty=0.2f;b.rotz=dirn*0.4f;
+                b.spinx=dirn*(4.8f+1.3f*(float)n.dancer_style);
+                b.spiny=dirn*2.9f;b.spinz=dirn*3.7f;
+                party_bottles_.push_back(b);
+            }
+        }
+    }
+    if(deck_party){
+        for(size_t i=0;i<party_bottles_.size();){
+            PartyBottle&b=party_bottles_[i];
+            b.age+=dt;
+            b.vz-=520.0f*dt;
+            b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
+            b.rotx+=b.spinx*dt;b.roty+=b.spiny*dt;b.rotz+=b.spinz*dt;
+            if(b.z<SHIP_DECK_Z+7.0f&&b.vz<0.0f){
+                b.z=SHIP_DECK_Z+7.0f;
+                b.vz=-b.vz*0.38f;
+                b.vx*=0.58f;b.vy*=0.58f;
+                b.spinx*=0.72f;b.spiny*=0.72f;b.spinz*=0.72f;
+                if(std::fabs(b.vz)<36.0f){b.vz=0.0f;b.vx*=0.82f;b.vy*=0.82f;}
+            }
+            if(b.age>11.0f||b.x<SHIP_WALK_X0-30.0f||b.x>SHIP_WALK_X1+30.0f||b.y<SHIP_WALK_Y0-30.0f||b.y>SHIP_WALK_Y1+30.0f)
+                party_bottles_.erase(party_bottles_.begin()+(long)i);
+            else i++;
+        }
+    }
+}
+void NpcSystem::land_intro_party(float x,float y,float fx,float fy){
+    party_bottles_.clear();
+    float fl=std::hypot(fx,fy);
+    if(fl<1e-4f){fx=1.0f;fy=0.0f;}else{fx/=fl;fy/=fl;}
+    float rx=-fy,ry=fx;
+    for(auto&n:list_){
+        if(!n.on_deck)continue;
+        n.on_deck=false;
+        float fw=110.0f,side=0.0f;
+        if(n.musician){fw=130.0f;side=55.0f;}
+        else if(n.dancer){fw=(n.dancer_style==0?100.0f:122.0f);side=(n.dancer_style==0?-52.0f:-48.0f);}
+        float nx=x+fx*fw+rx*side,ny=y+fy*fw+ry*side;
+        bp_clamp_inland(nx,ny,(int)seed_,80.0f);
+        n.x=nx;n.y=ny;n.z=0.0f;n.tx=nx;n.ty=ny;
+        float dx=(x-nx),dy=(y-ny),dl=std::hypot(dx,dy);
+        if(dl<1e-4f){dx=-fx;dy=-fy;dl=1.0f;}
+        n.dfx=n.fx=dx/dl;n.dfy=n.fy=dy/dl;
+        n.walking=false;n.sleeping=false;n.role=0;n.job=-1;n.no_armor=true;n.passive_static=false;
+        n.prev_x=n.x;n.prev_y=n.y;n.prev_ok=true;
+    }
 }
 void NpcSystem::set_musician_playing(bool playing,int song){
     for(auto&n:list_)if(n.musician){n.music_playing=playing;if(song>=0)n.music_song=song;}
@@ -3708,6 +3814,22 @@ void NpcSystem::update(float frame_dt,float px,float py,float yaw,float pitch){
         if(n.headless){}
         {float bt=n.blocking?1.0f:0.0f;n.block_anim+=(bt-n.block_anim)*std::min(1.0f,dt*12.0f);}
         n.blocking=false;
+        if(n.dancer){
+            n.passive_static=false;n.sleeping=false;n.walking=false;
+            n.hurt=std::max(0.0f,n.hurt-dt);n.attack_cd=0.0f;n.speed=0.0f;
+            n.tx=n.x;n.ty=n.y;n.prev_x=n.x;n.prev_y=n.y;n.prev_ok=true;
+            float ddx=px-n.x,ddy=py-n.y,dd=std::hypot(ddx,ddy);
+            if(dt>0.0f&&dd>4.0f&&dd<1400.0f){
+                float wx=ddx/dd,wy=ddy/dd;
+                float cl=std::hypot(n.dfx,n.dfy);if(cl<1e-4f){n.dfx=wx;n.dfy=wy;}
+                float kk=std::min(1.0f,dt*2.6f);
+                n.dfx+=(wx-n.dfx)*kk;n.dfy+=(wy-n.dfy)*kk;
+                float nl=std::hypot(n.dfx,n.dfy);if(nl>1e-4f){n.dfx/=nl;n.dfy/=nl;}
+                n.fx=n.dfx;n.fy=n.dfy;
+            }
+            n.party_time+=dt;
+            continue;
+        }
         if(n.musician){
             n.passive_static=false;n.sleeping=false;n.walking=false;
             n.hurt=std::max(0.0f,n.hurt-dt);n.attack_cd=0.0f;n.speed=0.0f;
@@ -4760,7 +4882,9 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
     native_inst.reserve(64);euro_inst.reserve(64);unarmored_inst.reserve(16);
     std::vector<GlInstance> gore_boxes;
     std::vector<GlVertex> guitar_verts;
+    std::vector<GlVertex> bottle_verts;
     guitar_verts.reserve(512);
+    bottle_verts.reserve(512);
     auto push_gore=[&](float x,float y,float z,float sx,float sy,float sz,float rot,float r,float g,float b){
         GlInstance bi{};bi.x=x;bi.y=y;bi.z=z;bi.sx=sx;bi.sy=sy;bi.sz=sz;bi.rot=rot;
         bi.tr=r;bi.tg=g;bi.tb=b;bi.cr=bi.cg=bi.cb=1.0f;gore_boxes.push_back(bi);
@@ -4788,6 +4912,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.cArm=std::cos(armA);in.sArm=std::sin(armA);
         in.cLeg=std::cos(legA);in.sLeg=std::sin(legA);
         if(n.musician){in.cArm=1.0f;in.sArm=0.0f;in.cLeg=1.0f;in.sLeg=0.0f;}
+        if(n.dancer){in.cArm=1.0f;in.sArm=0.0f;in.cLeg=1.0f;in.sLeg=0.0f;}
         bool bothLegs=n.leg_cut[0]&&n.leg_cut[1];
         bool bothArms=n.arm_cut[0]&&n.arm_cut[1];
         int lost=npc_parts_lost(n);
@@ -4800,6 +4925,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
         in.useFac=euro?1.0f:0.0f;
         int wk=0;
         if(n.musician)wk=(n.guitar_anim>0.03f)?7:0;
+        else if(n.dancer)wk=8;
         else if(n.role>0&&!bothArms){
             if(n.template_unit&&n.template_type==3)wk=(n.ammo>0)?6:0;
             else if(n.grenadier)wk=(n.ammo>0&&n.attack_anim<=0.05f)?5:0;
@@ -4818,6 +4944,9 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
             in.weapon=(n.guitar_anim>0.03f)?7.0f:0.0f;
             in.swing=std::clamp(n.guitar_anim,0.0f,1.0f);
             in.block=0.0f;in.pad=n.music_time;
+        }else if(n.dancer){
+            in.weapon=8.0f;in.swing=0.0f;in.block=0.0f;in.pad=n.party_time;
+            in.bob=std::fabs(std::sin(n.party_time*5.6f+n.dancer_style*0.7f))*4.6f;
         }
         in.headless=n.headless?1.0f:0.0f;
         int cutMask=0;
@@ -4933,6 +5062,38 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
             }
         }
     }
+    // Party bottles fly around the dancers in ship-local coordinates.
+    if(!party_bottles_.empty()){
+        float sca=std::cos(party_ship_angle_),ssa=std::sin(party_ship_angle_);
+        for(const auto&b:party_bottles_){
+            float cx=std::cos(b.rotx),sx=std::sin(b.rotx);
+            float cy=std::cos(b.roty),sy=std::sin(b.roty);
+            float cz=std::cos(b.rotz),sz=std::sin(b.rotz);
+            auto bottle_pt=[&](float gx,float gy,float gz,float&wx,float&wy,float&wz){
+                float y1=gy*cx-gz*sx;
+                float z1=gy*sx+gz*cx;
+                float x2=gx*cy+z1*sy;
+                float z2=-gx*sy+z1*cy;
+                float x3=x2*cz-y1*sz;
+                float y3=x2*sz+y1*cz;
+                float lx=b.x+x3,ly=b.y+y3,lz=b.z+z2;
+                wx=party_ship_x_+lx*sca-ly*ssa;
+                wy=party_ship_y_+lx*ssa+ly*sca;
+                wz=lz;
+            };
+            for(int gi=0;gi<BOTTLE_TRI_COUNT;gi++){
+                const BottleTri&bt=BOTTLE_TRIS[gi];
+                const float gx[3]={bt.ax,bt.bx,bt.cx},gy[3]={bt.ay,bt.by,bt.cy},gz[3]={bt.az,bt.bz,bt.cz};
+                for(int k=0;k<3;k++){
+                    GlVertex q{};
+                    bottle_pt(gx[k],gy[k],gz[k],q.x,q.y,q.z);
+                    q.r=bt.r/255.0f;q.g=bt.g/255.0f;q.b=bt.b/255.0f;q.a=1.0f;
+                    q.u=q.v=0.0f;q.aux0=0.0f;q.aux1=1.0f;
+                    bottle_verts.push_back(q);
+                }
+            }
+        }
+    }
     // Detached body parts live at system scope: they fly, bounce and land
     // independently of the NPC, so they persist even if the NPC dies.
     for(const auto&p:detached_parts_){
@@ -5000,6 +5161,7 @@ void NpcSystem::collect_gl(GlScene&gl,const NpcCamera&cam,float px,float py) con
     if(!unarmored_inst.empty())gl.drawNpcInstances(unarmored_mesh,unarmored_inst,
         NPC_UNARMORED_MODEL_HIP_X,NPC_UNARMORED_MODEL_HIP_Z,NPC_UNARMORED_MODEL_ARM_X,NPC_UNARMORED_MODEL_ARM_Z,NPC_UNARMORED_MODEL_SHOULDER_Y);
     if(!guitar_verts.empty())gl.drawWorldMesh(guitar_verts);
+    if(!bottle_verts.empty())gl.drawWorldMesh(bottle_verts);
     if(!gore_boxes.empty())gl.drawBoxes(gore_boxes);
 }
 void NpcSystem::collect(int W,int H,const NpcCamera&cam,float px,float py,
@@ -5550,6 +5712,7 @@ void NpcSystem::load(std::istream&i,uint32_t ver){
         rpod(i,x.home_settlement);rpod(i,x.role);rpod(i,x.job);rpod(i,x.chat_cd);rpod(i,x.sleeping);rpod(i,x.bed_x);rpod(i,x.bed_y);rpod(i,x.warrior_idx);rpod(i,x.attack_cd);rpod(i,x.home_x);rpod(i,x.home_y);rpod(i,x.home_r);rpod(i,x.ammo);int _mk=0;rpod(i,_mk);x.musket=_mk!=0;
         rpod(i,x.conquered);x.settlement_name=rstr(i);rpod(i,x.settlement_id);x.name=rstr(i);
         if(x.name=="TEST MUSICIAN"){x.musician=true;x.no_armor=true;x.passive_static=false;x.role=0;x.job=-1;x.speed=0.0f;}
+        else if(x.name.rfind("DECK DANCER",0)==0){x.dancer=true;x.dancer_style=(x.name.size()&&x.name.back()=='2')?1:0;x.no_armor=true;x.passive_static=false;x.role=0;x.job=-1;x.speed=0.0f;}
         rpod(i,x.farming_skill);rpod(i,x.shooting_skill);rpod(i,x.movement_skill);rpod(i,x.research_skill);rpod(i,x.smithing_skill);
         for(int j=0;j<16;j++){rpod(i,x.inv[j]);rpod(i,x.inv_count[j]);rpod(i,x.inv_grade[j]);}
         uint32_t dm=0;rpod(i,dm);x.delivery_orders.resize(dm);for(uint32_t j=0;j<dm;j++)rpod(i,x.delivery_orders[j]);
